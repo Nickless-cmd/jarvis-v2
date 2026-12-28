@@ -22,6 +22,7 @@ import hashlib
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -39,6 +40,10 @@ MAX_DIFF_CHARS = 500_000
 MAX_TITLE_CHARS = 200
 MAX_SUMMARY_CHARS = 2000
 MAX_CHANGED_PATHS = 200
+DEFAULT_JOB_TIMEOUT_S = 1800
+MAX_JOB_TIMEOUT_S = 3600
+MAX_JOBS_PER_PRINCIPAL = 100
+MAX_JOB_LOG_BYTES = 2_000_000
 
 WORK_ROOT = "/srv/nexus-work"
 RUNTIME_ROOT = "/home/bs/.jarvis-v2"
@@ -54,6 +59,7 @@ _RUNTIME_MASKED = ("config", "auth")
 _DIFF_GIT_RE = re.compile(r"^diff --git a/(.+?) b/(.+)$")
 _PROPOSAL_ID_RE = re.compile(r"^patch-[0-9a-f]{12}$")
 _HEAD_RE = re.compile(r"^[0-9a-f]{7,64}$")
+_JOB_ID_RE = re.compile(r"^job-[0-9a-f]{12}$")
 
 
 class WorkerError(Exception):
@@ -344,17 +350,301 @@ def _patch_read(session: dict[str, Any], params: dict[str, Any]) -> dict[str, An
     }
 
 
+def _jobs_root(principal: str) -> Path:
+    return Path(WORK_ROOT) / _work_name(principal) / "jobs"
+
+
+def _job_dir(principal: str, job_id: str) -> Path:
+    if not _JOB_ID_RE.fullmatch(job_id):
+        raise WorkerError("INVALID_PARAMS", "ugyldigt job_id")
+    return _jobs_root(principal) / job_id
+
+
+def _pid_alive(pid: Any) -> bool:
+    try:
+        os.kill(int(pid), 0)
+    except ProcessLookupError:  # ingen sådan proces — den er væk
+        return False
+    except PermissionError:  # processen lever, men tilhører en anden bruger
+        return True
+    except (OSError, TypeError, ValueError):  # ugyldig pid eller anden OS-fejl — kan ikke bekræftes levende
+        return False
+    return True
+
+
+def _job_meta(job_dir: Path) -> dict[str, Any]:
+    try:
+        return json.loads((job_dir / "meta.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise WorkerError("JOB_UNREADABLE", str(exc)) from exc
+
+
+def _job_status(job_dir: Path, meta: dict[str, Any]) -> dict[str, Any]:
+    exit_path = job_dir / "exit.json"
+    if exit_path.is_file():
+        try:
+            ex = json.loads(exit_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise WorkerError("JOB_UNREADABLE", str(exc)) from exc
+        status = "cancelled" if ex.get("cancelled") else "done"
+        return {
+            "job_id": job_dir.name,
+            "status": status,
+            "exit_code": ex.get("exit_code"),
+            "duration_ms": ex.get("duration_ms"),
+            "finished_at": ex.get("finished_at"),
+            "timed_out": bool(ex.get("timed_out")),
+            "started_at": meta.get("started_at"),
+        }
+    pid = meta.get("pid")
+    return {
+        "job_id": job_dir.name,
+        "status": "running" if _pid_alive(pid) else "lost",
+        "started_at": meta.get("started_at"),
+        "pid": pid,
+        "timeout_s": meta.get("timeout_s"),
+    }
+
+
+def _start(session: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+    """Start én argv i sandkassen som et baggrundsjob og returnér straks."""
+    argv = _argv_from_params(params)
+    try:
+        timeout_s = int(params.get("timeout_s") or DEFAULT_JOB_TIMEOUT_S)
+    except (TypeError, ValueError) as exc:
+        raise WorkerError("INVALID_PARAMS", "timeout_s skal være et tal") from exc
+    if timeout_s < 1 or timeout_s > MAX_JOB_TIMEOUT_S:
+        raise WorkerError("INVALID_PARAMS", f"timeout_s skal være 1..{MAX_JOB_TIMEOUT_S}")
+
+    repo, scratch = _prepare_worktree(session)
+    principal = _principal(session)
+    root = _jobs_root(principal)
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        existing = sum(1 for p in root.iterdir() if p.is_dir() and _JOB_ID_RE.fullmatch(p.name))
+        if existing >= MAX_JOBS_PER_PRINCIPAL:
+            raise WorkerError("JOB_LIMIT", f"højst {MAX_JOBS_PER_PRINCIPAL} jobmapper pr. principal")
+        job_id = f"job-{uuid.uuid4().hex[:12]}"
+        job_dir = root / job_id
+        job_dir.mkdir(parents=True, exist_ok=False)
+        meta = {
+            "job_id": job_id,
+            "principal": principal,
+            "argv": argv,
+            "timeout_s": timeout_s,
+            "started_at": datetime.now(UTC).isoformat(),
+            "pid": None,
+        }
+        (job_dir / "meta.json").write_text(
+            json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8",
+        )
+        runner = subprocess.Popen(
+            [sys.executable, os.path.abspath(__file__), "--op", "exec.job-runner", "--job-dir", str(job_dir)],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True, cwd=str(job_dir),
+        )
+        meta["pid"] = runner.pid
+        (job_dir / "meta.json").write_text(
+            json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8",
+        )
+    except OSError as exc:
+        raise WorkerError("JOBS_UNAVAILABLE", str(exc)) from exc
+
+    return {
+        "job_id": job_id,
+        "status": "running",
+        "started_at": meta["started_at"],
+        "pid": runner.pid,
+        "timeout_s": timeout_s,
+    }
+
+
+def _status(session: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+    principal = _principal(session)
+    job_id = str(params.get("job_id") or "").strip()
+    job_dir = _job_dir(principal, job_id)
+    if not (job_dir / "meta.json").is_file():
+        raise WorkerError("NOT_FOUND", "job findes ikke")
+    return _job_status(job_dir, _job_meta(job_dir))
+
+
+def _output(session: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+    principal = _principal(session)
+    job_id = str(params.get("job_id") or "").strip()
+    job_dir = _job_dir(principal, job_id)
+    if not (job_dir / "meta.json").is_file():
+        raise WorkerError("NOT_FOUND", "job findes ikke")
+    stream = str(params.get("stream") or "stdout").strip()
+    if stream not in ("stdout", "stderr"):
+        raise WorkerError("INVALID_PARAMS", "stream skal være stdout eller stderr")
+    try:
+        offset = max(0, int(params.get("offset") or 0))
+        limit = int(params.get("limit") or 20000)
+    except (TypeError, ValueError) as exc:
+        raise WorkerError("INVALID_PARAMS", "offset og limit skal være tal") from exc
+    limit = max(1, min(limit, MAX_OUTPUT_CHARS))
+    path = job_dir / f"{stream}.log"
+    data = ""
+    size = 0
+    if path.is_file():
+        try:
+            raw = path.read_bytes()
+        except OSError as exc:
+            raise WorkerError("JOB_UNREADABLE", str(exc)) from exc
+        size = len(raw)
+        chunk = raw[offset:offset + limit]
+        data = chunk.decode("utf-8", errors="replace")
+        next_offset = offset + len(chunk)
+    else:
+        next_offset = offset
+    return {
+        "job_id": job_id,
+        "stream": stream,
+        "data": data,
+        "offset": offset,
+        "next_offset": next_offset,
+        "size": size,
+        "eof": next_offset >= size,
+        "running": not (job_dir / "exit.json").is_file(),
+    }
+
+
+def _cancel(session: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+    principal = _principal(session)
+    job_id = str(params.get("job_id") or "").strip()
+    job_dir = _job_dir(principal, job_id)
+    if not (job_dir / "meta.json").is_file():
+        raise WorkerError("NOT_FOUND", "job findes ikke")
+    exit_path = job_dir / "exit.json"
+    if exit_path.is_file():
+        return {"job_id": job_id, "cancelled": False, "status": "already_finished"}
+    meta = _job_meta(job_dir)
+    pid = meta.get("pid")
+    if not pid:
+        raise WorkerError("JOB_UNTRACKED", "jobbet har ingen pid")
+    killed = False
+    try:
+        os.killpg(int(pid), signal.SIGTERM)
+        killed = True
+    except ProcessLookupError:
+        killed = False
+    except OSError as exc:
+        raise WorkerError("CANCEL_FAILED", str(exc)) from exc
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and not exit_path.is_file():
+        time.sleep(0.1)
+    if not exit_path.is_file():
+        try:
+            exit_path.write_text(json.dumps({
+                "exit_code": -15,
+                "duration_ms": None,
+                "finished_at": datetime.now(UTC).isoformat(),
+                "timed_out": False,
+                "cancelled": True,
+            }), encoding="utf-8")
+        except OSError as exc:
+            raise WorkerError("CANCEL_FAILED", str(exc)) from exc
+    return {"job_id": job_id, "cancelled": killed, "status": "cancelled"}
+
+
+def _list(session: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+    principal = _principal(session)
+    root = _jobs_root(principal)
+    jobs: list[dict[str, Any]] = []
+    if root.is_dir():
+        dirs = [p for p in root.iterdir() if p.is_dir() and _JOB_ID_RE.fullmatch(p.name)]
+        dirs.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+        for d in dirs[:50]:
+            if not (d / "meta.json").is_file():
+                continue
+            try:
+                info = _job_status(d, _job_meta(d))
+            except WorkerError:  # én ødelagt job-mappe må ikke skjule resten af listen
+                continue
+            jobs.append({
+                "job_id": info["job_id"],
+                "status": info["status"],
+                "exit_code": info.get("exit_code"),
+                "started_at": info.get("started_at"),
+            })
+    return {"jobs": jobs, "count": len(jobs)}
+
+
+def _job_runner(job_dir_raw: str) -> int:
+    """Intern runner: kører ét job i sandkassen og skriver exit.json.
+
+    Startes af ``_start`` i en ny session, så den overlever at SSH-kaldet
+    slutter. ``--die-with-parent`` i bwrap binder sandkassen til runneren:
+    dør runneren, dør kommandoen.
+    """
+    job_dir = Path(job_dir_raw)
+    meta = _job_meta(job_dir)
+    principal = str(meta.get("principal") or "")
+    argv = list(meta.get("argv") or [])
+    timeout_s = int(meta.get("timeout_s") or DEFAULT_JOB_TIMEOUT_S)
+    repo = _repo_root(principal)
+    scratch = _scratch_root(principal)
+    scratch.mkdir(parents=True, exist_ok=True)
+    cmd = _build_bwrap(argv, repo=repo, scratch=scratch)
+    started = time.monotonic()
+    timed_out = False
+    exit_code = -9
+    stdout = ""
+    stderr = ""
+    try:
+        proc = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=timeout_s + 10, cwd=str(scratch),
+        )
+        exit_code = proc.returncode
+        stdout = proc.stdout or ""
+        stderr = proc.stderr or ""
+    except subprocess.TimeoutExpired as exc:
+        timed_out = True
+        raw_out = exc.stdout if isinstance(exc.stdout, str) else (exc.stdout or b"").decode("utf-8", "replace")
+        raw_err = exc.stderr if isinstance(exc.stderr, str) else (exc.stderr or b"").decode("utf-8", "replace")
+        stdout = raw_out
+        stderr = raw_err
+    duration_ms = int((time.monotonic() - started) * 1000)
+    out_bytes = stdout.encode("utf-8")[:MAX_JOB_LOG_BYTES]
+    err_bytes = stderr.encode("utf-8")[:MAX_JOB_LOG_BYTES]
+    (job_dir / "stdout.log").write_bytes(out_bytes)
+    (job_dir / "stderr.log").write_bytes(err_bytes)
+    (job_dir / "exit.json").write_text(json.dumps({
+        "exit_code": exit_code,
+        "duration_ms": duration_ms,
+        "finished_at": datetime.now(UTC).isoformat(),
+        "timed_out": timed_out,
+        "cancelled": False,
+    }), encoding="utf-8")
+    return 0
+
+
 _DISPATCH = {
     "exec.run": _run,
     "exec.patch_proposal": _patch_proposal,
     "exec.patch_read": _patch_read,
+    "exec.start": _start,
+    "exec.status": _status,
+    "exec.output": _output,
+    "exec.cancel": _cancel,
+    "exec.list": _list,
 }
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--op", default="exec.run")
+    parser.add_argument("--job-dir", default="")
     args = parser.parse_args(argv)
+    if args.op == "exec.job-runner":
+        if not args.job_dir:
+            print(json.dumps({"ok": False, "error": {"code": "INVALID_PARAMS", "reason": "job-dir mangler"}}))
+            return 2
+        try:
+            return _job_runner(args.job_dir)
+        except WorkerError as exc:
+            print(json.dumps({"ok": False, "error": {"code": exc.code, "reason": exc.reason}}))
+            return 1
     try:
         payload = json.loads(sys.stdin.read() or "{}")
     except ValueError:

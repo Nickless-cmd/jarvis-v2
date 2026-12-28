@@ -32,6 +32,11 @@ EXEC_OPERATIONS: frozenset[str] = frozenset({
     "exec.run",
     "exec.patch_proposal",
     "exec.patch_read",
+    "exec.start",
+    "exec.status",
+    "exec.output",
+    "exec.cancel",
+    "exec.list",
 })
 WORKER_OPERATIONS: frozenset[str] = INSPECT_OPERATIONS | EXEC_OPERATIONS
 
@@ -41,6 +46,8 @@ WORKER_OPERATIONS: frozenset[str] = INSPECT_OPERATIONS | EXEC_OPERATIONS
 _OPERATION_SIDE_EFFECT: dict[str, str] = {
     "exec.run": "worktree-write",
     "exec.patch_proposal": "worktree-write",
+    "exec.start": "worktree-write",
+    "exec.cancel": "worktree-write",
 }
 
 

@@ -175,3 +175,122 @@ def test_ukendt_op_afvises_uden_at_roere_worktree(tmp_path, monkeypatch):
 def test_bwrap_indeholder_unshare_all():
     cmd = worker._build_bwrap(["true"], repo=worker.Path("/tmp"), scratch=worker.Path("/tmp"))
     assert "--unshare-all" in cmd
+
+
+class _FakePopen:
+    pid = 4242
+
+
+def _fake_start(tmp_path, monkeypatch):
+    _repo(tmp_path, monkeypatch)
+    monkeypatch.setattr(worker.subprocess, "Popen", lambda *a, **k: _FakePopen())
+    return worker._start({"principal": "external:muse"}, {"argv": ["echo", "hej"], "timeout_s": 120})
+
+
+def test_start_laver_job_mappe_og_meta(tmp_path, monkeypatch):
+    out = _fake_start(tmp_path, monkeypatch)
+    assert out["job_id"].startswith("job-")
+    assert out["status"] == "running"
+    assert out["pid"] == 4242
+    job_dir = tmp_path / "muse" / "jobs" / out["job_id"]
+    meta = json.loads((job_dir / "meta.json").read_text())
+    assert meta["argv"] == ["echo", "hej"]
+    assert meta["pid"] == 4242
+    assert meta["timeout_s"] == 120
+
+
+def test_start_afviser_ugyldigt_timeout(tmp_path, monkeypatch):
+    _repo(tmp_path, monkeypatch)
+    with pytest.raises(worker.WorkerError) as exc:
+        worker._start({"principal": "external:muse"}, {"argv": ["true"], "timeout_s": 99999})
+    assert exc.value.code == "INVALID_PARAMS"
+
+
+def test_status_running_og_done(tmp_path, monkeypatch):
+    out = _fake_start(tmp_path, monkeypatch)
+    monkeypatch.setattr(worker, "_pid_alive", lambda pid: True)
+    st = worker._status({"principal": "external:muse"}, {"job_id": out["job_id"]})
+    assert st["status"] == "running"
+
+    job_dir = tmp_path / "muse" / "jobs" / out["job_id"]
+    (job_dir / "exit.json").write_text(json.dumps({
+        "exit_code": 0, "duration_ms": 5, "finished_at": "x",
+        "timed_out": False, "cancelled": False,
+    }))
+    st2 = worker._status({"principal": "external:muse"}, {"job_id": out["job_id"]})
+    assert st2["status"] == "done"
+    assert st2["exit_code"] == 0
+
+
+def test_output_laeser_fra_offset(tmp_path, monkeypatch):
+    out = _fake_start(tmp_path, monkeypatch)
+    job_dir = tmp_path / "muse" / "jobs" / out["job_id"]
+    (job_dir / "stdout.log").write_text("hej verden\n")
+
+    o = worker._output({"principal": "external:muse"}, {
+        "job_id": out["job_id"], "offset": 0, "limit": 3,
+    })
+    assert o["data"] == "hej"
+    assert o["next_offset"] == 3
+    assert o["eof"] is False
+
+    o2 = worker._output({"principal": "external:muse"}, {
+        "job_id": out["job_id"], "offset": 3,
+    })
+    assert o2["data"].startswith(" verden")
+    assert o2["eof"] is True
+
+
+def test_cancel_draeber_og_skriver_exit(tmp_path, monkeypatch):
+    out = _fake_start(tmp_path, monkeypatch)
+    killed = []
+    monkeypatch.setattr(worker.os, "killpg", lambda pid, sig: killed.append((pid, sig)))
+    clock = {"t": 0.0}
+
+    def _mono():
+        clock["t"] += 1.0
+        return clock["t"]
+
+    monkeypatch.setattr(worker.time, "monotonic", _mono)
+
+    res = worker._cancel({"principal": "external:muse"}, {"job_id": out["job_id"]})
+    assert res["cancelled"] is True
+    assert killed and killed[0][0] == 4242
+    job_dir = tmp_path / "muse" / "jobs" / out["job_id"]
+    ex = json.loads((job_dir / "exit.json").read_text())
+    assert ex["cancelled"] is True
+
+
+def test_list_lister_jobs(tmp_path, monkeypatch):
+    out = _fake_start(tmp_path, monkeypatch)
+    res = worker._list({"principal": "external:muse"}, {})
+    assert res["count"] == 1
+    assert res["jobs"][0]["job_id"] == out["job_id"]
+
+
+def test_job_runner_skriver_logs_og_exit_json(tmp_path, monkeypatch):
+    monkeypatch.setattr(worker, "WORK_ROOT", str(tmp_path))
+    (tmp_path / "muse" / "repo").mkdir(parents=True)
+    job_dir = tmp_path / "muse" / "jobs" / "job-000000000001"
+    job_dir.mkdir(parents=True)
+    (job_dir / "meta.json").write_text(json.dumps({
+        "job_id": "job-000000000001", "principal": "external:muse",
+        "argv": ["echo", "hej"], "timeout_s": 60, "started_at": "x", "pid": 1,
+    }))
+    monkeypatch.setattr(
+        worker.subprocess, "run",
+        lambda *a, **k: subprocess.CompletedProcess(a[0], 0, stdout="hej\n", stderr=""),
+    )
+    rc = worker._job_runner(str(job_dir))
+    assert rc == 0
+    assert (job_dir / "stdout.log").read_text() == "hej\n"
+    ex = json.loads((job_dir / "exit.json").read_text())
+    assert ex["exit_code"] == 0
+    assert ex["timed_out"] is False
+
+
+def test_job_id_valideres(tmp_path, monkeypatch):
+    _repo(tmp_path, monkeypatch)
+    with pytest.raises(worker.WorkerError) as exc:
+        worker._status({"principal": "external:muse"}, {"job_id": "../etc/passwd"})
+    assert exc.value.code == "INVALID_PARAMS"

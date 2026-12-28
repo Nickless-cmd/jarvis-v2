@@ -35,10 +35,30 @@ def test_exec_patch_read_er_i_registeret():
     assert op.status == "implemented"
 
 
+def test_exec_start_status_output_cancel_list_er_i_registeret():
+    for op_id, cap, mutation in (
+        ("exec.start", "nexus.exec.start", True),
+        ("exec.status", "nexus.exec.read", False),
+        ("exec.output", "nexus.exec.read", False),
+        ("exec.cancel", "nexus.exec.cancel", True),
+        ("exec.list", "nexus.exec.read", False),
+    ):
+        op = registry.OPERATIONS.get(op_id)
+        assert op is not None, op_id
+        assert op.capability == cap
+        assert op.mutation is mutation
+        assert op.status == "implemented"
+
+
 def test_capability_gate_stemmer_med_registeret():
     assert caps.required_for_operation("exec.run") == ("nexus.exec.run", True)
     assert caps.required_for_operation("exec.patch_proposal") == ("nexus.exec.patch_proposal", True)
     assert caps.required_for_operation("exec.patch_read") == ("nexus.exec.read", False)
+    assert caps.required_for_operation("exec.start") == ("nexus.exec.start", True)
+    assert caps.required_for_operation("exec.status") == ("nexus.exec.read", False)
+    assert caps.required_for_operation("exec.output") == ("nexus.exec.read", False)
+    assert caps.required_for_operation("exec.cancel") == ("nexus.exec.cancel", True)
+    assert caps.required_for_operation("exec.list") == ("nexus.exec.read", False)
 
 
 def test_gateway_klassificerer_exec_som_worktree_write():
@@ -46,6 +66,11 @@ def test_gateway_klassificerer_exec_som_worktree_write():
     assert gateway._side_effect_for("exec.run") == "worktree-write"
     assert gateway._side_effect_for("exec.patch_proposal") == "worktree-write"
     assert gateway._side_effect_for("exec.patch_read") == "read"
+    assert gateway._side_effect_for("exec.start") == "worktree-write"
+    assert gateway._side_effect_for("exec.cancel") == "worktree-write"
+    assert gateway._side_effect_for("exec.status") == "read"
+    assert gateway._side_effect_for("exec.output") == "read"
+    assert gateway._side_effect_for("exec.list") == "read"
 
 
 def test_ukendt_operation_faar_ikke_hoejere_side_effect():
@@ -56,4 +81,5 @@ def test_ukendt_operation_faar_ikke_hoejere_side_effect():
 def test_operations_modulet_har_exec_operationerne():
     assert set(nexus_ops_exec.OPERATIONS) == {
         "exec.run", "exec.patch_proposal", "exec.patch_read",
+        "exec.start", "exec.status", "exec.output", "exec.cancel", "exec.list",
     }

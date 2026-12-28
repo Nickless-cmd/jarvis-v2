@@ -24,6 +24,8 @@ logger = logging.getLogger(__name__)
 CAP_EXEC = "nexus.exec.run"
 CAP_EXEC_READ = "nexus.exec.read"
 CAP_EXEC_PATCH = "nexus.exec.patch_proposal"
+CAP_EXEC_START = "nexus.exec.start"
+CAP_EXEC_CANCEL = "nexus.exec.cancel"
 
 _WORKER = None
 
@@ -75,6 +77,26 @@ def _op_patch_proposal(mandate: dict[str, Any] | None, params: dict[str, Any]) -
 
 def _op_patch_read(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict[str, Any]:
     return _run(mandate, "exec.patch_read", params)
+
+
+def _op_start(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict[str, Any]:
+    return _run(mandate, "exec.start", params)
+
+
+def _op_status(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict[str, Any]:
+    return _run(mandate, "exec.status", params)
+
+
+def _op_output(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict[str, Any]:
+    return _run(mandate, "exec.output", params)
+
+
+def _op_cancel(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict[str, Any]:
+    return _run(mandate, "exec.cancel", params)
+
+
+def _op_list(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict[str, Any]:
+    return _run(mandate, "exec.list", params)
 
 
 OPERATIONS: dict[str, Operation] = {
@@ -185,5 +207,168 @@ OPERATIONS: dict[str, Operation] = {
         limits={"max_output_chars": 200000},
         status="implemented",
         load=_op_patch_read,
+    ),
+    "exec.start": Operation(
+        id="exec.start",
+        version="1",
+        domain="exec",
+        summary="Start one command (argv, no shell) as a background job in the bubblewrap sandbox on Nexus",
+        capability=CAP_EXEC_START,
+        mutation=True,
+        approval="none",
+        object_boundary=(
+            "bwrap --unshare-all sandbox on Nexus; the job survives the SSH call and writes "
+            "logs under the principal's own /srv/nexus-work/<navn>/jobs/<job_id>/"
+        ),
+        service="nexus_worker_gateway.execute",
+        evidence="gateway audit line per call (worker.operation.allowed) written before delivery",
+        input_schema={
+            "type": "object",
+            "required": ["argv"],
+            "properties": {
+                "argv": {"type": "array", "items": {"type": "string"}},
+                "timeout_s": {"type": "integer", "minimum": 1, "maximum": 3600},
+            },
+            "additionalProperties": False,
+        },
+        output_schema={
+            "type": "object",
+            "properties": {
+                "job_id": {"type": "string"},
+                "status": {"type": "string"},
+                "started_at": {"type": "string"},
+                "pid": {"type": "integer"},
+                "timeout_s": {"type": "integer"},
+            },
+        },
+        limits={"max_timeout_s": 3600, "max_argv": 64, "max_jobs": 100},
+        status="implemented",
+        load=_op_start,
+    ),
+    "exec.status": Operation(
+        id="exec.status",
+        version="1",
+        domain="exec",
+        summary="Read the state of a background exec job (running, done, cancelled, lost)",
+        capability=CAP_EXEC_READ,
+        mutation=False,
+        approval="none",
+        object_boundary="the principal's own /srv/nexus-work/<navn>/jobs/<job_id>/ on Nexus",
+        service="nexus_worker_gateway.execute",
+        evidence="gateway audit line per call (worker.operation.allowed) written before delivery",
+        input_schema={
+            "type": "object",
+            "required": ["job_id"],
+            "properties": {"job_id": {"type": "string"}},
+            "additionalProperties": False,
+        },
+        output_schema={
+            "type": "object",
+            "properties": {
+                "job_id": {"type": "string"},
+                "status": {"type": "string"},
+                "exit_code": {"type": "integer"},
+                "duration_ms": {"type": "integer"},
+                "timed_out": {"type": "boolean"},
+            },
+        },
+        limits={"max_output_chars": 200000},
+        status="implemented",
+        load=_op_status,
+    ),
+    "exec.output": Operation(
+        id="exec.output",
+        version="1",
+        domain="exec",
+        summary="Read a byte range of a background exec job's stdout or stderr log",
+        capability=CAP_EXEC_READ,
+        mutation=False,
+        approval="none",
+        object_boundary="the principal's own /srv/nexus-work/<navn>/jobs/<job_id>/{stdout,stderr}.log",
+        service="nexus_worker_gateway.execute",
+        evidence="gateway audit line per call (worker.operation.allowed) written before delivery",
+        input_schema={
+            "type": "object",
+            "required": ["job_id"],
+            "properties": {
+                "job_id": {"type": "string"},
+                "stream": {"type": "string", "enum": ["stdout", "stderr"]},
+                "offset": {"type": "integer", "minimum": 0},
+                "limit": {"type": "integer", "minimum": 1},
+            },
+            "additionalProperties": False,
+        },
+        output_schema={
+            "type": "object",
+            "properties": {
+                "job_id": {"type": "string"},
+                "stream": {"type": "string"},
+                "data": {"type": "string"},
+                "offset": {"type": "integer"},
+                "next_offset": {"type": "integer"},
+                "size": {"type": "integer"},
+                "eof": {"type": "boolean"},
+                "running": {"type": "boolean"},
+            },
+        },
+        limits={"max_output_chars": 200000},
+        status="implemented",
+        load=_op_output,
+    ),
+    "exec.cancel": Operation(
+        id="exec.cancel",
+        version="1",
+        domain="exec",
+        summary="Stop a running background exec job by signalling its process group",
+        capability=CAP_EXEC_CANCEL,
+        mutation=True,
+        approval="none",
+        object_boundary="the principal's own background exec job on Nexus",
+        service="nexus_worker_gateway.execute",
+        evidence="gateway audit line per call (worker.operation.allowed) written before delivery",
+        input_schema={
+            "type": "object",
+            "required": ["job_id"],
+            "properties": {"job_id": {"type": "string"}},
+            "additionalProperties": False,
+        },
+        output_schema={
+            "type": "object",
+            "properties": {
+                "job_id": {"type": "string"},
+                "cancelled": {"type": "boolean"},
+                "status": {"type": "string"},
+            },
+        },
+        limits={"max_output_chars": 200000},
+        status="implemented",
+        load=_op_cancel,
+    ),
+    "exec.list": Operation(
+        id="exec.list",
+        version="1",
+        domain="exec",
+        summary="List the principal's background exec jobs with their state",
+        capability=CAP_EXEC_READ,
+        mutation=False,
+        approval="none",
+        object_boundary="the principal's own /srv/nexus-work/<navn>/jobs/ on Nexus",
+        service="nexus_worker_gateway.execute",
+        evidence="gateway audit line per call (worker.operation.allowed) written before delivery",
+        input_schema={
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+        output_schema={
+            "type": "object",
+            "properties": {
+                "jobs": {"type": "array", "items": {"type": "object"}},
+                "count": {"type": "integer"},
+            },
+        },
+        limits={"max_output_chars": 200000},
+        status="implemented",
+        load=_op_list,
     ),
 }

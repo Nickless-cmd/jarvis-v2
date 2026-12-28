@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23805 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23810 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -58,24 +58,24 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23805 functions/
 - [`core.services.21`](core.services.21.md) — `jarvis_ui_guard` … `malware_scan`
 - [`core.services.22`](core.services.22.md) — `markdown_structure` … `meta_learning_hypotheses`
 - [`core.services.23`](core.services.23.md) — `meta_learning_retrospective` … `nexus_inbox_changes`
-- [`core.services.24`](core.services.24.md) — `nexus_inbox_routine` … `nexus_worker_gateway`
-- [`core.services.25`](core.services.25.md) — `non_visible_fallback` … `past_context_router`
-- [`core.services.26`](core.services.26.md) — `paste_provenance` … `proactive_outbound_substrate`
-- [`core.services.27`](core.services.27.md) — `proactive_presence` … `prompt_mutation_loop`
-- [`core.services.28`](core.services.28.md) — `prompt_observer` … `push_dispatcher`
-- [`core.services.29`](core.services.29.md) — `pushback` … `relation_state_signal_tracking`
-- [`core.services.30`](core.services.30.md) — `relational_warmth` … `routine_classified_fields`
-- [`core.services.31`](core.services.31.md) — `routine_classified_model` … `run_stream_replay_store`
-- [`core.services.32`](core.services.32.md) — `run_trailing` … `selective_attention`
-- [`core.services.33`](core.services.33.md) — `selective_consolidation_daemon` … `service_principal_token`
-- [`core.services.34`](core.services.34.md) — `session_binding` … `side_tasks`
-- [`core.services.35`](core.services.35.md) — `signal_baseline` … `streaming_capability`
-- [`core.services.36`](core.services.36.md) — `structured_content_flag` … `thread_inventory`
-- [`core.services.37`](core.services.37.md) — `tick_cache` … `ui_panel_store`
-- [`core.services.38`](core.services.38.md) — `unconscious_modulation` … `visible_followup`
-- [`core.services.39`](core.services.39.md) — `visible_followup_adapter_utils` … `visible_run_segment_exit`
-- [`core.services.40`](core.services.40.md) — `visible_run_segment_settlement` … `voice_curator`
-- [`core.services.41`](core.services.41.md) — `voice_daemon` … `world_model_signal_tracking`
+- [`core.services.24`](core.services.24.md) — `nexus_inbox_routine` … `nexus_worker_binding`
+- [`core.services.25`](core.services.25.md) — `nexus_worker_gateway` … `parallel_shell_reads`
+- [`core.services.26`](core.services.26.md) — `past_context_router` … `proactive_loop_lifecycle_tracking`
+- [`core.services.27`](core.services.27.md) — `proactive_outbound_substrate` … `prompt_mode_layout`
+- [`core.services.28`](core.services.28.md) — `prompt_mutation_loop` … `published_files`
+- [`core.services.29`](core.services.29.md) — `push_dispatcher` … `relation_map`
+- [`core.services.30`](core.services.30.md) — `relation_state_signal_tracking` … `routine_classification`
+- [`core.services.31`](core.services.31.md) — `routine_classified_fields` … `run_stream_proxy`
+- [`core.services.32`](core.services.32.md) — `run_stream_replay_store` … `selected_surface_ref`
+- [`core.services.33`](core.services.33.md) — `selective_attention` … `sensory_source`
+- [`core.services.34`](core.services.34.md) — `service_principal_token` … `side_task_tools`
+- [`core.services.35`](core.services.35.md) — `side_tasks` … `stream_settlement`
+- [`core.services.36`](core.services.36.md) — `streaming_capability` … `thought_thread`
+- [`core.services.37`](core.services.37.md) — `thread_inventory` … `ui_catalog_version`
+- [`core.services.38`](core.services.38.md) — `ui_panel_store` … `visible_first_pass_text`
+- [`core.services.39`](core.services.39.md) — `visible_followup` … `visible_run_round_separator`
+- [`core.services.40`](core.services.40.md) — `visible_run_segment_exit` … `voice_anchor`
+- [`core.services.41`](core.services.41.md) — `voice_curator` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tail_procedural`

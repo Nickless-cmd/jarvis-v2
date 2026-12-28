@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-28T16:35:59.058062+00:00",
+  "generated_at": "2026-12-28T16:49:43.479246+00:00",
   "hard": [],
   "soft": [
     {
@@ -225,6 +225,10 @@
     },
     {
       "kind": "requirement_missing",
+      "module": "nexus_revision_binding"
+    },
+    {
+      "kind": "requirement_missing",
       "module": "openpyxl"
     },
     {
@@ -294,6 +298,6 @@
   ],
   "counts": {
     "hard": 0,
-    "soft": 70
+    "soft": 71
   }
 }

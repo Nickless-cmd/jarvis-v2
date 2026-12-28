@@ -428,33 +428,33 @@ _Nexus §13 Test Execution — asynchronous, allowlisted pytest jobs._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_principal` | `(mandate, capability)` | Verified principal, and defence in depth on the capability. | [src](../../../core/services/nexus_ops_tests.py#L94) |
-| function | `_authorised_target` | `(raw)` | Return (repo-relative file, optional ::node selector) or refuse. | [src](../../../core/services/nexus_ops_tests.py#L110) |
-| function | `_job_dir` | `(job_id)` | — | [src](../../../core/services/nexus_ops_tests.py#L135) |
-| function | `_read_meta` | `(job_id)` | — | [src](../../../core/services/nexus_ops_tests.py#L141) |
-| function | `_write_meta` | `(job_id, meta)` | — | [src](../../../core/services/nexus_ops_tests.py#L149) |
-| function | `_own_job` | `(mandate, capability, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L156) |
-| function | `_pid_alive` | `(pid)` | — | [src](../../../core/services/nexus_ops_tests.py#L166) |
-| function | `_refresh` | `(job_id, meta)` | A 'running' job whose process is gone and never recorded an exit is 'lost'. | [src](../../../core/services/nexus_ops_tests.py#L176) |
-| function | `_public` | `(meta)` | — | [src](../../../core/services/nexus_ops_tests.py#L186) |
-| function | `_git` | `(*args)` | — | [src](../../../core/services/nexus_ops_tests.py#L193) |
-| function | `_revision` | `()` | — | [src](../../../core/services/nexus_ops_tests.py#L199) |
-| function | `_argv` | `(target, node, junit)` | — | [src](../../../core/services/nexus_ops_tests.py#L209) |
-| function | `_spawn` | `(argv, job_dir, out, err)` | Start jobbet i bwrap-sandboxen (genbrug af ``agent_sandbox``, samme moenster som ``workspace.run``). | [src](../../../core/services/nexus_ops_tests.py#L220) |
-| function | `_watch` | `(job_id, proc, timeout_s)` | — | [src](../../../core/services/nexus_ops_tests.py#L240) |
-| function | `_kill_group` | `(proc)` | — | [src](../../../core/services/nexus_ops_tests.py#L258) |
-| function | `_test_list` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L268) |
-| function | `_test_run` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L281) |
-| function | `_safe_principal` | `(job_id)` | — | [src](../../../core/services/nexus_ops_tests.py#L318) |
-| function | `_test_status` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L325) |
-| function | `_tail` | `(path)` | — | [src](../../../core/services/nexus_ops_tests.py#L330) |
-| function | `_test_output` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L340) |
-| function | `_test_artifact` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L348) |
-| function | `_test_history` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L361) |
-| function | `_test_cancel` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L381) |
-| function | `_op` | `(operation_id, summary, capability, mutation, *, boundary, service, evidence, params, load)` | — | [src](../../../core/services/nexus_ops_tests.py#L403) |
-| function | `_build_operations` | `()` | — | [src](../../../core/services/nexus_ops_tests.py#L417) |
-| function | `build_operations` | `()` | — | [src](../../../core/services/nexus_ops_tests.py#L454) |
+| function | `_principal` | `(mandate, capability)` | Verified principal, and defence in depth on the capability. | [src](../../../core/services/nexus_ops_tests.py#L95) |
+| function | `_authorised_target` | `(raw)` | Return (repo-relative file, optional ::node selector) or refuse. | [src](../../../core/services/nexus_ops_tests.py#L111) |
+| function | `_job_dir` | `(job_id)` | — | [src](../../../core/services/nexus_ops_tests.py#L136) |
+| function | `_read_meta` | `(job_id)` | — | [src](../../../core/services/nexus_ops_tests.py#L142) |
+| function | `_write_meta` | `(job_id, meta)` | — | [src](../../../core/services/nexus_ops_tests.py#L150) |
+| function | `_own_job` | `(mandate, capability, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L157) |
+| function | `_pid_alive` | `(pid)` | — | [src](../../../core/services/nexus_ops_tests.py#L167) |
+| function | `_refresh` | `(job_id, meta)` | A 'running' job whose process is gone and never recorded an exit is 'lost'. | [src](../../../core/services/nexus_ops_tests.py#L177) |
+| function | `_public` | `(meta)` | — | [src](../../../core/services/nexus_ops_tests.py#L187) |
+| function | `_git` | `(*args)` | — | [src](../../../core/services/nexus_ops_tests.py#L194) |
+| function | `_revision` | `()` | — | [src](../../../core/services/nexus_ops_tests.py#L200) |
+| function | `_argv` | `(target, node, junit)` | — | [src](../../../core/services/nexus_ops_tests.py#L212) |
+| function | `_spawn` | `(argv, job_dir, out, err)` | Start jobbet i bwrap-sandboxen (genbrug af ``agent_sandbox``, samme moenster som ``workspace.run``). | [src](../../../core/services/nexus_ops_tests.py#L223) |
+| function | `_watch` | `(job_id, proc, timeout_s)` | — | [src](../../../core/services/nexus_ops_tests.py#L243) |
+| function | `_kill_group` | `(proc)` | — | [src](../../../core/services/nexus_ops_tests.py#L261) |
+| function | `_test_list` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L271) |
+| function | `_test_run` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L284) |
+| function | `_safe_principal` | `(job_id)` | — | [src](../../../core/services/nexus_ops_tests.py#L330) |
+| function | `_test_status` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L337) |
+| function | `_tail` | `(path)` | — | [src](../../../core/services/nexus_ops_tests.py#L342) |
+| function | `_test_output` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L352) |
+| function | `_test_artifact` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L360) |
+| function | `_test_history` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L373) |
+| function | `_test_cancel` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L393) |
+| function | `_op` | `(operation_id, summary, capability, mutation, *, boundary, service, evidence, params, load)` | — | [src](../../../core/services/nexus_ops_tests.py#L415) |
+| function | `_build_operations` | `()` | — | [src](../../../core/services/nexus_ops_tests.py#L429) |
+| function | `build_operations` | `()` | — | [src](../../../core/services/nexus_ops_tests.py#L468) |
 
 ## `core/services/nexus_ops_workspace.py`
 _Isolated Nexus workspace operations (§14 Isoleret ChatGPT Workspace)._
@@ -547,39 +547,40 @@ _Exec-worker på Nexus for agent-principaler (muse, finch, chatgpt)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `WorkerError` | `` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L66) |
-| method | `WorkerError.__init__` | `(self, code, reason=…)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L67) |
-| function | `_bwrap` | `()` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L73) |
-| function | `_argv_from_params` | `(params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L80) |
-| function | `_principal` | `(session)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L96) |
-| function | `_work_name` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L112) |
-| function | `_repo_root` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L119) |
-| function | `_scratch_root` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L123) |
-| function | `_proposals_root` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L127) |
-| function | `_build_bwrap` | `(argv, *, repo, scratch)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L131) |
-| function | `_prepare_worktree` | `(session)` | Validér principalens worktree og returnér (repo, scratch). | [src](../../../core/services/nexus_principal_exec_worker.py#L158) |
-| function | `_git` | `(repo, scratch, args)` | Kør git mod /repo inde i sandkassen — workeren læser aldrig repoet udenfor bwrap. | [src](../../../core/services/nexus_principal_exec_worker.py#L172) |
-| function | `_text_param` | `(params, key, *, max_len)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L183) |
-| function | `_changed_paths` | `(diff_text)` | Udled de berørte stier fra diff-teksten (b-siden), dedupliceret og afgrænset. | [src](../../../core/services/nexus_principal_exec_worker.py#L192) |
-| function | `_run` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L207) |
-| function | `_patch_proposal` | `(session, params)` | Gem en version-bundet diff som artefakt under principalens proposals-mappe. | [src](../../../core/services/nexus_principal_exec_worker.py#L249) |
-| function | `_patch_read` | `(session, params)` | Læs en gemt proposal tilbage fra principalens proposals-mappe. | [src](../../../core/services/nexus_principal_exec_worker.py#L329) |
-| function | `_jobs_root` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L354) |
-| function | `_job_dir` | `(principal, job_id)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L358) |
-| function | `_pid_alive` | `(pid)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L364) |
-| function | `_job_meta` | `(job_dir)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L376) |
-| function | `_truncated_marker` | `(job_dir)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L383) |
-| function | `_mark_truncated` | `(job_dir)` | Sæt en synlig markør mens jobbet lever — exit.json findes først ved afslutning. | [src](../../../core/services/nexus_principal_exec_worker.py#L387) |
-| function | `_output_truncated` | `(job_dir)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L395) |
-| function | `_job_status` | `(job_dir, meta)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L405) |
-| function | `_start` | `(session, params)` | Start én argv i sandkassen som et baggrundsjob og returnér straks. | [src](../../../core/services/nexus_principal_exec_worker.py#L434) |
-| function | `_status` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L487) |
-| function | `_output` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L496) |
-| function | `_cancel` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L542) |
-| function | `_list` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L581) |
-| function | `_pump` | `(stream, dst_path, truncated)` | Skriv barnets output til logfilen mens jobbet kører, højst MAX_JOB_LOG_BYTES. | [src](../../../core/services/nexus_principal_exec_worker.py#L604) |
-| function | `_job_runner` | `(job_dir_raw)` | Intern runner: kører ét job i sandkassen og skriver exit.json. | [src](../../../core/services/nexus_principal_exec_worker.py#L634) |
-| function | `main` | `(argv=…)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L700) |
+| class | `WorkerError` | `` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L71) |
+| method | `WorkerError.__init__` | `(self, code, reason=…)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L72) |
+| function | `_bwrap` | `()` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L78) |
+| function | `_argv_from_params` | `(params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L85) |
+| function | `_principal` | `(session)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L101) |
+| function | `_work_name` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L117) |
+| function | `_repo_root` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L124) |
+| function | `_scratch_root` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L128) |
+| function | `_proposals_root` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L132) |
+| function | `_build_bwrap` | `(argv, *, repo, scratch)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L136) |
+| function | `_prepare_worktree` | `(session)` | Validér principalens worktree og returnér (repo, scratch). | [src](../../../core/services/nexus_principal_exec_worker.py#L163) |
+| function | `_git` | `(repo, scratch, args)` | Kør git mod /repo inde i sandkassen — workeren læser aldrig repoet udenfor bwrap. | [src](../../../core/services/nexus_principal_exec_worker.py#L177) |
+| function | `_identity` | `(repo, scratch)` | Læs worktreets commit, tree og renhed inde i sandkassen. | [src](../../../core/services/nexus_principal_exec_worker.py#L188) |
+| function | `_text_param` | `(params, key, *, max_len)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L206) |
+| function | `_changed_paths` | `(diff_text)` | Udled de berørte stier fra diff-teksten (b-siden), dedupliceret og afgrænset. | [src](../../../core/services/nexus_principal_exec_worker.py#L215) |
+| function | `_run` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L230) |
+| function | `_patch_proposal` | `(session, params)` | Gem en version-bundet diff som artefakt under principalens proposals-mappe. | [src](../../../core/services/nexus_principal_exec_worker.py#L272) |
+| function | `_patch_read` | `(session, params)` | Læs en gemt proposal tilbage fra principalens proposals-mappe. | [src](../../../core/services/nexus_principal_exec_worker.py#L352) |
+| function | `_jobs_root` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L377) |
+| function | `_job_dir` | `(principal, job_id)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L381) |
+| function | `_pid_alive` | `(pid)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L387) |
+| function | `_job_meta` | `(job_dir)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L399) |
+| function | `_truncated_marker` | `(job_dir)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L406) |
+| function | `_mark_truncated` | `(job_dir)` | Sæt en synlig markør mens jobbet lever — exit.json findes først ved afslutning. | [src](../../../core/services/nexus_principal_exec_worker.py#L410) |
+| function | `_output_truncated` | `(job_dir)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L418) |
+| function | `_job_status` | `(job_dir, meta)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L428) |
+| function | `_start` | `(session, params)` | Start én argv i sandkassen som et baggrundsjob og returnér straks. | [src](../../../core/services/nexus_principal_exec_worker.py#L464) |
+| function | `_status` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L538) |
+| function | `_output` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L547) |
+| function | `_cancel` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L593) |
+| function | `_list` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L632) |
+| function | `_pump` | `(stream, dst_path, truncated)` | Skriv barnets output til logfilen mens jobbet kører, højst MAX_JOB_LOG_BYTES. | [src](../../../core/services/nexus_principal_exec_worker.py#L655) |
+| function | `_job_runner` | `(job_dir_raw)` | Intern runner: kører ét job i sandkassen og skriver exit.json. | [src](../../../core/services/nexus_principal_exec_worker.py#L685) |
+| function | `main` | `(argv=…)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L764) |
 
 ## `core/services/nexus_response_gate.py`
 _Nexus External Response Completion Gate._
@@ -631,6 +632,17 @@ _Authoritative review store for Nexus (table `nexus_reviews` in jarvis.db)._
 | function | `get_review` | `(principal_id, review_id)` | — | [src](../../../core/services/nexus_review_store.py#L100) |
 | function | `claim_review` | `(principal_id, review_id)` | requested -> claimed. Unknown/foreign -> ReviewStoreError('not found'). | [src](../../../core/services/nexus_review_store.py#L111) |
 | function | `decide_review` | `(principal_id, review_id, decision, rationale)` | requested|claimed -> decided (a requested review is claimed implicitly). | [src](../../../core/services/nexus_review_store.py#L127) |
+
+## `core/services/nexus_revision_binding.py`
+_Fælles revisions-binding for Nexus exec- og test-operationer._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `BindingError` | `` | Revisions-bindingen afviste kaldet (samme koder i exec og test). | [src](../../../core/services/nexus_revision_binding.py#L17) |
+| method | `BindingError.__init__` | `(self, code, reason=…)` | — | [src](../../../core/services/nexus_revision_binding.py#L20) |
+| function | `parse_expected` | `(params)` | Læs og validér expected_commit/expected_tree/require_clean_tree fra params. | [src](../../../core/services/nexus_revision_binding.py#L26) |
+| function | `_matches` | `(actual, expected)` | — | [src](../../../core/services/nexus_revision_binding.py#L44) |
+| function | `verify` | `(expected, *, revision, tree, dirty)` | Afvis når det faktiske snapshot ikke matcher det forventede. | [src](../../../core/services/nexus_revision_binding.py#L48) |
 
 ## `core/services/nexus_sender_proof.py`
 _Afsender-bevis: en signatur der binder en besked til den principal der skrev den._
@@ -808,23 +820,4 @@ _Server-side binding mellem en Nexus-principal og et delegeret grant (fase 1)._
 | function | `get_binding` | `(principal)` | Slå principalens binding op — eller ``None``. Aldrig gættet fra et kald. | [src](../../../core/services/nexus_worker_binding.py#L114) |
 | function | `list_bindings` | `()` | — | [src](../../../core/services/nexus_worker_binding.py#L122) |
 | function | `revoke_binding` | `(principal, *, reason=…)` | Tilbagekald bindingen. Den slettes ikke — tidspunktet og grunden gemmes. | [src](../../../core/services/nexus_worker_binding.py#L126) |
-
-## `core/services/nexus_worker_gateway.py`
-_Gateway for Nexus worker-adgang (fase 1: inspect)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_side_effect_for` | `(operation)` | — | [src](../../../core/services/nexus_worker_gateway.py#L54) |
-| function | `_result_audit_fields` | `(result)` | Udtræk de sikre resultatfelter til audit-linjen (job-tilstand, ressourcebrug). | [src](../../../core/services/nexus_worker_gateway.py#L65) |
-| class | `GatewayError` | `` | Fail-closed afvisning med stabil kode. | [src](../../../core/services/nexus_worker_gateway.py#L88) |
-| method | `GatewayError.__init__` | `(self, code, reason=…)` | — | [src](../../../core/services/nexus_worker_gateway.py#L91) |
-| function | `_now` | `(now)` | — | [src](../../../core/services/nexus_worker_gateway.py#L97) |
-| function | `_audit_event` | `(event, **fields)` | — | [src](../../../core/services/nexus_worker_gateway.py#L101) |
-| function | `_deny` | `(event, code, reason, *, principal=…, grant_id=…, operation=…, session_id=…, host=…)` | Skriv afslaget til audit og returnér fejlen. Audit-fejl boble som AuditWriteError. | [src](../../../core/services/nexus_worker_gateway.py#L116) |
-| function | `_reset_sessions` | `()` | Kun til tests: luk alle sessioner uden audit. | [src](../../../core/services/nexus_worker_gateway.py#L141) |
-| function | `_safe_rel_path` | `(params)` | Returnér den relative sti fra params — eller afvis en eskapende sti. | [src](../../../core/services/nexus_worker_gateway.py#L147) |
-| function | `open_session` | `(principal, *, host=…, now=…)` | Åbn en session for en principal med en gyldig, server-side binding. | [src](../../../core/services/nexus_worker_gateway.py#L160) |
-| function | `execute` | `(session_id, principal, operation, params=…, *, worker=…, now=…)` | Udfør én inspect-operation efter grant-tjek og audit. Fail-closed. | [src](../../../core/services/nexus_worker_gateway.py#L243) |
-| function | `close_session` | `(session_id, principal, *, now=…)` | Luk en session. En ukendt session er en no-op der svarer lukket. | [src](../../../core/services/nexus_worker_gateway.py#L374) |
-| function | `revoke_principal` | `(principal, *, reason=…)` | Tilbagekald bindingen og luk alle principalens sessioner straks. | [src](../../../core/services/nexus_worker_gateway.py#L397) |
 

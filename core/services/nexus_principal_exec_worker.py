@@ -32,6 +32,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+try:
+    from core.services import nexus_revision_binding as binding
+except ImportError:  # standalone på Nexus: modulet ligger ved siden af workeren
+    import nexus_revision_binding as binding  # type: ignore[no-redef]
+
 MAX_ARGV = 64
 MAX_ARG_CHARS = 4000
 MAX_TIMEOUT_S = 300
@@ -178,6 +183,24 @@ def _git(repo: Path, scratch: Path, args: list[str]) -> subprocess.CompletedProc
         raise WorkerError("TIMEOUT", "git overskred 60 s") from exc
     except OSError as exc:
         raise WorkerError("SANDBOX_UNAVAILABLE", str(exc)) from exc
+
+
+def _identity(repo: Path, scratch: Path) -> dict[str, Any]:
+    """Læs worktreets commit, tree og renhed inde i sandkassen."""
+    head_proc = _git(repo, scratch, ["rev-parse", "HEAD"])
+    head = (head_proc.stdout or "").strip()
+    if head_proc.returncode != 0 or not _HEAD_RE.fullmatch(head):
+        raise WorkerError("REPO_UNAVAILABLE", "kunne ikke læse worktreets HEAD")
+    tree_proc = _git(repo, scratch, ["rev-parse", "HEAD^{tree}"])
+    tree = (tree_proc.stdout or "").strip()
+    if tree_proc.returncode != 0 or not _HEAD_RE.fullmatch(tree):
+        raise WorkerError("REPO_UNAVAILABLE", "kunne ikke læse worktreets tree")
+    diff = _git(repo, scratch, ["diff", "HEAD"]).stdout or ""
+    untracked = _git(repo, scratch, ["ls-files", "--others", "--exclude-standard"]).stdout or ""
+    dirty = bool(diff or untracked.strip())
+    digest = hashlib.sha256((diff + "\0" + untracked).encode("utf-8", "replace")).hexdigest()
+    return {"revision": head, "tree": tree, "dirty": dirty,
+            "dirty_hash": digest if dirty else None}
 
 
 def _text_param(params: dict[str, Any], key: str, *, max_len: int) -> str:
@@ -419,6 +442,9 @@ def _job_status(job_dir: Path, meta: dict[str, Any]) -> dict[str, Any]:
             "timed_out": bool(ex.get("timed_out")),
             "started_at": meta.get("started_at"),
             "output_truncated": bool(ex.get("output_truncated")),
+            "revision": ex.get("revision") or meta.get("revision"),
+            "tree": ex.get("tree") or meta.get("tree"),
+            "revision_drifted": ex.get("revision_drifted"),
         }
     pid = meta.get("pid")
     return {
@@ -428,6 +454,10 @@ def _job_status(job_dir: Path, meta: dict[str, Any]) -> dict[str, Any]:
         "pid": pid,
         "timeout_s": meta.get("timeout_s"),
         "output_truncated": _output_truncated(job_dir),
+        "revision": meta.get("revision"),
+        "tree": meta.get("tree"),
+        "dirty": meta.get("dirty"),
+        "dirty_hash": meta.get("dirty_hash"),
     }
 
 
@@ -440,8 +470,18 @@ def _start(session: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         raise WorkerError("INVALID_PARAMS", "timeout_s skal være et tal") from exc
     if timeout_s < 1 or timeout_s > MAX_JOB_TIMEOUT_S:
         raise WorkerError("INVALID_PARAMS", f"timeout_s skal være 1..{MAX_JOB_TIMEOUT_S}")
+    try:
+        expected = binding.parse_expected(params)
+    except binding.BindingError as exc:
+        raise WorkerError(exc.code, exc.reason) from exc
 
     repo, scratch = _prepare_worktree(session)
+    identity = _identity(repo, scratch)
+    try:
+        binding.verify(expected, revision=identity["revision"], tree=identity["tree"],
+                       dirty=identity["dirty"])
+    except binding.BindingError as exc:
+        raise WorkerError(exc.code, exc.reason) from exc
     principal = _principal(session)
     root = _jobs_root(principal)
     try:
@@ -459,6 +499,13 @@ def _start(session: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
             "timeout_s": timeout_s,
             "started_at": datetime.now(UTC).isoformat(),
             "pid": None,
+            "revision": identity["revision"],
+            "tree": identity["tree"],
+            "dirty": identity["dirty"],
+            "dirty_hash": identity["dirty_hash"],
+            "expected_commit": expected["expected_commit"],
+            "expected_tree": expected["expected_tree"],
+            "require_clean_tree": expected["require_clean_tree"],
         }
         (job_dir / "meta.json").write_text(
             json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8",
@@ -481,6 +528,10 @@ def _start(session: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         "started_at": meta["started_at"],
         "pid": runner.pid,
         "timeout_s": timeout_s,
+        "revision": identity["revision"],
+        "tree": identity["tree"],
+        "dirty": identity["dirty"],
+        "dirty_hash": identity["dirty_hash"],
     }
 
 
@@ -674,6 +725,16 @@ def _job_runner(job_dir_raw: str) -> int:
     for pump in pumps:
         pump.join(timeout=10)
     duration_ms = int((time.monotonic() - started) * 1000)
+    after: dict[str, Any] = {}
+    if meta.get("revision"):
+        try:
+            after = _identity(repo, scratch)
+        except WorkerError:  # worktreet kan ikke læses ved afslutning; drift kan ikke afgøres
+            after = {}
+    drifted = (
+        (after["revision"] != meta.get("revision") or after["tree"] != meta.get("tree"))
+        if after else None
+    )
     (job_dir / "exit.json").write_text(json.dumps({
         "exit_code": exit_code,
         "duration_ms": duration_ms,
@@ -681,6 +742,9 @@ def _job_runner(job_dir_raw: str) -> int:
         "timed_out": timed_out,
         "cancelled": False,
         "output_truncated": bool(truncated["flag"]),
+        "revision": after.get("revision") or meta.get("revision"),
+        "tree": after.get("tree") or meta.get("tree"),
+        "revision_drifted": drifted,
     }), encoding="utf-8")
     return 0
 

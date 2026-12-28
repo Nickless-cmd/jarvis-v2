@@ -17,17 +17,23 @@ import pytest
 from core.services import nexus_principal_exec_worker as worker
 
 
-def _fake_git(monkeypatch, *, head="a" * 40, exists=True, ancestor=True):
+def _fake_git(monkeypatch, *, head="a" * 40, exists=True, ancestor=True, tree="b" * 40, dirty=False):
     calls = []
 
     def _git(repo, scratch, args):
         calls.append(list(args))
         if args[:2] == ["rev-parse", "HEAD"]:
             return subprocess.CompletedProcess(args, 0, stdout=head + "\n", stderr="")
+        if args[:2] == ["rev-parse", "HEAD^{tree}"]:
+            return subprocess.CompletedProcess(args, 0, stdout=tree + "\n", stderr="")
         if args[:1] == ["cat-file"]:
             return subprocess.CompletedProcess(args, 0 if exists else 128, stdout="", stderr="")
         if args[:1] == ["merge-base"]:
             return subprocess.CompletedProcess(args, 0 if ancestor else 1, stdout="", stderr="")
+        if args[:2] == ["diff", "HEAD"]:
+            return subprocess.CompletedProcess(args, 0, stdout="diff" if dirty else "", stderr="")
+        if args[:1] == ["ls-files"]:
+            return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
         return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
 
     monkeypatch.setattr(worker, "_git", _git)
@@ -185,6 +191,7 @@ class _FakePopen:
 
 def _fake_start(tmp_path, monkeypatch):
     _repo(tmp_path, monkeypatch)
+    _fake_git(monkeypatch)
     monkeypatch.setattr(worker.subprocess, "Popen", lambda *a, **k: _FakePopen())
     return worker._start({"principal": "external:muse"}, {"argv": ["echo", "hej"], "timeout_s": 120})
 
@@ -451,3 +458,77 @@ def test_job_id_valideres(tmp_path, monkeypatch):
     with pytest.raises(worker.WorkerError) as exc:
         worker._status({"principal": "external:muse"}, {"job_id": "../etc/passwd"})
     assert exc.value.code == "INVALID_PARAMS"
+
+
+def test_start_afviser_forkert_commit(tmp_path, monkeypatch):
+    _repo(tmp_path, monkeypatch)
+    _fake_git(monkeypatch, head="a" * 40)
+    monkeypatch.setattr(worker.subprocess, "Popen", lambda *a, **k: _FakePopen())
+    with pytest.raises(worker.WorkerError) as exc:
+        worker._start({"principal": "external:muse"}, {
+            "argv": ["echo", "hej"], "expected_commit": "b" * 40,
+        })
+    assert exc.value.code == "REVISION_MISMATCH"
+
+
+def test_start_afviser_forkert_tree(tmp_path, monkeypatch):
+    _repo(tmp_path, monkeypatch)
+    _fake_git(monkeypatch, head="a" * 40, tree="b" * 40)
+    monkeypatch.setattr(worker.subprocess, "Popen", lambda *a, **k: _FakePopen())
+    with pytest.raises(worker.WorkerError) as exc:
+        worker._start({"principal": "external:muse"}, {
+            "argv": ["true"], "expected_tree": "c" * 40,
+        })
+    assert exc.value.code == "TREE_MISMATCH"
+
+
+def test_start_afviser_dirty_trae_naar_kraevet(tmp_path, monkeypatch):
+    _repo(tmp_path, monkeypatch)
+    _fake_git(monkeypatch, head="a" * 40, tree="b" * 40, dirty=True)
+    monkeypatch.setattr(worker.subprocess, "Popen", lambda *a, **k: _FakePopen())
+    with pytest.raises(worker.WorkerError) as exc:
+        worker._start({"principal": "external:muse"}, {
+            "argv": ["true"], "require_clean_tree": True,
+        })
+    assert exc.value.code == "DIRTY_TREE"
+
+
+def test_start_kvitterer_revision_og_tree(tmp_path, monkeypatch):
+    _repo(tmp_path, monkeypatch)
+    _fake_git(monkeypatch, head="a" * 40, tree="b" * 40)
+    monkeypatch.setattr(worker.subprocess, "Popen", lambda *a, **k: _FakePopen())
+    out = worker._start({"principal": "external:muse"}, {
+        "argv": ["true"], "expected_commit": "a" * 40,
+    })
+    assert out["revision"] == "a" * 40
+    assert out["tree"] == "b" * 40
+    meta = json.loads((tmp_path / "muse" / "jobs" / out["job_id"] / "meta.json").read_text())
+    assert meta["revision"] == "a" * 40 and meta["tree"] == "b" * 40
+
+
+def test_runner_markerer_revision_drift(tmp_path, monkeypatch):
+    monkeypatch.setattr(worker, "WORK_ROOT", str(tmp_path))
+    (tmp_path / "muse" / "repo").mkdir(parents=True)
+    job_dir = tmp_path / "muse" / "jobs" / "job-000000000004"
+    job_dir.mkdir(parents=True)
+    (job_dir / "meta.json").write_text(json.dumps({
+        "job_id": "job-000000000004", "principal": "external:muse",
+        "argv": ["echo", "hej"], "timeout_s": 60, "started_at": "x", "pid": 1,
+        "revision": "a" * 40, "tree": "b" * 40,
+    }))
+    _fake_git(monkeypatch, head="c" * 40, tree="b" * 40)
+
+    class _FakeProc:
+        returncode = 0
+
+        def __init__(self):
+            self.stdout = io.BytesIO(b"")
+            self.stderr = io.BytesIO(b"")
+
+        def wait(self, timeout=None):
+            return 0
+
+    monkeypatch.setattr(worker.subprocess, "Popen", lambda *a, **k: _FakeProc())
+    worker._job_runner(str(job_dir))
+    ex = json.loads((job_dir / "exit.json").read_text())
+    assert ex["revision_drifted"] is True

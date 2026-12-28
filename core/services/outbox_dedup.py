@@ -16,7 +16,8 @@ Tilstandsmaskine (Codex-review PR #66): en reservation er IKKE en kvittering.
   geneksekvere eller kvittere som replay.
 - ``accepted``: arbejde er holdbart koblet til posten — gyldigt run_id
   (started/attached) eller dokumenteret legacy-accept ved foerste frame
-  (``legacy_first_frame``, run kan mangle). Foerst her er replay en aerlig
+  (``legacy_first_frame`` ved positivt startbevis, run kan mangle).
+  Foerst her er replay en aerlig
   kvittering. At OPRETTE en iterator er ikke accept: en async-generator
   har ikke koert foer foerste iteration.
 - ``terminal``: proven terminal uden run (override/guard/skip-reply).
@@ -77,7 +78,7 @@ def _gyldig_terminal(run_id: str, outcome: str) -> bool:
     if outcome.startswith("reply_skipped:"):
         grund = outcome.split(":", 1)[1]
         return bool(grund) and all(
-            c.isalnum() or c in "_.:-" for c in grund)
+            (c.isascii() and c.isalnum()) or c in "_.:-" for c in grund)
     return False
 
 
@@ -305,22 +306,65 @@ def terminal_uden_run(principal: str, client_message_id: str,
                      run_id="", outcome=outcome, message_id=message_id)
 
 
+def _frame_beviser_start(frame, forventet_run_id: str = "") -> bool:
+    """Positivt bevis for arbejdsstart i en legacy SSE-frame.
+
+    Kun to former beviser start: ``run``/started med gyldigt run-id
+    (bundet til det verificerede run-id, naar kalderen har et) og
+    ``research_started`` med gyldigt research-run-id. Alt andet —
+    error, done/failed, heartbeat, delta, ukendt eller malformet —
+    beviser intet: en modelafvisning foer run (error -> done failed)
+    maa aldrig blive til legacy-accept.
+    """
+    if not isinstance(frame, str):
+        return False
+    for blok in frame.split("\n\n"):
+        event = ""
+        data_linjer = []
+        for linje in blok.splitlines():
+            if linje.startswith("event:"):
+                event = linje[6:].strip()
+            elif linje.startswith("data:"):
+                data_linjer.append(linje[5:].strip())
+        if not event or not data_linjer:
+            continue
+        try:
+            data = json.loads("\n".join(data_linjer))
+        except ValueError:
+            continue
+        if not isinstance(data, dict):
+            continue
+        if event == "run" and data.get("type") == "run" \
+                and data.get("status") == "started":
+            frame_run = data.get("run_id")
+            if not _gyldig_id(frame_run):
+                continue
+            if forventet_run_id and frame_run != forventet_run_id:
+                continue
+            return True
+        if event == "research_started" \
+                and _gyldig_id(data.get("research_run_id")):
+            return True
+    return False
+
+
 async def accepter_ved_foerste_frame(iterator, principal: str,
                                      client_message_id: str, *,
                                      run_id: str = "",
                                      message_id: str = ""):
-    """Legacy-accept foerst ved foerste virkning.
+    """Legacy-accept foerst ved positivt bevis for arbejdsstart.
 
-    At oprette iteratoren (``stream_research_run`` er en async-generator,
-    ``start_visible_run`` returnerer en u-itereret stroem) beviser intet:
-    crasher processen foer foerste iteration, har arbejdet aldrig koert.
-    Derfor registreres accepten foerst naar den foerste frame faktisk
-    er produceret — og foer den gives videre nedstroems. En tom eller
-    fejlende iterator accepterer aldrig; posten forbliver ukendt.
+    At oprette iteratoren beviser intet, og det goer den foerste frame
+    heller ikke i sig selv: ``start_visible_run`` kan afvise modellen
+    foer noget run med error -> done/failed (Codex-modproeve PR #66).
+    Accept registreres foerst naar en frame positivt beviser start
+    (run/started eller research_started) — og foer den gives videre
+    nedstroems. Fejl foer start, tom eller fejlende iterator
+    accepterer aldrig; posten forbliver ukendt ved retry.
     """
     accepteret = False
     async for frame in iterator:
-        if not accepteret:
+        if not accepteret and _frame_beviser_start(frame, run_id):
             try:
                 accepter(principal, client_message_id, run_id=run_id,
                          outcome="legacy_first_frame", message_id=message_id)

@@ -151,7 +151,8 @@ def test_legacy_accept_foerst_ved_foerste_frame(dedup_db):
     outbox_dedup.registrer_besked("bjorn", "outbox-1", "msg-1")
 
     async def kilde():
-        yield "frame-1"
+        yield ('event: run\ndata: {"type": "run", "run_id": "run-1",'
+               ' "status": "started"}\n\n')
         yield "frame-2"
 
     async def koer():
@@ -162,7 +163,7 @@ def test_legacy_accept_foerst_ved_foerste_frame(dedup_db):
         r = outbox_dedup.reserver("bjorn", "outbox-1", "s1", "hej", [])
         assert r["status"] == "ukendt" and r["state"] == "appended"
         frames = [f async for f in it]
-        assert frames == ["frame-1", "frame-2"]
+        assert frames[0].startswith("event: run") and frames[1] == "frame-2"
 
     asyncio.run(koer())
     db_core.close_pooled_connection()
@@ -198,3 +199,70 @@ def test_legacy_tom_eller_fejlende_iterator_accepterer_aldrig(dedup_db):
         assert asyncio.run(koer()) == []
         r = outbox_dedup.reserver("bjorn", navn, "s1", "hej", [])
         assert r["status"] == "ukendt" and r["state"] == "appended"
+
+
+def test_legacy_error_done_failed_foer_start_accepterer_aldrig(dedup_db):
+    # Codex-modproeve PR #66 abe6ba966: modelafvisning foer noget run
+    # giver error -> done/failed. Det er ikke arbejdsstart, saa posten
+    # forbliver ukendt — ingen replay, ingen mobilkvittering.
+    import asyncio
+
+    async def afvist():
+        yield ('event: error\ndata: {"type": "error",'
+               ' "error": "ukendt model"}\n\n')
+        yield 'event: done\ndata: {"type": "done", "status": "failed"}\n\n'
+
+    outbox_dedup.reserver("bjorn", "outbox-1", "s1", "hej", [])
+    outbox_dedup.registrer_besked("bjorn", "outbox-1", "msg-1")
+    frames = asyncio.run(_saml(outbox_dedup.accepter_ved_foerste_frame(
+        afvist(), "bjorn", "outbox-1", message_id="msg-1")))
+    assert len(frames) == 2
+    db_core.close_pooled_connection()
+    r = outbox_dedup.reserver("bjorn", "outbox-1", "s1", "hej", [])
+    assert r["status"] == "ukendt" and r["state"] == "appended"
+    assert r["outcome"] == "" and r["run_id"] == ""
+
+
+def test_legacy_positivt_startbevis_varianter(dedup_db):
+    # Positiv kontrol: research_started accepterer; run/started med
+    # forkert run-id mod verificeret binding accepterer ikke, men den
+    # rigtige frame bagefter goer.
+    import asyncio
+
+    async def research():
+        yield ('event: research_started\ndata: '
+               '{"research_run_id": "res-1", "tier": "inline"}\n\n')
+
+    async def forkert_saa_rigtig():
+        yield ('event: run\ndata: {"type": "run", "run_id": "anden",'
+               ' "status": "started"}\n\n')
+        yield ('event: run\ndata: {"type": "run", "run_id": "run-9",'
+               ' "status": "started"}\n\n')
+
+    outbox_dedup.reserver("bjorn", "res", "s1", "hej", [])
+    outbox_dedup.registrer_besked("bjorn", "res", "msg-1")
+    asyncio.run(_saml(outbox_dedup.accepter_ved_foerste_frame(
+        research(), "bjorn", "res", message_id="msg-1")))
+    r = outbox_dedup.reserver("bjorn", "res", "s1", "hej", [])
+    assert r["status"] == "replay" and r["outcome"] == "legacy_first_frame"
+
+    outbox_dedup.reserver("bjorn", "bind", "s1", "hej", [])
+    outbox_dedup.registrer_besked("bjorn", "bind", "msg-2")
+    asyncio.run(_saml(outbox_dedup.accepter_ved_foerste_frame(
+        forkert_saa_rigtig(), "bjorn", "bind",
+        run_id="run-9", message_id="msg-2")))
+    r = outbox_dedup.reserver("bjorn", "bind", "s1", "hej", [])
+    assert r["status"] == "replay" and r["run_id"] == "run-9"
+
+
+def test_reply_skipped_grund_er_ascii_som_mobilen(dedup_db):
+    outbox_dedup.reserver("bjorn", "outbox-1", "s1", "tak", [])
+    outbox_dedup.registrer_besked("bjorn", "outbox-1", "msg-1")
+    assert outbox_dedup.terminal_uden_run(
+        "bjorn", "outbox-1", "reply_skipped:tak\u00f8") is False
+    r = outbox_dedup.reserver("bjorn", "outbox-1", "s1", "tak", [])
+    assert r["status"] == "ukendt"
+
+
+async def _saml(iterator):
+    return [f async for f in iterator]

@@ -122,12 +122,27 @@ incident-livscyklus.
 
 ---
 
-## 5. Beslutninger til Bjørn
+## 5. Beslutninger — taget 28/12 (Bjørn: «beslutningerne er dine»)
 
-1. **Prioritet:** skal Spec v1 over Contextual Intelligence-mandatet (til 2/1)?
-2. **«Send til Jarvis»-flade:** skal den være i fase 1, eller kan `publish`-API'et bruges først?
-3. **Dæmon-inventar:** read-only tabel først (fase 1), eller skal supervisor-adapteren med i samme fase?
-4. **Ejer-grænse:** hvem må modtage `central`-poster — kun Bjørn, eller også medlems-workspaces?
+1. **Prioritet:** Contextual Intelligence-mandatet (til 2/1) bevares som primært.
+   Spec v1 fase 0–1 er read-only kortlægning + kontraktdesign og kræver hverken
+   deploy, produktion, flag eller nye modelkørsler — det rum spærrer mandatet ikke.
+   Ingen wiring i drift før 2/1 eller Bjørns ord.
+2. **«Send til Jarvis»-flade:** nej i fase 1. `publish`-API'et bruges først
+   (findes og er verificeret — 5 poster i nat). Fladen kommer i fase 2+.
+3. **Dæmon-inventar:** read-only tabel først (fase 1). Supervisor-adapteren
+   kommer i fase 2 — den kan ikke bygges oven på et inventar der ikke findes.
+4. **Ejer-grænse:** kun owner (Bjørn) i fase 1. Medlems-workspaces ikke.
+   Uafklarede poster routes ikke automatisk — de bliver liggende med deres ejer
+   uden gæt. Udvidelse kræver et konkret behov og Bjørns ord (adgangsgrænse).
+
+### Fase 1 — designkrav (GPT's input, taget til efterretning)
+
+- Skelne mellem planlagt, hændelsesdrevet og langvarigt arbejde.
+- For hver tjeneste: uafhængig kilde til forventet arbejde, dens friskhed,
+  hvornår stilhed er legitim, forfald, sidste reelle fremdrift, bevis fra destinationen.
+- Skelne mellem tom kø, manglende måledata og forsinket arbejde.
+- Afprøv først i skyggetilstand med morgenbrief og Nexus-indbakke.
 
 ---
 

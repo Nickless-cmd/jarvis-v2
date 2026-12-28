@@ -34,6 +34,7 @@ interface StreamContextValue {
     message: string,
     opts?: {
       onAccepted?: () => void
+      clientMessageId?: string
       onRejected?: (error: Error) => void
       model?: string
       providerChoice?: string
@@ -442,7 +443,8 @@ export function StreamProvider({ children }: { children: ReactNode }) {
             model: opts?.model,
             providerChoice: opts?.providerChoice,
             researchMode: opts?.researchMode,
-            attachmentIds: opts?.attachmentIds
+            attachmentIds: opts?.attachmentIds,
+            clientMessageId: opts?.clientMessageId
           },
           { ...handlers,
             ...(ack ? { onRenderOffer: (offer: unknown) => ack.offer(offer) } : {}),

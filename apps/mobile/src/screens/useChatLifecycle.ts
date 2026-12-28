@@ -5,7 +5,7 @@ import { cancelRunById, denyTool, getActiveRunSnapshot, getModelOptions, whoami 
 import { loadLastSession, saveLastSession } from '../lib/sessionStore'
 import { clearRunInProgressNotification, handleNotificationAction } from '../lib/push'
 import { loadBatterySaver } from '../lib/batteryPrefs'
-import { flushOutbox, loadOutbox, type OutboxItem } from '../lib/offlineOutbox'
+import { flushOutbox, loadOutbox, outboxScope, type OutboxItem } from '../lib/offlineOutbox'
 import { intentFromPushData, type MobileIntent } from '../lib/deepLink'
 import { livesInHousehold } from '../lib/household'
 import type { ApiConfig } from '../lib/types'
@@ -90,11 +90,11 @@ export function useChatLifecycle({
 
   useEffect(() => {
     let cancelled = false
-    const refresh = () => { void loadOutbox().then((items) => { if (!cancelled) setOutboxCount(items.length) }) }
+    const refresh = () => { if (!config) { setOutboxCount(0); return } void loadOutbox(outboxScope(config)).then((items) => { if (!cancelled) setOutboxCount(items.length) }) }
     refresh()
     const id = setInterval(refresh, 5000)
     return () => { cancelled = true; clearInterval(id) }
-  }, [])
+  }, [config])
 
   useEffect(() => {
     if (!config || connectivity !== 'connected') return
@@ -114,6 +114,7 @@ export function useChatLifecycle({
             ...item.controls,
             attachmentIds: item.attachmentIds,
             attachmentBlocks: item.attachmentBlocks,
+            clientMessageId: item.id,
             onAccepted: () => { clearTimeout(timer); resolve() },
             onRejected: (error) => { clearTimeout(timer); reject(error) },
           })
@@ -131,7 +132,7 @@ export function useChatLifecycle({
       }
     }
     const flush = async () => {
-      const resultat = await flushOutbox(lever, () => cancelled)
+      const resultat = await flushOutbox(outboxScope(config), lever, () => cancelled)
       if (!cancelled) setOutboxCount(resultat.tilbage)
     }
     void flush()

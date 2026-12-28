@@ -796,6 +796,9 @@ class ChatStreamRequest(BaseModel):
     local_tool_exec: bool = False
     # Brugerens aktivt valgte flade (kompakt reference; serververificeres, aldrig DOM).
     selected_surface: dict | None = None
+    # Stabil idempotens-noegle fra mobilens offline-koe (postens id).
+    # Tom = almindelig direkte afsendelse uden dedup, som foer.
+    client_message_id: str = ""
 
 
 from .chat_provider_routes import (

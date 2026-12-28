@@ -1,7 +1,33 @@
 import * as SecureStore from 'expo-secure-store'
 import type { PersistedBlock } from './persistedBlocks'
 
-const OUTBOX_KEY = 'jarvis.mobile.offlineOutbox'
+const LEGACY_OUTBOX_KEY = 'jarvis.mobile.offlineOutbox'
+
+// Koen er bundet til konto + backend. Foer laa alle konti i samme koe: et
+// kontoskift kunne sende den forrige kontos beskeder/godkendelser med den
+// nye kontos token. Scope er aldrig raa token i noeglen — kun fingerprint.
+function hashText(value: string): string {
+  let h1 = 0x811c9dc5
+  let h2 = 0x01000193
+  for (let i = 0; i < value.length; i++) {
+    const c = value.charCodeAt(i)
+    h1 = Math.imul(h1 ^ c, 0x01000193)
+    h2 = Math.imul(h2 + c, 0x85ebca6b)
+  }
+  return `${(h1 >>> 0).toString(16)}-${(h2 >>> 0).toString(16)}-${value.length}`
+}
+
+export function outboxScope(config: { apiBaseUrl: string; localUserId?: string; authToken?: string }): string {
+  let backend = config.apiBaseUrl
+  try { backend = new URL(config.apiBaseUrl).origin } catch { /* raa vaerdi som scope */ }
+  const account = config.localUserId || `token:${hashText(config.authToken || '')}`
+  return `${backend}\0${account}`
+}
+
+function outboxKey(scope: string): string {
+  if (!scope) throw new Error('Outbox mangler konto-scope')
+  return `${LEGACY_OUTBOX_KEY}.${hashText(scope)}`
+}
 
 export interface OutboxTurnControls {
   model?: string
@@ -89,8 +115,15 @@ function serialiser<T>(op: () => Promise<T>): Promise<T> {
   return resultat
 }
 
-async function saveOutbox(items: OutboxItem[]): Promise<void> {
-  await SecureStore.setItemAsync(OUTBOX_KEY, JSON.stringify(items))
+async function saveOutbox(scope: string, items: OutboxItem[]): Promise<void> {
+  await SecureStore.setItemAsync(outboxKey(scope), JSON.stringify(items))
+}
+
+async function karantaene(key: string, raw: string): Promise<void> {
+  // Bevar det korrupte/ukendte indhold urort i karantaene i stedet for at
+  // overskrive det. Fail-closed: kalderen afviser, intet leveres.
+  const existing = await SecureStore.getItemAsync(`${key}.karantaene`).catch(() => null)
+  if (existing !== raw) await SecureStore.setItemAsync(`${key}.karantaene`, raw)
 }
 
 /**
@@ -102,20 +135,36 @@ async function saveOutbox(items: OutboxItem[]): Promise<void> {
  * skrivningen i stedet for at slette tavst. Korrupt JSON er derimod kendt
  * ubrugeligt indhold og behandles som tom koe, som foer.
  */
-async function laesOutbox(): Promise<OutboxItem[]> {
-  const raw = await SecureStore.getItemAsync(OUTBOX_KEY)
-  if (!raw) return []
-  try {
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed.filter(validItem) : []
-  } catch {
+async function laesOutbox(scope: string): Promise<OutboxItem[]> {
+  const key = outboxKey(scope)
+  const raw = await SecureStore.getItemAsync(key)
+  if (!raw) {
+    // Gammel uscopet koe: ejeren er ukendt, saa den maa ALDRIG leveres med
+    // den aktuelle konto. Flyt til karantaene (bevaret, ikke slettet tavst).
+    const legacy = await SecureStore.getItemAsync(LEGACY_OUTBOX_KEY)
+    if (legacy) {
+      await karantaene(LEGACY_OUTBOX_KEY, legacy)
+      await SecureStore.deleteItemAsync(LEGACY_OUTBOX_KEY)
+    }
     return []
   }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    await karantaene(key, raw)
+    throw new Error('Offline-koeen er korrupt og sat i karantaene. Intet er sendt.')
+  }
+  if (!Array.isArray(parsed)) {
+    await karantaene(key, raw)
+    throw new Error('Offline-koeen er korrupt og sat i karantaene. Intet er sendt.')
+  }
+  return parsed.filter(validItem)
 }
 
-export async function loadOutbox(): Promise<OutboxItem[]> {
+export async function loadOutbox(scope: string): Promise<OutboxItem[]> {
   try {
-    return await laesOutbox()
+    return await laesOutbox(scope)
   } catch {
     // Kun til visning (taeller): ukendt vises som tom, men der skrives
     // aldrig paa grundlag af den her.
@@ -123,7 +172,7 @@ export async function loadOutbox(): Promise<OutboxItem[]> {
   }
 }
 
-export function enqueueOutboxItem(input: NewOutboxItem): Promise<OutboxItem> {
+export function enqueueOutboxItem(scope: string, input: NewOutboxItem): Promise<OutboxItem> {
   return serialiser(async () => {
     const item = {
       ...input,
@@ -131,28 +180,29 @@ export function enqueueOutboxItem(input: NewOutboxItem): Promise<OutboxItem> {
       createdAt: new Date().toISOString(),
       attempts: 0
     } as OutboxItem
-    await saveOutbox([...(await laesOutbox()), item])
+    await saveOutbox(scope, [...(await laesOutbox(scope)), item])
     return item
   })
 }
 
-export function removeOutboxItem(id: string): Promise<void> {
+export function removeOutboxItem(scope: string, id: string): Promise<void> {
   return serialiser(async () => {
-    await saveOutbox((await laesOutbox()).filter((item) => item.id !== id))
+    await saveOutbox(scope, (await laesOutbox(scope)).filter((item) => item.id !== id))
   })
 }
 
-export function markOutboxFailed(id: string, error: string): Promise<void> {
+export function markOutboxFailed(scope: string, id: string, error: string): Promise<void> {
   return serialiser(async () => {
-    await saveOutbox((await laesOutbox()).map((item) => (
+    await saveOutbox(scope, (await laesOutbox(scope)).map((item) => (
       item.id === id ? { ...item, attempts: item.attempts + 1, lastError: error } : item
     )))
   })
 }
 
-export function clearOutbox(): Promise<void> {
+export function clearOutbox(scope: string): Promise<void> {
   return serialiser(async () => {
-    await SecureStore.deleteItemAsync(OUTBOX_KEY)
+    await SecureStore.deleteItemAsync(outboxKey(scope))
+    await SecureStore.deleteItemAsync(`${outboxKey(scope)}.karantaene`)
   })
 }
 
@@ -180,12 +230,13 @@ export interface FlushResultat {
 let flushKaede: Promise<unknown> = Promise.resolve()
 
 export function flushOutbox(
+  scope: string,
   lever: (item: OutboxItem) => Promise<void>,
   erAfbrydt: () => boolean = () => false,
 ): Promise<FlushResultat> {
   const koer = async (): Promise<FlushResultat> => {
     let leveret = 0
-    for (const item of await laesOutbox()) {
+    for (const item of await laesOutbox(scope)) {
       if (erAfbrydt()) break
       try {
         await lever(item)
@@ -194,13 +245,13 @@ export function flushOutbox(
         // den ikke gentages i samme forloeb. Om serveren naaede at tage
         // imod den foer kvitteringen forsvandt, kan klienten ikke vide —
         // ende-til-ende idempotens kraever server-dedup paa postens id.
-        await markOutboxFailed(item.id, e instanceof Error ? e.message : 'Kunne ikke sende')
-        return { leveret, fejletId: item.id, tilbage: (await laesOutbox()).length }
+        await markOutboxFailed(scope, item.id, e instanceof Error ? e.message : 'Kunne ikke sende')
+        return { leveret, fejletId: item.id, tilbage: (await laesOutbox(scope)).length }
       }
-      await removeOutboxItem(item.id)
+      await removeOutboxItem(scope, item.id)
       leveret += 1
     }
-    return { leveret, fejletId: null, tilbage: (await laesOutbox()).length }
+    return { leveret, fejletId: null, tilbage: (await laesOutbox(scope)).length }
   }
   const resultat = flushKaede.then(koer, koer)
   flushKaede = resultat.catch(() => undefined)

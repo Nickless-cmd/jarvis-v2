@@ -31,7 +31,7 @@ import { getOrCreateDeviceIdentity } from '../lib/deviceIdentity'
 import { sensorRowsFromState } from '../lib/sensorPrivacy'
 import { summarizeDevices, type DevicePresenceRow } from '../lib/devicePresenceView'
 import { buildSettingsHealthTiles } from '../lib/settingsHealth'
-import { loadOutbox } from '../lib/offlineOutbox'
+import { loadOutbox , outboxScope } from '../lib/offlineOutbox'
 import { NotificationsSection } from '../components/NotificationsSection'
 import { AppearanceSection } from '../components/AppearanceSection'
 import { LanguageSection } from '../components/LanguageSection'
@@ -127,7 +127,7 @@ export function SettingsScreen({ onClose }: { onClose?: () => void }) {
   useEffect(() => { void loadBatterySaver().then(setBatterySaver) }, [])
   useEffect(() => { void loadFullThinking().then(setFullThinking) }, [])
   useEffect(() => { void loadCameraPrefs().then((prefs) => setCameraShutterSound(prefs.shutterSound)) }, [])
-  useEffect(() => { void loadOutbox().then((items) => setOutboxCount(items.length)) }, [])
+  useEffect(() => { if (config) void loadOutbox(outboxScope(config)).then((items) => setOutboxCount(items.length)) }, [config])
   useEffect(() => {
     if (!config) return
     let levende = true

@@ -587,6 +587,35 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
     except Exception as exc:
         logger.warning("paste-proveniens blev ikke skrevet: %s", exc)
 
+    # Server-dedup for offline-koeen: reservationen sker FOER append/run,
+    # saa en retry efter tabt kvittering aldrig sender beskeden to gange.
+    _dedup_id = (getattr(request, "client_message_id", "") or "").strip()
+    if _dedup_id:
+        if len(_dedup_id) > 200 or not _uid:
+            raise HTTPException(status_code=400, detail="client_message_id ugyldig")
+        from core.services.outbox_dedup import reserver as _dedup_reserver
+        _dedup = _dedup_reserver(_uid, _dedup_id, session_id,
+                                 request.message, request.attachment_ids)
+        if _dedup["status"] in ("konflikt", "karantaene"):
+            raise HTTPException(
+                status_code=409,
+                detail="client_message_id allerede brugt med andet indhold eller udloebet",
+            )
+        if _dedup["status"] == "pending":
+            raise HTTPException(
+                status_code=409,
+                detail="client_message_id er allerede under behandling; proev igen senere",
+            )
+        if _dedup["status"] == "replay":
+            # Oprindelig kvittering igen — intet nyt append, intet nyt run.
+            return _skipped_v2_response(
+                "dedup_replay", "", session_id=session_id,
+                message_id=_dedup["message_id"],
+                model=load_settings().visible_model_name,
+                provider=load_settings().visible_model_provider,
+                lane=load_settings().primary_model_lane,
+            )
+
     _user_msg = append_chat_message(
         session_id=session_id,
         role="user",
@@ -594,6 +623,12 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
         user_id=_uid,
         content_json=_att_json,
     )
+    if _dedup_id:
+        try:
+            from core.services.outbox_dedup import fuldfoer as _dedup_fuldfoer
+            _dedup_fuldfoer(_uid, _dedup_id, str((_user_msg or {}).get("id") or ""))
+        except Exception:
+            logger.warning("outbox-dedup fuldfoerelse fejlede", exc_info=True)
 
     # Paste-store (spec 2026-07-09): den PERSISTEREDE besked beholder den kompakte
     # `[paste:<id> +N linjer]`-reference (kompakt historik), men modellen ser som

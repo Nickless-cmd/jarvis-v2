@@ -198,7 +198,8 @@ it('sends the expected request payload and auth header', () => {
         model: 'deepseek-r1',
         provider_choice: 'ollama',
         research_mode: true,
-        attachment_ids: []
+        attachment_ids: [],
+        client_message_id: ''
       })
     })
   )

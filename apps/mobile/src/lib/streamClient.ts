@@ -17,6 +17,9 @@ export interface StreamRequest {
   providerChoice?: string
   researchMode?: boolean
   attachmentIds?: string[]
+  /** Stabil idempotens-noegle fra offline-koeen (postens id). Serveren
+   *  deduper paa den, saa en retry efter tabt kvittering ikke sender to gange. */
+  clientMessageId?: string
   /** Genoptag et run der allerede kører, i stedet for at sende en ny besked.
    *
    *  Appen river strømmen ned MED VILJE når den baggrunder (Android dræber
@@ -439,7 +442,8 @@ export function startStream(request: StreamRequest, handlers: StreamHandlers): S
       model: request.model ?? '',
       provider_choice: request.providerChoice ?? '',
       research_mode: request.researchMode ?? false,
-      attachment_ids: request.attachmentIds ?? []
+      attachment_ids: request.attachmentIds ?? [],
+      client_message_id: request.clientMessageId ?? ''
     })
   })
   attach(current)

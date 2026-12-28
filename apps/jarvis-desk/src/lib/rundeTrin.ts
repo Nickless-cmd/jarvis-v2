@@ -11,10 +11,9 @@
  *
  * ## Reglen
  *
- * Et trin findes KUN hvis serveren sendte et `tool_use` for det. Der er ingen
- * tælling, ingen udledning af «cirka tre trin» og ingen reserverede pladser:
- * en runde med to kald har to trin, og en runde der ikke har kaldt noget har
- * ingen. Det er hele forskellen mellem en statusflade og teater.
+ * Hvert tool_use er ét trin. Observerede PTC-underkald er selvstændige
+ * trin med reference til deres eget hovedkald. Vi udleder aldrig trin af
+ * kommandotekst eller af det højeste observerede sekvensnummer.
  *
  * ## Den ærlige fjerde tilstand
  *
@@ -25,6 +24,7 @@
  * sit eget udfald, fordi trinnet skal kunne SES som afbrudt frem for at ligne
  * et kald der stadig arbejder.
  */
+import type { PtcChild } from './sseProtocol'
 import type { ArbejdsElement } from './raekkeModel'
 import { describeTool } from './toolRound'
 
@@ -34,12 +34,17 @@ export interface ArbejdsTrin {
   /** `tool_use`-blokkens id fra serveren. Aldrig et indeks: listen må ikke
    *  genopbygges når et trin skifter status midt i en strøm. */
   id: string
+  parentId?: string
   /** Menneskets ord for handlingen — «Læste RaekkeTranskript.tsx». */
   tekst: string
   status: TrinStatus
   tool: string
   /** Kort, ærlig tilføjelse når udfaldet ikke er et svar. */
   note?: string
+}
+
+export function ptcTrinTekst(child: PtcChild): string {
+  return `${child.tool === 'bash' ? 'Bash' : child.detail} · trin ${child.seq}`
 }
 
 /**
@@ -80,6 +85,17 @@ export function arbejdsTrin(elementer: readonly ArbejdsElement[], aktiv: boolean
       tool: b.name,
       ...(status === 'afbrudt' ? { note: 'uden resultat' } : {}),
     })
+    for (const child of b.ptcChildren ?? []) {
+      const childStatus = child.status === 'done' ? 'done'
+        : child.status === 'error' ? 'failed'
+        : child.status === 'running' && status === 'active' && !b.roundComplete ? 'active'
+        : 'afbrudt'
+      ud.push({
+        id: child.id, parentId: b.id, tool: child.tool, tekst: ptcTrinTekst(child),
+        status: childStatus,
+        ...(childStatus === 'afbrudt' ? { note: 'ukendt udfald' } : {}),
+      })
+    }
   }
   return ud
 }
@@ -94,19 +110,28 @@ export function fejlede(trin: readonly ArbejdsTrin[]): number {
   return trin.filter((t) => t.status === 'failed').length
 }
 
-/** De ærlige advarsler på en AFLUTTET runde — eller tom når alt gik som det
- *  skulle.
- *
- *  Bjørn 15/11-2026: «1 arbejdstrin · Fold ud — denne del skal væk fra selve
- *  rundelinjen». Antallet og fold-vejledningen var staffage: pilen i rækken
- *  viser allerede at den kan foldes ud, og tallet sagde intet om udfaldet.
- *  Tilbage står kun det man ikke kan se af sig selv — at noget fejlede eller
- *  aldrig fik et svar. */
-export function trinMeta(trin: readonly ArbejdsTrin[]): string {
-  const uaf = uafsluttede(trin)
-  const fejl = fejlede(trin)
+/** Almindelige kald viser kun advarsler, når runden er overdraget.
+ *  Underkald er ellers usynlige bag ét script, så de har et eget antal
+ *  fra første observation. Scriptets udfald tæller aldrig som et underkald. */
+export function trinMeta(trin: readonly ArbejdsTrin[], visUdfald = true): string {
+  const underkald = trin.filter(t => t.parentId !== undefined)
   const dele: string[] = []
-  if (uaf > 0) dele.push(uaf === trin.length ? 'uden resultat' : `${uaf} uden resultat`)
-  if (fejl > 0) dele.push(fejl === 1 ? '1 fejlede' : `${fejl} fejlede`)
+  if (visUdfald) {
+    const kald = underkald.length ? trin.filter(t => t.parentId === undefined) : trin
+    const uaf = uafsluttede(kald)
+    const fejl = fejlede(kald)
+    const navn = underkald.length ? ' kald' : ''
+    if (uaf) dele.push(!navn && uaf === kald.length ? 'uden resultat' : `${uaf}${navn} uden resultat`)
+    if (fejl) dele.push(`${fejl}${navn} fejlede`)
+  }
+  if (underkald.length) {
+    dele.push(`${underkald.length} underkald`)
+    if (visUdfald) {
+      const fejl = fejlede(underkald)
+      const ukendte = uafsluttede(underkald)
+      if (fejl) dele.push(`${fejl} fejlede`)
+      if (ukendte) dele.push(`${ukendte} med ukendt udfald`)
+    }
+  }
   return dele.join(' · ')
 }

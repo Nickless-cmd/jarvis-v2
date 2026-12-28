@@ -15,7 +15,7 @@ import { SKILL_VAERKTOEJER } from '../../lib/skillLinje'
 import { laesTitelVariant } from '../../lib/titelVariant'
 import { lookupTool } from '../../lib/toolRegistry'
 import { describeTool, egenBeskrivelse as toolDescription, erInterntVaerktoejsnavn, subjectFromInput, summarizeRound, summerDiff } from '../../lib/toolRound'
-import { arbejdsTrin, trinMeta } from '../../lib/rundeTrin'
+import { arbejdsTrin, ptcTrinTekst, trinMeta } from '../../lib/rundeTrin'
 import { isMeaningfulStatus } from '../../lib/chatFlowModel'
 import { diffFraResultat, diffStat } from '../../lib/diffStat'
 import { postFor, kropFor } from './raekkeKroppe'
@@ -274,7 +274,7 @@ function Element({ e, streaming, hale, config, beskedId }: {
               const status = active ? 'Kører' : child.status === 'done' ? 'Færdig'
                 : child.status === 'error' ? 'Fejl' : 'Ukendt udfald'
               return <Raekke key={child.id} Ikon={lookupTool(child.tool).Icon}
-                sum={child.tool === 'bash' ? `Bash · trin ${child.seq}` : child.detail}
+                sum={ptcTrinTekst(child)}
                 koerer={active} fejl={child.status === 'error'}
                 mrkat={child.durationMs == null ? status : status + ' · ' + child.durationMs + ' ms'} />
             })}
@@ -478,10 +478,10 @@ const aktivRunde = aktivSidste && !codeClosing
   // endnu. Metalinjen og fejlfarven hører til den EFTERLADTE linje og må ikke
   // dukke op midt i fadet og ændre højden mens det løber.
   const roligOvergang = codeClosing && !overdraget
-  // Kun det man ikke kan se af sig selv: at noget fejlede eller aldrig fik et
-  // svar. Antallet og «Fold ud» stod her før, men pilen viser allerede at
-  // rækken kan foldes, og tallet sagde intet om udfaldet (Bjørn 15/11-2026).
-  const advarsel = aktivRunde || roligOvergang ? '' : trinMeta(trin)
+  // Lad titlen pace uafhængigt af tallet, som fader ind med uret.
+  const visUdfald = !aktivRunde && !roligOvergang
+  const meta = trinMeta(trin, visUdfald)
+  const ptcUdfald = visUdfald && trin.some(t => t.parentId !== undefined)
   return (
     <div ref={codePresence.ref} className="rv-arbejdsrunde"
       {...({ 'data-code-round': '', 'data-round-id': roundLineKey(elementer),
@@ -497,7 +497,7 @@ const aktivRunde = aktivSidste && !codeClosing
       {...(aktivRunde ? { 'data-aktiv-runde': '' } : {})}
       {...(startetLive ? { 'data-startet-live': '' } : {})}
       {...(udenIndgang ? { 'data-uden-indgang': '' } : {})}
-      {...(!aktivRunde && !roligOvergang && trin.some((t) => t.status === 'failed') ? { 'data-fejl': '' } : {})}
+      {...(visUdfald && trin.some((t) => t.status === 'failed') ? { 'data-fejl': '' } : {})}
       >
       <button type="button" ref={foldRef} className="rv-arbejdsknap" aria-expanded={aaben}
         {...(aktivRunde ? { 'data-koerer': '' } : {})}
@@ -521,12 +521,7 @@ const aktivRunde = aktivSidste && !codeClosing
           {!overdraget && typeof frozenSeconds.current === 'number'
             ? <span className="rv-rundeur"><RullendeUr sek={frozenSeconds.current!} /></span>
             : null}
-          {/* Niveau 2: kun det udfald man ikke kan se af sig selv. Den
-              afsluttede runde bærer sin syntese; fejl og kald uden svar får
-              et ord med på vejen. */}
-          {advarsel
-            ? <span className="rv-arbejdsmeta">{advarsel}</span>
-            : null}
+          {meta && <span className="rv-arbejdsmeta" data-ptc-udfald={ptcUdfald || undefined}>{meta}</span>}
         </span>
         <span className="rv-turC" aria-hidden="true"><FoldPil aaben={aaben} /><span className="rv-glimt-vindue"><FoldPil aaben={aaben} className="rv-ikon-glimt" /></span></span>
       </button>

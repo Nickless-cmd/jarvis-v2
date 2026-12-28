@@ -380,6 +380,11 @@
   flex: none; white-space: nowrap;
   font-size: 12px; color: var(--rv-tertiary);
 }
+/* Efter overdragelsen kan både script og underkald have egne advarsler.
+   Giv fortsat titlen plads på smalle skærme. */
+.raekkevisning .rv-arbejdsmeta[data-ptc-udfald] {
+  max-width: 60%; white-space: normal; overflow-wrap: anywhere; line-height: 1.35;
+}
 /* En runde der fejlede må kunne ses UDEN at man åbner den. Metalinjen bærer
    allerede ordet; farven gør at den ikke skal læses for at blive opdaget. */
 .raekkevisning .rv-arbejdsrunde[data-fejl] .rv-arbejdsmeta { color: var(--error-fg); }

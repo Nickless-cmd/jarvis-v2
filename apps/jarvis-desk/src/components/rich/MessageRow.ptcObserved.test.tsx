@@ -1,3 +1,4 @@
+import { foldToolResults } from '../../lib/foldToolResults'
 import { fireEvent, render, waitFor } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import { initialStreamState, streamReducer } from '../../lib/streamReducer'
@@ -27,7 +28,9 @@ it.each(['chat', 'code'] as const)('%s keeps one round and shows only observed P
   await waitFor(() => expect(container.querySelector('.rv-arbejdsknap')).toHaveTextContent('Samler data'))
   const button = container.querySelector('.rv-arbejdsknap') as HTMLElement
   fireEvent.click(button)
+  expect(button).not.toHaveTextContent('underkald')
   observe(1, 'running')
+  expect(button).toHaveTextContent('1 underkald')
   await waitFor(() => expect(button).toHaveTextContent('Læser fil'))
   observe(2, 'running')
   await waitFor(() => expect(button).toHaveTextContent('Henter webside'))
@@ -39,7 +42,8 @@ it.each(['chat', 'code'] as const)('%s keeps one round and shows only observed P
   await waitFor(() => expect(button).toHaveTextContent('Samler data'))
   const rows = container.querySelectorAll('.rv-arbejdsdetaljer .rv-r')
   expect(rows).toHaveLength(3)
-  expect(rows[1]).toHaveTextContent('Læser fil')
+  expect(button).toHaveTextContent('2 underkald')
+  expect(rows[1]).toHaveTextContent('Læser fil · trin 1')
   expect(rows[1]).toHaveTextContent('17 ms')
   expect(rows[2]).toHaveAttribute('data-fejl')
   expect(container.querySelectorAll('.rv-arbejdsrunde')).toHaveLength(1)
@@ -66,6 +70,7 @@ it.each(['chat', 'code'] as const)('%s resumes a still running sibling batch in 
   const {container, rerender} = render(view())
   const title = () => container.querySelector('.rv-arbejdsknap') as HTMLButtonElement
   await waitFor(() => expect(title()).toHaveTextContent('Søger i filer'))
+  expect(title()).toHaveTextContent('2 underkald')
   fireEvent.click(title())
   s = streamReducer(s, { type: 'system_event', kind: 'ptc_subcall', payload: {
     run_id: 'run', round_key: key, tool_use_id: 'second-1', parent_tool_use_id: 'second', seq: 1,
@@ -160,9 +165,36 @@ it.each(['chat', 'code'] as const)('%s keeps parallel Bash reads distinct when t
   fireEvent.click(container.querySelector('.rv-arbejdsknap')!)
   const rows = container.querySelectorAll('.rv-arbejdsdetaljer .rv-r')
   expect(rows).toHaveLength(3)
+  expect(container.querySelector('.rv-arbejdsknap')).toHaveTextContent('2 underkald')
   expect(rows[1]).toHaveTextContent('Bash · trin 1')
   expect(rows[1]).toHaveAttribute('data-koerer')
   expect(rows[2]).toHaveTextContent('Bash · trin 2')
   expect(rows[2]).toHaveTextContent('Færdig · 21 ms')
   expect(rows[2]).not.toHaveAttribute('data-koerer')
+})
+
+it.each(['chat', 'code'] as const)('%s restores the parent and only observed Bash steps after reload', async presentation => {
+  const first = { tool_use_id: 'c1', seq: 1, tool: 'bash', detail: 'Kører kommando', status: 'done', duration_ms: 10 }
+  const last = { ...first, seq: 3, tool_use_id: 'c3', status: 'error', duration_ms: 23 }
+  const blocks = foldToolResults([
+    { type: 'tool_use', name: 'run_code', id: 'batch', round_key: key, input: { description: 'Samler data' } },
+    { type: 'tool_result', tool_use_id: 'batch', round_key: key, status: 'done', ptc_children: [last, first, first] },
+  ])
+  const {container} = render(<MessageRow presentation={presentation} role="assistant" density="compact"
+    streaming={false} status="done" runId="run" blocks={[
+      ...blocks,
+      { type: 'text', text: 'Svar.', phase: 'final_answer', code_answer_protocol: 1, code_answer_start: true },
+    ]} />)
+  fireEvent.click(container.querySelector('.rv-tur')!)
+  await waitFor(() => expect(container.querySelector('.rv-arbejdsknap')).toHaveTextContent('2 underkald · 1 fejlede'))
+  expect(container.querySelectorAll('.rv-arbejdsrunde[data-fejl]')).toHaveLength(1)
+  fireEvent.click(container.querySelector('.rv-arbejdsknap')!)
+  const rows = container.querySelectorAll('.rv-arbejdsdetaljer .rv-r')
+  expect(rows).toHaveLength(3)
+  expect(rows[0]).not.toHaveAttribute('data-fejl')
+  expect(rows[1]).toHaveTextContent('Bash · trin 1')
+  expect(rows[1]).toHaveTextContent('Færdig · 10 ms')
+  expect(rows[2]).toHaveTextContent('Bash · trin 3')
+  expect(rows[2]).toHaveTextContent('Fejl · 23 ms')
+  expect(rows[2]).toHaveAttribute('data-fejl')
 })

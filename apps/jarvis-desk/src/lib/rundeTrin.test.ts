@@ -108,3 +108,25 @@ describe('trinMeta — hvad den afsluttede runde lover om sit indhold', () => {
     expect(trinMeta([])).toBe('')
   })
 })
+
+it('holder underkald og script adskilt og gætter aldrig ud fra shelltekst eller sekvenshuller', () => {
+  const trin = arbejdsTrin([{
+    slags: 'blok',
+    blok: {
+      type: 'tool_use', name: 'run_code', id: 'batch', input: {}, status: 'error',
+      ptcChildren: [
+        { id: 'one', seq: 1, tool: 'read_file', detail: 'Læser fil', status: 'error' },
+        { id: 'three', seq: 3, tool: 'read_file', detail: 'Læser fil', status: 'running' },
+      ],
+    },
+  }, kald('script', 'bash', { command: 'ls & pwd & wait' }, 'done')], true)
+  expect(trin.map(t => [t.id, t.parentId, t.status])).toEqual([
+    ['batch', undefined, 'failed'],
+    ['one', 'batch', 'failed'],
+    ['three', 'batch', 'afbrudt'],
+    ['script', undefined, 'done'],
+  ])
+  expect(trin.slice(1, 3).map(t => t.tekst)).toEqual(['Læser fil · trin 1', 'Læser fil · trin 3'])
+  expect(trinMeta(trin, false)).toBe('2 underkald')
+  expect(trinMeta(trin)).toBe('1 kald fejlede · 2 underkald · 1 fejlede · 1 med ukendt udfald')
+})

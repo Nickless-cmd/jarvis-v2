@@ -137,4 +137,20 @@ describe('MermaidBlock (mobil)', () => {
     await waitFor(() => expect(screen.getByText('mermaid')).toBeTruthy())
     expect(screen.queryByTestId('mermaid-block')).toBeNull()
   })
+
+  it('genmontering efter Image.onError henter igen i stedet for defekt cache', async () => {
+    let kald = 0
+    global.fetch = jest.fn(async () => {
+      kald += 1
+      return { ok: true, json: async () => ({ png_base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=', bredde: 1400, hoejde: 700 }) }
+    }) as never
+    const screen = await render(<MermaidBlock code={KODE} />)
+    await waitFor(() => expect(screen.getByTestId('mermaid-block')).toBeTruthy())
+    await act(async () => { fireEvent(screen.getByLabelText('Mermaid-diagram'), 'error') })
+    await waitFor(() => expect(screen.getByText('mermaid')).toBeTruthy())
+    screen.unmount()
+    const igen = await render(<MermaidBlock code={KODE} />)
+    await waitFor(() => expect(igen.getByTestId('mermaid-block')).toBeTruthy())
+    expect(kald).toBe(2)
+  })
 })

@@ -119,4 +119,20 @@ describe('hentMermaid', () => {
     await hentMermaid(config, 'flowchart TD\n A-->B', second as never)
     expect(second).toHaveBeenCalledTimes(1)
   })
+
+  it('tokenfornyelse mens kald venter genbruger ikke igangvaerende kald', async () => {
+    let loesFoerste: ((v: Response) => void) | undefined
+    let kald = 0
+    const fetchFn = jest.fn(() => {
+      kald += 1
+      if (kald === 1) return new Promise<Response>((r) => { loesFoerste = r })
+      return Promise.resolve(svar(true, { png_base64: PNG, bredde: 10, hoejde: 10 }))
+    })
+    const foerste = hentMermaid(config, 'flowchart TD\n A-->B', fetchFn as never)
+    const anden = hentMermaid({ ...config, authToken: 'tok-ny' }, 'flowchart TD\n A-->B', fetchFn as never)
+    expect(fetchFn).toHaveBeenCalledTimes(2)
+    loesFoerste?.(svar(false, { detail: 'expired' }, 401))
+    expect(await foerste).toBeNull()
+    expect(await anden).not.toBeNull()
+  })
 })

@@ -135,6 +135,27 @@ function cachePut(key: string, billede: MermaidBillede | null, ttl: number): voi
   }
 }
 
+/**
+ * Fjern præcis én defekt cachepost (native afkodningsfejl): kun hvis
+ * posten stadig er det afviste billede for denne konto/kilde. En nyere
+ * post for samme kilde må ikke slettes af en sen fejl fra et gammelt
+ * billede. Uden dette genbruger genmontering de afviste bytes.
+ */
+export function fjernDefektMermaid(
+  config: ApiConfig | null,
+  code: string,
+  billede: MermaidBillede,
+): void {
+  if (!config) return
+  ensureScope(config)
+  const key = keyFor(config, code)
+  const entry = cache.get(key)
+  if (entry?.billede?.uri === billede.uri) {
+    cache.delete(key)
+    cacheBytes -= entry.bytes
+  }
+}
+
 export function cachetMermaid(
   config: ApiConfig | null,
   code: string,
@@ -160,7 +181,12 @@ export function hentMermaid(
   const key = keyFor(config, code)
   const ramt = cacheGet(key)
   if (ramt !== undefined) return Promise.resolve(ramt)
-  const iGang = undervejs.get(key)
+  // In-flight afgrænses pr. tokenversion: fornyes token, mens første
+  // kald venter, må ny visning ikke genbruge det gamle kald (sen 401
+  // ville ellers give ét kald i stedet for to). Færdig billedcache
+  // forbliver konto-scopet via key.
+  const flightKey = `${key}\0${hashText(config.authToken || '')}`
+  const iGang = undervejs.get(flightKey)
   if (iGang) return iGang.promise
   if (undervejs.size >= MAX_INFLIGHT) return Promise.resolve(null)
 
@@ -175,7 +201,7 @@ export function hentMermaid(
   // Registrér FØR start: et synkront transportkast når catch/finally,
   // før et await suspenderer — registreres først bagefter, bliver det
   // afsluttede job hængende i undervejs for evigt (singleflight-læk).
-  undervejs.set(key, flight)
+  undervejs.set(flightKey, flight)
   const promise = (async (): Promise<MermaidBillede | null> => {
     try {
       const url = new URL('/api/mermaid/render', config.apiBaseUrl).toString()
@@ -220,8 +246,8 @@ export function hentMermaid(
       return null
     } finally {
       clearTimeout(timer)
-      const current = undervejs.get(key)
-      if (current === flight) undervejs.delete(key)
+      const current = undervejs.get(flightKey)
+      if (current === flight) undervejs.delete(flightKey)
     }
   })()
   flight.promise = promise

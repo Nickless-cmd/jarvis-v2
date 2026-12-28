@@ -2,7 +2,7 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { Image, StyleSheet, Text, View } from 'react-native'
 import { CodeBlock } from './CodeBlock'
 import { FladeStreamingContext } from './NativeRichBlock'
-import { cachetMermaid, hentMermaid, mermaidViewScope, type MermaidBillede } from '../lib/mermaid'
+import { cachetMermaid, fjernDefektMermaid, hentMermaid, mermaidViewScope, type MermaidBillede } from '../lib/mermaid'
 import { useAuthOptional } from '../state/AuthContext'
 import { useStyles, type Theme } from '../theme/ThemeContext'
 
@@ -87,6 +87,9 @@ export function MermaidBlock({ code }: { code: string }) {
           // Native afkodningsfejl: vis kilden for DETTE billede i stedet
           // for en tom rude. Guard på nøglen, så en sen fejl fra et
           // forældet billede ikke vælter den aktuelle tilstand.
+          // Fjern præcis den defekte cachepost, så genmontering
+          // henter igen i stedet for at genbruge afviste bytes.
+          fjernDefektMermaid(config, code, billede)
           setTilstand((prev) =>
             prev.noegle === noegle ? { noegle, billede: null, fejlet: true } : prev,
           )

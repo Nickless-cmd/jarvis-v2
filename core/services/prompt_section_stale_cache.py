@@ -54,11 +54,17 @@ def get_or_refresh(
 ) -> Any:
     """Hent snapshot; refresh stale data uden at blokere den synlige lane."""
     checked_at = time.monotonic() if now is None else now
+    # Autoriteten sektionen bygges under. Publicering kraever at den STADIG gaelder
+    # naar buildet er faerdigt (ChatGPT-review paa PR 61): aendres override/identitet
+    # undervejs, ville indhold bygget under en anden autoritet ellers blive gemt
+    # under en noegle der siger noget andet.
+    bundet = _privacy_state()
     with _lock:
         entry = _entries.get(key)
     if entry is None or checked_at - entry.stored_at >= STALE_TTL_S:
         value = builder()
-        _store(key, value, stored_at=checked_at)
+        if _privacy_state() == bundet:
+            _store(key, value, stored_at=checked_at)
         return value
     if checked_at - entry.stored_at < FRESH_TTL_S:
         return entry.value
@@ -73,7 +79,9 @@ def get_or_refresh(
         def _refresh() -> None:
             try:
                 value = caller_context.run(builder)
-                _store(key, value)
+                # Samme binding som ovenfor, vurderet i den kontekst buildet koerte i.
+                if caller_context.run(_privacy_state) == bundet:
+                    _store(key, value)
             except Exception:
                 # Det sidste gode snapshot er bedre end at gøre en berigelse
                 # load-bearing. Næste tur prøver igen.
@@ -90,20 +98,46 @@ def get_or_refresh(
     return entry.value
 
 
-def context_key(
-    section: str, *, session_id: str | None = None, variant: str = "",
-) -> tuple:
-    """Isolér snapshots pr. identitet/workspace/session og promptvariant."""
+def _privacy_state() -> tuple:
+    """Den privatlivs-tilstand en sektion er bygget under: identitet, scope, override.
+
+    Bruges BAADE i noeglen og som fingeraftryk ved publicering. Tabt scope eller
+    bruger giver tom vaerdi og dermed sin egen post, aldrig en andens.
+    """
     try:
         from core.identity.workspace_context import (
             current_role, current_user_id, current_workspace_name,
+            is_override_active,
         )
         workspace = str(current_workspace_name() or "")
         user_id = str(current_user_id() or "")
         role = str(current_role() or "")
+        override = bool(is_override_active())
     except Exception:
         workspace = user_id = role = ""
-    return (section, workspace, user_id, role, str(session_id or ""), variant)
+        override = False
+    try:
+        from core.tools.tool_scoping import current_tool_scope
+        scope = str(current_tool_scope() or "")
+    except Exception:
+        scope = ""
+    return (workspace, user_id, role, scope, override)
+
+
+def context_key(
+    section: str, *, session_id: str | None = None, variant: str = "",
+) -> tuple:
+    """Isolér snapshots pr. identitet/workspace/session, tool-scope og override.
+
+    Scope OG override hører i nøglen (Codex-reproduktion paa PR 61, 28/12-2026):
+    en FÆRDIG sektion bygget under Chat blev ellers genbrugt efter skift til tomt
+    scope/Code eller under aktiv TOTP-override — hele privatlivsfilteret blev
+    omgaaet, fordi det kun koerer ved BYGNING. Tabt kontekst giver tom scope/uid
+    og dermed sin egen post, aldrig en andens.
+    """
+    workspace, user_id, role, scope, override = _privacy_state()
+    return (section, workspace, user_id, role, str(session_id or ""), variant,
+            scope, override)
 
 
 def clear() -> None:

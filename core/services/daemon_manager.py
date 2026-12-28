@@ -967,6 +967,35 @@ def _tick_resume(result: dict[str, Any]) -> str:
     return ", ".join(dele)
 
 
+def _tick_fejl(result: Any) -> str:
+    """Udled om et tick-resultat bærer en fejl — og hvad den siger.
+
+    Dæmoner melder fejl som et ``error``-felt, ``status == "error"`` eller
+    ``ok is False``; cluster-familier melder desuden fejl pr. medlem i
+    ``member_errors``. Uden denne udledning stod fejlen kun som tekst i
+    ``last_result_summary`` og nåede aldrig Centralen.
+    """
+    if not isinstance(result, dict):
+        return ""
+    fejl = result.get("error")
+    if fejl:
+        return str(fejl)[:160]
+    if result.get("status") == "error":
+        return "status=error"
+    if result.get("ok") is False:
+        return "ok=False"
+    medlem = result.get("member_errors")
+    if isinstance(medlem, dict) and medlem:
+        return f"member_errors: {medlem}"[:160]
+    return ""
+
+
+def _rapportér_tick_fejl(name: str, fejl: str) -> None:
+    """Send tick-fejlen til Centralen gennem daemon_health."""
+    from core.services import daemon_health
+    daemon_health.note_error(name, fejl)
+
+
 def record_daemon_tick(name: str, result: dict[str, Any]) -> None:
     """Record last_run_at and a summary of the tick result. Called by heartbeat_runtime."""
     if name not in _REGISTRY:
@@ -974,6 +1003,12 @@ def record_daemon_tick(name: str, result: dict[str, Any]) -> None:
     now = datetime.now(UTC).isoformat()
     _set_daemon_state(
         name, {"last_run_at": now, "last_result_summary": _tick_resume(result or {})})
+    fejl = _tick_fejl(result)
+    if fejl:
+        try:
+            _rapportér_tick_fejl(name, fejl)
+        except Exception:  # helbreds-rapporten må aldrig vælte tick-bogføringen
+            pass
 
 
 def _hours_since(iso: str | None) -> float | None:

@@ -358,3 +358,42 @@ def test_get_all_daemon_states_eksponerer_ejer_og_destination(tmp_path):
     for s in levende:
         assert s.get("owner"), s["name"]
         assert s.get("destination"), s["name"]
+
+
+def test_record_daemon_tick_feji_når_daemon_health(tmp_path):
+    """En fejl i et tick-resultat skal nå Centralen gennem daemon_health.note_error."""
+    from core.services import daemon_health, daemon_manager as dm
+
+    noted = []
+    with patch.object(dm, "_state_file", return_value=tmp_path / "DAEMON_STATE.json"):
+        with patch.object(daemon_health, "note_error", lambda d, e, **k: noted.append((d, e))):
+            dm.record_daemon_tick("user_hensyn", {"status": "error", "error": "boom"})
+        # Bogføringen skal stadig være intakt når fejlen rapporteres
+        states = dm.get_all_daemon_states()
+        u = next(s for s in states if s["name"] == "user_hensyn")
+        assert u["last_run_at"] != ""
+    assert noted == [("user_hensyn", "boom")]
+
+
+def test_record_daemon_tick_ren_tick_kalder_ikke_note_error(tmp_path):
+    from core.services import daemon_health, daemon_manager as dm
+
+    noted = []
+    with patch.object(dm, "_state_file", return_value=tmp_path / "DAEMON_STATE.json"):
+        with patch.object(daemon_health, "note_error", lambda d, e, **k: noted.append((d, e))):
+            dm.record_daemon_tick("curiosity", {"generated": True, "curiosity": "why?"})
+            dm.record_daemon_tick("ambient_sound", {"ok": True})
+    assert noted == []
+
+
+def test_tick_fejl_udleder_alle_tre_fejlformer():
+    from core.services import daemon_manager as dm
+
+    assert dm._tick_fejl({"error": "x"}) == "x"
+    assert dm._tick_fejl({"status": "error"}) == "status=error"
+    assert dm._tick_fejl({"ok": False}) == "ok=False"
+    assert dm._tick_fejl({"member_errors": {"a": "b"}}).startswith("member_errors")
+    assert dm._tick_fejl({}) == ""
+    assert dm._tick_fejl(None) == ""
+    assert dm._tick_fejl({"ok": True}) == ""
+

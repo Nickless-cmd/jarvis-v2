@@ -510,3 +510,40 @@ def test_readiness_kraever_faktisk_renderproeve(monkeypatch):
     monkeypatch.setattr(mr, "_rasterise_locked", fake_png)
     assert mr.readiness()["ready"] is True
     assert seen == {"svg_skip": True, "png_skip": True}
+
+
+def test_readiness_negativ_trin2_efter_gyldig_svg(monkeypatch):
+    """Gyldig SVG er ikke nok: fejler rasteriseringen, er readiness False.
+
+    GPT-fund 28/12: den positive prøve og trin-1-fejlen var dækket, men
+    ikke gyldig SVG efterfulgt af fejl i ``_rasterise_locked``.
+    """
+    from core.services import mermaid_render as mr
+
+    monkeypatch.setattr(mr, "_probe_cache", None)
+    monkeypatch.setattr(mr, "find_chrome", lambda: mr.Path("/x/chrome"))
+    monkeypatch.setattr(mr, "find_mermaid", lambda: mr.Path("/x/mermaid.js"))
+    monkeypatch.setattr(mr, "_asset_hash", lambda p: "0" * 64)
+
+    gyldig_svg = "<svg viewBox='0 0 10 10'></svg>"
+    seen = {}
+
+    def fake_svg(kilde, *, deadline, cancel_event, _skip_probe=False):
+        seen["svg_skip"] = _skip_probe
+        return gyldig_svg
+
+    def boom_png(svg, *, bredde, maks_hoejde, deadline, cancel_event,
+                 _skip_probe=False):
+        seen["png_svg"] = svg
+        seen["png_skip"] = _skip_probe
+        raise mr.MermaidUtilgaengelig("rasterisering fejlede")
+
+    monkeypatch.setattr(mr, "_render_svg_locked", fake_svg)
+    monkeypatch.setattr(mr, "_rasterise_locked", boom_png)
+
+    data = mr.readiness()
+    assert data["ready"] is False
+    assert data["sandbox"] is False
+    # Trin 2 fik præcis den gyldige SVG fra trin 1, begge som probe.
+    assert seen == {"svg_skip": True, "png_svg": gyldig_svg,
+                    "png_skip": True}

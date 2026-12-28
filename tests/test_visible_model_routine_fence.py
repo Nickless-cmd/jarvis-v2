@@ -30,10 +30,10 @@ def model_fence_world(isolated_runtime, monkeypatch):
         workspace_name=owner["workspace"], user_id=owner["user_id"], role="owner", channel="desk",
     )
     code = chat_sessions.create_chat_session(
-        kind="code", workspace_kind="server", workspace_root="/fixture/repo",
+        kind="code", workspace_kind="container", workspace_root="/fixture/repo",
     )["id"]
     code2 = chat_sessions.create_chat_session(
-        kind="code", workspace_kind="server", workspace_root="/fixture/repo",
+        kind="code", workspace_kind="container", workspace_root="/fixture/repo",
     )["id"]
     service = RoutineService(RoutinePrincipal(owner["user_id"], role="owner"))
     monkeypatch.setattr(RoutineService, "_project", staticmethod(lambda view, event: None))

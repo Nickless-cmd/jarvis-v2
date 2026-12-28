@@ -35,7 +35,7 @@ def agenter(world, monkeypatch):
     tok_other = set_context(workspace_name=B, user_id=B, role="member")
     try:
         b_code_sid = chat_sessions.create_chat_session(
-            kind="code", workspace_kind="server", workspace_root="/fixture/other-code",
+            kind="code", workspace_kind="container", workspace_root="/fixture/other-code",
         )["id"]
     finally:
         reset_context(tok_other)

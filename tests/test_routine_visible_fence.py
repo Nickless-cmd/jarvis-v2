@@ -29,7 +29,7 @@ def fence_world(isolated_runtime, monkeypatch):
     )
     chat = chat_sessions.create_chat_session(kind="chat")["id"]
     code = chat_sessions.create_chat_session(
-        kind="code", workspace_kind="server", workspace_root="/fixture/repo",
+        kind="code", workspace_kind="container", workspace_root="/fixture/repo",
     )["id"]
     service = RoutineService(RoutinePrincipal(owner["user_id"], role="owner"))
     monkeypatch.setattr(RoutineService, "_project", staticmethod(lambda view, event: None))
@@ -308,3 +308,44 @@ def test_bound_notify_projection_lost_response_bind_failure_and_durable_evidence
     })["status"] == "denied"
     assert inbox_binding.evaluate_authority("routine", view.id, f"{run_id}:succeeded", action="register").reason == "unbound"
     assert inbox_binding.evaluate_authority("routine", view.id, f"{view.id}:arbitrary", action="register").reason == "unbound"
+
+
+def test_code_rutine_i_workstation_workspace_afvises(fence_world):
+    """Fence'en må kun give code-rutiner adgang i serverens container — ikke på brugerens workstation."""
+    owner, _chat, _code, ctx, service, _admit = fence_world
+    from core.runtime import db_inbox_admission as adm, db_inbox_source_lifecycle as lc, db_routines
+    from core.services import chat_sessions, routine_dispatch, routine_runner, routine_visible_fence as rvf
+    from core.services.routine_types import RoutineCreate
+
+    ws_code = chat_sessions.create_chat_session(
+        kind="code", workspace_kind="workstation", workspace_root="/fixture/workstation",
+    )["id"]
+    t = ctx.set_session_id(ws_code)
+    try:
+        view = service.create_and_activate(RoutineCreate(
+            name="Workstation routine", instruction=b"Do fenced work", capability_scope="code",
+            trigger_kind="interval", trigger_config={"seconds": 600, "timezone": "Europe/Copenhagen"},
+            permission_policy={}, inbox_policy={"created": True, "succeeded": True, "failed": True},
+            home_choice="NEW_DEDICATED_SESSION", booking_key=f"bk-{uuid4().hex[:8]}",
+            wake_allowed=True, origin_session_id=ws_code,
+        ))
+    finally:
+        ctx.reset_context(t)
+    run = db_routines.create_run(
+        routine_id=view.id, idempotency_key=f"occ-{uuid4().hex[:8]}", trigger_source="schedule",
+    )
+    assert routine_dispatch.route_next(routine_runner.RoutineRunner()).path == "session"
+    kid = adm.occurrence_key(owner["user_id"], "routine", view.id, run["run_id"])
+    post = db_routines.find_inbox_post_readonly(owner["user_id"], kid)
+    claim = adm.claim_item(post)["claim"]
+    assert adm.start_claim(claim)
+    assert adm.prepare_accept_claim(claim, run_id="vrun-ws-1", session_id=claim["session_id"])
+    assert lc.deliver(claim, run_id="vrun-ws-1", event="accepted") is True
+    assert adm.confirm_accept_claim(claim, run_id="vrun-ws-1") is True
+    home_sid = view.delivery_policy["booking"]["scope"]["session_id"]
+    fence, reject = rvf.resolve_start_fence(
+        visible_run_id="vrun-ws-1", session_id=home_sid,
+        owner_user_id=owner["user_id"], task_id=run["run_id"], origin="routine",
+    )
+    assert fence is None and reject is True
+    assert db_routines.get_run(run["run_id"])["diagnostic_code"] == "routine_fence_unavailable"

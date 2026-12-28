@@ -18,7 +18,7 @@ def world(isolated_runtime, monkeypatch):
                            created_at='2026-01-01', updated_at='2026-01-01',
                            password_hash='', discord_id_enc=b'', totp_seed_enc=b'')
     token = set_context(workspace_name='owner', user_id='owner', role='owner')
-    a = chat_sessions.create_chat_session(kind='code', workspace_kind='server',
+    a = chat_sessions.create_chat_session(kind='code', workspace_kind='container',
                                          workspace_root='/fixture/code')['id']
     b = chat_sessions.create_chat_session(kind='chat')['id']
     state = {}

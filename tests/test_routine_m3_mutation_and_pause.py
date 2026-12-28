@@ -70,7 +70,7 @@ def real_world(isolated_runtime, monkeypatch):
     owner_ctx = ctx.set_context(workspace_name=owner["workspace"], user_id=owner["user_id"], role="owner", channel="desk")
     chat = chat_sessions.create_chat_session(kind="chat")["id"]
     chat2 = chat_sessions.create_chat_session(kind="chat")["id"]
-    code = chat_sessions.create_chat_session(kind="code", workspace_kind="server", workspace_root="/fixture/X")["id"]
+    code = chat_sessions.create_chat_session(kind="code", workspace_kind="container", workspace_root="/fixture/X")["id"]
     ctx.reset_context(owner_ctx)
 
     admin_ctx = ctx.set_context(workspace_name=admin["workspace"], user_id=admin["user_id"], role="admin", channel="desk")

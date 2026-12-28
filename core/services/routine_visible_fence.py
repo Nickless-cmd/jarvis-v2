@@ -272,7 +272,10 @@ def build_visible_routine_fence(
         or not adapter._time_ready(current)
     ):
         return None
-    if expected.scope.domain == "code" and expected.scope.workspace_kind != "server":
+    # Code-rutiner må kun køre i serverens container-workspace — ikke på
+    # brugerens workstation. chat_sessions kender kun 'container' og
+    # 'workstation'; 'server' findes ikke som værdi (målt 28/12-2026).
+    if expected.scope.domain == "code" and expected.scope.workspace_kind != "container":
         return None
     _r, run_dec = db_routines.read_routine_and_run_readonly(routine_id, run_id, decrypt_for=owner)
     if not run_dec:
@@ -315,7 +318,7 @@ def _validate_live_authority(fence: RoutineVisibleFence) -> tuple[bool, str]:
         or not adapter._time_ready(current)
     ):
         return False, "routine_authority_revoked"
-    if fence.domain == "code" and fence.workspace_kind != "server":
+    if fence.domain == "code" and fence.workspace_kind != "container":
         return False, "unsupported_workspace_kind"
     return True, "ok"
 

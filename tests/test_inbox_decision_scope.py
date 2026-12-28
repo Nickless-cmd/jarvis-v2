@@ -275,7 +275,7 @@ def test_foreign_principal_archived_session_and_deleted_user_denied(world, decis
     t_other = set_context(workspace_name='other', user_id='other', role='member')
     try:
         other_sid = chat_sessions.create_chat_session(
-            kind='code', workspace_kind='server', workspace_root='/fixture/other',
+            kind='code', workspace_kind='container', workspace_root='/fixture/other',
         )['id']
     finally:
         reset_context(t_other)

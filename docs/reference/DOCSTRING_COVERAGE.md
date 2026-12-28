@@ -2336,7 +2336,7 @@ Generated from source. 13223/23889 functions/methods documented (55%). The list 
 - `core/services/routine_types.py` :: `RoutinePrincipal.user_id` (L75)
 - `core/services/routine_update_poll.py` :: `read_updates` (L115)
 - `core/services/routine_visible_fence.py` :: `current_fence` (L68)
-- `core/services/routine_visible_fence.py` :: `tool_allowed_for_fence` (L452)
+- `core/services/routine_visible_fence.py` :: `tool_allowed_for_fence` (L455)
 - `core/services/rule_engine.py` :: `RuleEngine.add_rule` (L84)
 - `core/services/rule_engine.py` :: `RuleEngine.clear_rules` (L92)
 - `core/services/rule_engine.py` :: `RuleEngine.get_rule` (L136)

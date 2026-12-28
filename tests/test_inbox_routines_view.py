@@ -39,7 +39,7 @@ def routine_inbox_world(isolated_runtime, monkeypatch):
     chat_a = chat_sessions.create_chat_session(kind="chat")["id"]
     chat_b = chat_sessions.create_chat_session(kind="chat")["id"]
     code_a = chat_sessions.create_chat_session(
-        kind="code", workspace_kind="server", workspace_root="/fixture/repo-a",
+        kind="code", workspace_kind="container", workspace_root="/fixture/repo-a",
     )["id"]
     ctx.reset_context(ctx.set_session_id(chat_a))
 

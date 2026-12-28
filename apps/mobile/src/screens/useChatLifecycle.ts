@@ -5,7 +5,7 @@ import { cancelRunById, denyTool, getActiveRunSnapshot, getModelOptions, whoami 
 import { loadLastSession, saveLastSession } from '../lib/sessionStore'
 import { clearRunInProgressNotification, handleNotificationAction } from '../lib/push'
 import { loadBatterySaver } from '../lib/batteryPrefs'
-import { loadOutbox, removeOutboxItem, markOutboxFailed } from '../lib/offlineOutbox'
+import { flushOutbox, loadOutbox, type OutboxItem } from '../lib/offlineOutbox'
 import { intentFromPushData, type MobileIntent } from '../lib/deepLink'
 import { livesInHousehold } from '../lib/household'
 import type { ApiConfig } from '../lib/types'
@@ -99,34 +99,40 @@ export function useChatLifecycle({
   useEffect(() => {
     if (!config || connectivity !== 'connected') return
     let cancelled = false
-    const flush = async () => {
-      const items = await loadOutbox()
-      for (const item of items) {
-        if (cancelled) return
-        try {
-          if (item.kind === 'chat_message') {
-            stream.send(config, item.sessionId, item.text, {
-              ...item.controls,
-              attachmentIds: item.attachmentIds,
-              attachmentBlocks: item.attachmentBlocks,
-            })
-          } else if (item.kind === 'approval_action') {
-            if (item.action === 'approve') {
-              // Approval-id'er deles mellem chat/work; endpointet er serverens sandhed.
-              const { approveTool } = await import('../lib/apiClient')
-              await approveTool(config, item.approvalId)
-            } else {
-              await denyTool(config, item.approvalId)
-            }
-          } else if (item.kind === 'run_action' && item.action === 'stop') {
-            await cancelRunById(config, item.runId)
-          }
-          await removeOutboxItem(item.id)
-        } catch (e) {
-          await markOutboxFailed(item.id, e instanceof Error ? e.message : 'Kunne ikke sende')
+    // Levering kraever kvittering: en chat-besked er foerst leveret naar
+    // serveren har givet run-id (onAccepted). Uden det fjernede flush posten
+    // i samme tick som afsendelsen, og en tur der fejlede bagefter tabte
+    // beskeden tavst. Timeout = stadig i koeen, ikke tabt.
+    const lever = async (item: OutboxItem): Promise<void> => {
+      if (item.kind === 'chat_message') {
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(
+            () => reject(new Error('Kvittering mangler. Beskeden bliver i køen.')),
+            30000,
+          )
+          stream.send(config, item.sessionId, item.text, {
+            ...item.controls,
+            attachmentIds: item.attachmentIds,
+            attachmentBlocks: item.attachmentBlocks,
+            onAccepted: () => { clearTimeout(timer); resolve() },
+            onRejected: (error) => { clearTimeout(timer); reject(error) },
+          })
+        })
+      } else if (item.kind === 'approval_action') {
+        if (item.action === 'approve') {
+          // Approval-id'er deles mellem chat/work; endpointet er serverens sandhed.
+          const { approveTool } = await import('../lib/apiClient')
+          await approveTool(config, item.approvalId)
+        } else {
+          await denyTool(config, item.approvalId)
         }
+      } else if (item.kind === 'run_action' && item.action === 'stop') {
+        await cancelRunById(config, item.runId)
       }
-      setOutboxCount((await loadOutbox()).length)
+    }
+    const flush = async () => {
+      const resultat = await flushOutbox(lever, () => cancelled)
+      if (!cancelled) setOutboxCount(resultat.tilbage)
     }
     void flush()
     return () => { cancelled = true }

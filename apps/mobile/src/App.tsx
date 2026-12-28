@@ -293,7 +293,13 @@ function AppBody() {
           // der ikke kan gøre noget er værre end et der ikke er der.
           onCompact={mode === 'snak' && kodeTilstand && kontekst ? () => setCompactSignal((n) => n + 1) : undefined}
           kodeTilstand={kodeTilstand}
-          onJobs={() => setJobsSignal((n) => n + 1)}
+          onJobs={() => {
+            // Baggrundsjobs bor i Arbejde-rummet — een indgang, eet sted.
+            // Foer aabnede punktet et panel inde i Snak, saa samme arbejde
+            // fandtes to steder med hver sin liste.
+            setMode('arbejde')
+            setJobsSignal((n) => n + 1)
+          }}
           onTilbageTilChat={() => setKodeTilstand(false)}
           visning={mode === 'snak' ? visning : undefined}
           onVisning={(v) => setVisningOenske({ v, n: Date.now() })}
@@ -313,7 +319,6 @@ function AppBody() {
               onSkiftFlade={setKodeTilstand}
               onKodeKontekst={setKodeKontekst}
               workspaceSignal={workspaceSignal}
-              jobsSignal={jobsSignal}
               onVisning={setVisning}
               visningOenske={visningOenske}
             />
@@ -328,6 +333,7 @@ function AppBody() {
               onSyncDone={() => setSyncing(false)}
               focusTab="approve"
               focusSignal={approveFokus}
+              jobsSignal={jobsSignal}
             />
           </ErrorBoundary>
         </View>

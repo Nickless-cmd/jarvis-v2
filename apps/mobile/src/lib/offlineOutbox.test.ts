@@ -2,9 +2,11 @@ import * as SecureStore from 'expo-secure-store'
 import {
   clearOutbox,
   enqueueOutboxItem,
+  flushOutbox,
   loadOutbox,
   markOutboxFailed,
-  removeOutboxItem
+  removeOutboxItem,
+  type OutboxItem
 } from './offlineOutbox'
 
 jest.mock('expo-secure-store', () => ({
@@ -72,4 +74,109 @@ it('treats corrupt storage as an empty queue and can clear it', async () => {
   await expect(loadOutbox()).resolves.toEqual([])
   await clearOutbox()
   expect(store.deleteItemAsync).toHaveBeenCalledWith('jarvis.mobile.offlineOutbox')
+})
+
+
+describe('flushOutbox', () => {
+  // Tilstandsfuld mock: SecureStore som rigtig noegle-vaerdi, saa flush kan
+  // laese/skrive gentagne gange som paa telefonen.
+  let lager: string | null
+  beforeEach(() => {
+    lager = null
+    store.getItemAsync.mockImplementation(async () => lager)
+    store.setItemAsync.mockImplementation(async (_k: string, v: string) => { lager = v })
+    store.deleteItemAsync.mockImplementation(async () => { lager = null })
+  })
+
+  const besked = (text: string) => ({ kind: 'chat_message' as const, sessionId: 's1', text })
+
+  it('leverer i raekkefoelge og fjerner foerst efter kvittering', async () => {
+    await enqueueOutboxItem(besked('en'))
+    await enqueueOutboxItem(besked('to'))
+    const leveret: string[] = []
+    const resultat = await flushOutbox(async (item: OutboxItem) => {
+      if (item.kind === 'chat_message') leveret.push(item.text)
+    })
+    expect(leveret).toEqual(['en', 'to'])
+    expect(resultat).toMatchObject({ leveret: 2, fejletId: null, tilbage: 0 })
+    await expect(loadOutbox()).resolves.toEqual([])
+  })
+
+  it('stopper ved foerste fejl og lader resten staa i raekkefoelge', async () => {
+    await enqueueOutboxItem(besked('en'))
+    const anden = await enqueueOutboxItem(besked('to'))
+    await enqueueOutboxItem(besked('tre'))
+    const resultat = await flushOutbox(async (item: OutboxItem) => {
+      if (item.id === anden.id) throw new Error('server nede')
+    })
+    expect(resultat.leveret).toBe(1)
+    expect(resultat.fejletId).toBe(anden.id)
+    const tilbage = await loadOutbox()
+    expect(tilbage.map((i) => (i.kind === 'chat_message' ? i.text : i.kind))).toEqual(['to', 'tre'])
+    expect(tilbage[0]?.attempts).toBe(1)
+    expect(tilbage[0]?.lastError).toBe('server nede')
+  })
+
+  it('samtidige enqueue taber ingen besked', async () => {
+    await Promise.all([
+      enqueueOutboxItem(besked('a')),
+      enqueueOutboxItem(besked('b')),
+      enqueueOutboxItem(besked('c')),
+    ])
+    const items = await loadOutbox()
+    expect(items.map((i) => (i.kind === 'chat_message' ? i.text : ''))).toEqual(['a', 'b', 'c'])
+  })
+
+  it('korrupte poster droppes i stedet for at blokere koeen', async () => {
+    lager = JSON.stringify([
+      { id: 'x1', kind: 'ukendt', createdAt: '2026-12-28T00:00:00.000Z', attempts: 0 },
+      { id: 'x2', kind: 'chat_message', createdAt: '2026-12-28T00:00:00.000Z', attempts: 0 },
+      { id: 'x3', kind: 'chat_message', createdAt: '2026-12-28T00:00:00.000Z', attempts: 0, sessionId: 's1', text: 'ok' },
+    ])
+    const items = await loadOutbox()
+    expect(items.map((i) => i.id)).toEqual(['x3'])
+  })
+
+  it('to samtidige flush leverer samme post kun een gang', async () => {
+    await enqueueOutboxItem(besked('en'))
+    const leveret: string[] = []
+    const lever = async (item: OutboxItem) => {
+      // Giv den anden flush tid til at laese samme koe, hvis den kunne.
+      await new Promise((r) => setTimeout(r, 10))
+      leveret.push(item.id)
+    }
+    const [a, b] = await Promise.all([flushOutbox(lever), flushOutbox(lever)])
+    expect(leveret).toHaveLength(1)
+    expect(a.leveret + b.leveret).toBe(1)
+    await expect(loadOutbox()).resolves.toEqual([])
+  })
+
+  it('laesefejl under enqueue overskriver ikke den eksisterende koe', async () => {
+    const foerste = await enqueueOutboxItem(besked('foerste'))
+    const gemtFoer = lager
+    store.getItemAsync.mockRejectedValueOnce(new Error('keystore utilgaengelig'))
+    await expect(enqueueOutboxItem(besked('anden'))).rejects.toThrow('keystore')
+    // Ingen skrivning skete: den oprindelige post staar urort.
+    expect(lager).toBe(gemtFoer)
+    const items = await loadOutbox()
+    expect(items.map((i) => i.id)).toEqual([foerste.id])
+    // Positiv kontrol efter genopretning: enqueue virker igen og bevarer begge.
+    await enqueueOutboxItem(besked('anden'))
+    expect((await loadOutbox()).map((i) => (i.kind === 'chat_message' ? i.text : '')))
+      .toEqual(['foerste', 'anden'])
+  })
+
+  it('laesefejl under flush leverer intet og sletter intet', async () => {
+    await enqueueOutboxItem(besked('en'))
+    const gemtFoer = lager
+    store.getItemAsync.mockRejectedValueOnce(new Error('keystore utilgaengelig'))
+    const leveret: string[] = []
+    await expect(flushOutbox(async (item) => { leveret.push(item.id) })).rejects.toThrow('keystore')
+    expect(leveret).toEqual([])
+    expect(lager).toBe(gemtFoer)
+    // Positiv kontrol: naeste flush leverer posten een gang.
+    const resultat = await flushOutbox(async (item) => { leveret.push(item.id) })
+    expect(resultat.leveret).toBe(1)
+    expect(leveret).toHaveLength(1)
+  })
 })

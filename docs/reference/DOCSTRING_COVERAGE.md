@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13219/23877 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13221/23879 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -24,11 +24,11 @@ Generated from source. 13219/23877 functions/methods documented (55%). The list 
 | `core.costing` | 16 | 27 | 59% |
 | `core.desktop` | 26 | 35 | 74% |
 | `core.eventbus` | 28 | 48 | 58% |
-| `core.identity` | 89 | 178 | 50% |
+| `core.identity` | 90 | 179 | 50% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9046 | 16415 | 55% |
+| `core.services` | 9047 | 16416 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -416,7 +416,7 @@ Generated from source. 13219/23877 functions/methods documented (55%). The list 
 - `core/identity/workspace_bootstrap.py` :: `workspace_memory_paths` (L87)
 - `core/identity/workspace_context.py` :: `current_context_snapshot` (L79)
 - `core/identity/workspace_context.py` :: `current_user_display_name` (L75)
-- `core/identity/workspace_context.py` :: `reset_context` (L202)
+- `core/identity/workspace_context.py` :: `reset_context` (L225)
 - `core/memory/memory_md_writer.py` :: `find_section` (L73)
 - `core/memory/private_development_state.py` :: `build_private_development_state_payload` (L25)
 - `core/memory/private_growth_note.py` :: `build_private_growth_note_payload` (L27)

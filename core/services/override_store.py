@@ -69,6 +69,19 @@ def is_active(session_id: str, *, now: float | None = None) -> bool:
     return _now(now) < float(rec.get("expires_at") or 0)
 
 
+def epoch(session_id: str, *, now: float | None = None) -> float | None:
+    """Override-EPOKEN (``granted_at``) hvis aktiv, ellers None.
+
+    Stabil ved fornyelse (``touch`` aendrer kun ``expires_at``), men ny ved hver ny
+    ``grant``. Et boolean kan ikke skelne grant → revoke → grant; epoken kan.
+    Bruges i cache-noegler og publicerings-bindinger (ChatGPT-review paa PR 62).
+    """
+    rec = _read(session_id)
+    if not rec or _now(now) >= float(rec.get("expires_at") or 0):
+        return None
+    return float(rec.get("granted_at") or 0.0)
+
+
 def level(session_id: str, *, now: float | None = None) -> str | None:
     """Override-niveau hvis aktiv, ellers None."""
     rec = _read(session_id)

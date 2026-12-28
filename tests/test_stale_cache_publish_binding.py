@@ -35,10 +35,13 @@ def test_indhold_bygget_efter_override_udloeb_publiceres_ikke_under_override_noe
 
         assert sc.get_or_refresh(noegle, bygger_og_override_udloeber) == "PRIVAT-INDHOLD"
 
-        # Override er aktiv igen: samme noegle. Det byggede maa IKKE vaere publiceret.
+        # Override gives igen: en NY grant har en ny epoke, saa noeglen er en anden
+        # (et boolean ville give samme noegle). Intet maa vaere publiceret under nogen af dem.
         override_store.grant(SID)
-        assert sc.context_key("privat-sektion", session_id=SID) == noegle
-        assert sc.get_or_refresh(noegle, lambda: "TOM") == "TOM"
+        ny_noegle = sc.context_key("privat-sektion", session_id=SID)
+        assert ny_noegle != noegle
+        assert sc.get_or_refresh(ny_noegle, lambda: "TOM") == "TOM"
+        assert sc.get_or_refresh(noegle, lambda: "TOM2") == "TOM2"
     finally:
         reset_context(tok)
         override_store.revoke(SID)

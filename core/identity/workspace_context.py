@@ -187,6 +187,29 @@ def is_override_active() -> bool:
         return False
 
 
+def override_epoch() -> float | None:
+    """Override-epoken for sessionen (None hvis ikke override-elevet).
+
+    Som ``is_override_active`` — native owner er ikke en override — men returnerer
+    grant-tidspunktet, saa to forskellige grants kan skelnes ogsaa naar begge er
+    «aktive». Fornyelse aendrer ikke epoken.
+    """
+    base = current_role()
+    if base == "owner":
+        return None
+    from core.services.override_store import epoch
+
+    sid = current_session_id()
+    if not sid:
+        return None
+    try:
+        return epoch(sid)
+    except Exception:
+        # Ulaeselig store: ingen epoke (som is_override_active → False), men IKKE tavst.
+        logger.warning("override_epoch: store ulaeselig", exc_info=True)
+        return None
+
+
 def privacy_scoped_user_id() -> str | None:
     """user_id til PRIVATLIVS-scopede data-læsninger (session-søgning, chat-historik).
 

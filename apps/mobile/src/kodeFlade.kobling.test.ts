@@ -277,16 +277,20 @@ it('resumeet staar FOER tidslinjen', () => {
   expect(t.indexOf('<RunResumeCard')).toBeLessThan(t.indexOf('steps.length === 0'))
 })
 
-it('baggrundsjobs sidder i tre-prik menuen — og KUN i code', () => {
+it('baggrundsjobs sidder i tre-prik menuen — og bor i Arbejde', () => {
   // Det man vil vide om koerende jobs, vil man vide mens man arbejder.
+  // Punktet er i menuen (kun code), men panelet bor i Arbejde-rummet:
+  // foer aabnede det inde i Snak, saa samme arbejde fandtes to steder.
   const m = kilde('components/TopBarMenu.tsx')
   expect(m).toMatch(/\{kodeTilstand && onJobs \?/)
   const app = kilde('App.tsx')
-  expect(app).toMatch(/onJobs=\{\(\) => setJobsSignal/)
+  expect(app).toMatch(/onJobs=\{\(\) => \{[\s\S]*?setMode\('arbejde'\)[\s\S]*?setJobsSignal/)
   expect(app).toMatch(/jobsSignal=\{jobsSignal\}/)
-  const cs = chatMedLivscyklus()
-  expect(cs).toMatch(/if \(jobsSignal > 0\) setJobsAaben\(true\)/)
-  expect(cs).toMatch(/<JobsPanel/)
+  const ws = kilde('screens/WorkScreen.tsx')
+  expect(ws).toMatch(/if \(jobsSignal > 0\) setJobsAaben\(true\)/)
+  expect(ws).toMatch(/<JobsPanel/)
+  // Og IKKE laengere i Snak.
+  expect(chatMedLivscyklus()).not.toMatch(/<JobsPanel/)
 })
 
 it('koerende vaerktoejer staar INLINE i traaden, ikke som et kort ved siden af', () => {

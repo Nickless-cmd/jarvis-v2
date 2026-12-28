@@ -14,6 +14,7 @@ export interface PtcChild {
   tool: string
   detail: string
   status: 'running' | 'done' | 'error' | 'unknown'
+  failureReason?: 'denied' | 'cancelled'
   durationMs?: number
 }
 

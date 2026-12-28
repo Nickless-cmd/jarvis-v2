@@ -272,10 +272,12 @@ function Element({ e, streaming, hale, config, beskedId }: {
             {b.ptcChildren.map(child => {
               const active = streaming && b.status === 'running' && !b.roundComplete && child.status === 'running'
               const status = active ? 'Kører' : child.status === 'done' ? 'Færdig'
-                : child.status === 'error' ? 'Fejl' : 'Ukendt udfald'
+                : child.status !== 'error' ? 'Ukendt udfald'
+                : child.failureReason === 'denied' ? 'Afvist'
+                : child.failureReason === 'cancelled' ? 'Afbrudt' : 'Fejl'
               return <Raekke key={child.id} Ikon={lookupTool(child.tool).Icon}
                 sum={ptcTrinTekst(child)}
-                koerer={active} fejl={child.status === 'error'}
+                koerer={active} fejl={child.status === 'error' && !child.failureReason}
                 mrkat={child.durationMs == null ? status : status + ' · ' + child.durationMs + ' ms'} />
             })}
           </div>

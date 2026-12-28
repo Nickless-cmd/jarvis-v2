@@ -28,7 +28,7 @@ import type { PtcChild } from './sseProtocol'
 import type { ArbejdsElement } from './raekkeModel'
 import { describeTool } from './toolRound'
 
-export type TrinStatus = 'done' | 'active' | 'failed' | 'afbrudt'
+export type TrinStatus = 'done' | 'active' | 'failed' | 'afbrudt' | 'denied' | 'cancelled'
 
 export interface ArbejdsTrin {
   /** `tool_use`-blokkens id fra serveren. Aldrig et indeks: listen må ikke
@@ -87,7 +87,7 @@ export function arbejdsTrin(elementer: readonly ArbejdsElement[], aktiv: boolean
     })
     for (const child of b.ptcChildren ?? []) {
       const childStatus = child.status === 'done' ? 'done'
-        : child.status === 'error' ? 'failed'
+        : child.status === 'error' ? (child.failureReason ?? 'failed')
         : child.status === 'running' && status === 'active' && !b.roundComplete ? 'active'
         : 'afbrudt'
       ud.push({
@@ -127,6 +127,10 @@ export function trinMeta(trin: readonly ArbejdsTrin[], visUdfald = true): string
   if (underkald.length) {
     dele.push(`${underkald.length} underkald`)
     if (visUdfald) {
+      const afvist = underkald.filter(t => t.status === 'denied').length
+      const afbrudt = underkald.filter(t => t.status === 'cancelled').length
+      if (afvist) dele.push(afvist === 1 ? '1 afvist' : afvist + ' afviste')
+      if (afbrudt) dele.push(afbrudt === 1 ? '1 afbrudt' : afbrudt + ' afbrudte')
       const fejl = fejlede(underkald)
       const ukendte = uafsluttede(underkald)
       if (fejl) dele.push(`${fejl} fejlede`)

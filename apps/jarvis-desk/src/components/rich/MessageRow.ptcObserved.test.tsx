@@ -198,3 +198,46 @@ it.each(['chat', 'code'] as const)('%s restores the parent and only observed Bas
   expect(rows[2]).toHaveTextContent('Fejl · 23 ms')
   expect(rows[2]).toHaveAttribute('data-fejl')
 })
+
+it.each(['chat', 'code'] as const)('%s keeps explicit Bash decisions through replay and history', async presentation => {
+  const parent = { type: 'tool_use', name: 'run_code', id: 'batch', round_key: key, input: { description: 'Samler data' } } as const
+  const children = ['denied', 'cancelled', undefined, 'proprietary'].map((reason, i) => ({
+    tool_use_id: 'c' + i, seq: i + 1, tool: 'bash', detail: 'Bash', status: 'error', duration_ms: 10,
+    ...(reason ? { failure_reason: reason } : {}),
+  }))
+  let s = streamReducer({
+    ...initialStreamState(), status: 'working', activeRunId: 'run', aktuelRunde: key,
+  }, { type: 'content_block_start', index: 0, content_block: parent })
+  for (const child of [...children, ...children]) {
+    s = streamReducer(s, { type: 'system_event', kind: 'ptc_subcall', payload: {
+      run_id: 'run', round_key: key, parent_tool_use_id: 'batch', ...child,
+    } })
+  }
+  const live = render(<MessageRow presentation={presentation} role="assistant" density="compact"
+    streaming status="working" runId="run" turId="turn" blocks={s.blocks}
+    workingStep="Samler data" workingStepRunde={key} />)
+  const verify = (container: HTMLElement) => {
+    fireEvent.click(container.querySelector('.rv-arbejdsknap')!)
+    const rows = container.querySelectorAll('.rv-arbejdsdetaljer .rv-r')
+    expect(rows).toHaveLength(5)
+    for (const [i, label] of ['Afvist', 'Afbrudt', 'Fejl', 'Fejl'].entries()) {
+      expect(rows[i + 1]).toHaveTextContent('Bash · trin ' + (i + 1))
+      expect(rows[i + 1]).toHaveTextContent(label + ' · 10 ms')
+    }
+    expect(container.querySelectorAll('.rv-arbejdsdetaljer .rv-r[data-fejl]')).toHaveLength(2)
+    expect(container).not.toHaveTextContent('proprietary')
+  }
+  verify(live.container)
+  live.unmount()
+  const restored = foldToolResults([
+    parent, { type: 'tool_result', tool_use_id: 'batch', round_key: key, status: 'done', ptc_children: children },
+  ])
+  const {container} = render(<MessageRow presentation={presentation} role="assistant" density="compact"
+    streaming={false} status="done" runId="run" blocks={[
+      ...restored, { type: 'text', text: 'Svar.', phase: 'final_answer', code_answer_protocol: 1, code_answer_start: true },
+    ]} />)
+  fireEvent.click(container.querySelector('.rv-tur')!)
+  await waitFor(() => expect(container.querySelector('.rv-arbejdsknap'))
+    .toHaveTextContent('4 underkald · 1 afvist · 1 afbrudt · 2 fejlede'))
+  verify(container)
+})

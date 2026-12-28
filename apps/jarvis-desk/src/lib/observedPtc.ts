@@ -11,6 +11,10 @@ function decodeChild(parent: string, p: Record<string, unknown>): PtcChild | und
     || (status !== 'running' && status !== 'done' && status !== 'error' && status !== 'unknown')) return
 
   const next: PtcChild = { id, seq, tool, detail, status }
+  const reason = p.failure_reason
+  if (tool === 'bash' && status === 'error' && (reason === 'denied' || reason === 'cancelled')) {
+    next.failureReason = reason
+  }
   if (status !== 'running') {
     if (typeof duration !== 'number' || !Number.isSafeInteger(duration) || duration < 0) return
     next.durationMs = duration

@@ -120,3 +120,16 @@ it.each(['bash', 'run_code', 'operator_bash', 'operator_run_code'])(
       expect(next.blocks[0]).not.toHaveProperty('result')
     }
   })
+
+it('accepts a reason only for terminal Bash errors, never from free text or unrelated tools', () => {
+  for (const [tool, status, failure_reason] of [
+    ['read_file', 'error', 'cancelled'], ['bash', 'error', 'expired'], ['bash', 'done', 'denied'],
+    ['bash', 'unknown', 'cancelled'], ['bash', 'running', 'denied'], ['bash', 'error', undefined],
+  ]) {
+    const s = streamReducer(base, event(1, { tool, status, failure_reason, duration_ms: 17, detail: 'Afvist' }))
+    const block = s.blocks[0]
+    if (block?.type !== 'tool_use') throw Error('missing parent')
+    expect(block.ptcChildren).toHaveLength(1)
+    expect(block.ptcChildren![0]).not.toHaveProperty('failureReason')
+  }
+})

@@ -1,4 +1,4 @@
-import { _nulstilMermaidCache, hentMermaid, mermaidViewScope } from './mermaid'
+import { _nulstilMermaidCache, cachetMermaid, fjernDefektMermaid, hentMermaid, mermaidViewScope } from './mermaid'
 
 const config = {
   apiBaseUrl: 'https://api.example.dk/',
@@ -134,5 +134,43 @@ describe('hentMermaid', () => {
     loesFoerste?.(svar(false, { detail: 'expired' }, 401))
     expect(await foerste).toBeNull()
     expect(await anden).not.toBeNull()
+  })
+
+  it('sen defekt-fejl fra konto A rører ikke konto B cache eller hentning', async () => {
+    const kode = 'flowchart TD\n A-->B'
+    const fetchFn = jest.fn(async () =>
+      svar(true, { png_base64: PNG, bredde: 10, hoejde: 10 }),
+    )
+    const billedeA = await hentMermaid(config, kode, fetchFn as never)
+    const configB = { ...config, localUserId: 'user-b' }
+    const billedeB = await hentMermaid(configB, kode, fetchFn as never)
+    expect(billedeA).not.toBeNull()
+    expect(billedeB).not.toBeNull()
+    // Gemt onError fra A lander efter skift til B: ingen scopeskrift,
+    // B's færdige billede (samme uri, andet objekt) bliver stående.
+    fjernDefektMermaid(config, kode, billedeA!)
+    expect(cachetMermaid(configB, kode)).toBe(billedeB)
+    expect(fetchFn).toHaveBeenCalledTimes(2)
+  })
+
+  it('sen defekt-fejl fra konto A afbryder ikke konto B igangværende hentning', async () => {
+    const kode = 'flowchart TD\n A-->B'
+    const fetchA = jest.fn(async () =>
+      svar(true, { png_base64: PNG, bredde: 10, hoejde: 10 }),
+    )
+    const billedeA = await hentMermaid(config, kode, fetchA as never)
+    const configB = { ...config, localUserId: 'user-b' }
+    let loesB: ((v: Response) => void) | undefined
+    let signalB: AbortSignal | undefined
+    const fetchB = jest.fn((_url: string, init: RequestInit) => {
+      signalB = init.signal as AbortSignal
+      return new Promise<Response>((r) => { loesB = r })
+    })
+    const pendingB = hentMermaid(configB, kode, fetchB as never)
+    fjernDefektMermaid(config, kode, billedeA!)
+    expect(signalB?.aborted).toBe(false)
+    loesB?.(svar(true, { png_base64: PNG, bredde: 10, hoejde: 10 }))
+    expect(await pendingB).not.toBeNull()
+    expect(cachetMermaid(configB, kode)).not.toBeUndefined()
   })
 })

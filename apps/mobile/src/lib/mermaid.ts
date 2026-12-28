@@ -147,10 +147,12 @@ export function fjernDefektMermaid(
   billede: MermaidBillede,
 ): void {
   if (!config) return
-  ensureScope(config)
+  // Sen fejl fra konto A efter skift til B: afstå uden scopeskrift.
+  // ensureScope her ville nulstille B's cache og afbryde B's hentning.
+  if (activeScope && scopeFor(config) !== activeScope) return
   const key = keyFor(config, code)
   const entry = cache.get(key)
-  if (entry?.billede?.uri === billede.uri) {
+  if (entry?.billede === billede) {
     cache.delete(key)
     cacheBytes -= entry.bytes
   }

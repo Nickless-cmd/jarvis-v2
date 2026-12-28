@@ -91,7 +91,9 @@ export function MermaidBlock({ code }: { code: string }) {
           // henter igen i stedet for at genbruge afviste bytes.
           fjernDefektMermaid(config, code, billede)
           setTilstand((prev) =>
-            prev.noegle === noegle ? { noegle, billede: null, fejlet: true } : prev,
+            prev.noegle === noegle && prev.billede === billede
+              ? { noegle, billede: null, fejlet: true }
+              : prev,
           )
         }}
         accessibilityLabel="Mermaid-diagram"

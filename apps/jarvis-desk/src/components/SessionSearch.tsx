@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { X } from 'lucide-react'
 import { filtrerHandlinger } from '../lib/paletteActions'
 import type { ApiConfig } from '../lib/api'
@@ -61,10 +61,34 @@ function SearchDialog({ config, onSelect, onHit, onClose, onNavigate, erEjer = f
   }
   const gaaTil = (id: string) => { onNavigate?.(id); onClose() }
   const handlinger = onNavigate ? filtrerHandlinger(q, erEjer).slice(0, 6) : []
+  const navigateHits = (event: KeyboardEvent<HTMLDialogElement>) => {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.ctrlKey ||
+        event.metaKey || event.shiftKey) return
+    const key = event.key
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) return
+    const target = event.target
+    if (!(target instanceof HTMLElement) || target.closest('dialog') !== event.currentTarget) return
+    const input = inputRef.current
+    if (!input || (target === input && (key === 'Home' || key === 'End'))) return
+    const rows = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(
+      '.search-results:not([hidden]) button.search-hit:enabled',
+    ))
+    if (!rows.length) return
+    const index = rows.findIndex(row => row === target)
+    if (index < 0 && target !== input) return
+    event.preventDefault()
+    if (key === 'Home') rows[0]?.focus()
+    else if (key === 'End') rows[rows.length - 1]?.focus()
+    else if (key === 'ArrowDown') (rows[index + 1] ?? input).focus()
+    else if (target === input) rows[rows.length - 1]?.focus()
+    else (rows[index - 1] ?? input).focus()
+  }
+
   const pages = { sessions: 'Samtaler', tasks: 'Opgaver', library: 'Bibliotek' } as const
   return (
     <dialog ref={dialog} className="search-overlay" aria-label="Søg i Desk"
-      onCancel={e => { e.preventDefault(); onClose() }}
+      onKeyDown={navigateHits}
+      onCancel={e => { if (e.target === e.currentTarget) { e.preventDefault(); onClose() } }}
       onClick={e => { if (e.target === e.currentTarget) onClose() }}>
       <div className="search-box">
         {indexes && <div className="search-pages">

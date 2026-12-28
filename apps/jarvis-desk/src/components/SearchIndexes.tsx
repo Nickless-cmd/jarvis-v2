@@ -48,7 +48,11 @@ export function SearchIndexes({ page, config, query, actions }: {
     }
     return () => { current = false }
   }, [config, folder, page, revision])
-  useEffect(() => { setSelected(undefined) }, [query])
+  useEffect(() => {
+    previous.current = null
+    setSelected(undefined)
+    setDetail(false)
+  }, [query])
   useEffect(() => {
     if (selected) back.current?.focus()
     else if (previous.current) {
@@ -65,7 +69,7 @@ export function SearchIndexes({ page, config, query, actions }: {
   const rows = page === 'tasks' ? taskHits : fileHits
   return <>
     {task && <div className="search-results search-task" onKeyDown={event => {
-      if (!detail && event.key === 'Escape') { event.stopPropagation(); setSelected(undefined) }
+      if (!detail && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setSelected(undefined) }
     }}>
       <button ref={back} type="button" className="index-link" onClick={() => setSelected(undefined)}>
         <ArrowLeft size={15} /> Tilbage til opgaver

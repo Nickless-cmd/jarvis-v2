@@ -1,5 +1,12 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+
+const getSession = vi.fn()
+const listOriginSessions = vi.fn().mockResolvedValue([])
+vi.mock('../../lib/api', async (original) => ({
+  ...(await original<typeof import('../../lib/api')>()),
+  getSession: (...args: unknown[]) => getSession(...args),
+}))
 
 const listRoutineRuns = vi.fn().mockResolvedValue([{
   run_id: 'run-1', routine_id: 'routine-1', owner_user_id: 'member-1',
@@ -25,6 +32,7 @@ const getRoutineRun = vi.fn().mockResolvedValue({
 
 vi.mock('../../lib/routinesApi', async (original) => ({
   ...(await original<typeof import('../../lib/routinesApi')>()),
+  listOriginSessions: (...args: unknown[]) => listOriginSessions(...args),
   listRoutineRuns: (...args: unknown[]) => listRoutineRuns(...args),
   listRoutineEvents: (...args: unknown[]) => listRoutineEvents(...args),
   getRoutineRun: (...args: unknown[]) => getRoutineRun(...args),
@@ -107,4 +115,84 @@ describe('RoutineRuns', () => {
 
     expect(await screen.findByText(/gemte intet tekstresultat/i)).toBeVisible()
   })
+})
+
+describe('Opdatering af kørsler', () => {
+  const running = { run_id: 'run-1', routine_id: 'routine-1', status: 'running', created_at: '2026-10-13T08:00:00Z' }
+  const openRunning = async () => {
+    listRoutineRuns.mockResolvedValueOnce([running])
+    getRoutineRun.mockResolvedValueOnce(running)
+    const view = render(<RoutineRuns config={CONFIG} routineId="routine-1" runId="run-1" />)
+    await screen.findByText(/status: running/)
+    return view
+  }
+
+  it('henter slutresultatet og loggen uden at flytte fokus eller lukke loggen', async () => {
+    await openRunning()
+    const summary = screen.getByText(/Teknisk log/)
+    summary.focus()
+    fireEvent.click(summary)
+    listRoutineEvents.mockResolvedValueOnce([])
+    fireEvent.focus(window)
+    expect(await screen.findByText(/Tre middagsopskrifter/)).toBeVisible()
+    expect(screen.getByText('succeeded')).toBeVisible()
+    expect(summary).toHaveFocus()
+    expect(detaljeFold()).toHaveAttribute('open')
+    expect(summary).toHaveTextContent('0 hændelser')
+  })
+
+  it('springer skjulte faner over og stopper opslag ved lukning', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get')
+    vi.useFakeTimers()
+    try {
+      listRoutineRuns.mockResolvedValueOnce([running])
+      getRoutineRun.mockResolvedValueOnce(running)
+      const view = render(<RoutineRuns config={CONFIG} routineId="routine-1" runId="run-1" />)
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      const before = listRoutineRuns.mock.calls.length
+      visibility.mockReturnValue('hidden')
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+      expect(listRoutineRuns).toHaveBeenCalledTimes(before)
+      visibility.mockReturnValue('visible')
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+      expect(listRoutineRuns).toHaveBeenCalledTimes(before + 1)
+      view.unmount()
+      fireEvent.focus(window)
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(listRoutineRuns).toHaveBeenCalledTimes(before + 1)
+    } finally {
+      visibility.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it('samler samtidige opslag, beholder valget ved læsefejl og fjerner tilbagekaldt kørsel', async () => {
+    await openRunning()
+    const before = listRoutineRuns.mock.calls.length
+    listRoutineRuns.mockRejectedValueOnce(new Error('Afbrudt'))
+    fireEvent.focus(window)
+    fireEvent(document, new Event('visibilitychange'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Afbrudt')
+    expect(listRoutineRuns).toHaveBeenCalledTimes(before + 1)
+    expect(screen.getByText(/status: running/)).toBeVisible()
+    listRoutineRuns.mockResolvedValueOnce([{ ...running, routine_id: 'foreign' }])
+    fireEvent.focus(window)
+    expect(await screen.findByRole('status')).toHaveTextContent('ikke længere tilgængelig')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText(/status: running/)).toBeNull()
+  })
+})
+
+it('ignorerer et sent sessionsopslag efter at brugeren forlader fanen', async () => {
+  listOriginSessions.mockResolvedValueOnce([{ session_id: 's1', title: 'Min oprindelse', updated_at: '2026-10-13' }])
+  listRoutineRuns.mockResolvedValueOnce([])
+  let finish!: (value: unknown) => void
+  getSession.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  const open = vi.fn()
+  const view = render(<RoutineRuns config={CONFIG} routineId="routine-1" onOpenSession={open} />)
+  fireEvent.click(await screen.findByText('Min oprindelse'))
+  expect(getSession).toHaveBeenCalledWith(CONFIG, 's1')
+  view.unmount()
+  await act(async () => { finish({ session: { id: 's1', kind: 'chat' } }) })
+  expect(open).not.toHaveBeenCalled()
 })

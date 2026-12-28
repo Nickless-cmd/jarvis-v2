@@ -39,46 +39,88 @@ export function RoutineRuns({ config, routineId, instruction, onOpenSession, run
   const [originSessioner, setOriginSessioner] = useState<{ session_id: string; title: string; updated_at: string }[] | null>(null)
   const [localRun, setLocalRun] = useState<string>()
   const wanted = onSelectRun ? runId : localRun ?? runId
-  const selected = runs?.find(run => run.routine_id === routineId && run.run_id === wanted)?.run_id
+  const selectedRow = runs?.find(run => run.routine_id === routineId && run.run_id === wanted)
+  const selected = selectedRow?.run_id
+  const status = selectedRow?.status
   const activeRow = useRef<HTMLButtonElement>(null)
   const [detail, setDetail] = useState<RoutineRun | null>(null)
   const [events, setEvents] = useState<RoutineEvent[] | null>(null)
   const [error, setError] = useState('')
 
+  const [listError, setListError] = useState('')
+  const sessionRequest = useRef<symbol | null>(null)
+
   useEffect(() => {
     let alive = true
-    setRuns(null); setLocalRun(undefined); setDetail(null); setEvents(null); setError('')
-    listRoutineRuns(config, routineId).then((items) => { if (alive) setRuns(items.filter(row => row.routine_id === routineId)) })
-      .catch((reason) => { if (alive) setError(reason instanceof Error ? reason.message : 'Kunne ikke hente kørsler') })
+    let pending = false
+    setRuns(null); setOriginSessioner(null); setLocalRun(undefined); setListError('')
+    const loadRuns = async () => {
+      if (pending) return
+      pending = true
+      try {
+        const items = await listRoutineRuns(config, routineId)
+        if (!alive) return
+        setRuns(items.filter(row => row.routine_id === routineId))
+        setListError('')
+      } catch (reason) {
+        if (alive) setListError(reason instanceof Error ? reason.message : 'Kunne ikke hente kørsler')
+      } finally {
+        pending = false
+      }
+    }
+    const refresh = () => { if (document.visibilityState === 'visible') void loadRuns() }
+    void loadRuns()
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    const timer = window.setInterval(refresh, 30_000)
     // System-rutiner («System · heartbeat», «System · dream», «System · wakeup»)
     // har nul `routine_runs` — deres spor er autonome sessioner. Uden dette
     // opslag stod fanen tom og det så ud som om rutinen aldrig havde kørt
     // (Bjørn 15/11-2026: «så jeg kan aldrig se hvad der sker i sessionerne»).
     listOriginSessions(config, routineId).then((items) => { if (alive) setOriginSessioner(items) })
       .catch(() => { if (alive) setOriginSessioner([]) })
-    return () => { alive = false }
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
   }, [config, routineId])
 
   const openSession = async (sessionId: string) => {
+    const request = Symbol(sessionId)
+    sessionRequest.current = request
     try {
       const { session } = await getSession(config, sessionId)
+      if (request !== sessionRequest.current) return
       if (session.id !== sessionId || (session.kind !== 'chat' && session.kind !== 'code')) {
         throw new Error('Samtalens mode kunne ikke verificeres')
       }
       onOpenSession?.(sessionId, session.kind)
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Kunne ikke åbne samtalen')
+      if (request === sessionRequest.current) setError(reason instanceof Error ? reason.message : 'Kunne ikke åbne samtalen')
     }
   }
 
   // Only restore runs present in the current routine's authorised list.
   useLayoutEffect(() => {
-    setDetail(null)
-    setEvents(null)
+    setError('')
+    return () => { sessionRequest.current = null }
+  }, [config, routineId, selected])
+
+  useLayoutEffect(() => {
     if (!selected) return
     const button = activeRow.current
     button?.focus({ preventScroll: true })
     button?.scrollIntoView?.({ block: 'nearest' })
+  }, [selected])
+
+  // Genlæs kun resultat og log ved nyt valg eller statusskift. En opdatering
+  // i baggrunden må ikke flytte tastaturfokus eller lukke en åben log.
+  useLayoutEffect(() => {
+    setDetail(null)
+    setEvents(null)
+    if (!selected) return
     let alive = true
     setError('')
     void getRoutineRun(config, selected).then(item => {
@@ -97,11 +139,12 @@ export function RoutineRuns({ config, routineId, instruction, onOpenSession, run
       if (alive) setError(reason instanceof Error ? reason.message : 'Kunne ikke hente hændelser')
     })
     return () => { alive = false }
-  }, [config, routineId, selected])
+  }, [config, routineId, selected, status])
 
-  if (!runs && !error) return <div className="routine-empty"><Loader2 size={14} className="spin" /> Henter kørsler…</div>
+  if (!runs && !listError) return <div className="routine-empty"><Loader2 size={14} className="spin" /> Henter kørsler…</div>
   return (
     <div className="routine-runs">
+      {listError && <p className="routine-error" role="alert">{listError}</p>}
       {error && <p className="routine-error" role="alert">{error}</p>}
       {runs && wanted && !selected && <p className="routine-empty" role="status">Kørslen er ikke længere tilgængelig.</p>}
       {!wanted && runs?.length === 0 && (originSessioner?.length ?? 0) === 0 && (

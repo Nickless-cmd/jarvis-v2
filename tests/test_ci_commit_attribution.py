@@ -75,14 +75,22 @@ def test_guard_keeps_from_ref_when_it_is_an_ancestor(tmp_path: Path):
     )
 
 
-def test_guard_clears_from_ref_when_force_push_makes_it_unreachable(tmp_path: Path):
-    """Målt 10/12-2026: force-push gav "fatal: Invalid revision range" i CI."""
+def test_guard_uses_merge_base_when_force_push_makes_from_ref_unreachable(
+    tmp_path: Path,
+):
+    """Målt 10/12-2026: force-push gav "fatal: Invalid revision range" i CI.
+
+    Tom from-ref var første rettelse, men den validerer hele historikken
+    siden baseline og fejler på historiske placeholder Run-ID'er (målt
+    28/12-2026 på PR #58). Merge-basen giver rangen med præcis de
+    force-push'ede commits.
+    """
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q")
     _git(repo, "config", "user.email", "t@example.com")
     _git(repo, "config", "user.name", "T")
-    _commit(repo, "one")
+    common = _commit(repo, "one")
     _git(repo, "checkout", "-qb", "side")
     abandoned = _commit(repo, "abandoned tip")
     _git(repo, "checkout", "-q", "-B", "main", "HEAD~1")
@@ -96,6 +104,55 @@ def test_guard_clears_from_ref_when_force_push_makes_it_unreachable(tmp_path: Pa
             PRE_COMMIT_REF_TYPE="branch",
             PRE_COMMIT_FROM_REF=abandoned,
             PRE_COMMIT_TO_REF=new_tip,
+        )
+        == common
+    )
+
+
+def test_guard_uses_merge_base_when_pull_request_base_moved(tmp_path: Path):
+    """PR #58 28/12-2026: base.sha er base-tippen, ikke merge-basen.
+
+    Main var flyttet siden PR-branch blev skabt, så base-tippen var ikke
+    ancestor til head, from-ref blev tom, og jobbet genvaliderede hele
+    historikken siden baseline (51 historiske placeholder-fejl), mens
+    PR'ens egne commits validerede rent mod merge-basen.
+    """
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.email", "t@example.com")
+    _git(repo, "config", "user.name", "T")
+    merge_base = _commit(repo, "base at branch point")
+    _git(repo, "checkout", "-qb", "pr")
+    pr_tip = _commit(repo, "pr work")
+    _git(repo, "checkout", "-q", "-B", "main", merge_base)
+    moved_base_tip = _commit(repo, "main moved on")
+
+    resolved = _run_guard(
+        repo,
+        PRE_COMMIT_REF_TYPE="branch",
+        PRE_COMMIT_FROM_REF=moved_base_tip,
+        PRE_COMMIT_TO_REF=pr_tip,
+    )
+
+    assert resolved == merge_base
+    assert _git(repo, "rev-list", f"{resolved}..{pr_tip}") == pr_tip
+
+
+def test_guard_clears_from_ref_when_it_is_missing_from_history(tmp_path: Path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.email", "t@example.com")
+    _git(repo, "config", "user.name", "T")
+    tip = _commit(repo, "one")
+
+    assert (
+        _run_guard(
+            repo,
+            PRE_COMMIT_REF_TYPE="branch",
+            PRE_COMMIT_FROM_REF="f" * 40,
+            PRE_COMMIT_TO_REF=tip,
         )
         == ""
     )

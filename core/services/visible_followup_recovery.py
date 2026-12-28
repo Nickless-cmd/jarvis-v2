@@ -37,6 +37,14 @@ def record_empty_completion(run, exchanges, rounds: int) -> str:
     return "Jeg fik ikke formuleret et svar den gang — spørg mig gerne igen."
 
 
+def empty_completion_fallback(run, exchanges, rounds: int, *, pending_ask, answer: str, status: str) -> str:
+    """Observe exhausted work and reserve the note for an empty interactive delivery."""
+    if pending_ask or answer or status != "completed":
+        return ""
+    note = record_empty_completion(run, exchanges, rounds)
+    return "" if run.autonomous else note
+
+
 def empty_reply_nudge(*, text: str, after_tools: bool, already_tried: bool,
                       last_round: bool, pending: bool, finish_reason: str) -> str:
     """One model opportunity, never a tool replay or extension of the run budget."""

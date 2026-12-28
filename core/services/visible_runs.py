@@ -5727,19 +5727,14 @@ async def _stream_visible_run(
                             _real_answer = _synth_guard
                 except Exception:
                     pass
-                if not _pending_ask and not _real_answer and _outcome_state.status == "completed":
-                    _empty_cutoff_note = _recovery.record_empty_completion(
-                        run, locals().get("_followup_exchanges") or [],
-                        locals().get("_agentic_round", -1) + 1,
-                    )
-                    # Kun interaktive runs får en synlig fallback (autonome må gerne
-                    # ende tomt uden at persistere støj); nerven fyrer i begge.
-                    if not run.autonomous:
-                        yield _sse("delta", {
-                            "type": "delta", "run_id": run.run_id,
-                            "delta": _empty_cutoff_note,
-                        })
-                        followup_text = _empty_cutoff_note
+                _empty_fallback = _recovery.empty_completion_fallback(
+                    run, locals().get("_followup_exchanges") or [],
+                    locals().get("_agentic_round", -1) + 1,
+                    pending_ask=_pending_ask, answer=_real_answer, status=_outcome_state.status,
+                )
+                if _empty_fallback:
+                    # Reserver noten til slutleveringen. Undgå en placeholder i historikken.
+                    followup_text = ""
 
                 if _outcome_state.status == "interrupted":
                     _resume_note = (
@@ -5794,6 +5789,7 @@ async def _stream_visible_run(
                     controller=controller,
                     work_text=followup_text,
                     reason="pause-timeout" if _expired_ask else "agentic-work-closed",
+                    empty_fallback=_empty_fallback,
                     base_messages=locals().get("base_messages"),
                     exchanges=locals().get("_followup_exchanges"),
                     tool_scope=tool_scope,

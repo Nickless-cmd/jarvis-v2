@@ -11,9 +11,12 @@ indholdsbærende felt aldrig kan snige sig ind i loggen.
 """
 from __future__ import annotations
 
+import fcntl
 import json
 import os
+import time
 from datetime import UTC, datetime
+from os import O_RDWR, fstat, pread
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +35,24 @@ ALLOWED_FIELDS: frozenset[str] = frozenset({
 
 # Hver værdi er en kort, ikke-indholdsbærende skalarværdi.
 _MAX_VALUE_CHARS = 200
+
+# Stable codes from gateway refusals and the delegation verifier. Unknown
+# descriptions must never pass through to the journal as free text.
+DENIAL_CODES = frozenset({
+    "UNKNOWN_PRINCIPAL", "BINDING_UNAVAILABLE", "NO_BINDING", "BINDING_REVOKED",
+    "HOST_MISMATCH", "UNKNOWN_SESSION", "SESSION_PRINCIPAL_MISMATCH",
+    "SESSION_EXPIRED", "SESSION_IDLE", "OPERATION_NOT_ALLOWED",
+    "OPERATION_OUT_OF_SCOPE", "PATH_OUTSIDE_WORKSPACE", "NO_WORKER", "DENIED",
+    "INVALID_GRANT", "GRANT_NOT_FOUND", "MISSING_ANCESTOR", "INVALID_ROOT",
+    "INVALID_CHAIN", "CYCLE_DETECTED", "MAX_DEPTH_EXCEEDED", "GRANT_REVOKED",
+    "GRANT_NOT_YET_VALID", "GRANT_EXPIRED", "INVALID_TIMESTAMP", "DELEGATION_NOT_PERMITTED",
+    "DELEGATE_NOT_PERMITTED", "TENANT_MISMATCH", "AUDIENCE_MISMATCH", "SUBJECT_MISMATCH",
+    "SCOPE_WIDENING", "BUDGET_WIDENING", "EXPIRY_WIDENING", "SCOPE_DENIED",
+    "CAPABILITY_DENIED", "INVALID_SCOPE", "OWNER_APPROVAL_REQUIRED",
+})
+WORKER_FAILURE_CODES = frozenset({"RuntimeError", "WorkerError", "TransportError", "WORKER_FAILED"})
+REASON_CODES = DENIAL_CODES | WORKER_FAILURE_CODES | {"expired"}
+_LOCK_WAIT_S = 0.5
 
 
 class AuditWriteError(Exception):
@@ -64,6 +85,8 @@ def _validate(event: dict[str, Any]) -> dict[str, Any]:
     for key, value in event.items():
         if value is None:
             continue
+        if key == "reason" and (not isinstance(value, str) or value not in REASON_CODES):
+            raise AuditWriteError("ukendt årsagskode")
         if isinstance(value, bool) or isinstance(value, int):
             out[key] = value
             continue
@@ -75,6 +98,36 @@ def _validate(event: dict[str, Any]) -> dict[str, Any]:
         out[key] = text
     out.setdefault("ts", datetime.now(UTC).isoformat())
     return out
+
+
+def _lock_file(fd: int) -> None:
+    deadline = time.monotonic() + _LOCK_WAIT_S
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except BlockingIOError as exc:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise AuditWriteError("audit-filen er optaget") from exc
+            time.sleep(min(remaining, 0.005))
+
+
+def _append_line(fd: int, line: bytes) -> None:
+    # Each call obtains its own open file description. Hold the lock across
+    # tail check, all short writes and fsync. close releases it even on errors.
+    _lock_file(fd)
+    size = fstat(fd).st_size
+    if size and pread(fd, 1, size - 1) != b"\n":
+        # A previous interrupted write cannot be repaired by an append.
+        raise AuditWriteError("audit-filen har en uafsluttet linje")
+    offset = 0
+    while offset < len(line):
+        count = os.write(fd, line[offset:])
+        if count <= 0 or count > len(line) - offset:
+            raise AuditWriteError("ufuldstændig skrivning til audit-filen")
+        offset += count
+    os.fsync(fd)
 
 
 def append_event(event: dict[str, Any]) -> dict[str, Any]:
@@ -89,20 +142,16 @@ def append_event(event: dict[str, Any]) -> dict[str, Any]:
         directory.mkdir(parents=True, exist_ok=True)
         fd = os.open(
             str(audit_path()),
-            os.O_WRONLY | os.O_APPEND | os.O_CREAT,
+            O_RDWR | os.O_APPEND | os.O_CREAT,
             0o600,
         )
     except OSError as exc:
         raise AuditWriteError(f"kunne ikke åbne audit-filen: {exc}") from exc
     try:
-        os.write(fd, line)
-        os.fsync(fd)
+        try:
+            _append_line(fd, line)
+        finally:
+            os.close(fd)
     except OSError as exc:
         raise AuditWriteError(f"kunne ikke skrive audit-linjen: {exc}") from exc
-    finally:
-        try:
-            os.close(fd)
-        except OSError:
-            # Lukning fejler kun hvis fd allerede er lukket; linjen er skrevet og fsync'et.
-            pass
     return record

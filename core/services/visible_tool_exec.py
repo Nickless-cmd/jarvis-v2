@@ -356,11 +356,11 @@ class _RoundExecPlan:
                 {"outcome_unknown": True, "defer_reason": reason or "no_result"},
             )
         if reason == "budget_exhausted":
-            besked = (
-                "[udsat — budget] Kaldet blev bestilt, men rundens autoriserede "
-                "execution-budget er brugt. Det blev IKKE dispatchet og har ingen "
-                "sideeffekt. Bed om det igen i en ny runde."
-            )
+            raad = ("Brug de værktøjer, du allerede har, eller forklar hvad der mangler."
+                    if navn == "load_more_tools" else "Bed om det igen i en ny runde.")
+            besked = ("[udsat — budget] Kaldet blev bestilt, men rundens autoriserede "
+                      "execution-budget er brugt. Det blev IKKE dispatchet og har ingen "
+                      f"sideeffekt. {raad}")
         else:
             besked = (
                 f"[ikke dispatchet — {reason or 'ingen plads'}] Kaldet blev "

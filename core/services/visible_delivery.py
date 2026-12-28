@@ -44,6 +44,7 @@ async def stream_delivery(
     run, *, commit: DeliveryCommit, base_messages: list[dict], exchanges: list,
     controller=None, provider_stream=None,
     provider: str | None = None, model: str | None = None,
+    empty_fallback: str = "",
 ) -> AsyncIterator[DeliveryDelta | DeliveryResult | DeliveryHeartbeat]:
     """Generate a fresh answer with the selected visible provider/model, without tools."""
     if not isinstance(commit, DeliveryCommit):
@@ -152,6 +153,8 @@ async def stream_delivery(
                 # Keep the visible stream authoritative when the raw sources agree.
                 raw_prefix = ''.join(raw_deltas)
                 done_text = str(event.text or '')
+                if event.finish_reason not in ('', 'stop', 'end_turn') or raw_prefix.strip() or done_text.strip():
+                    empty_fallback = ''
                 if raw_prefix and done_text and done_text.startswith(raw_prefix):
                     raw_suffix = done_text[len(raw_prefix):]
                 elif raw_prefix and done_text == raw_prefix:
@@ -181,7 +184,12 @@ async def stream_delivery(
                 if not saw_done:
                     raise RuntimeError('delivery-provider-ended-without-completion')
                 if not delivered.strip():
-                    raise RuntimeError('delivery-provider-empty')
+                    if not empty_fallback:
+                        raise RuntimeError('delivery-provider-empty')
+                    # Only a clean, empty end may use the reserved note. The same
+                    # gate releases and persists it once, as for any other delta.
+                    delivered += empty_fallback
+                    yield DeliveryDelta(empty_fallback)
                 yield DeliveryResult(delivered)
                 return
     finally:
@@ -195,6 +203,7 @@ async def complete_delivery(
     base_messages: list[dict] | None = None, exchanges: list | None = None,
     tool_scope: str = '',
     provider: str | None = None, model: str | None = None,
+    empty_fallback: str = "",
 ) -> AsyncIterator[str]:
     """Shared runtime exit: close policy, stream delivery, retain canonical bytes.
 
@@ -333,6 +342,7 @@ async def complete_delivery(
         async for event in stream_delivery(
             run, commit=commit, base_messages=base_messages, exchanges=history,
             controller=controller, provider=delivery_provider, model=delivery_model,
+            empty_fallback=empty_fallback,
         ):
             yield event
 

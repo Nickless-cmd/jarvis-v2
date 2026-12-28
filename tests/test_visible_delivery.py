@@ -224,3 +224,33 @@ async def test_delivery_normalization_keeps_mismatch_and_truncation_distinct(don
             if hasattr(item, 'text'):
                 seen.append(item.text)
     assert ''.join(seen) == 'Actual answer.'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('case,error', [
+    ('no-note', 'provider-empty'),
+    ('no-done', 'without-completion'),
+    ('truncated', 'truncated'),
+    ('filtered', 'provider-empty'),
+    ('failed', 'provider-failed'),
+    ('tool', 'tool intent'),
+    ('cancel', 'cancelled'),
+])
+async def test_empty_note_never_masks_delivery_failure(case, error):
+    from core.services.visible_followup_events import FollowupFailed
+
+    def provider(**kwargs):
+        if case == 'failed':
+            yield FollowupFailed(903, 'failed', 'failed')
+        elif case != 'no-done':
+            reason = {'truncated': 'length', 'filtered': 'content_filter', 'tool': 'tool_calls'}
+            yield FollowupDone('', finish_reason=reason.get(case, 'stop'))
+
+    with pytest.raises(RuntimeError, match=error):
+        async for event in stream_delivery(
+            run(), commit=DeliveryCommit.close_work(reason='finished'),
+            base_messages=[], exchanges=[], provider_stream=provider,
+            empty_fallback='' if case == 'no-note' else 'Reserved note.',
+            controller=SimpleNamespace(is_cancelled=lambda: case == 'cancel'),
+        ):
+            pytest.fail(f'Unexpected delivery event {event!r}')

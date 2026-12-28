@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13187/23759 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13189/23763 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13187/23759 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9014 | 16301 | 55% |
+| `core.services` | 9016 | 16305 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -1059,8 +1059,8 @@ Generated from source. 13187/23759 functions/methods documented (55%). The list 
 - `core/services/bounded_mutation_intent_runtime.py` :: `build_bounded_mutation_intent_surface` (L25)
 - `core/services/bounded_repo_tools_runtime.py` :: `build_bounded_repo_tool_execution_surface` (L14)
 - `core/services/bounded_workspace_write_runtime.py` :: `build_bounded_workspace_write_execution_surface` (L7)
-- `core/services/cache_maintenance_daemon.py` :: `build_cache_maintenance_surface` (L272)
-- `core/services/cache_maintenance_daemon.py` :: `get_cache_maintenance_stats` (L265)
+- `core/services/cache_maintenance_daemon.py` :: `build_cache_maintenance_surface` (L299)
+- `core/services/cache_maintenance_daemon.py` :: `get_cache_maintenance_stats` (L292)
 - `core/services/calm_anchor.py` :: `build_calm_anchor_surface` (L215)
 - `core/services/candidate_tracking.py` :: `auto_apply_safe_memory_md_candidates_for_visible_turn` (L299)
 - `core/services/candidate_tracking.py` :: `auto_apply_safe_user_md_candidates_for_visible_turn` (L290)
@@ -1872,7 +1872,7 @@ Generated from source. 13187/23759 functions/methods documented (55%). The list 
 - `core/services/nexus_shared_store.py` :: `audit_log_path` (L121)
 - `core/services/nexus_shared_store.py` :: `format_file_ref` (L423)
 - `core/services/nexus_shared_store.py` :: `parse_file_ref` (L427)
-- `core/services/nexus_worker_audit.py` :: `audit_path` (L51)
+- `core/services/nexus_worker_audit.py` :: `audit_path` (L72)
 - `core/services/nexus_worker_binding.py` :: `list_bindings` (L122)
 - `core/services/non_visible_lane_execution.py` :: `cheap_lane_execution_truth` (L39)
 - `core/services/non_visible_lane_execution.py` :: `coding_lane_execution_truth` (L443)
@@ -2839,14 +2839,14 @@ Generated from source. 13187/23759 functions/methods documented (55%). The list 
 - `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L539)
 - `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L536)
 - `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L546)
-- `core/services/visible_runs.py` :: `cancel_visible_run` (L7771)
-- `core/services/visible_runs.py` :: `get_active_visible_run` (L7796)
-- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7834)
-- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7830)
-- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7767)
-- `core/services/visible_runs.py` :: `register_visible_run` (L7729)
-- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7851)
-- `core/services/visible_runs.py` :: `unregister_visible_run` (L7782)
+- `core/services/visible_runs.py` :: `cancel_visible_run` (L7767)
+- `core/services/visible_runs.py` :: `get_active_visible_run` (L7792)
+- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7830)
+- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7826)
+- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7763)
+- `core/services/visible_runs.py` :: `register_visible_run` (L7725)
+- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7847)
+- `core/services/visible_runs.py` :: `unregister_visible_run` (L7778)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L936)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)

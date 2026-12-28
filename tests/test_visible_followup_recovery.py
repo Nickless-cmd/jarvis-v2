@@ -38,10 +38,10 @@ def test_prompt_distinguishes_empty_from_answer(text):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("case", ["empty", "news", "twice", "normal", "no_preface", "second_tool"])
+@pytest.mark.parametrize("case", ["empty", "news", "twice", "normal", "no_preface", "second_tool", "late", "blank"])
 async def test_visible_recovery(runtime, monkeypatch, case):  # noqa: F811
     opening = "[[jarvis:answer]] Jeg tjekker lige dagens nyheder for dig."
-    if case == "no_preface":
+    if case in {"no_preface", "blank", "late"}:
         opening = ""
     if case == "second_tool":
         opening = "[[jarvis:answer]] Jeg henter nyhederne."
@@ -61,6 +61,9 @@ async def test_visible_recovery(runtime, monkeypatch, case):  # noqa: F811
     def model(**kw):
         if kw["round_index"] in (901, 903):
             syntheses.append(kw["round_index"])
+            if case == "blank" or (case == "late" and kw["round_index"] == 901):
+                yield FollowupDone("", finish_reason="stop")
+                return
             yield FollowupDelta(answer)
             yield FollowupDone(answer)
             return
@@ -70,7 +73,7 @@ async def test_visible_recovery(runtime, monkeypatch, case):  # noqa: F811
             yield FollowupDelta(progress)
             yield FollowupToolCalls([_call("b", "web_search")])
             yield FollowupDone(progress)
-        elif (case == "twice" or (case in {"empty", "no_preface"} and len(attempts) == 1)
+        elif (case in {"twice", "blank", "late"} or (case in {"empty", "no_preface"} and len(attempts) == 1)
               or case == "second_tool" and len(attempts) == 2):
             yield FollowupDone("", finish_reason="stop")
         else:
@@ -89,15 +92,20 @@ async def test_visible_recovery(runtime, monkeypatch, case):  # noqa: F811
     assert seen == (["a", "b"] if case in {"news", "second_tool"} else ["a"])
     assert len(attempts) == {"normal": 1, "second_tool": 3}.get(case, 2)
     assert "gå videre" in attempts[0][1][0].results[0].content.lower()
-    if case in {"empty", "twice", "no_preface"}:
+    if case in {"empty", "twice", "no_preface", "late", "blank"}:
         assert "sidste runde" in attempts[1][0].lower()
         assert len(attempts[1][1]) == 1
     assert sum(kind == "message_stop" for kind, _ in frames) == 1
     visible = "".join(d["delta"]["text"] for kind, d in frames
                       if kind == "content_block_delta" and d["delta"]["type"] == "text_delta")
+    if case == "blank":
+        answer = ("Jeg kørte værktøjerne, men nåede ikke at formulere et "
+                  "færdigt svar. Sig til, så fortsætter jeg derfra.")
+    if case in {"blank", "late"}:
+        assert visible == answer
     assert visible.count(answer) == 1
     assert "sidste runde" not in visible.lower()
-    assert syntheses == ([901] if case == "twice" else [])
+    assert syntheses == {"twice": [901], "blank": [901, 903], "late": [901, 903]}.get(case, [])
     assert len(runtime) == 1
     assert runtime[-1][0].endswith(answer)
     assert "sidste runde" not in str(runtime[-1]).lower()

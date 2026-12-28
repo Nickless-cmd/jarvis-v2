@@ -58,6 +58,17 @@ def _now(now: datetime | None) -> datetime:
 
 
 def _audit_event(event: str, **fields: Any) -> dict[str, Any]:
+    # Only the audit copy is normalized. Callers keep the original error,
+    # and user-provided revocation notes stay out of this journal.
+    reason = fields.get("reason")
+    if event == "worker.binding.revoked":
+        fields["reason"] = "BINDING_REVOKED"
+    elif event == "worker.operation.failed":
+        if not isinstance(reason, str) or reason not in audit.WORKER_FAILURE_CODES:
+            fields["reason"] = "WORKER_FAILED"
+    elif event in ("worker.session.denied", "worker.operation.denied"):
+        if not isinstance(reason, str) or reason not in audit.DENIAL_CODES:
+            fields["reason"] = "DENIED"
     return audit.append_event({"event": event, **fields})
 
 
@@ -79,7 +90,7 @@ def _deny(
         principal=principal,
         operation=operation,
         decision="deny",
-        reason=reason,
+        reason=code,
         host=host,
         correlation_id=session_id,
     )

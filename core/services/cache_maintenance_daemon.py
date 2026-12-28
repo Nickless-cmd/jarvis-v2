@@ -8,7 +8,10 @@ Also logs cache composition so we can track growth over time.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from functools import wraps
+from threading import Lock
 
 from core.eventbus.bus import event_bus
 
@@ -27,12 +30,29 @@ _LOG_THRESHOLD_ENTRIES = 20  # log cache composition if more than this many entr
 
 _last_tick_at: datetime | None = None
 _last_result: dict[str, object] = {}
+_tick_lock = Lock()
+
+
+def _single_tick(tick: Callable[[], dict[str, object]]) -> Callable[[], dict[str, object]]:
+    """Only one local caller can check cadence, run cleanup and publish its result."""
+    @wraps(tick)
+    def guarded() -> dict[str, object]:
+        if not _tick_lock.acquire(blocking=False):
+            return {"maintained": False, "reason": "already_running"}
+        try:
+            return tick()
+        finally:
+            _tick_lock.release()
+
+    return guarded
+
 
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
 
 
+@_single_tick
 def tick_cache_maintenance_daemon() -> dict[str, object]:
     """Run cache cleanup if cadence elapsed. Returns stats dict."""
     global _last_tick_at, _last_result
@@ -247,7 +267,14 @@ def checkpoint_wal() -> dict[str, object]:
     try:
         from core.runtime.db import connect
         with connect() as conn:
-            row = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+            # The pooled connection is reused. Do not spend its normal write
+            # timeout waiting for readers, or change it for subsequent statements.
+            previous = int(conn.execute("PRAGMA busy_timeout").fetchone()[0])
+            try:
+                conn.execute("PRAGMA busy_timeout = 0")
+                row = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+            finally:
+                conn.execute(f"PRAGMA busy_timeout = {previous}")
         if row is None:
             _log.warning("WAL checkpoint returned no result")
             return {}

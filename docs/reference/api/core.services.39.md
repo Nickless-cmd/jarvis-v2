@@ -63,7 +63,8 @@ _Recovery and final observation of empty post-tool completions._
 |---|---|---|---|---|
 | function | `real_answer` | `(text)` | Strip protocol placeholders before assessing a visible answer. | [src](../../../core/services/visible_followup_recovery.py#L4) |
 | function | `record_empty_completion` | `(run, exchanges, rounds)` | Observe the exhausted run and choose its existing user-facing fallback. | [src](../../../core/services/visible_followup_recovery.py#L10) |
-| function | `empty_reply_nudge` | `(*, text, after_tools, already_tried, last_round, pending, finish_reason)` | One model opportunity, never a tool replay or extension of the run budget. | [src](../../../core/services/visible_followup_recovery.py#L40) |
+| function | `empty_completion_fallback` | `(run, exchanges, rounds, *, pending_ask, answer, status)` | Observe exhausted work and reserve the note for an empty interactive delivery. | [src](../../../core/services/visible_followup_recovery.py#L40) |
+| function | `empty_reply_nudge` | `(*, text, after_tools, already_tried, last_round, pending, finish_reason)` | One model opportunity, never a tool replay or extension of the run budget. | [src](../../../core/services/visible_followup_recovery.py#L48) |
 
 ## `core/services/visible_followup_request.py`
 _OpenAI-compatible followup request construction, extracted without layout changes._

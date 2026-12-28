@@ -63,10 +63,48 @@ def test_resolve_authority_svarer_kun_for_en_publiceret_post(world, central):
 
 
 def test_daemon_piloten_opretter_en_central_post_naar_en_godkendelse_udloeber(world, central):
+    _db, _db_inbox, _binding, a, _b, _state, _add = world
     B.request("a-central", tool_name="gmail_send", arguments={"til": "x"},
-              run_id="r1", session_id="s1")
+              run_id="r1", session_id=a)
     D.tick_approval_expiry_daemon(now=datetime.now(UTC) + timedelta(hours=2))
     with connect() as c:
-        rows = c.execute("SELECT beskrivelse FROM inbox_items WHERE kildetype='central'").fetchall()
+        rows = c.execute(
+            "SELECT session_id, beskrivelse FROM inbox_items WHERE kildetype='central'"
+        ).fetchall()
     assert len(rows) == 1
     assert "udløb" in rows[0]["beskrivelse"]
+    assert rows[0]["session_id"] == a
+
+
+def test_posten_er_synlig_i_sessionens_indbakke(world, central):
+    """Vagten der manglede: en post i silo-scope findes i basen men vises ikke.
+
+    Indbakken læser den autentificerede session-scope (`_read_default_poster`),
+    så posten skal være bundet til sessionen — ikke blot oprettet.
+    """
+    _db, _db_inbox, binding, a, _b, _state, _add = world
+    from core.services.inbox_view_scope import _read_default_poster
+
+    svar = central.publish(source_id="approval_expiry:2026-12-28:" + a,
+                           text="1 godkendelse udløb uden behandling", session_id=a)
+    assert svar["status"] == "queued", svar
+
+    scope = binding._session_scope("owner", a)
+    res = _read_default_poster(scope)
+    ids = [row.get("id") for row, _auth in res.authorized]
+    assert svar["kilde_id"] in ids
+
+
+def test_uden_session_lander_posten_i_silo_og_vises_ikke_i_sessionens_indbakke(world, central):
+    """Fælden dokumenteret: uden session er posten usynlig i den session-bundne visning."""
+    _db, _db_inbox, binding, a, _b, _state, _add = world
+    from core.services.inbox_view_scope import _read_default_poster
+
+    svar = central.publish(source_id="approval_expiry:2026-12-28",
+                           text="1 godkendelse udløb uden behandling")
+    assert svar["status"] == "queued", svar
+
+    scope = binding._session_scope("owner", a)
+    res = _read_default_poster(scope)
+    ids = [row.get("id") for row, _auth in res.authorized]
+    assert svar["kilde_id"] not in ids

@@ -226,10 +226,11 @@ _Fejeren for udløbne godkendelser — den kalder `expire_stale()`._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_nulstil_for_tests` | `()` | — | [src](../../../core/services/approval_expiry_daemon.py#L51) |
-| function | `_central_pilot` | `(nu, antal)` | Melder udløbne godkendelser til den fælles indbakke — én post pr. dag. | [src](../../../core/services/approval_expiry_daemon.py#L57) |
-| function | `tick_approval_expiry_daemon` | `(now=…)` | Fej udløbne godkendelser hvis kadencen er gået. Selv-sikker. | [src](../../../core/services/approval_expiry_daemon.py#L67) |
-| function | `sidste_resultat` | `()` | Hvad fejeren sidst udrettede — så en læser kan se om den kører. | [src](../../../core/services/approval_expiry_daemon.py#L203) |
-| function | `build_approval_expiry_daemon_surface` | `()` | Mission Control-surface: hvad udløb, og kører fejeren overhovedet? | [src](../../../core/services/approval_expiry_daemon.py#L208) |
+| function | `_udloebne_sessioner` | `(nu)` | Sessionerne bag de godkendelser der udløber nu — læst FØR `expire_stale`. | [src](../../../core/services/approval_expiry_daemon.py#L57) |
+| function | `_central_pilot` | `(nu, antal, sessioner=…)` | Melder udløbne godkendelser til den fælles indbakke — én post pr. dag pr. session. | [src](../../../core/services/approval_expiry_daemon.py#L75) |
+| function | `tick_approval_expiry_daemon` | `(now=…)` | Fej udløbne godkendelser hvis kadencen er gået. Selv-sikker. | [src](../../../core/services/approval_expiry_daemon.py#L99) |
+| function | `sidste_resultat` | `()` | Hvad fejeren sidst udrettede — så en læser kan se om den kører. | [src](../../../core/services/approval_expiry_daemon.py#L240) |
+| function | `build_approval_expiry_daemon_surface` | `()` | Mission Control-surface: hvad udløb, og kører fejeren overhovedet? | [src](../../../core/services/approval_expiry_daemon.py#L245) |
 
 ## `core/services/approval_feedback_subscriber.py`
 

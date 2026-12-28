@@ -420,9 +420,14 @@ export function StreamProvider({
     if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current)
     const delay = _RECONNECT_BACKOFF_MS[Math.min(reconnectAttemptRef.current, _RECONNECT_BACKOFF_MS.length - 1)]
     saetOverride('reconnecting')
+    const minKoersel = controlGenRef.current
     const arm = () => {
+      if (controlGenRef.current !== minKoersel) return
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        const onOnline = () => { window.removeEventListener('online', onOnline); reattach(sessionId) }
+        const onOnline = () => {
+          window.removeEventListener('online', onOnline)
+          if (controlGenRef.current === minKoersel) reattach(sessionId)
+        }
         window.addEventListener('online', onOnline, { once: true })
         return
       }
@@ -432,7 +437,7 @@ export function StreamProvider({
       // `/live`-strømme paa samme session dispatche parallelt.
       reconnectCtrlRef.current?.abort()
       const minGen = ++reconnectGenRef.current
-      const erAktuel = () => reconnectGenRef.current === minGen
+      const erAktuel = () => reconnectGenRef.current === minGen && controlGenRef.current === minKoersel
       reconnectCtrlRef.current = followRun(
         { apiBaseUrl: config.apiBaseUrl, authToken: config.authToken },
         sessionId,
@@ -568,8 +573,10 @@ export function StreamProvider({
     setAckCoordinator(ack)
     dispatch({ type: 'system_event', kind: 'client_turn_start', payload: { ackTurn } })
     deskRunBridge()?.setRunAuth?.(config.apiBaseUrl, config.authToken)
-    controlRef.current?.abort()
     const minKoersel = ++controlGenRef.current
+    controlRef.current?.abort()
+    reconnectCtrlRef.current?.abort()
+    reconnectCtrlRef.current = null
     const koerslenErAktuel = () => controlGenRef.current === minKoersel
     let segmentRecovering = false
     let pauseHistoryRequested = false
@@ -662,6 +669,7 @@ export function StreamProvider({
         },
         onCatalogHandshake: ({ mode }) => { if (koerslenErAktuel()) setCatalogMode(mode) },
         onRunId: (id) => {
+          if (!koerslenErAktuel()) return
           connectionHealthyRef.current = true
           runIdRef.current = id
           deskRunBridge()?.setActiveRun?.(id)
@@ -670,15 +678,18 @@ export function StreamProvider({
         // vandmaerke. Uden denne linje ville genforbindelsen vaere USYNLIG —
         // skaermen stod stille indtil 90s-vagten fyrede «haengt».
         onReconnecting: () => {
+          if (!koerslenErAktuel()) return
           ack?.reconnect()
           connectionHealthyRef.current = false
           saetOverride('reconnecting')
         },
         onHung: () => {
+          if (!koerslenErAktuel()) return
           connectionHealthyRef.current = false
           saetOverride('hung')
         },
         onInterrupted: () => {
+          if (!koerslenErAktuel()) return
           ack?.close()
           connectionHealthyRef.current = false
           // streamClient har udtoemt sin cursor-genoptagelse. Proev nu den
@@ -687,6 +698,7 @@ export function StreamProvider({
           else saetOverride('interrupted')
         },
         onError: (err) => {
+          if (!koerslenErAktuel()) return
           ack?.close()
           if (err.statusCode === 401) reportUnauthorized()
           // Netværksfejl → genforbind AUTOMATISK til det levende run (re-attach,
@@ -735,6 +747,11 @@ export function StreamProvider({
     // den lokale oprydning (→ onComplete → message_stop → 'done'), ellers
     // hænger liveness/thinking videre (Bjørn 2026-06-13). Swallow fejlen.
     if (runId) { try { await cancelRun(config, runId) } catch { /* allerede død */ } }
+    // Et nyt send under cancelRun ejer både transporten og sit godkendelseskort.
+    if (controlGenRef.current !== minKoersel) return
+    // Ignorér sene rammer fra både den stoppede stream og dens genforbindelse.
+    controlGenRef.current++
+    rydSessionApproval(sessionRef.current)
     controlRef.current?.abort()
     // Stop også en evt. igangværende reconnect (bruger valgte at afbryde).
     if (reconnectTimerRef.current) { clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null }
@@ -743,13 +760,10 @@ export function StreamProvider({
     reconnectAttemptRef.current = 0
     // Brugerens stop er terminal for DET run der blev stoppet. Under reconnect/hung
     // kommer der ingen onComplete (forbindelsen er væk), så override ville hænge.
-    // Et send() under `await cancelRun` er et NYERE run og må ikke røres.
-    if (controlGenRef.current === minKoersel) {
-      afslutOverride(runId)
-      dispatch({ type: 'message_stop' } as StreamEvent)
-      deskRunBridge()?.setActiveRun?.(null)
-    }
-  }, [config, afslutOverride])
+    afslutOverride(runId)
+    dispatch({ type: 'message_stop' } as StreamEvent)
+    deskRunBridge()?.setActiveRun?.(null)
+  }, [config, afslutOverride, rydSessionApproval])
 
   const continueFromPartial = useCallback(() => {
     // Et sent klik fra et kort, der er ved at forsvinde, maa aldrig starte en

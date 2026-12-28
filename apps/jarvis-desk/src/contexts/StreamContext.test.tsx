@@ -287,6 +287,43 @@ describe('generations-hegn i StreamContext', () => {
   // ingenting paa grund af det.
   afterEach(() => { startStreamImpl.current = null })
 
+  function bashKort(session: string, id: string) {
+    return { type: 'system_event', kind: 'approval_request', payload: {
+      approval_id: id, session_id: session, tool: 'bash', detail: 'printf 871',
+    } }
+  }
+
+  it('stop rydder kun eget Bash-kort og ignorerer sene rammer fra samme tur', async () => {
+    const gen = alleGenerationer()
+    const { result } = renderHook(() => useStream(), { wrapper })
+    act(() => { result.current.send('en', { sessionId: 's' }) })
+    act(() => { gen[0]!.handlers.onEvent(bashKort('s', 'første')) })
+    act(() => { result.current.send('to', { sessionId: 't' }) })
+    act(() => { gen[1]!.handlers.onEvent(bashKort('t', 'andet')) })
+    expect(result.current.pendingApprovals.t?.approvalId).toBe('andet')
+    await act(async () => { await result.current.abort() })
+    expect(gen[1]!.abort).toHaveBeenCalledOnce()
+    expect(Object.keys(result.current.pendingApprovals)).toEqual(['s'])
+    act(() => { gen[1]!.handlers.onEvent(bashKort('t', 'andet')) })
+    expect(Object.keys(result.current.pendingApprovals)).toEqual(['s'])
+    expect(result.current.pendingApprovals.s?.approvalId).toBe('første')
+  })
+
+  it('et forsinket stop bevarer det nye run og dets Bash-kort i samme session', async () => {
+    const gen = alleGenerationer()
+    const { result } = renderHook(() => useStream(), { wrapper })
+    let afslut!: () => void
+    cancelRunMock.mockImplementationOnce(() => new Promise<void>(resolve => { afslut = resolve }))
+    act(() => { result.current.send('en', { sessionId: 's' }) })
+    let stop!: Promise<void>
+    act(() => { stop = result.current.abort() })
+    act(() => { result.current.send('to', { sessionId: 's' }) })
+    act(() => { gen[1]!.handlers.onEvent(bashKort('s', 'nyt')) })
+    await act(async () => { afslut(); await stop })
+    expect(gen[1]!.abort).not.toHaveBeenCalled()
+    expect(result.current.pendingApprovals.s?.approvalId).toBe('nyt')
+  })
+
   it('et nyt send AFBRYDER den forrige stroem', () => {
     const gen = alleGenerationer()
     const { result } = renderHook(() => useStream(), { wrapper })
@@ -365,6 +402,19 @@ describe('generations-hegn paa reattach', () => {
     brudPaaNettet()
     expect(followRunMock).toHaveBeenLastCalledWith(
       expect.anything(), 's', expect.any(Function), expect.any(Function), 'visible-1')
+  })
+
+  it('stop under genforbindelse afviser en sen fejl fra den stoppede tur', async () => {
+    const gen = alleFollows()
+    const { result } = renderHook(() => useStream(), { wrapper })
+    act(() => { result.current.send('hej', { sessionId: 's' }) })
+    brudPaaNettet()
+    await act(async () => { await result.current.abort() })
+    expect(gen[0]!.abort).toHaveBeenCalledOnce()
+    act(() => {
+      gen[0]!.paaEvent({ type: 'system_event', kind: 'error', payload: { message: 'sen fejl' } })
+    })
+    expect(result.current.streamError).toBeNull()
   })
 
   it('et nyt reattach AFBRYDER det forrige', () => {

@@ -334,3 +334,27 @@ def test_familierne_koerer_faktisk_de_genindsatte():
     # current_pull køres inline i affect-familiens non-LLM-runner, ikke fra en liste.
     import inspect
     assert "current_pull" in inspect.getsource(C._run_affect_nonllm_members)
+
+
+def test_alle_levende_daemons_har_ejer_og_destination():
+    """Hver levende dæmon skal bære owner + destination, så supervisor-adapteren
+    kan eskalere til nogen og vide hvor beviset for udført arbejde findes."""
+    from core.services import daemon_manager as dm
+
+    levende = {k: v for k, v in dm._REGISTRY.items() if not v.get("retired")}
+    assert levende
+    mangler = [k for k, v in levende.items() if not v.get("owner") or not v.get("destination")]
+    assert not mangler, f"mangler owner/destination: {mangler}"
+
+
+def test_get_all_daemon_states_eksponerer_ejer_og_destination(tmp_path):
+    from core.services import daemon_manager as dm
+
+    with patch.object(dm, "_state_file", return_value=tmp_path / "DAEMON_STATE.json"):
+        states = dm.get_all_daemon_states()
+    levende_navne = {k for k, v in dm._REGISTRY.items() if not v.get("retired")}
+    levende = [s for s in states if s["name"] in levende_navne]
+    assert len(levende) == len(levende_navne)
+    for s in levende:
+        assert s.get("owner"), s["name"]
+        assert s.get("destination"), s["name"]

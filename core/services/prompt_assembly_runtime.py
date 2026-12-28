@@ -75,6 +75,7 @@ def build_with_turn_cache(
     from core.services import ptc_bash_read, ptc_native_bash
     from core.identity.workspace_context import (
         current_role, current_session_id, current_user_id, current_workspace_name,
+        is_override_active,
     )
 
     user_id = str(current_user_id() or "").strip()
@@ -95,6 +96,9 @@ def build_with_turn_cache(
             workspace,
             role,
             owner_epoch,
+            # TOTP-override giver kontrol, ikke privat data (§6.5): en samling bygget
+            # uden override maa aldrig serveres under override, og omvendt.
+            is_override_active(),
             # Trust, presence or operator routing can change within one Code turn.
             # Reuse the dispatch gate so cached instructions track the available binding.
             scope == "code" and ptc_bash_read.project(

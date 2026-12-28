@@ -93,17 +93,33 @@ def get_or_refresh(
 def context_key(
     section: str, *, session_id: str | None = None, variant: str = "",
 ) -> tuple:
-    """Isolér snapshots pr. identitet/workspace/session og promptvariant."""
+    """Isolér snapshots pr. identitet/workspace/session, tool-scope og override.
+
+    Scope OG override hører i nøglen (Codex-reproduktion paa PR 61, 28/12-2026):
+    en FÆRDIG sektion bygget under Chat blev ellers genbrugt efter skift til tomt
+    scope/Code eller under aktiv TOTP-override — hele privatlivsfilteret blev
+    omgaaet, fordi det kun koerer ved BYGNING. Tabt kontekst giver tom scope/uid
+    og dermed sin egen post, aldrig en andens.
+    """
     try:
         from core.identity.workspace_context import (
             current_role, current_user_id, current_workspace_name,
+            is_override_active,
         )
         workspace = str(current_workspace_name() or "")
         user_id = str(current_user_id() or "")
         role = str(current_role() or "")
+        override = bool(is_override_active())
     except Exception:
         workspace = user_id = role = ""
-    return (section, workspace, user_id, role, str(session_id or ""), variant)
+        override = False
+    try:
+        from core.tools.tool_scoping import current_tool_scope
+        scope = str(current_tool_scope() or "")
+    except Exception:
+        scope = ""
+    return (section, workspace, user_id, role, str(session_id or ""), variant,
+            scope, override)
 
 
 def clear() -> None:

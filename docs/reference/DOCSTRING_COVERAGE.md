@@ -2068,7 +2068,7 @@ Generated from source. 13213/23822 functions/methods documented (55%). The list 
 - `core/services/prompt_section_impact.py` :: `observe_answer_impact` (L50)
 - `core/services/prompt_section_impact.py` :: `observe_last_prompt_answer_impact` (L86)
 - `core/services/prompt_section_impact.py` :: `remember_prompt_sections` (L75)
-- `core/services/prompt_section_stale_cache.py` :: `clear` (L109)
+- `core/services/prompt_section_stale_cache.py` :: `clear` (L125)
 - `core/services/prompt_sections/chat_capability.py` :: `chat_capability_facts` (L55)
 - `core/services/prompt_sections/cross_session_arc.py` :: `invalidate_cache` (L192)
 - `core/services/prompt_sections/dead_skills.py` :: `dead_skills_section` (L23)

@@ -193,8 +193,8 @@ _Kort stale-while-revalidate-cache til dyre, brugeruafhængige promptdele._
 | function | `_default_spawn` | `(callback)` | — | [src](../../../core/services/prompt_section_stale_cache.py#L32) |
 | function | `_store` | `(key, value, *, stored_at=…)` | — | [src](../../../core/services/prompt_section_stale_cache.py#L38) |
 | function | `get_or_refresh` | `(key, builder, *, now=…, spawn=…)` | Hent snapshot; refresh stale data uden at blokere den synlige lane. | [src](../../../core/services/prompt_section_stale_cache.py#L48) |
-| function | `context_key` | `(section, *, session_id=…, variant=…)` | Isolér snapshots pr. identitet/workspace/session og promptvariant. | [src](../../../core/services/prompt_section_stale_cache.py#L93) |
-| function | `clear` | `()` | — | [src](../../../core/services/prompt_section_stale_cache.py#L109) |
+| function | `context_key` | `(section, *, session_id=…, variant=…)` | Isolér snapshots pr. identitet/workspace/session, tool-scope og override. | [src](../../../core/services/prompt_section_stale_cache.py#L93) |
+| function | `clear` | `()` | — | [src](../../../core/services/prompt_section_stale_cache.py#L125) |
 
 ## `core/services/prompt_self_signals.py`
 _Self-signal assembly, preserving producer calls and legacy rendering._

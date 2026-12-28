@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23894 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23914 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -58,24 +58,24 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23894 functions/
 - [`core.services.21`](core.services.21.md) — `jarvis_ui_errors` … `loyalty_gradient_signal_tracking`
 - [`core.services.22`](core.services.22.md) — `mail_checker_daemon` … `meta_cognition_daemon`
 - [`core.services.23`](core.services.23.md) — `meta_learning_aggregator` … `nexus_inbox`
-- [`core.services.24`](core.services.24.md) — `nexus_inbox_adapter` … `nexus_task_comment_store`
-- [`core.services.25`](core.services.25.md) — `nexus_worker_audit` … `paradoxes_capture`
-- [`core.services.26`](core.services.26.md) — `parallel_selves` … `proactive_candidates`
-- [`core.services.27`](core.services.27.md) — `proactive_context_governor` … `prompt_memory_recall`
-- [`core.services.28`](core.services.28.md) — `prompt_meta_learning` … `ptc_run_code`
-- [`core.services.29`](core.services.29.md) — `ptc_runtime` … `relation_continuity_signal_tracking`
-- [`core.services.30`](core.services.30.md) — `relation_creative_state_surface` … `routine_booking`
-- [`core.services.31`](core.services.31.md) — `routine_booking_repair` … `run_message_provenance`
-- [`core.services.32`](core.services.32.md) — `run_owner_proof` … `secret_redaction`
-- [`core.services.33`](core.services.33.md) — `security_guard` … `semantic_vector_index`
-- [`core.services.34`](core.services.34.md) — `sensory_archive` … `side_task_inbox_adapter`
-- [`core.services.35`](core.services.35.md) — `side_task_lifecycle` … `stream_failure_kind`
-- [`core.services.36`](core.services.36.md) — `stream_progress` … `thought_action_proposal_daemon`
-- [`core.services.37`](core.services.37.md) — `thought_leak_guard` … `turn_changelog`
-- [`core.services.38`](core.services.38.md) — `turn_tail_timing` … `visible_first_pass_output`
-- [`core.services.39`](core.services.39.md) — `visible_first_pass_pump` … `visible_run_presentation_invariants`
-- [`core.services.40`](core.services.40.md) — `visible_run_recovery_coordinator` … `vision_backend`
-- [`core.services.41`](core.services.41.md) — `vision_preview` … `world_model_signal_tracking`
+- [`core.services.24`](core.services.24.md) — `nexus_inbox_adapter` … `nexus_shared_transfer`
+- [`core.services.25`](core.services.25.md) — `nexus_task_comment_store` … `paradox_tracker`
+- [`core.services.26`](core.services.26.md) — `paradoxes_capture` … `private_temporal_promotion_signal_tracking`
+- [`core.services.27`](core.services.27.md) — `proactive_candidates` … `prompt_heartbeat_self_knowledge`
+- [`core.services.28`](core.services.28.md) — `prompt_memory_recall` … `ptc_owner_presence`
+- [`core.services.29`](core.services.29.md) — `ptc_run_code` … `regulation_homeostasis_signal_tracking`
+- [`core.services.30`](core.services.30.md) — `relation_continuity_signal_tracking` … `routine_authorization`
+- [`core.services.31`](core.services.31.md) — `routine_booking` … `run_guard`
+- [`core.services.32`](core.services.32.md) — `run_message_provenance` … `search_quota`
+- [`core.services.33`](core.services.33.md) — `secret_redaction` … `semantic_memory`
+- [`core.services.34`](core.services.34.md) — `semantic_vector_index` … `side_task_authority`
+- [`core.services.35`](core.services.35.md) — `side_task_inbox_adapter` … `stream_degeneration`
+- [`core.services.36`](core.services.36.md) — `stream_failure_kind` … `think_language`
+- [`core.services.37`](core.services.37.md) — `thought_action_proposal_daemon` … `turens_vaerktoejer`
+- [`core.services.38`](core.services.38.md) — `turn_changelog` … `visible_delivery_adapters`
+- [`core.services.39`](core.services.39.md) — `visible_first_pass_output` … `visible_run_outcome_state`
+- [`core.services.40`](core.services.40.md) — `visible_run_presentation_invariants` … `visible_work_surfaces`
+- [`core.services.41`](core.services.41.md) — `vision_backend` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tail_procedural`

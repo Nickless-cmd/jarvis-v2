@@ -236,6 +236,14 @@ OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     "inspect.read": ("nexus.inspect.read", False),
     "inspect.log": ("nexus.inspect.read", False),
     "inspect.diff": ("nexus.inspect.read", False),
+    # Owner-approved audit grant (2026-12-28): six read-only operations behind
+    # one dedicated capability so the grant can name exactly what it gives.
+    "runtime.inspect": ("nexus.audit.read", False),
+    "workspace.inventory": ("nexus.audit.read", False),
+    "workspace.excerpt": ("nexus.audit.read", False),
+    "brain.trace": ("nexus.audit.read", False),
+    "db.view": ("nexus.audit.read", False),
+    "tools.audit": ("nexus.audit.read", False),
     "peer.discover": ("nexus.peer.read", False),
     "peer.send": ("nexus.peer.send", True),
     "peer.status": ("nexus.peer.read", False),

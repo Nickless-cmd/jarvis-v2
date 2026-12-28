@@ -162,21 +162,22 @@ _The authoritative Nexus operation registry._
 | function | `_grant_operations` | `()` | Versioned delegated authority grant operations (2026-12-08 spec). | [src](../../../core/services/nexus_operations.py#L395) |
 | function | `_exec_operations` | `()` | — | [src](../../../core/services/nexus_operations.py#L402) |
 | function | `_inspect_operations` | `()` | — | [src](../../../core/services/nexus_operations.py#L408) |
-| function | `_build` | `()` | — | [src](../../../core/services/nexus_operations.py#L414) |
-| function | `_audit` | `(code, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L437) |
-| function | `_denied` | `(code, error, *, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L447) |
-| function | `_capabilities_for` | `(mandate)` | — | [src](../../../core/services/nexus_operations.py#L452) |
-| function | `_holds` | `(capabilities, capability)` | Does the principal hold this capability? | [src](../../../core/services/nexus_operations.py#L458) |
-| function | `_visible` | `(operation_id, capabilities, principal_id=…)` | An operation is visible only if the principal holds its capability. | [src](../../../core/services/nexus_operations.py#L470) |
-| function | `domains` | `(capabilities, *, principal_id=…)` | Domain overview — counts of what THIS principal can actually reach. | [src](../../../core/services/nexus_operations.py#L479) |
-| function | `search` | `(query, capabilities, *, principal_id=…)` | Free-text match on id, summary and domain — filtered by capability. | [src](../../../core/services/nexus_operations.py#L494) |
-| function | `describe` | `(operation_id, capabilities, *, principal_id=…)` | The full contract for one operation the principal may reach. | [src](../../../core/services/nexus_operations.py#L509) |
-| function | `catalogue` | `(capabilities, *, principal_id=…)` | Every operation this principal may reach, contract included. | [src](../../../core/services/nexus_operations.py#L518) |
-| function | `_execute` | `(op, mandate, params)` | — | [src](../../../core/services/nexus_operations.py#L527) |
-| function | `_verify_delegated_grant_if_present` | `(op, mandate, principal_uid)` | Intersect any server-bound ``delegated_grant_id`` on the mandate fail-closed. | [src](../../../core/services/nexus_operations.py#L552) |
-| function | `read` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised read through the closed operation table. | [src](../../../core/services/nexus_operations.py#L577) |
-| function | `act` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised mutation through the closed operation table. | [src](../../../core/services/nexus_operations.py#L602) |
-| function | `self_view` | `(mandate)` | Principal, mandate, capabilities and what the gateway can reach for them. | [src](../../../core/services/nexus_operations.py#L630) |
+| function | `_audit_read_operations` | `()` | Owner-approved audit grant reads (2026-12-28): runtime/workspace/brain/db/tools. | [src](../../../core/services/nexus_operations.py#L414) |
+| function | `_build` | `()` | — | [src](../../../core/services/nexus_operations.py#L421) |
+| function | `_audit` | `(code, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L445) |
+| function | `_denied` | `(code, error, *, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L455) |
+| function | `_capabilities_for` | `(mandate)` | — | [src](../../../core/services/nexus_operations.py#L460) |
+| function | `_holds` | `(capabilities, capability)` | Does the principal hold this capability? | [src](../../../core/services/nexus_operations.py#L466) |
+| function | `_visible` | `(operation_id, capabilities, principal_id=…)` | An operation is visible only if the principal holds its capability. | [src](../../../core/services/nexus_operations.py#L478) |
+| function | `domains` | `(capabilities, *, principal_id=…)` | Domain overview — counts of what THIS principal can actually reach. | [src](../../../core/services/nexus_operations.py#L487) |
+| function | `search` | `(query, capabilities, *, principal_id=…)` | Free-text match on id, summary and domain — filtered by capability. | [src](../../../core/services/nexus_operations.py#L502) |
+| function | `describe` | `(operation_id, capabilities, *, principal_id=…)` | The full contract for one operation the principal may reach. | [src](../../../core/services/nexus_operations.py#L517) |
+| function | `catalogue` | `(capabilities, *, principal_id=…)` | Every operation this principal may reach, contract included. | [src](../../../core/services/nexus_operations.py#L526) |
+| function | `_execute` | `(op, mandate, params)` | — | [src](../../../core/services/nexus_operations.py#L535) |
+| function | `_verify_delegated_grant_if_present` | `(op, mandate, principal_uid)` | Intersect any server-bound ``delegated_grant_id`` on the mandate fail-closed. | [src](../../../core/services/nexus_operations.py#L560) |
+| function | `read` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised read through the closed operation table. | [src](../../../core/services/nexus_operations.py#L585) |
+| function | `act` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised mutation through the closed operation table. | [src](../../../core/services/nexus_operations.py#L610) |
+| function | `self_view` | `(mandate)` | Principal, mandate, capabilities and what the gateway can reach for them. | [src](../../../core/services/nexus_operations.py#L638) |
 
 ## `core/services/nexus_ops_agent_pool.py`
 _External Agent Pool fase 1 as Nexus operations — a door, not a second engine._
@@ -193,6 +194,31 @@ _Agent-pool and artifact reads for Nexus — §7 and §12 of the contract._
 | function | `_assignment_list` | `(mandate, params)` | Assignments across the pool, newest first, with their terminal state. | [src](../../../core/services/nexus_ops_artifacts.py#L90) |
 | function | `_assignment_read` | `(mandate, params)` | One run's metadata plus the names of the artifacts it left behind. | [src](../../../core/services/nexus_ops_artifacts.py#L101) |
 | function | `_artifact_list` | `(mandate, params)` | Artifact inventory, optionally narrowed to one run. | [src](../../../core/services/nexus_ops_artifacts.py#L127) |
+
+## `core/services/nexus_ops_audit_read.py`
+_Read-only Nexus operations for the owner-approved audit grant (2026-12-28)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_principal` | `(mandate)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L67) |
+| function | `_owner_scope` | `(mandate)` | The verified owner id the read views are scoped to. | [src](../../../core/services/nexus_ops_audit_read.py#L73) |
+| function | `_emit` | `(operation, principal, *, status, code=…, rows=…, redacted=…)` | Publish a strictly content-free audit event (allowed and refused). | [src](../../../core/services/nexus_ops_audit_read.py#L93) |
+| function | `_rate_ok` | `(principal, *, now=…)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L113) |
+| function | `reset_rate_limits` | `()` | — | [src](../../../core/services/nexus_ops_audit_read.py#L124) |
+| function | `_refuse` | `(operation, principal, code, msg)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L128) |
+| function | `_check` | `(mandate, operation)` | Principal + rate-limit gate. Returns (principal, error-or-None). | [src](../../../core/services/nexus_ops_audit_read.py#L133) |
+| function | `_int_param` | `(params, key, *, default, minimum, maximum)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L144) |
+| function | `_clip_response` | `(payload)` | Enforce the 64 KiB response ceiling by trimming the rows list. | [src](../../../core/services/nexus_ops_audit_read.py#L155) |
+| function | `_collect_runtime` | `()` | Probe the loaded build: health endpoint, systemd units, repo HEAD. | [src](../../../core/services/nexus_ops_audit_read.py#L174) |
+| function | `_runtime_inspect` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L209) |
+| function | `_export_row` | `(name)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L219) |
+| function | `_workspace_inventory` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L238) |
+| function | `_workspace_excerpt` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L248) |
+| function | `_brain_trace` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L284) |
+| function | `_mask` | `(value, *, limit=…)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L354) |
+| function | `_db_view` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L360) |
+| function | `_tools_audit` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L394) |
+| function | `_op` | `(operation_id, summary, *, boundary, service, evidence, params, limits, load)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L423) |
 
 ## `core/services/nexus_ops_brain.py`
 _Read-only Nexus operations for Jarvis Brain and canonical identity files._
@@ -803,20 +829,4 @@ _History/restore, chunked uploads, sandbox input staging, and backup/recovery fo
 | function | `verify_integrity_and_recover` | `(root=…)` | Clean stale ``.tmp`` crash debris and verify SHA-256 of every referenced blob. | [src](../../../core/services/nexus_shared_transfer.py#L461) |
 | function | `backup_archive` | `(backup_path, *, root=…)` | Create a verified, atomic 0600 tar.gz snapshot of the shared workspace archive. | [src](../../../core/services/nexus_shared_transfer.py#L509) |
 | function | `restore_archive` | `(backup_path, *, target_root)` | Safely restore a backup archive into ``target_root`` and verify all checksums. | [src](../../../core/services/nexus_shared_transfer.py#L560) |
-
-## `core/services/nexus_task_comment_store.py`
-_Persistent comment store for Nexus side tasks (table `nexus_task_comments`)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `CommentStoreError` | `` | Invalid input. Raised before anything is written. | [src](../../../core/services/nexus_task_comment_store.py#L55) |
-| function | `_now` | `()` | — | [src](../../../core/services/nexus_task_comment_store.py#L59) |
-| function | `_ensure` | `(conn)` | — | [src](../../../core/services/nexus_task_comment_store.py#L63) |
-| function | `_row` | `(row)` | — | [src](../../../core/services/nexus_task_comment_store.py#L85) |
-| function | `_clean_evidence` | `(refs)` | — | [src](../../../core/services/nexus_task_comment_store.py#L94) |
-| function | `add_comment` | `(*, side_task_id, principal_id, body, kind=…, evidence_refs=…, reply_to=…, idempotency_key=…)` | Write one comment. Returns the row, with ``deduplicated`` on a retry. | [src](../../../core/services/nexus_task_comment_store.py#L114) |
-| function | `get_comment` | `(principal_id, comment_id)` | One comment, only if it belongs to ``principal_id``. Foreign = unknown. | [src](../../../core/services/nexus_task_comment_store.py#L183) |
-| function | `list_comments` | `(side_task_id, *, limit=…)` | Every comment on one task, oldest first. | [src](../../../core/services/nexus_task_comment_store.py#L197) |
-| function | `count_comments` | `(side_task_id)` | How many comments a task carries — used for the list projection. | [src](../../../core/services/nexus_task_comment_store.py#L217) |
-| function | `page_comments` | `(side_task_id, *, limit, order, cursor=…)` | Read a bounded stable-key page and count from one SQLite snapshot. | [src](../../../core/services/nexus_task_comment_store.py#L230) |
 

@@ -28,13 +28,20 @@ INSPECT_OPERATIONS: frozenset[str] = frozenset({
     "inspect.diff",
 })
 #: Sandkassede kommandoer på nexus (bwrap, ingen netværk, kun /work skrivbar).
-EXEC_OPERATIONS: frozenset[str] = frozenset({"exec.run"})
+EXEC_OPERATIONS: frozenset[str] = frozenset({
+    "exec.run",
+    "exec.patch_proposal",
+    "exec.patch_read",
+})
 WORKER_OPERATIONS: frozenset[str] = INSPECT_OPERATIONS | EXEC_OPERATIONS
 
 #: Side-effekt-klassen hvert operation kræver af grant-kæden. Ukendte falder
 #: tilbage på "read", så en ny operation aldrig får mere end læse-adgang ved et
 #: uheld — den skal erklæres her for at få noget højere.
-_OPERATION_SIDE_EFFECT: dict[str, str] = {"exec.run": "worktree-write"}
+_OPERATION_SIDE_EFFECT: dict[str, str] = {
+    "exec.run": "worktree-write",
+    "exec.patch_proposal": "worktree-write",
+}
 
 
 def _side_effect_for(operation: str) -> str:

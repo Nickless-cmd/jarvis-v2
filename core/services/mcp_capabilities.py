@@ -226,6 +226,8 @@ OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     # Nexus inspect-worker (fase 1): read-only inspect mod snapshot på nexus.
     "inspect.status": ("nexus.inspect.read", False),
     "exec.run": ("nexus.exec.run", True),
+    "exec.patch_proposal": ("nexus.exec.patch_proposal", True),
+    "exec.patch_read": ("nexus.exec.read", False),
     "inspect.read": ("nexus.inspect.read", False),
     "inspect.log": ("nexus.inspect.read", False),
     "inspect.diff": ("nexus.inspect.read", False),

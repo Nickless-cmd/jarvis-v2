@@ -2,6 +2,17 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/non_visible_fallback.py`
+_Non-visible (autonomous) LLM fallback chain._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_ubrugeligt_svar` | `(result)` | True hvis poolen svarede med noget der ikke er et svar. | [src](../../../core/services/non_visible_fallback.py#L25) |
+| function | `_fallback_enabled` | `()` | Læs feature-flag; default False. Monkeypatchbar i tests. | [src](../../../core/services/non_visible_fallback.py#L38) |
+| function | `_rate_cap_enabled` | `()` | Læs rate-cap feature-flag; default False. Monkeypatchbar i tests. | [src](../../../core/services/non_visible_fallback.py#L43) |
+| function | `_observe_central` | `(payload)` | Task 15: let observabilitet på ON-stien → Centralens system/cheap_pool. | [src](../../../core/services/non_visible_fallback.py#L48) |
+| function | `run_non_visible_with_fallback` | `(*, message, primary_call, run_is_autonomous, task_kind=…)` | Prøv primary_call() (ollama). Ved fejl: fald til den gratis cheap-lane | [src](../../../core/services/non_visible_fallback.py#L58) |
+
 ## `core/services/non_visible_lane_execution.py`
 
 | Kind | Name | Signature | Summary | Source |
@@ -623,13 +634,4 @@ _Past-context cue router for visible prompts._
 |---|---|---|---|---|
 | function | `needs_past_context` | `(user_message)` | Return True when a user turn likely depends on prior conversation. | [src](../../../core/services/past_context_router.py#L20) |
 | function | `build_past_context_section` | `(user_message, *, session_id=…, limit=…)` | Compatibility no-op; the authoritative current-query bundle owns recall. | [src](../../../core/services/past_context_router.py#L28) |
-
-## `core/services/paste_provenance.py`
-_Strukturel paste-proveniens: server-skrevet blok i brugerbeskedens `content_json`._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `verified_paste_blocks` | `(content, *, user_id)` | Blokke for de paste-referencer i `content` der faktisk findes for brugeren. | [src](../../../core/services/paste_provenance.py#L20) |
-| function | `merge_user_content_json` | `(attachment_json, content, *, user_id)` | Brugerbeskedens `content_json`: vedhæftningsblokke + verificerede paste-blokke. | [src](../../../core/services/paste_provenance.py#L61) |
-| function | `paste_blocks_in_message` | `(content_json)` | Læs de server-skrevne paste-blokke ud af en gemt brugers `content_json`. | [src](../../../core/services/paste_provenance.py#L83) |
 

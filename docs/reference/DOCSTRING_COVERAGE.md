@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13191/23765 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13196/23784 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13191/23765 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9018 | 16307 | 55% |
+| `core.services` | 9023 | 16326 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 13191/23765 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3287)
+## Undocumented public functions (3288)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -1854,6 +1854,7 @@ Generated from source. 13191/23765 functions/methods documented (55%). The list 
 - `core/services/nexus_ops_brain.py` :: `identity_read` (L587)
 - `core/services/nexus_ops_reads.py` :: `build_operations` (L567)
 - `core/services/nexus_ops_tests.py` :: `build_operations` (L454)
+- `core/services/nexus_principal_exec_worker.py` :: `main` (L354)
 - `core/services/nexus_response_gate.py` :: `mission_control_surface` (L827)
 - `core/services/nexus_review_store.py` :: `create_review` (L66)
 - `core/services/nexus_review_store.py` :: `get_review` (L100)

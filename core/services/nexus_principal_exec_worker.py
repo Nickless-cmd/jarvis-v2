@@ -25,6 +25,7 @@ import re
 import signal
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from datetime import UTC, datetime
@@ -379,6 +380,14 @@ def _job_meta(job_dir: Path) -> dict[str, Any]:
         raise WorkerError("JOB_UNREADABLE", str(exc)) from exc
 
 
+def _output_truncated(job_dir: Path) -> bool:
+    try:
+        ex = json.loads((job_dir / "exit.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):  # ingen exit.json endnu eller ulæselig — ikke klippet
+        return False
+    return bool(ex.get("output_truncated"))
+
+
 def _job_status(job_dir: Path, meta: dict[str, Any]) -> dict[str, Any]:
     exit_path = job_dir / "exit.json"
     if exit_path.is_file():
@@ -395,6 +404,7 @@ def _job_status(job_dir: Path, meta: dict[str, Any]) -> dict[str, Any]:
             "finished_at": ex.get("finished_at"),
             "timed_out": bool(ex.get("timed_out")),
             "started_at": meta.get("started_at"),
+            "output_truncated": bool(ex.get("output_truncated")),
         }
     pid = meta.get("pid")
     return {
@@ -488,11 +498,15 @@ def _output(session: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
     size = 0
     if path.is_file():
         try:
-            raw = path.read_bytes()
+            with path.open("rb") as f:
+                size = os.fstat(f.fileno()).st_size
+                if offset < size:
+                    f.seek(offset)
+                    chunk = f.read(min(limit, size - offset))
+                else:
+                    chunk = b""
         except OSError as exc:
             raise WorkerError("JOB_UNREADABLE", str(exc)) from exc
-        size = len(raw)
-        chunk = raw[offset:offset + limit]
         data = chunk.decode("utf-8", errors="replace")
         next_offset = offset + len(chunk)
     else:
@@ -506,6 +520,7 @@ def _output(session: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         "size": size,
         "eof": next_offset >= size,
         "running": not (job_dir / "exit.json").is_file(),
+        "output_truncated": _output_truncated(job_dir),
     }
 
 
@@ -570,6 +585,34 @@ def _list(session: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
     return {"jobs": jobs, "count": len(jobs)}
 
 
+def _pump(stream: Any, dst_path: Path, truncated: dict[str, bool]) -> None:
+    """Skriv barnets output til logfilen mens jobbet kører, højst MAX_JOB_LOG_BYTES.
+
+    Resten af strømmen drænes (læses og kasseres), så barnet ikke blokerer på
+    en fuld pipe. Loftet håndhæves dermed mens jobbet lever — en cancel eller
+    timeout kan ikke nå at gemme en log der er vokset ud over loftet.
+    """
+    written = 0
+    read = getattr(stream, "read1", stream.read)
+    try:
+        with dst_path.open("wb") as dst:
+            while True:
+                chunk = read(65536)
+                if not chunk:
+                    break
+                if written < MAX_JOB_LOG_BYTES:
+                    room = MAX_JOB_LOG_BYTES - written
+                    dst.write(chunk[:room])
+                    written += min(len(chunk), room)
+                    dst.flush()
+                    if len(chunk) > room:
+                        truncated["flag"] = True
+                else:
+                    truncated["flag"] = True
+    finally:
+        stream.close()
+
+
 def _job_runner(job_dir_raw: str) -> int:
     """Intern runner: kører ét job i sandkassen og skriver exit.json.
 
@@ -591,28 +634,35 @@ def _job_runner(job_dir_raw: str) -> int:
     exit_code = -9
     out_path = job_dir / "stdout.log"
     err_path = job_dir / "stderr.log"
-    # Barnets stdout/stderr går direkte i logfilerne, så ``exec.output`` kan
-    # læse under kørslen. At samle op i hukommelsen og skrive ved afslutning
-    # gjorde output tomt indtil jobbet var færdigt (målt 28/12-2026).
-    with out_path.open("wb") as out_f, err_path.open("wb") as err_f:
-        proc = subprocess.Popen(cmd, stdout=out_f, stderr=err_f, cwd=str(scratch))
-        try:
-            exit_code = proc.wait(timeout=timeout_s + 10)
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            proc.kill()
-            exit_code = proc.wait()
+    # Barnets output pumpes til logfilerne mens jobbet kører, så ``exec.output``
+    # kan læse løbende — og loftet håndhæves mens processen lever, ikke først
+    # når den er slut (målt 28/12-2026: loftet blev først sat efter proc.wait).
+    truncated = {"flag": False}
+    proc = subprocess.Popen(
+        cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(scratch),
+    )
+    pumps = [
+        threading.Thread(target=_pump, args=(proc.stdout, out_path, truncated), daemon=True),
+        threading.Thread(target=_pump, args=(proc.stderr, err_path, truncated), daemon=True),
+    ]
+    for pump in pumps:
+        pump.start()
+    try:
+        exit_code = proc.wait(timeout=timeout_s + 10)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        proc.kill()
+        exit_code = proc.wait()
+    for pump in pumps:
+        pump.join(timeout=10)
     duration_ms = int((time.monotonic() - started) * 1000)
-    for path in (out_path, err_path):
-        if path.stat().st_size > MAX_JOB_LOG_BYTES:
-            with path.open("r+b") as f:
-                f.truncate(MAX_JOB_LOG_BYTES)
     (job_dir / "exit.json").write_text(json.dumps({
         "exit_code": exit_code,
         "duration_ms": duration_ms,
         "finished_at": datetime.now(UTC).isoformat(),
         "timed_out": timed_out,
         "cancelled": False,
+        "output_truncated": bool(truncated["flag"]),
     }), encoding="utf-8")
     return 0
 

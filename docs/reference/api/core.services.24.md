@@ -547,35 +547,37 @@ _Exec-worker på Nexus for agent-principaler (muse, finch, chatgpt)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `WorkerError` | `` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L65) |
-| method | `WorkerError.__init__` | `(self, code, reason=…)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L66) |
-| function | `_bwrap` | `()` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L72) |
-| function | `_argv_from_params` | `(params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L79) |
-| function | `_principal` | `(session)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L95) |
-| function | `_work_name` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L111) |
-| function | `_repo_root` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L118) |
-| function | `_scratch_root` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L122) |
-| function | `_proposals_root` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L126) |
-| function | `_build_bwrap` | `(argv, *, repo, scratch)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L130) |
-| function | `_prepare_worktree` | `(session)` | Validér principalens worktree og returnér (repo, scratch). | [src](../../../core/services/nexus_principal_exec_worker.py#L157) |
-| function | `_git` | `(repo, scratch, args)` | Kør git mod /repo inde i sandkassen — workeren læser aldrig repoet udenfor bwrap. | [src](../../../core/services/nexus_principal_exec_worker.py#L171) |
-| function | `_text_param` | `(params, key, *, max_len)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L182) |
-| function | `_changed_paths` | `(diff_text)` | Udled de berørte stier fra diff-teksten (b-siden), dedupliceret og afgrænset. | [src](../../../core/services/nexus_principal_exec_worker.py#L191) |
-| function | `_run` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L206) |
-| function | `_patch_proposal` | `(session, params)` | Gem en version-bundet diff som artefakt under principalens proposals-mappe. | [src](../../../core/services/nexus_principal_exec_worker.py#L248) |
-| function | `_patch_read` | `(session, params)` | Læs en gemt proposal tilbage fra principalens proposals-mappe. | [src](../../../core/services/nexus_principal_exec_worker.py#L328) |
-| function | `_jobs_root` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L353) |
-| function | `_job_dir` | `(principal, job_id)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L357) |
-| function | `_pid_alive` | `(pid)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L363) |
-| function | `_job_meta` | `(job_dir)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L375) |
-| function | `_job_status` | `(job_dir, meta)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L382) |
-| function | `_start` | `(session, params)` | Start én argv i sandkassen som et baggrundsjob og returnér straks. | [src](../../../core/services/nexus_principal_exec_worker.py#L409) |
-| function | `_status` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L462) |
-| function | `_output` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L471) |
-| function | `_cancel` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L512) |
-| function | `_list` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L550) |
-| function | `_job_runner` | `(job_dir_raw)` | Intern runner: kører ét job i sandkassen og skriver exit.json. | [src](../../../core/services/nexus_principal_exec_worker.py#L573) |
-| function | `main` | `(argv=…)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L632) |
+| class | `WorkerError` | `` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L66) |
+| method | `WorkerError.__init__` | `(self, code, reason=…)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L67) |
+| function | `_bwrap` | `()` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L73) |
+| function | `_argv_from_params` | `(params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L80) |
+| function | `_principal` | `(session)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L96) |
+| function | `_work_name` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L112) |
+| function | `_repo_root` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L119) |
+| function | `_scratch_root` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L123) |
+| function | `_proposals_root` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L127) |
+| function | `_build_bwrap` | `(argv, *, repo, scratch)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L131) |
+| function | `_prepare_worktree` | `(session)` | Validér principalens worktree og returnér (repo, scratch). | [src](../../../core/services/nexus_principal_exec_worker.py#L158) |
+| function | `_git` | `(repo, scratch, args)` | Kør git mod /repo inde i sandkassen — workeren læser aldrig repoet udenfor bwrap. | [src](../../../core/services/nexus_principal_exec_worker.py#L172) |
+| function | `_text_param` | `(params, key, *, max_len)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L183) |
+| function | `_changed_paths` | `(diff_text)` | Udled de berørte stier fra diff-teksten (b-siden), dedupliceret og afgrænset. | [src](../../../core/services/nexus_principal_exec_worker.py#L192) |
+| function | `_run` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L207) |
+| function | `_patch_proposal` | `(session, params)` | Gem en version-bundet diff som artefakt under principalens proposals-mappe. | [src](../../../core/services/nexus_principal_exec_worker.py#L249) |
+| function | `_patch_read` | `(session, params)` | Læs en gemt proposal tilbage fra principalens proposals-mappe. | [src](../../../core/services/nexus_principal_exec_worker.py#L329) |
+| function | `_jobs_root` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L354) |
+| function | `_job_dir` | `(principal, job_id)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L358) |
+| function | `_pid_alive` | `(pid)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L364) |
+| function | `_job_meta` | `(job_dir)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L376) |
+| function | `_output_truncated` | `(job_dir)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L383) |
+| function | `_job_status` | `(job_dir, meta)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L391) |
+| function | `_start` | `(session, params)` | Start én argv i sandkassen som et baggrundsjob og returnér straks. | [src](../../../core/services/nexus_principal_exec_worker.py#L419) |
+| function | `_status` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L472) |
+| function | `_output` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L481) |
+| function | `_cancel` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L527) |
+| function | `_list` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L565) |
+| function | `_pump` | `(stream, dst_path, truncated)` | Skriv barnets output til logfilen mens jobbet kører, højst MAX_JOB_LOG_BYTES. | [src](../../../core/services/nexus_principal_exec_worker.py#L588) |
+| function | `_job_runner` | `(job_dir_raw)` | Intern runner: kører ét job i sandkassen og skriver exit.json. | [src](../../../core/services/nexus_principal_exec_worker.py#L616) |
+| function | `main` | `(argv=…)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L682) |
 
 ## `core/services/nexus_response_gate.py`
 _Nexus External Response Completion Gate._

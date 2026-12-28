@@ -7,8 +7,10 @@ patch_read læser den tilbage. Workeren må aldrig skrive i /repo.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import subprocess
+import time
 
 import pytest
 
@@ -277,24 +279,25 @@ def test_job_runner_skriver_logs_og_exit_json(tmp_path, monkeypatch):
         "job_id": "job-000000000001", "principal": "external:muse",
         "argv": ["echo", "hej"], "timeout_s": 60, "started_at": "x", "pid": 1,
     }))
+
     class _FakeProc:
         returncode = 0
+
+        def __init__(self):
+            self.stdout = io.BytesIO(b"hej\n")
+            self.stderr = io.BytesIO(b"")
 
         def wait(self, timeout=None):
             return 0
 
-    def _fake_popen(cmd, **kwargs):
-        kwargs["stdout"].write(b"hej\n")
-        kwargs["stdout"].flush()
-        return _FakeProc()
-
-    monkeypatch.setattr(worker.subprocess, "Popen", _fake_popen)
+    monkeypatch.setattr(worker.subprocess, "Popen", lambda *a, **k: _FakeProc())
     rc = worker._job_runner(str(job_dir))
     assert rc == 0
     assert (job_dir / "stdout.log").read_text() == "hej\n"
     ex = json.loads((job_dir / "exit.json").read_text())
     assert ex["exit_code"] == 0
     assert ex["timed_out"] is False
+    assert ex["output_truncated"] is False
 
 
 def test_job_runner_streamer_output_under_koersel(tmp_path, monkeypatch):
@@ -312,19 +315,100 @@ def test_job_runner_streamer_output_under_koersel(tmp_path, monkeypatch):
     class _FakeProc:
         returncode = 0
 
+        def __init__(self):
+            self.stdout = io.BytesIO(b"del1\n")
+            self.stderr = io.BytesIO(b"")
+
         def wait(self, timeout=None):
-            # Mens jobbet stadig kører: logfilen skal allerede have indhold.
-            seen["during"] = (job_dir / "stdout.log").read_text()
+            # Mens jobbet stadig kører: pumpen skal have skrevet til logfilen.
+            for _ in range(500):
+                p = job_dir / "stdout.log"
+                if p.is_file() and p.stat().st_size > 0:
+                    seen["during"] = p.read_text()
+                    return 0
+                time.sleep(0.01)
             return 0
 
-    def _fake_popen(cmd, **kwargs):
-        kwargs["stdout"].write(b"del1\n")
-        kwargs["stdout"].flush()
-        return _FakeProc()
-
-    monkeypatch.setattr(worker.subprocess, "Popen", _fake_popen)
+    monkeypatch.setattr(worker.subprocess, "Popen", lambda *a, **k: _FakeProc())
     worker._job_runner(str(job_dir))
     assert seen["during"] == "del1\n"
+
+
+def test_pump_haandhaever_loftet_under_koersel(tmp_path, monkeypatch):
+    monkeypatch.setattr(worker, "MAX_JOB_LOG_BYTES", 8)
+    dst = tmp_path / "stdout.log"
+    truncated = {"flag": False}
+    worker._pump(io.BytesIO(b"x" * 100), dst, truncated)
+    assert dst.read_bytes() == b"x" * 8
+    assert truncated["flag"] is True
+
+
+def test_job_runner_haandhaever_loft_og_markerer_trunkeret(tmp_path, monkeypatch):
+    monkeypatch.setattr(worker, "WORK_ROOT", str(tmp_path))
+    monkeypatch.setattr(worker, "MAX_JOB_LOG_BYTES", 8)
+    (tmp_path / "muse" / "repo").mkdir(parents=True)
+    job_dir = tmp_path / "muse" / "jobs" / "job-000000000003"
+    job_dir.mkdir(parents=True)
+    (job_dir / "meta.json").write_text(json.dumps({
+        "job_id": "job-000000000003", "principal": "external:muse",
+        "argv": ["echo", "hej"], "timeout_s": 60, "started_at": "x", "pid": 1,
+    }))
+
+    class _FakeProc:
+        returncode = 0
+
+        def __init__(self):
+            self.stdout = io.BytesIO(b"y" * 100)
+            self.stderr = io.BytesIO(b"z" * 50)
+
+        def wait(self, timeout=None):
+            return 0
+
+    monkeypatch.setattr(worker.subprocess, "Popen", lambda *a, **k: _FakeProc())
+    worker._job_runner(str(job_dir))
+    assert (job_dir / "stdout.log").stat().st_size == 8
+    assert (job_dir / "stderr.log").stat().st_size == 8
+    ex = json.loads((job_dir / "exit.json").read_text())
+    assert ex["output_truncated"] is True
+
+
+def test_output_laeser_ikke_hele_filen(tmp_path, monkeypatch):
+    """_output må kun læse det udsnit der spørges om, ikke hele loggen i RAM."""
+    out = _fake_start(tmp_path, monkeypatch)
+    job_dir = tmp_path / "muse" / "jobs" / out["job_id"]
+    (job_dir / "stdout.log").write_bytes(b"a" * 100 + b"HEJ" + b"b" * 100)
+
+    def _forbudt(self):
+        raise AssertionError("read_bytes må ikke bruges")
+
+    monkeypatch.setattr(worker.Path, "read_bytes", _forbudt)
+    o = worker._output({"principal": "external:muse"}, {
+        "job_id": out["job_id"], "offset": 100, "limit": 3,
+    })
+    assert o["data"] == "HEJ"
+    assert o["size"] == 203
+    assert o["next_offset"] == 103
+
+
+def test_output_stor_fil_laeser_kun_limit(tmp_path, monkeypatch):
+    out = _fake_start(tmp_path, monkeypatch)
+    job_dir = tmp_path / "muse" / "jobs" / out["job_id"]
+    (job_dir / "stdout.log").write_bytes(b"x" * 3_000_000 + b"SLUT")
+    o = worker._output({"principal": "external:muse"}, {
+        "job_id": out["job_id"], "offset": 3_000_000, "limit": 4,
+    })
+    assert o["data"] == "SLUT"
+    assert o["size"] == 3_000_004
+
+
+def test_output_offset_ved_og_over_eof(tmp_path, monkeypatch):
+    out = _fake_start(tmp_path, monkeypatch)
+    job_dir = tmp_path / "muse" / "jobs" / out["job_id"]
+    (job_dir / "stdout.log").write_text("abc")
+    o = worker._output({"principal": "external:muse"}, {"job_id": out["job_id"], "offset": 3})
+    assert o["data"] == "" and o["eof"] is True and o["next_offset"] == 3
+    o2 = worker._output({"principal": "external:muse"}, {"job_id": out["job_id"], "offset": 99})
+    assert o2["data"] == "" and o2["eof"] is True
 
 
 def test_job_id_valideres(tmp_path, monkeypatch):

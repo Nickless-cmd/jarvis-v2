@@ -25,7 +25,7 @@ import { getKontraktOverblik, kontraktStop, type ContractAgentRow } from '../../
 import { listJobs, stopJob, varighed, type BackgroundJob } from '../../lib/jobsApi'
 import { startJobsStream } from '../../lib/jobsStream'
 import { applyJobEvent, emptyLiveJobs, fromSnapshot, jobKey, type LiveJobsState } from '../../lib/liveJobs'
-import { listRoutines, routineAction, rutineTitel, type Routine } from '../../lib/routinesApi'
+import { EnvironmentRoutines, useEnvironmentRoutines } from './EnvironmentRoutines'
 import { useSideTasks } from '../../lib/sideTasksStream'
 import type { SideTask } from '../../lib/sideTasksApi'
 import type { SideOpgaveHandlinger } from '../chat/SideOpgaveKort'
@@ -71,14 +71,6 @@ function nextInText(iso?: string | null): string {
   const h = Math.floor(diffMin / 60)
   const m = diffMin % 60
   return m > 0 ? `Next ${h}h ${m}m` : `Next ${h}h`
-}
-
-function sessionFraRutine(rutine: Routine): string {
-  for (const felt of [rutine.trigger_config, rutine.delivery_policy, rutine.inbox_policy]) {
-    const id = felt?.['session_id']
-    if (typeof id === 'string' && id.trim()) return id.trim()
-  }
-  return `routine-${rutine.routine_id}`
 }
 
 /**
@@ -315,7 +307,7 @@ export function EnvironmentPanel({
   }, [config, sessionId, delt, deltTravl])
   const [filer, setFiler] = useState<ReviewFil[]>([])
   const [wakeups, setWakeups] = useState<Wakeup[]>([])
-  const [rutiner, setRutiner] = useState<Routine[]>([])
+  const rutiner = useEnvironmentRoutines(config, sessionId)
   /** Hvilke baggrundsrækker der viser den fulde instruktion. Kompakt som
    *  standard — instruktionen er en hel prompt, ikke en oversigtslinje. */
   /** Opgaven der er ved at blive tildelt en agent. `null` = boksen er lukket. */
@@ -415,7 +407,6 @@ export function EnvironmentPanel({
   useEffect(() => {
     setLiveJobs(emptyLiveJobs())
     setAgenter([])
-    setRutiner([])
     setWakeups([])
     if (!config) return
     let cancelled = false
@@ -433,16 +424,11 @@ export function EnvironmentPanel({
       }, () => { /* Behold sidste kendte status. */ })
       void Promise.allSettled([
         Promise.resolve().then(() => getKontraktOverblik(config, 'panel')),
-        Promise.resolve().then(() => listRoutines(config)),
         Promise.resolve().then(() => apiFetch<SchedulingState>(config, '/api/scheduling/state')),
-      ]).then(([kontraktRes, rutineRes, schedRes]) => {
+      ]).then(([kontraktRes, schedRes]) => {
         if (cancelled || current <= latestPanel) return
         latestPanel = current
         if (kontraktRes.status === 'fulfilled') setAgenter(kontraktRes.value?.agents ?? [])
-        if (rutineRes.status === 'fulfilled') {
-          const allR = Array.isArray(rutineRes.value) ? rutineRes.value : []
-          setRutiner(allR.filter((r) => r.status === 'active' && (!sessionId || sessionFraRutine(r) === sessionId || r.trigger_kind === 'schedule' || r.trigger_kind === 'interval')))
-        }
         if (schedRes.status === 'fulfilled') {
           const pending = schedRes.value?.wakeups?.pending ?? []
           setWakeups(sessionId ? pending.filter((w) => !w.session_id || w.session_id === sessionId) : pending)
@@ -737,60 +723,9 @@ export function EnvironmentPanel({
           request={sourceRequest?.kind === 'web' && sourceRequest !== dismissed ? sourceRequest : undefined} />}
       </section>
     ),
-    routines: (rutiner.length > 0) && (
-      <section className="miljoe-sec">
-        <button
-          type="button"
-          className="miljoe-sec-toggle"
-          aria-expanded={rutinerOpen}
-          onClick={() => toggle('routines')}
-        >
-          <span className="miljoe-navn">Rutiner</span>
-          {rutinerOpen
-            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
-            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
-          {!rutinerOpen && (
-            <span className="miljoe-vaerdi">{rutiner.length === 0 ? '—' : rutiner.length}</span>
-          )}
-        </button>
-
-        {rutinerOpen && (
-          <div className="miljoe-task-body">
-            {rutiner.length === 0 ? (
-              <div className="miljoe-muted miljoe-tom">Ingen aktive rutiner</div>
-            ) : (
-              <ul className="miljoe-task-list">
-                {rutiner.map((r) => (
-                  <li key={r.routine_id} className="miljoe-task-row">
-                    <Clock size={14} className="miljoe-row-icon" aria-hidden="true" />
-                    <span className="miljoe-task-title" title={r.instruction || rutineTitel(r)}>
-                      {rutineTitel(r)}
-                    </span>
-                    <span className="miljoe-task-alder">
-                      {typeof r.trigger_config?.['next_run_at'] === 'string'
-                        ? nextInText(r.trigger_config['next_run_at'])
-                        : ''}
-                    </span>
-                    {config && (
-                      <button
-                        type="button"
-                        className="miljoe-bg-stop"
-                        aria-label={`Pause ${rutineTitel(r)}`}
-                        title="Sæt på pause"
-                        onClick={() => {
-                          void routineAction(config, r.routine_id, 'pause').finally(() => opdaterBaggrund.current?.())
-                        }}
-                      >
-                        <CirclePause size={11} />
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-      </section>
+    routines: rutiner && (
+      <EnvironmentRoutines data={rutiner} open={rutinerOpen}
+        toggle={() => toggle('routines')} nextInText={nextInText} />
     ),
     jobs: (activeBgItems.length > 0 || totalFailed > 0 || Boolean(onOpenBackground)) && (
       <section className="miljoe-sec">

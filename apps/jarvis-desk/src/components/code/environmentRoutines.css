@@ -1,0 +1,15 @@
+.miljoe-task-mere.miljoe-rutine-knap {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+}
+.miljoe-rutine-knap:disabled {
+  cursor: default;
+  opacity: .6;
+}
+@media (pointer: coarse) {
+  .miljoe-task-mere.miljoe-rutine-knap {
+    width: 40px;
+    height: 40px;
+  }
+}

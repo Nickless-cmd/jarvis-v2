@@ -1,5 +1,5 @@
 import { startJobsStream, type JobsStreamHandlers } from '../../lib/jobsStream'
-import { listRoutines } from '../../lib/routinesApi'
+import { listRoutines, routineAction, type Routine } from '../../lib/routinesApi'
 import { getKontraktOverblik } from '../../lib/agentContractApi'
 
 import { act, render, screen, waitFor } from '@testing-library/react'
@@ -104,6 +104,7 @@ vi.mock('../../lib/jobsStream', () => ({
 }))
 
 vi.mock('../../lib/routinesApi', () => ({
+  rutineTitel: (r: Routine) => r.name,
   listRoutines: vi.fn().mockResolvedValue([]),
   routineAction: vi.fn().mockResolvedValue(undefined),
 }))
@@ -534,4 +535,83 @@ it('afviser ældre jobsvar og hændelser fra en lukket samtale, mens heartbeat t
   })
   expect(screen.getByText('Fra s2')).toBeVisible()
   expect(screen.queryByText('Fra s1')).toBeNull()
+})
+
+const routine = (id: string, status: Routine['status'], session = 's1'): Routine => ({
+  routine_id: id, name: id, instruction: '', version: 1, status,
+  created_at: '', updated_at: '', owner_user_id: 'a', access_scope: 'user_private',
+  capability_scope: 'chat', trigger_kind: 'event', trigger_config: { session_id: session },
+  permission_policy: {}, delivery_policy: {}, inbox_policy: {}, retention_policy: {},
+  failure_policy: {}, jarvis_restart_allowed: false,
+})
+
+it.each(['chat', 'code'])('%s viser både aktive og pauserede rutiner og afventer bekræftet status', async presentation => {
+  const active = routine('Dagbog', 'active')
+  const paused = routine('Dagbog', 'paused')
+  vi.mocked(listRoutines).mockResolvedValueOnce([
+    active, { ...routine('Vejr', 'paused', 's2'), home: { session_id: 's1' } },
+    routine('Anden', 'paused', 's2'), routine('Gammel', 'archived'), routine('Slut', 'stopped'),
+  ])
+  let confirm!: () => void
+  vi.mocked(routineAction).mockReturnValueOnce(new Promise(resolve => {
+    confirm = () => resolve(paused)
+  })).mockResolvedValueOnce(active)
+  vis({ presentation })
+  await userEvent.click(await screen.findByRole('button', { name: /^Rutiner 2/ }))
+  expect(screen.getByRole('button', { name: 'Genoptag Vejr' })).toBeVisible()
+  expect(screen.queryByText(/^(Anden|Gammel|Slut)$/)).toBeNull()
+  const pause = screen.getByRole('button', { name: 'Pause Dagbog' })
+  await userEvent.dblClick(pause)
+  expect(pause).toBeDisabled()
+  expect(routineAction).toHaveBeenCalledTimes(1)
+  expect(routineAction).toHaveBeenCalledWith(cfg, 'Dagbog', 'pause')
+  await act(async () => { confirm() })
+  const resume = await screen.findByRole('button', { name: 'Genoptag Dagbog' })
+  expect(screen.getAllByText('På pause')).toHaveLength(2)
+  await userEvent.click(resume)
+  expect(routineAction).toHaveBeenLastCalledWith(cfg, 'Dagbog', 'resume')
+  expect(await screen.findByRole('button', { name: 'Pause Dagbog' })).toBeEnabled()
+})
+
+it('bevarer en bekræftet rutine ved fejl og kan genlæse uden at gentage handlingen', async () => {
+  const item = routine('Dagbog', 'paused')
+  vi.mocked(listRoutines).mockResolvedValueOnce([item]).mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce([{ ...item, status: 'active' }])
+  vi.mocked(routineAction).mockRejectedValueOnce(new Error('network'))
+  vis()
+  await userEvent.click(await screen.findByRole('button', { name: /^Rutiner/ }))
+  await userEvent.click(screen.getByRole('button', { name: 'Genoptag Dagbog' }))
+  expect(await screen.findByText(/Kunne ikke bekræfte/)).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Genoptag Dagbog' })).toBeDisabled()
+  await userEvent.click(screen.getByRole('button', { name: 'Opdatér rutiner' }))
+  expect(await screen.findByRole('button', { name: 'Pause Dagbog' })).toBeEnabled()
+  expect(routineAction).toHaveBeenCalledTimes(1)
+})
+
+it('viser aldrig en sen kvittering fra en anden samtale', async () => {
+  vi.mocked(listRoutines).mockResolvedValueOnce([routine('Første', 'active')])
+    .mockResolvedValueOnce([routine('Næste', 'active', 's2')])
+  let done!: () => void
+  vi.mocked(routineAction).mockReturnValueOnce(new Promise(resolve => {
+    done = () => resolve(routine('Første', 'paused'))
+  }))
+  const view = vis()
+  await userEvent.click(await screen.findByRole('button', { name: /^Rutiner/ }))
+  await userEvent.click(screen.getByRole('button', { name: 'Pause Første' }))
+  view.rerender(panel({ sessionId: 's2' }))
+  expect(await screen.findByText('Næste')).toBeVisible()
+  await act(async () => { done() })
+  expect(screen.queryByText('Første')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Pause Næste' })).toBeEnabled()
+})
+
+it('fjerner tidligere data hvis adgangen til rutiner bortfalder', async () => {
+  vi.mocked(listRoutines).mockResolvedValueOnce([routine('Dagbog', 'active')])
+    .mockRejectedValueOnce({ category: 'auth', statusCode: 403 })
+  vi.mocked(routineAction).mockRejectedValueOnce({ category: 'auth', statusCode: 403 })
+  vis()
+  await userEvent.click(await screen.findByRole('button', { name: /^Rutiner/ }))
+  await userEvent.click(screen.getByRole('button', { name: 'Pause Dagbog' }))
+  await waitFor(() => expect(screen.queryByText('Dagbog')).toBeNull())
+  expect(screen.queryByRole('button', { name: /^Rutiner/ })).toBeNull()
 })

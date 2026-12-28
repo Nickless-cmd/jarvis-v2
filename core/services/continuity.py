@@ -482,6 +482,24 @@ def get_wake_tier(hours_since_last: float) -> str:
     return "deep_sleep"
 
 
+def _wake_kind() -> str:
+    """Hvilken ART samtaler «tidligere samtaler» maa hente fra i denne tur.
+
+    ``code`` kun naar turens tool-scope ER code. Alt andet — ogsaa den tomme
+    «unbound legacy»-scope, der andetsteds ser ALT — faar ``chat``: i tvivl
+    vaelges det smalle, saa en code-samtales titler og resumeer ikke staar i
+    en Chat-tur (RFC-review 28/12-2026, P1-5).
+    """
+    try:
+        from core.tools.tool_scoping import current_tool_scope
+
+        scope = str(current_tool_scope() or "").strip().lower()
+    except Exception:
+        logger.warning("conversation continuity: tool scope unreadable", exc_info=True)
+        return "chat"
+    return "code" if scope == "code" else "chat"
+
+
 def build_conversation_continuity(*, limit: int = 3) -> str | None:
     """Build a 'hvad talte vi om' block from recent session data.
 
@@ -497,9 +515,22 @@ def build_conversation_continuity(*, limit: int = 3) -> str | None:
     seen_topics: set[str] = set()
 
     # 1. Recent session titles from chat_sessions
+    #
+    # 28/12-2026: kaldet var `_lcs(limit=limit)`, men list_chat_sessions har
+    # ingen `limit` — TypeError, slugt af `except` nedenfor, saa blokken aldrig
+    # blev tegnet (og trin 3 laeste en `sessions` der aldrig blev bundet).
+    # Rettelsen MAA IKKE blot fjerne `limit`: uden `user_id` returnerer
+    # list_chat_sessions ALLE brugeres samtaler, og en doed blok ville blive en
+    # lykkelig lækage. Scopes til `scope_uid()`; kan ingen bruger resolves,
+    # vises ingen titler frem for alles.
+    kind = _wake_kind()
+    sessions: list[dict[str, Any]] = []
     try:
         from core.services.chat_sessions import list_chat_sessions as _lcs
-        sessions = _lcs(limit=limit)
+        from core.services.user_scope import scope_uid
+        _uid = scope_uid()
+        if _uid:
+            sessions = list(_lcs(user_id=_uid, kind=kind) or [])[:limit]
         if sessions:
             for s in sessions:
                 sid = str(s.get("id") or s.get("session_id") or "")
@@ -510,7 +541,8 @@ def build_conversation_continuity(*, limit: int = 3) -> str | None:
                     date_str = f" ({created})" if created else ""
                     lines.append(f"- **{title}**{date_str}")
     except Exception:
-        pass
+        # Aldrig tavst: et forkert kald her var usynligt i en maaned.
+        logger.warning("conversation continuity: session titles failed", exc_info=True)
 
     # 2. LLM-generated session summaries.
     # 2026-05-22 (Claude): filter out fresh summaries (<5 min old) and
@@ -523,12 +555,17 @@ def build_conversation_continuity(*, limit: int = 3) -> str | None:
     try:
         from core.runtime.db import session_summary_recent as _ssr
         from datetime import datetime as _dt, timedelta as _td, UTC as _UTC
-        # Over-fetch so the cooling filter doesn't yield empty.
-        summaries = _ssr(limit=limit * 3)
+        from core.services.chat_sessions import session_kind as _sk
+        # Over-fetch so the cooling filter AND the kind filter don't yield empty.
+        summaries = _ssr(limit=limit * 10)
         cutoff = _dt.now(_UTC) - _td(minutes=5)
         accepted = 0
         if summaries:
             for s in summaries:
+                # En samtale af en anden art — eller en der ikke findes og
+                # derfor ikke kan placeres — hoerer ikke til denne tur.
+                if _sk(str(s.get("session_id") or "")) != kind:
+                    continue
                 created_raw = str(s.get("created_at") or "")
                 try:
                     created_dt = _dt.fromisoformat(created_raw.replace("Z", "+00:00"))

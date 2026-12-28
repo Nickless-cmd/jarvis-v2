@@ -897,6 +897,11 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
         # Single-flight pr. session: hvis et run allerede er LIVE i sessionen,
         # spawn ikke et samtidigt run (det klobber via active-run-singletonen →
         # begge fejler). Helper'en attacher + nudger i stedet. Se helper-docstring.
+        from core.services import ptc_owner_presence
+        _ptc_token = ptc_owner_presence.capture_request(
+            http_request, session_id, _uid,
+            enabled=_tool_scope == "code" and not _local_exec and not request.research_mode,
+        )
         _pause_token = _pause_run_scope.current.set(_pause_scope)
         try:
             run_id, _attached = start_or_attach_user_run(
@@ -920,6 +925,7 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
             **({"consent_text": _consent_text} if _consent_text is not None else {}),
             )
         finally:
+            ptc_owner_presence.reset_request(_ptc_token)
             _pause_run_scope.current.reset(_pause_token)
         if not _attached:
             # TTFT-uret starter HER: i det oejeblik runnet begynder, foer noget

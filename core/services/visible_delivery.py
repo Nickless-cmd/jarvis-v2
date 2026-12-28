@@ -224,7 +224,8 @@ async def complete_delivery(
         return
     # The old post-done pause detector must make its continuation decision here,
     # while the runtime can still decline terminal delivery and retain its checkpoint.
-    if not run.autonomous and run.session_id:
+    timeout = reason == 'pause-timeout'
+    if not timeout and not run.autonomous and run.session_id:
         from core.services.unfinished_intent import detect_unfinished_intent
         if detect_unfinished_intent(work_text) is not None:
             from core.services.visible_run_segment_exit import afgoer_segment_udfald
@@ -247,9 +248,9 @@ async def complete_delivery(
     def _hollow(text: str) -> bool:
         return is_hollow_post_tool_answer(text, list(exchanges or []))
     # Kandidaten valideres FØR den bliver terminal: et hult/afvist løfte får en rigtig levering.
-    declared = turn.declared_closing_answer(_hollow)
+    declared = '' if timeout else turn.declared_closing_answer(_hollow)
     source = 'declared'
-    if not declared:
+    if not timeout and not declared:
         # Ingen markør, men modellen lukkede selv arbejdet med en værktøjsfri tekstrunde.
         declared = turn.toolless_closing_answer(_hollow)
         source = 'closing-round'
@@ -324,11 +325,19 @@ async def complete_delivery(
         result = gate.flush_structured()
         return result.text, result.surfaces, result.degradations
 
-    try:
+    async def delivery_events():
+        if timeout:
+            # Release the question through the normal stream gate, without inference.
+            yield DeliveryDelta(work_text)
+            return
         async for event in stream_delivery(
             run, commit=commit, base_messages=base_messages, exchanges=history,
             controller=controller, provider=delivery_provider, model=delivery_model,
         ):
+            yield event
+
+    try:
+        async for event in delivery_events():
             if isinstance(event, DeliveryHeartbeat):
                 runtime.touch_active_visible_run(run.run_id)
                 yield _sse('heartbeat', {'type': 'heartbeat', 'run_id': run.run_id,

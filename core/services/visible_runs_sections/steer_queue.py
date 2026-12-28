@@ -58,6 +58,8 @@ def store_control(key: str, payload: dict) -> None:
             if started == previous:
                 if old.get("active") is False:
                     state["active"] = False
+                if old.get("steers_closed"):
+                    state["steers_closed"] = True
                 if old.get("cancelled"):
                     state["cancelled"] = True
             # A recovered turn may reuse its queue only in the same session.
@@ -91,7 +93,7 @@ def append(key: str, content: str, *, owner: str = "", attempt: str = "",
                         raise SteerConflict()
                     # A lost receipt can arrive after consumption or run end.
                     return True
-        if state.get("active") is False or state.get("cancelled"):
+        if state.get("active") is False or state.get("cancelled") or state.get("steers_closed"):
             return False
         now = datetime.now(UTC).isoformat()
         entry = {"content": content, "at": now, "consumed": False}
@@ -109,20 +111,43 @@ def _fresh(state: dict) -> list[dict]:
 
 
 def consume(key: str) -> list[dict]:
-    # The stream polls frequently. Never acquire a writer lock for empty polls.
-    # Bypass the process-local read cache, then recheck under the SQLite lock.
+    _, rows = poll(key)
+    return rows
+
+
+def poll(key: str, *, session: str | None = None, expire: bool = False) -> tuple[str, list[dict]]:
+    """Drain or seal a timed-out question under the same lock as append.
+
+    A reply committed before expiry wins. Afterwards a new POST gets 404,
+    even if a stale heartbeat lands before the run has fully settled.
+    """
+    def status(state):
+        if session is not None:
+            if state.get("cancelled"):
+                return "cancelled"
+            if (not session or state.get("session_id") != session or state.get("active") is not True
+                    or state.get("steers_closed")):
+                return "inactive"
+        if not expire and not _fresh(state):
+            return "waiting"
+        return ""
+
     with db_core.connect() as conn:
-        if not _fresh(_read(conn, key)):
-            return []
+        # Keep empty polls read-only. Recheck under lock before every write.
+        if outcome := status(_read(conn, key)):
+            return outcome, []
         conn.execute("BEGIN IMMEDIATE")
         state = _read(conn, key)
+        if outcome := status(state):
+            return outcome, []
         fresh = _fresh(state)
         if not fresh:
-            return []
+            state["steers_closed"] = True
         for item in fresh:
             item["consumed"] = True
         state["updated_at"] = datetime.now(UTC).isoformat()
         _write(conn, key, state)
     db_core._rs_cache_put(key, state)
     # Delivery metadata is private to the queue, not model input or SSE.
-    return [{k: row[k] for k in ("content", "at", "consumed") if k in row} for row in fresh]
+    rows = [{k: row[k] for k in ("content", "at", "consumed") if k in row} for row in fresh]
+    return ("answered" if rows else "expired"), rows

@@ -375,7 +375,7 @@ _PT-006: PTC-toolboxen erklæret for modellen — uden at kataloget injiceres._
 | function | `_kort_type` | `(schema)` | Én kort typebetegnelse. Ukendt bliver ``any`` — aldrig en gaettet type. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L64) |
 | function | `_signatur` | `(function)` | ``navn(paakraevet: type, valgfri?: type)`` — kun de foerste parametre. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L74) |
 | function | `_beskrivelse` | `(function)` | — | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L120) |
-| function | `_toolbox` | `()` | Den autoriserede toolbox og dens definitioner — samme sandhed som dispatch. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L127) |
+| function | `_toolbox` | `(session_id=…)` | Den autoriserede toolbox og dens definitioner — samme sandhed som dispatch. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L127) |
 | function | `ptc_toolbox_section` | `(user_message=…, session_id=…)` | Kompakt erklæring af PTC-toolboxen. Tom naar run_code ikke er tilgaengelig. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L156) |
 | function | `build_ptc_toolbox_sdk` | `()` | Generér det typede TypeScript-SDK for præcis den autoriserede PTC-toolbox. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L270) |
 | function | `build_ptc_toolbox_surface` | `(user_message=…, session_id=…)` | Observationsflade — hvad sektionen ville sige, uden at bygge prompten. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L288) |

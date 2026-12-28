@@ -24,7 +24,7 @@ DEFINITION = {"type": "function", "function": {
 }}
 
 
-def project(role: str, scope: str, session_id: str) -> Path | None:
+def project(role: str, scope: str, session_id: str, *, for_prompt: bool = False) -> Path | None:
     """Fail closed on incomplete session, workspace or operator state."""
     from core.identity import workspace_context
     from core.services import operator_channel, run_autonomy_context, workspace_trust
@@ -33,16 +33,26 @@ def project(role: str, scope: str, session_id: str) -> Path | None:
     try:
         if (role != "owner" or scope != "code" or not session_id
                 or workspace_context.current_role() != "owner"
-                or workspace_context.current_session_id() != session_id
                 or tool_scoping.current_tool_scope() != "code" or tool_scoping.current_local_exec()
                 or run_autonomy_context.is_autonomous()):
             return None
         trust = workspace_trust.current_trust_context()
         # CodeView sends logical container roots. Only the API's "repo"
         # maps to this checkout. Never interpret a workstation path locally.
-        if (trust.get("kind"), trust.get("root")) != ("container", "repo") or not trust.get("trusted"):
+        # A detached post-tool rebuild has an explicit prompt session but
+        # neither ambient id. Never infer either id at execution time.
+        prompt_only = (for_prompt and trust == {} and not workspace_context.current_session_id()
+                       and not run_autonomy_context.current_run_id())
+        if not prompt_only and workspace_context.current_session_id() != session_id:
             return None
-        if not run_autonomy_context.user_present():
+        if trust == {}:
+            from core.services.ptc_owner_presence import verified_code_owner
+
+            if not verified_code_owner(session_id, require_v2=True, prompt_only=prompt_only):
+                return None
+        elif (trust.get("kind"), trust.get("root")) != ("container", "repo") or not trust.get("trusted"):
+            return None
+        elif not run_autonomy_context.user_present():
             from core.services.ptc_owner_presence import verified_code_owner
 
             if not verified_code_owner(session_id):

@@ -138,3 +138,49 @@ def test_alias_not_inherited_by_child_or_different_run(bound, monkeypatch):
         assert "bash_read" not in ptc_dispatch.bindings_for(ctx)
     monkeypatch.setattr("core.runtime.db_agent_lease.er_i_agent_koersel", lambda: True)
     assert "bash_read" not in ptc_dispatch.bindings_for(ctx)
+
+
+def test_detached_ptc_requires_both_verified_request_and_live_owner(bound):
+    from types import SimpleNamespace
+    from core.services import ptc_bash_read, ptc_owner_presence as presence
+
+    ctx, root, _ = bound
+    sid = ctx.session_id
+    actor = "tester"
+    state = SimpleNamespace(
+        jarvis_role="owner", jarvis_user_id="account",
+        jarvis_token_metadata={"status": "verified", "principal": "account"},
+    )
+    request = SimpleNamespace(state=state)
+
+    def project():
+        return ptc_bash_read.project("owner", "code", sid)
+
+    workspace_trust.clear_trust_context()
+    token = autonomy.set_user_present(True)
+    try:
+        assert project() is None
+        for reason in ("unsigned", "wrong_role", "different_session", "different_run", "wrong_account", "ok"):
+            state.jarvis_token_metadata["status"] = "missing" if reason == "unsigned" else "verified"
+            state.jarvis_role = "member" if reason == "wrong_role" else "owner"
+            state.jarvis_user_id = "second" if reason == "wrong_account" else "account"
+            state.jarvis_token_metadata["principal"] = state.jarvis_user_id
+            marker = presence.capture_request(request, sid, actor, enabled=True)
+            try:
+                assert project() is None  # pending request is not a producer
+                presence.bind_producer("other" if reason == "different_session" else sid,
+                                       actor, "other" if reason == "different_run" else ctx.run_id)
+                if reason != "ok":
+                    assert project() is None
+                    continue
+                assert project() == root
+                assert not workspace_trust.current_trust_context()
+                workspace_trust.set_trust_context(kind="container", root="repo", trusted=False)
+                assert project() is None
+                workspace_trust.clear_trust_context()
+                workspace_trust.set_trusted(actor, "container", "repo", False)
+                assert project() is None
+            finally:
+                presence.reset_request(marker)
+    finally:
+        autonomy.reset_user_present(token)

@@ -302,8 +302,8 @@ _PTC-only adapter. No shell text, session flags or working directory from JS._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `project` | `(role, scope, session_id)` | Fail closed on incomplete session, workspace or operator state. | [src](../../../core/services/ptc_bash_read.py#L27) |
-| function | `command` | `(args, root)` | — | [src](../../../core/services/ptc_bash_read.py#L61) |
+| function | `project` | `(role, scope, session_id, *, for_prompt=…)` | Fail closed on incomplete session, workspace or operator state. | [src](../../../core/services/ptc_bash_read.py#L27) |
+| function | `command` | `(args, root)` | — | [src](../../../core/services/ptc_bash_read.py#L71) |
 
 ## `core/services/ptc_bridge.py`
 _PT-004: broen mellem den indhegnede runtime og hostens værktøjs-gateway._
@@ -360,16 +360,19 @@ _PT-005: ejeren af ``dispatch`` — subkald gennem den EKSISTERENDE gateway._
 | function | `build_dispatch` | `(ctx, *, er_afbrudt=…, execute=…, max_parallel=…)` | Returnér den ``dispatch`` broen kalder — med alle porte og barriere håndhævet. | [src](../../../core/services/ptc_dispatch.py#L392) |
 | function | `bindings_for` | `(ctx)` | Bindingerne der eksponeres i programmet for netop denne kørsel. | [src](../../../core/services/ptc_dispatch.py#L621) |
 | function | `only_read_only` | `(names)` | Filtrér en navneliste til dem mutationsbarrieren vil slippe igennem. | [src](../../../core/services/ptc_dispatch.py#L638) |
-| function | `toolbox_visible` | `(names, *, role=…, scope=…, session_id=…)` | Bindinger et PTC-program må SE: de læsende OG de præsenterende. | [src](../../../core/services/ptc_dispatch.py#L651) |
+| function | `toolbox_visible` | `(names, *, role=…, scope=…, session_id=…, for_prompt=…)` | Bindinger et PTC-program må SE: de læsende OG de præsenterende. | [src](../../../core/services/ptc_dispatch.py#L651) |
 
 ## `core/services/ptc_owner_presence.py`
 _Narrow proof of an interactive owner's presence solely for PTC project reads._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_unique_link` | `(conn, canonical, actor)` | Require one direct account link. Neither workspace nor a cached identity is proof. | [src](../../../core/services/ptc_owner_presence.py#L7) |
-| function | `_current_session` | `(conn, run_id, session_id, actor)` | Use only the current run, explicit owner stamp and newest user metadata. | [src](../../../core/services/ptc_owner_presence.py#L35) |
-| function | `verified_code_owner` | `(session_id)` | Recheck at discovery and dispatch without setting general user presence. | [src](../../../core/services/ptc_owner_presence.py#L66) |
+| function | `capture_request` | `(request, sid, actor, *, enabled)` | — | [src](../../../core/services/ptc_owner_presence.py#L16) |
+| function | `reset_request` | `(token)` | — | [src](../../../core/services/ptc_owner_presence.py#L34) |
+| function | `bind_producer` | `(sid, actor, producer)` | Consume the request marker in the detached worker's private context. | [src](../../../core/services/ptc_owner_presence.py#L38) |
+| function | `_unique_link` | `(conn, canonical, actor)` | Require one direct account link. Neither workspace nor a cached identity is proof. | [src](../../../core/services/ptc_owner_presence.py#L46) |
+| function | `_current_session` | `(conn, run_id, session_id, actor)` | Use only the current run, explicit owner stamp and newest user metadata. | [src](../../../core/services/ptc_owner_presence.py#L74) |
+| function | `verified_code_owner` | `(session_id, *, require_v2=…, prompt_only=…)` | Recheck at discovery and dispatch without setting general user presence. | [src](../../../core/services/ptc_owner_presence.py#L105) |
 
 ## `core/services/ptc_run_code.py`
 _PT-001/PT-003: ``run_code({code, description})``-overfladen._

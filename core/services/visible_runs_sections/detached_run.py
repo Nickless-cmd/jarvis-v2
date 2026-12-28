@@ -369,6 +369,7 @@ def start_user_run_detached(
             **visible_args, **({"origin": origin} if origin else {}),
             **({"consent_text": consent_text} if consent_text is not None else {}))
     terminal_origin = None
+    verified_producer = ""
     try:
         from core.services.flade_render_ack_state import enabled as _render_enabled
         from core.services.visible_stream_gate_wrapper import verified_stream_run
@@ -620,7 +621,12 @@ def start_user_run_detached(
             watchdog_stop.set()
             loop.close()
 
+    from core.services.ptc_owner_presence import bind_producer
     _ctx = _ctxvars.copy_context()
+    _ctx.run(bind_producer, sid, force_user_id, verified_producer if (
+        tool_scope == "code" and not local_tool_exec and not research_mode
+        and not recovery_task_id and origin in ("", "interactive")
+    ) else "")
     threading.Thread(target=lambda: _ctx.run(_in_thread), name="jarvis-user-run", daemon=True).start()
     return run_id
 

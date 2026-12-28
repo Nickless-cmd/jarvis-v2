@@ -9,13 +9,8 @@ Tool behavior is intentionally simple:
      watches for.
   2. The runtime emits a `tool.pause_and_ask` event so subscribers can
      react (e.g. mute autonomy daemons during the pause).
-  3. Jarvis is expected to END HIS TURN after this tool call. The
-     question + options live in the tool result, the UI renders option
-     buttons, and Bjørn's pick comes back as the next user message.
-
-The "pause" is by convention, not enforcement — Jarvis can still keep
-running tools afterwards. But the question pattern is what enables the
-button UX, so he should naturally stop and wait.
+  3. Interactive visible runs wait for a real steer. If none arrives
+     within two minutes the question becomes the terminal answer.
 """
 from __future__ import annotations
 
@@ -67,10 +62,9 @@ def _exec_pause_and_ask(args: dict[str, Any]) -> dict[str, Any]:
         "context": context_note,
         "urgency": urgency,
         "instructions_to_jarvis": (
-            "End your turn after this tool call. Bjørn's response will arrive "
-            "as the next user message — either as a free-form reply or as one "
-            "of the option strings if he clicked a button. Don't keep working "
-            "until you have his answer."
+            "Wait for the next user message. Use that response to continue, "
+            "including an explicit dismissal. If no response follows, stop "
+            "with the question. Never assume that silence grants permission."
         ),
     }
 
@@ -93,7 +87,7 @@ PAUSE_AND_ASK_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "Set allow_multiple=true only if several options may be selected "
                 "together; otherwise Bjørn selects one. After his answer, "
                 "you may ask the next question with a new pause_and_ask call. "
-                "End your turn after each call — don't keep doing other work."
+                "Wait for the user's response before doing any more work."
             ),
             "parameters": {
                 "type": "object",

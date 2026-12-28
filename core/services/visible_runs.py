@@ -2665,6 +2665,9 @@ async def _stream_visible_run(
                         _svar_erklæret = True
                 except Exception:  # scanner-fejl må ikke vælte turen; vagten er fail-open
                     pass
+                from core.services import visible_run_steers as _steering
+                _pending_ask = _steering.pending_question(run, simple_results)
+                _expired_ask = ""
                 for _agentic_round in range(_AGENTIC_MAX_ROUNDS):
                     _run_stage = f"agentic_round_{_agentic_round + 1}"
                     # HVER RUNDE ER SIT EGET FORSØG (7/12-2026): turens
@@ -2699,6 +2702,27 @@ async def _stream_visible_run(
                             run.run_id, _agentic_round + 1)
                         _agentic_loop_exit_reason = "shutdown"
                         break
+                    if _pending_ask:
+                        async for _wait_state, _wait_frame in _steering.wait_for_answer(
+                            run, controller, _followup_exchanges, _agentic_round,
+                        ):
+                            if _wait_frame:
+                                yield _wait_frame
+                        if _wait_state in ("expired", "inactive"):
+                            _expired_ask = _pending_ask
+                            _a_parts = [_expired_ask]
+                            _a_finish_reason = "stop"
+                            _a_truncated = _a_pending_tool_intent = False
+                            break
+                        if _wait_state in ("shutdown", "cancelled", "stop"):
+                            _agentic_loop_exit_reason = {
+                                "shutdown": "shutdown", "cancelled": "user-cancelled", "stop": "user-steer-stop",
+                            }[_wait_state]
+                            if _wait_state in ("cancelled", "stop"):
+                                _outcome_state.mark(_CANCELLED_STATUS, finalized=False)
+                                _outcome_state.set_error("user-cancelled-during-agentic-loop")
+                            break
+                        _pending_ask = ""
                     if not _provider_supports_followup:
                         logger.warning(
                             "agentic-loop-skip run_id=%s reason=provider-not-supported provider=%s",
@@ -5397,28 +5421,18 @@ async def _stream_visible_run(
                     # modellen svarede samme besked i hver eneste runde.
                     # "stop"/"cancel" afbryder løkken rent.
                     try:
-                        steers = consume_visible_run_steers(run.run_id)
+                        _pending_ask = _steering.pending_question(run, _a_results)
+                        steers = [] if _pending_ask else consume_visible_run_steers(run.run_id)
                     except Exception:
                         steers = []
                     if steers:
-                        from core.services.visible_run_steers import append_real_user_steers
-                        _accepted_steers, _steer_stop = append_real_user_steers(
-                            _followup_exchanges, steers)
-                        for s in _accepted_steers:
-                            content = s["content"]
-                            yield _sse("steer_received", {
-                                "type": "steer_received",
-                                "run_id": run.run_id,
-                                "content": content,
-                                "at": s.get("at"),
-                            })
-                            logger.info(
-                                "agentic-steer run_id=%s round=%d injected=%d_chars",
-                                run.run_id, _agentic_round + 1, len(content),
-                            )
+                        from core.services.visible_run_steers import deliver_steers
+                        _frames, _steer_stop = deliver_steers(
+                            _followup_exchanges, steers, run.run_id, _agentic_round + 1)
+                        for _frame in _frames:
+                            yield _frame
                         if _steer_stop:
                             _agentic_loop_exit_reason = "user-steer-stop"
-                        if _agentic_loop_exit_reason == "user-steer-stop":
                             break
 
                     # ── Tool-result aging (harness Part B, Mechanism B) ──────────
@@ -5547,7 +5561,9 @@ async def _stream_visible_run(
                     and not _a_pending_tool_intent and not _a_truncated
                     and not _a_tool_calls and not _recovery.real_answer("".join(_a_parts))
                 )
-                if _empty_after_retry:
+                if _expired_ask:
+                    followup_text = _expired_ask
+                elif _empty_after_retry:
                     followup_text = ""
                 elif run.autonomous:
                     followup_text = "".join(_a_parts).strip()
@@ -5592,7 +5608,7 @@ async def _stream_visible_run(
                         except Exception:
                             followup_text = "" if _a_truncated else _reasoning_join
 
-                if not followup_text:
+                if not followup_text and not _pending_ask:
                     # #1453-RESCUE (2026-06-30 — verificeret DeepSeek-bug): thinking-
                     # modellerne (v4-flash/v4-pro/reasoner) returnerer INTERMITTENT helt
                     # tomt efter tool-kald (content+reasoning tomme, HTTP 200) og bliver
@@ -5684,7 +5700,7 @@ async def _stream_visible_run(
                     _fu_ex_guard = locals().get("_followup_exchanges") or []
                     # A failed tool-free synthesis after our retry should
                     # proceed to fallback, not request the same synthesis twice.
-                    if (_real_answer or not _empty_after_retry) and is_hollow_post_tool_answer(
+                    if not _pending_ask and (_real_answer or not _empty_after_retry) and is_hollow_post_tool_answer(
                         _real_answer, _fu_ex_guard
                     ):
                         from core.services import visible_post_tool_synthesis as _vps
@@ -5711,7 +5727,7 @@ async def _stream_visible_run(
                             _real_answer = _synth_guard
                 except Exception:
                     pass
-                if not _real_answer and _outcome_state.status == "completed":
+                if not _pending_ask and not _real_answer and _outcome_state.status == "completed":
                     _empty_cutoff_note = _recovery.record_empty_completion(
                         run, locals().get("_followup_exchanges") or [],
                         locals().get("_agentic_round", -1) + 1,
@@ -5777,7 +5793,7 @@ async def _stream_visible_run(
                     outcome_state=_outcome_state,
                     controller=controller,
                     work_text=followup_text,
-                    reason="agentic-work-closed",
+                    reason="pause-timeout" if _expired_ask else "agentic-work-closed",
                     base_messages=locals().get("base_messages"),
                     exchanges=locals().get("_followup_exchanges"),
                     tool_scope=tool_scope,

@@ -124,7 +124,7 @@ def _beskrivelse(function: dict) -> str:
     return tekst[: _BESKRIVELSE_CHARS - 1].rstrip() + "…"
 
 
-def _toolbox() -> tuple[tuple[str, ...], list[dict]]:
+def _toolbox(session_id: str = "") -> tuple[tuple[str, ...], list[dict]]:
     """Den autoriserede toolbox og dens definitioner — samme sandhed som dispatch."""
     from core.services import ptc_dispatch as _pd
     from core.identity.workspace_context import effective_role
@@ -141,7 +141,7 @@ def _toolbox() -> tuple[tuple[str, ...], list[dict]]:
     # gennem de eksisterende gates, derfor filtreres der HER og ikke i
     # bindingerne.
     from core.identity.workspace_context import current_session_id
-    navne = _pd.toolbox_visible(navne, role=rolle, scope=scope, session_id=current_session_id())
+    navne = _pd.toolbox_visible(navne, role=rolle, scope=scope, session_id=session_id or current_session_id(), for_prompt=True)
     behold = set(navne)
     definitioner = [
         d for d in get_tool_definitions(role=rolle, scope=scope)
@@ -171,7 +171,7 @@ def ptc_toolbox_section(user_message: str = "", session_id: str | None = None) -
         ):
             return ""
 
-        navne, definitioner = _toolbox()
+        navne, definitioner = _toolbox(session_id) if session_id else _toolbox()
         if not navne:
             return ""
 

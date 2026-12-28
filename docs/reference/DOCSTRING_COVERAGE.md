@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13161/23676 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13166/23683 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,12 +28,12 @@ Generated from source. 13161/23676 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 8991 | 16223 | 55% |
+| `core.services` | 8995 | 16229 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
-| `core.services.visible_runs_sections` | 37 | 63 | 58% |
+| `core.services.visible_runs_sections` | 38 | 64 | 59% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
 | `core.tools` | 757 | 1436 | 52% |
@@ -47,7 +47,7 @@ Generated from source. 13161/23676 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3272)
+## Undocumented public functions (3274)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -2084,8 +2084,10 @@ Generated from source. 13161/23676 functions/methods documented (55%). The list 
 - `core/services/provider_adapter.py` :: `AdaptedMessages.as_dict` (L152)
 - `core/services/provider_adapter.py` :: `FailoverDecision.as_dict` (L124)
 - `core/services/provider_adapter.py` :: `ProviderRequestPlan.as_dict` (L93)
-- `core/services/ptc_bash_read.py` :: `command` (L61)
+- `core/services/ptc_bash_read.py` :: `command` (L71)
 - `core/services/ptc_bridge.py` :: `BridgeOutcome.call_count` (L149)
+- `core/services/ptc_owner_presence.py` :: `capture_request` (L16)
+- `core/services/ptc_owner_presence.py` :: `reset_request` (L34)
 - `core/services/push_dispatcher.py` :: `on_approval_requested` (L261)
 - `core/services/push_dispatcher.py` :: `on_initiative` (L249)
 - `core/services/push_dispatcher.py` :: `on_reminder` (L255)
@@ -2825,22 +2827,22 @@ Generated from source. 13161/23676 functions/methods documented (55%). The list 
 - `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L539)
 - `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L536)
 - `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L546)
-- `core/services/visible_runs.py` :: `cancel_visible_run` (L7755)
-- `core/services/visible_runs.py` :: `get_active_visible_run` (L7780)
-- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7818)
-- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7814)
-- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7751)
-- `core/services/visible_runs.py` :: `register_visible_run` (L7713)
-- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7835)
-- `core/services/visible_runs.py` :: `unregister_visible_run` (L7766)
+- `core/services/visible_runs.py` :: `cancel_visible_run` (L7771)
+- `core/services/visible_runs.py` :: `get_active_visible_run` (L7796)
+- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7834)
+- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7830)
+- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7767)
+- `core/services/visible_runs.py` :: `register_visible_run` (L7729)
+- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7851)
+- `core/services/visible_runs.py` :: `unregister_visible_run` (L7782)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L936)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)
 - `core/services/visible_runs_sections/run_control_state.py` :: `append_visible_run_steer` (L224)
 - `core/services/visible_runs_sections/run_control_state.py` :: `consume_visible_run_steers` (L234)
 - `core/services/visible_runs_sections/run_control_state.py` :: `visible_steer_session` (L220)
-- `core/services/visible_runs_sections/steer_queue.py` :: `append` (L73)
-- `core/services/visible_runs_sections/steer_queue.py` :: `consume` (L111)
+- `core/services/visible_runs_sections/steer_queue.py` :: `append` (L75)
+- `core/services/visible_runs_sections/steer_queue.py` :: `consume` (L113)
 - `core/services/visible_stream_gate.py` :: `enter_visible_stream` (L38)
 - `core/services/visible_stream_gate.py` :: `exit_visible_stream` (L44)
 - `core/services/visible_terminal_policy.py` :: `classify_terminal` (L148)

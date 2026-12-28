@@ -97,7 +97,9 @@ def build_with_turn_cache(
             owner_epoch,
             # Trust, presence or operator routing can change within one Code turn.
             # Reuse the dispatch gate so cached instructions track the available binding.
-            scope == "code" and ptc_bash_read.project(role, scope, current_session_id()) is not None,
+            scope == "code" and ptc_bash_read.project(
+                role, scope, session_id or current_session_id(), for_prompt=True,
+            ) is not None,
         )
         if latest_message_id > 0 and user_id and workspace and owner_epoch is not None else None
     )

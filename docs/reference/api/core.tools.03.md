@@ -236,7 +236,7 @@ _pause_and_ask — structured clarification prompts mid-run._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_exec_pause_and_ask` | `(args)` | — | [src](../../../core/tools/pause_and_ask_tools.py#L28) |
+| function | `_exec_pause_and_ask` | `(args)` | — | [src](../../../core/tools/pause_and_ask_tools.py#L23) |
 
 ## `core/tools/personality_retire_tools.py`
 _Pensionering af personligheds-poster — den indgang der manglede._

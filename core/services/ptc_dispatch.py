@@ -649,7 +649,7 @@ def only_read_only(names: Iterable[str]) -> tuple[str, ...]:
 
 
 def toolbox_visible(names: Iterable[str], *, role: str = "", scope: str = "",
-                    session_id: str = "") -> tuple[str, ...]:
+                    session_id: str = "", for_prompt: bool = False) -> tuple[str, ...]:
     """Bindinger et PTC-program må SE: de læsende OG de præsenterende.
 
     `presentation` er ikke `read_only` — `vis_graf` og `render_mermaid` skriver
@@ -664,7 +664,7 @@ def toolbox_visible(names: Iterable[str], *, role: str = "", scope: str = "",
     """
     beholdt: list[str] = []
     for name in names:
-        if name == "bash" and ptc_bash_read.project(role, scope, session_id):
+        if name == "bash" and ptc_bash_read.project(role, scope, session_id, for_prompt=for_prompt):
             beholdt.append("bash_read")
             continue
         effekt = _eb.effektklasse(str(name), None)

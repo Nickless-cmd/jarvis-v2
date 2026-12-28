@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/visible_model_fence_seam.py`
+_Bounded seam connecting visible_model / turens_vaerktoejer to routine_visible_fence._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `assert_request_allowed` | `(*, session_id=…)` | Validate the live routine fence immediately before an actual provider request. | [src](../../../core/services/visible_model_fence_seam.py#L19) |
+| function | `has_active_routine_fence` | `(*, session_id=…)` | Return True iff the current trusted run is routine-fenced; raises if invalid. | [src](../../../core/services/visible_model_fence_seam.py#L24) |
+| function | `filter_returned_tools` | `(definitions, *, session_id=…)` | Validate live routine fence (raising RoutineFenceDenied if invalid), then intersect. | [src](../../../core/services/visible_model_fence_seam.py#L32) |
+
 ## `core/services/visible_model_observe.py`
 _Central-observe helpers + thinking-delimiter cleanup for the visible lane._
 
@@ -147,6 +156,24 @@ _Dedupliceret sektions-lager + per-runde manifest for synlige ture._
 | function | `gem_runde` | `(*, run_id, round_num, provider, model, prompt_chars, section_count)` | Manifest pr. runde — det er den eneste ændring der sker mellem runder. | [src](../../../core/services/visible_prompt_manifest.py#L205) |
 | function | `rekonstruer` | `(run_id)` | Den faktisk sammensatte tekst for en tur, genskabt fra lageret. | [src](../../../core/services/visible_prompt_manifest.py#L237) |
 | function | `status` | `(*, run_id=…, limit=…)` | Hvad lageret indeholder — til Mission Control, ikke en skjult mekanisme. | [src](../../../core/services/visible_prompt_manifest.py#L272) |
+
+## `core/services/visible_ptc_progress.py`
+_Wave-local observations of PTC handlers. No arguments or results cross this boundary._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ObservedResults` | `` | Runtime-only sidecar. JSON, tool payloads and list(results) in the model path never carry it. | [src](../../../core/services/visible_ptc_progress.py#L14) |
+| method | `ObservedResults.__init__` | `(self, values, run, session, round_key, children)` | — | [src](../../../core/services/visible_ptc_progress.py#L17) |
+| method | `ObservedResults.for_followup` | `(self, results, run, session)` | — | [src](../../../core/services/visible_ptc_progress.py#L24) |
+| method | `ObservedResults.for_history` | `(self, round_key, parent)` | — | [src](../../../core/services/visible_ptc_progress.py#L29) |
+| class | `PtcWave` | `` | Bound to the copied worker context only. Late events die with their wave. | [src](../../../core/services/visible_ptc_progress.py#L39) |
+| method | `PtcWave.__init__` | `(self, worker, run, session, round_key, parents)` | — | [src](../../../core/services/visible_ptc_progress.py#L42) |
+| method | `PtcWave.drain` | `(self)` | — | [src](../../../core/services/visible_ptc_progress.py#L51) |
+| class | `_Child` | `` | — | [src](../../../core/services/visible_ptc_progress.py#L66) |
+| method | `_Child.__init__` | `(self, wave, parent, child, seq, tool)` | — | [src](../../../core/services/visible_ptc_progress.py#L67) |
+| method | `_Child.finish` | `(self, outcome)` | — | [src](../../../core/services/visible_ptc_progress.py#L78) |
+| function | `bind_child` | `(worker, ctx, child, seq, name)` | Require the actual enclosing executor binding, independently of dispatch arguments. | [src](../../../core/services/visible_ptc_progress.py#L96) |
+| function | `handler_started` | `(name)` | Only mark_dispatched reaches this point, after the last gateway check. | [src](../../../core/services/visible_ptc_progress.py#L121) |
 
 ## `core/services/visible_round_identity.py`
 _Autoritativ rundeidentitet, mintet ved rundens FØDSEL (1/12-2026)._
@@ -468,37 +495,4 @@ _Memory/continuity post-processing for visible runs._
 | function | `_run_memory_postprocess` | `(run, assistant_text)` | — | [src](../../../core/services/visible_runs_memory.py#L250) |
 | function | `_maybe_trigger_continuation` | `(run, assistant_text)` | If Jarvis stopped mid-task, trigger an autonomous-run | [src](../../../core/services/visible_runs_memory.py#L503) |
 | function | `_record_promise_from_run` | `(run, assistant_text)` | Bjørn-gate (16. jun 2026), udkoblet fra continuation (rodårsag 3, | [src](../../../core/services/visible_runs_memory.py#L635) |
-
-## `core/services/visible_runs_outcomes.py`
-_Persistence + terminal outcome for visible runs (fail/cancel forbliver i main)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_normaliser_tekstblokke` | `(blocks)` | Samme blokstruktur-rettelse på tekstblokkene som på `content`. | [src](../../../core/services/visible_runs_outcomes.py#L39) |
-| function | `_med_udgivne_filer` | `(blocks, run)` | Laeg turens udgivne filer paa deres plads i blok-arrayet. | [src](../../../core/services/visible_runs_outcomes.py#L59) |
-| function | `_levering_daekker_synlig_session` | `(destination, session_id)` | Sand hvis ``notify_user``-leveringen ``destination`` gør kørslens afslutningstekst overflødig i dens egen session. | [src](../../../core/services/visible_runs_outcomes.py#L87) |
-| function | `_persist_session_assistant_message` | `(run, text, *, reasoning_content=…, blocks=…)` | — | [src](../../../core/services/visible_runs_outcomes.py#L106) |
-| function | `run_er_terminal` | `(run_id)` | Er runnet slut? ``None`` = kunne ikke afgoeres. | [src](../../../core/services/visible_runs_outcomes.py#L457) |
-| function | `_append_chat_message_with_retry` | `(*, session_id, role, content, reasoning_content=…, content_json=…, tool_name=…, tool_arguments=…, full_content=…, run_id=…, _backoffs=…)` | H5 persist-retry (spec §11.2 P5): persistering må ALDRIG tabes tavst pga. | [src](../../../core/services/visible_runs_outcomes.py#L498) |
-| function | `_survival_or_fallback` | `()` | OVERLEVELSES-STEMMEN (Bjørn 3. jul): når modellen svigter, lad Jarvis TALE fra | [src](../../../core/services/visible_runs_outcomes.py#L555) |
-| function | `_session_last_role` | `(session_id)` | Sidste persisterede besked-rolle for en session (idempotens for invarianten). | [src](../../../core/services/visible_runs_outcomes.py#L569) |
-| function | `_guarantee_visible_outcome` | `(run)` | LIVSCYKLUS-INVARIANT (Bjørn 29. jun, #1): en completed INTERAKTIV run må ALDRIG | [src](../../../core/services/visible_runs_outcomes.py#L584) |
-| function | `_stemple_afslutning_synkront` | `(run_id, *, status, finished_at, error=…)` | Skriv ``finished_at`` + ``status`` SYNKRONT — luk race-vinduet mod sweepen. | [src](../../../core/services/visible_runs_outcomes.py#L605) |
-| function | `_claim_post_run` | `(run_id)` | Afgør atomisk om denne kørsel allerede har fået sin post-run-kæde. | [src](../../../core/services/visible_runs_outcomes.py#L677) |
-| function | `_post_run_owner` | `()` | Denne proces' identitet til lease-ejerskab — ``<pid>:<starttid>``. | [src](../../../core/services/visible_runs_outcomes.py#L717) |
-| function | `resume_post_run_chain` | `(run_id)` | Genoptag en afbrudt post-run-kæde for ét run — H3, 7/12-2026. | [src](../../../core/services/visible_runs_outcomes.py#L736) |
-| function | `sweep_post_run_stages` | `(limit=…)` | Find og genoptag forældreløse post-run-stages — H3, 7/12-2026. | [src](../../../core/services/visible_runs_outcomes.py#L865) |
-| function | `set_last_visible_run_outcome` | `(run, *, status, error=…, text_preview=…)` | — | [src](../../../core/services/visible_runs_outcomes.py#L936) |
-| function | `_sikr_profil_kolonner` | `(conn)` | Doven migration — samme moenster som `kind` paa chat_sessions. | [src](../../../core/services/visible_runs_outcomes.py#L1025) |
-| function | `_profil_for_raekken` | `(run)` | (navn, hash, skema-version) for koerslen. Selv-sikker. | [src](../../../core/services/visible_runs_outcomes.py#L1046) |
-| function | `visible_run_findes` | `(run_id)` | Findes ``run_id`` som en reel række i ``visible_runs``? | [src](../../../core/services/visible_runs_outcomes.py#L1060) |
-| function | `stamp_visible_run_interrupted` | `(run_id, *, reason=…)` | Stempl en ``running``-række som ``interrupted`` — kun hvis den stadig kører. | [src](../../../core/services/visible_runs_outcomes.py#L1081) |
-| function | `stamp_visible_run_superseded` | `(run_id, *, reason=…)` | Luk en afløst række hvis genoptagelse skete under et andet run_id. | [src](../../../core/services/visible_runs_outcomes.py#L1173) |
-
-## `core/services/visible_runs_sse_v2.py`
-_Translator: legacy SSE-events → Anthropic-style v2-protokol._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `translate_to_v2` | `(legacy_iter, *, run_id=…, model=…, provider=…, lane=…, session_id=…, origin=…, ping_interval_s=…, terminal_origin=…)` | Konverter legacy SSE-stream til Anthropic-style v2 protokol. | [src](../../../core/services/visible_runs_sse_v2.py#L91) |
 

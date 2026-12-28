@@ -596,12 +596,12 @@ _Outer gateway for schema checks, lifecycle interception and observation._
 |---|---|---|---|---|
 | function | `track_dispatch` | `()` | Saml navnene på de handlere der blev startet inden for blokken. | [src](../../../core/tools/tool_execution_gateway.py#L15) |
 | function | `mark_dispatched` | `(name)` | Kaldes umiddelbart før en handler startes. | [src](../../../core/tools/tool_execution_gateway.py#L29) |
-| function | `_dm_denial` | `(name=…)` | — | [src](../../../core/tools/tool_execution_gateway.py#L39) |
-| function | `_publish_undispatched` | `(name, arguments, result)` | Record a terminal attempt that never reached the inner executor. | [src](../../../core/tools/tool_execution_gateway.py#L53) |
-| function | `_with_hooks` | `(name, arguments, execute)` | — | [src](../../../core/tools/tool_execution_gateway.py#L66) |
-| function | `_genstart_afvisning` | `(name, arguments)` | I code mode kun udskudt genstart (Bjørn 4/12-2026). Se genstart_vagt. | [src](../../../core/tools/tool_execution_gateway.py#L85) |
-| function | `execute_tool_call` | `(name, arguments, *, execute, internal)` | Run the pre-dispatch contract and the post-dispatch observation once. | [src](../../../core/tools/tool_execution_gateway.py#L92) |
-| function | `execute_force_tool_call` | `(name, arguments, *, execute, internal)` | Lifecycle and observation gateway for the autonomous/approved path. | [src](../../../core/tools/tool_execution_gateway.py#L180) |
+| function | `_dm_denial` | `(name=…)` | — | [src](../../../core/tools/tool_execution_gateway.py#L42) |
+| function | `_publish_undispatched` | `(name, arguments, result)` | Record a terminal attempt that never reached the inner executor. | [src](../../../core/tools/tool_execution_gateway.py#L56) |
+| function | `_with_hooks` | `(name, arguments, execute)` | — | [src](../../../core/tools/tool_execution_gateway.py#L69) |
+| function | `_genstart_afvisning` | `(name, arguments)` | I code mode kun udskudt genstart (Bjørn 4/12-2026). Se genstart_vagt. | [src](../../../core/tools/tool_execution_gateway.py#L88) |
+| function | `execute_tool_call` | `(name, arguments, *, execute, internal)` | Run the pre-dispatch contract and the post-dispatch observation once. | [src](../../../core/tools/tool_execution_gateway.py#L95) |
+| function | `execute_force_tool_call` | `(name, arguments, *, execute, internal)` | Lifecycle and observation gateway for the autonomous/approved path. | [src](../../../core/tools/tool_execution_gateway.py#L183) |
 
 ## `core/tools/tool_limits.py`
 _Grænser for værktøjs-kørsel — ét sted, så de to bash-stier ikke driver fra hinanden._

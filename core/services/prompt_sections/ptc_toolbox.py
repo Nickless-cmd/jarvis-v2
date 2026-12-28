@@ -140,12 +140,16 @@ def _toolbox() -> tuple[tuple[str, ...], list[dict]]:
     # uden dem kan et program ikke bygge en flade. Mutationer aabnes stadig kun
     # gennem de eksisterende gates, derfor filtreres der HER og ikke i
     # bindingerne.
-    navne = _pd.toolbox_visible(navne)
+    from core.identity.workspace_context import current_session_id
+    navne = _pd.toolbox_visible(navne, role=rolle, scope=scope, session_id=current_session_id())
     behold = set(navne)
     definitioner = [
         d for d in get_tool_definitions(role=rolle, scope=scope)
         if str((d.get("function") or {}).get("name") or "") in behold
     ]
+    if "bash_read" in behold:
+        from core.services.ptc_bash_read import DEFINITION
+        definitioner.append(DEFINITION)
     return navne, definitioner
 
 
@@ -195,8 +199,7 @@ def ptc_toolbox_section(user_message: str = "", session_id: str | None = None) -
             # gætter modellen `tools.bash(...)` og får TypeError.
             "`bash` (og andre skrivende/ukendte værktøjer) er **bevidst ikke** i toolboxen: "
             "`tools.bash` findes ikke og kaster TypeError. Brug PTC til filopslag, når "
-            "bindingerne er vist. Kræver opgaven shell, saml beslægtede læsetjek i ét kort "
-            "script i `bash` og vis hvert udfald. Hold ændringer og godkendelser adskilt.",
+            "bindingerne er vist. Hold ændringer og godkendelser adskilt.",
             "",
         ]
 
@@ -206,6 +209,19 @@ def ptc_toolbox_section(user_message: str = "", session_id: str | None = None) -
         if not listed:
             return ("PTC-toolbox: intet aktivt skema. Tjek `Object.keys(tools)` i run_code "
                     "før brug. Gæt ikke navne eller argumenter ud fra historik.")
+        if "bash_read" in listed:
+            linjer.extend([
+                "Saml uafhængige Bash-læsninger i ét run_code med absolutte filstier i paths "
+                "i det betroede serverprojekt. Vælg head/tail (lines 1–500) eller lines/bytes "
+                "(tæl). Brug enkle stier uden mellemrum, symlinks eller shelltekst.",
+                "`const checks = await Promise.allSettled(paths.map(path => "
+                "tools.bash_read({op:'tail', path, lines:20}))); "
+                "checks.forEach((r, i) => inspect({path: paths[i], "
+                "result: r.status === 'fulfilled' ? r.value.text : String(r.reason)}))`",
+            ])
+        else:
+            linjer.append("Kræver opgaven shell, saml beslægtede læsetjek i ét kort "
+                          "script i `bash` og vis hvert udfald.")
         if "search" in listed and "read_file" in listed:
             linjer.append("Ved kodearbejde svarer grep til tools.search({pattern, path, glob}) "
                           "og sed -n til tools.read_file med linjeinterval. Saml dem i samme program.")

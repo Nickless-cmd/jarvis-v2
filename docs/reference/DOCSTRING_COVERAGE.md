@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13141/23642 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13145/23654 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13141/23642 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1130 | 1970 | 57% |
-| `core.services` | 8976 | 16199 | 55% |
+| `core.services` | 8980 | 16211 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 13141/23642 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3268)
+## Undocumented public functions (3272)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -2084,6 +2084,7 @@ Generated from source. 13141/23642 functions/methods documented (55%). The list 
 - `core/services/provider_adapter.py` :: `AdaptedMessages.as_dict` (L152)
 - `core/services/provider_adapter.py` :: `FailoverDecision.as_dict` (L124)
 - `core/services/provider_adapter.py` :: `ProviderRequestPlan.as_dict` (L93)
+- `core/services/ptc_bash_read.py` :: `command` (L56)
 - `core/services/ptc_bridge.py` :: `BridgeOutcome.call_count` (L149)
 - `core/services/push_dispatcher.py` :: `on_approval_requested` (L261)
 - `core/services/push_dispatcher.py` :: `on_initiative` (L249)
@@ -2807,6 +2808,9 @@ Generated from source. 13141/23642 functions/methods documented (55%). The list 
 - `core/services/visible_preview_crypto.py` :: `member_for_run` (L11)
 - `core/services/visible_preview_crypto.py` :: `protect_preview` (L23)
 - `core/services/visible_prompt_manifest.py` :: `ensure_manifest_tables` (L61)
+- `core/services/visible_ptc_progress.py` :: `ObservedResults.for_followup` (L24)
+- `core/services/visible_ptc_progress.py` :: `ObservedResults.for_history` (L29)
+- `core/services/visible_ptc_progress.py` :: `PtcWave.drain` (L51)
 - `core/services/visible_round_identity.py` :: `round_key` (L24)
 - `core/services/visible_run_interruption.py` :: `classify_visible_run_interruption` (L17)
 - `core/services/visible_run_outcome_state.py` :: `RunOutcomeState.error` (L61)
@@ -2846,7 +2850,7 @@ Generated from source. 13141/23642 functions/methods documented (55%). The list 
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.feed` (L40)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.flush` (L89)
 - `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L235)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L481)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L487)
 - `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L239)
 - `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L243)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_item` (L119)

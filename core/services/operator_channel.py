@@ -327,6 +327,11 @@ def _forny(session_id: str) -> None:
                   {"open": True, "aabnet": time.time(), "genaabnet": True})
 
 
+def server_read_allowed(session_id: str) -> bool:
+    """Even a dormant channel can reconnect. Never reroute a PTC project read."""
+    return bool(session_id) and not (_load().get(session_id) or {}).get("open")
+
+
 def maybe_reroute_bash(command: str, cwd: str | None, *, is_owner: bool,
                        session_id: str) -> dict[str, Any] | None:
     """Kør kommandoen på Bjørns maskine hvis kanalen er åben. Ellers None.
@@ -338,6 +343,11 @@ def maybe_reroute_bash(command: str, cwd: str | None, *, is_owner: bool,
     fornyes kanalen. Svigtede broen, fornyes intet — en kanal der ikke kan nå
     sin maskine skal ikke stå åben. Se `_GENOPRET_FRIST_S`.
     """
+    from core.services.ptc_bash_read import active as ptc_read
+    if ptc_read.get():
+        if not server_read_allowed(session_id):
+            return {"status": "blocked", "error": "PTC-serverlæsning kræver en lukket operatørkanal"}
+        return None
     if not is_owner or not command.strip():
         return None
     # En agent er ikke Bjørn (målt 15/10-2026). Uden dette værn røg hele

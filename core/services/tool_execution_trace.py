@@ -354,6 +354,10 @@ def emit_current_output(
     binding = _CURRENT_EXECUTION.get()
     if binding is None or not chunk:
         return
+    if binding.tool_name == "run_code":
+        from core.services.ptc_bash_read import active as ptc_read
+        if ptc_read.get():
+            return  # Only inspect() may surface the result of a PTC read.
     with binding.lock:
         actual_seq = binding.next_seq if seq is None else int(seq)
         if seq is None:

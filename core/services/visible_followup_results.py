@@ -124,6 +124,9 @@ def to_followup_results(
                 source_ref=source_ref,
             )
         )
+    from core.services.visible_ptc_progress import ObservedResults
+    if isinstance(round_results, ObservedResults):
+        return round_results.for_followup(out, source_run_id, source_session_id)
     return out
 
 

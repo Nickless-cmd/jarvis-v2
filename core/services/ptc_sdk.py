@@ -549,6 +549,9 @@ def generate_sdk_for_toolbox(
         d for d in get_tool_definitions(role=role, scope=scope)
         if str((_function_of(d) or {}).get("name") or "") in behold
     ]
+    if "bash_read" in behold:
+        from core.services.ptc_bash_read import DEFINITION
+        definitioner.append(DEFINITION)
     return generate_sdk(definitioner)
 
 

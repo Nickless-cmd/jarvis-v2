@@ -145,6 +145,33 @@ beforeEach(() => {
 })
 
 describe('EnvironmentPanel — 1:1 oversigt', () => {
+  it.each([['chat', 'Overblik'], ['code', 'Environment']])(
+    'viser %s med titlen %s og husker arbejdsområdet i det valgte miljø', async (presentation, title) => {
+      const preferenceScope = 'workspace-test-' + presentation
+      const props = { presentation, preferenceScope }
+      const user = userEvent.setup()
+      const view = vis(props)
+      expect(screen.getByText(title)).toBeInTheDocument()
+      const workspace = screen.getByRole('button', { name: /Arbejdsområde/ })
+      expect(workspace).toHaveAttribute('aria-expanded', 'true')
+      expect(await screen.findByText('codex/code-pacing-soft')).toBeInTheDocument()
+      workspace.focus()
+      await user.keyboard('{Enter}')
+      expect(workspace).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.queryByRole('button', { name: 'Environment menu' })).toBeNull()
+      expect(screen.queryByText('codex/code-pacing-soft')).toBeNull()
+      expect(screen.getByRole('button', { name: /Context/ })).toBeInTheDocument()
+      view.unmount()
+      const next = vis(props)
+      expect(screen.getByRole('button', { name: /Arbejdsområde/ })).toHaveAttribute('aria-expanded', 'false')
+      next.rerender(panel({ ...props, preferenceScope: preferenceScope + '-other' }))
+      expect(screen.getByRole('button', { name: 'Environment menu' })).toBeInTheDocument()
+      next.rerender(panel(props))
+      await user.click(screen.getByRole('button', { name: /Arbejdsområde/ }))
+      expect(screen.getByRole('button', { name: 'Environment menu' })).toBeInTheDocument()
+      localStorage.removeItem('jarvis:env:folds:1:' + preferenceScope)
+    },
+  )
   it('viser repository, sti, gren og reel forbindelsesstatus', async () => {
     vis()
     expect(await screen.findByText('codex/code-pacing-soft')).toBeInTheDocument()

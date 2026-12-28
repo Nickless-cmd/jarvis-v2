@@ -22,7 +22,7 @@ import type { Routine } from '../lib/routinesApi'
  *  systemobservation. Bruger- og systemindstillinger bor i den selvstændige
  *  `SettingsModal`. */
 export function CoworkView({
-  role = 'owner', sessionId, currentUserId = '', onEditRoutine,
+  role = 'guest', sessionId, currentUserId = '', onEditRoutine,
 }: {
   role?: 'owner' | 'partner' | 'member' | 'guest'
   sessionId?: string | null

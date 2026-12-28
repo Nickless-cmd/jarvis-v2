@@ -27,7 +27,12 @@ export function useVisibleCentralStream(
         if (!active || document.visibilityState === 'hidden') return
         callbacks.current.onSignal?.(item)
         latest = item; display.kald()
-      }, () => { if (active) callbacks.current.onError?.() }, () => { if (active) callbacks.current.onOpen?.() })
+      }, () => {
+        if (!active) return
+        display.annuller()
+        latest = null
+        callbacks.current.onError?.()
+      }, () => { if (active) callbacks.current.onOpen?.() })
     }
     document.addEventListener('visibilitychange', update); update()
     return () => { active = false; document.removeEventListener('visibilitychange', update); close() }

@@ -22,6 +22,7 @@ export function SystemStatus({ config, isOwner, initialSection }: { config?: Api
   const [section, setSection] = useState<Section>(initial)
   const [advanced, setAdvanced] = useState(false)
   useEffect(() => { setSection(sections.find(s => s.id === initialSection)?.id ?? 'overview') }, [initialSection])
+  if (!isOwner) return null
   const selected = sections.find(s => s.id === section)!
   return <CategoryPage title="Systemstatus" description="Teknisk tilstand og indsigt i Jarvis' drift." wide
     action={<div className="system-status-mode" aria-label="Visning"><button type="button" aria-pressed={!advanced} onClick={() => setAdvanced(false)}>Enkel</button><button type="button" aria-pressed={advanced} onClick={() => setAdvanced(true)}>Avanceret</button></div>}>

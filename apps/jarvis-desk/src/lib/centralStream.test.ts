@@ -28,4 +28,55 @@ describe('Centralens delte strøm', () => {
     expect(next).toHaveBeenCalledOnce(); expect(third).toHaveBeenCalledOnce()
     newOff(); thirdOff()
   })
+
+  it('holder signaler adskilt under skift og tåler sen afmelding med genbrugt callback', () => {
+    const next = { ...cfg, authToken: cfg.authToken + '-rotated' }
+    const first = vi.fn(), shared = vi.fn(), opened = vi.fn(), dropped = vi.fn()
+    const off1 = subscribeCentralStream(cfg, first, dropped)
+    const off2 = subscribeCentralStream({ ...cfg }, shared)
+    streams[0]!.open()
+    const off3 = subscribeCentralStream(next, shared, undefined, opened)
+    try {
+      streams[0]!.item({ kind: 'old' } as never)
+      streams[0]!.fail()
+      expect(first).not.toHaveBeenCalled()
+      expect(shared).not.toHaveBeenCalled()
+      expect(opened).not.toHaveBeenCalled()
+      expect(dropped).toHaveBeenCalledOnce()
+      expect(streams[0]!.abort).toHaveBeenCalledOnce()
+      off1(); off2()
+      streams[1]!.open()
+      streams[1]!.item({ kind: 'new' } as never)
+      expect(opened).toHaveBeenCalledOnce()
+      expect(shared.mock.calls).toEqual([[{ kind: 'new' }]])
+      expect(first).not.toHaveBeenCalled()
+      expect(streams[1]!.abort).not.toHaveBeenCalled()
+    } finally { off1(); off2(); off3() }
+    expect(streams[1]!.abort).toHaveBeenCalledOnce()
+  })
+
+  it('annullerer gammel genforbindelse ved skift og genåbner kun den aktuelle strøm', () => {
+    vi.useFakeTimers()
+    const old = vi.fn(), fresh = vi.fn()
+    const a = subscribeCentralStream(cfg, old)
+    const b = subscribeCentralStream(cfg, vi.fn())
+    streams[0]!.fail()
+    const next = { ...cfg, apiBaseUrl: 'https://other.invalid' }
+    const c = subscribeCentralStream(next, fresh)
+    try {
+      streams[1]!.item({ kind: 'new' } as never)
+      expect(old).not.toHaveBeenCalled()
+      expect(fresh).toHaveBeenCalledOnce()
+      vi.advanceTimersByTime(1000)
+      streams[1]!.fail()
+      vi.advanceTimersByTime(2000)
+      expect(streams).toHaveLength(2)
+      vi.advanceTimersByTime(1000)
+      expect(streams).toHaveLength(3)
+      expect(vi.mocked(streamCentral).mock.lastCall?.[0]).toEqual(next)
+      streams[2]!.item({ kind: 'again' } as never)
+      expect(fresh).toHaveBeenCalledTimes(2)
+      expect(old).not.toHaveBeenCalled()
+    } finally { a(); b(); c(); vi.useRealTimers() }
+  })
 })

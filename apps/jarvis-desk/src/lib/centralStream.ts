@@ -17,30 +17,36 @@ let generation = 0
 let connected = false
 let cfg: ApiConfig | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
-const itemSubs = new Set<ItemCb>()
-const errSubs = new Set<ErrCb>()
-const openSubs = new Set<ErrCb>()
+type Subscriber = { onItem: ItemCb; onError?: ErrCb; onOpen?: ErrCb }
+const subscribers = new Set<Subscriber>()
+
+function notify(call: (sub: Subscriber) => void) {
+  // Et kald kan selv afmelde en lytter eller skifte forbindelse.
+  for (const sub of [...subscribers]) {
+    if (!subscribers.has(sub)) continue
+    try { call(sub) } catch { /* en lytter må ikke vælte de andre */ }
+  }
+}
 
 function open() {
-  if (conn || !cfg) return
+  if (conn || reconnectTimer || !cfg) return
   const current = ++generation
   conn = streamCentral(
     cfg,
-    (it) => { if (current !== generation) return; for (const f of itemSubs) { try { f(it) } catch { /* en lytter må ikke vælte de andre */ } } },
+    (it) => { if (current === generation) notify(sub => sub.onItem(it)) },
     () => {
       if (current !== generation) return
-      // Drop: ÉN blid reconnect (3s) hvis der stadig er abonnenter — ikke 1.5s-storm pr. panel.
+      generation += 1
       conn = null
       connected = false
-      for (const f of errSubs) { try { f() } catch { /* noop */ } }
-      if (itemSubs.size > 0 && !reconnectTimer) {
-        reconnectTimer = setTimeout(() => { reconnectTimer = null; open() }, 3000)
-      }
+      // Én blid genforbindelse. close() annullerer den ved skift eller sidste afmelding.
+      reconnectTimer = setTimeout(() => { reconnectTimer = null; open() }, 3000)
+      notify(sub => sub.onError?.())
     },
     () => {
       if (current !== generation) return
       connected = true
-      for (const f of openSubs) { try { f() } catch { /* isolate subscribers */ } }
+      notify(sub => sub.onOpen?.())
     },
   )
 }
@@ -49,6 +55,7 @@ function close() {
   generation += 1
   connected = false
   if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null }
+  cfg = null
   conn?.abort()
   conn = null
 }
@@ -56,16 +63,23 @@ function close() {
 /** Abonnér på den delte Central-stream. Returnér en unsubscribe der lukker forbindelsen
  *  når den SIDSTE abonnent forsvinder. */
 export function subscribeCentralStream(config: ApiConfig, onItem: ItemCb, onError?: ErrCb, onOpen?: ErrCb): () => void {
-  cfg = config
-  itemSubs.add(onItem)
-  if (onError) errSubs.add(onError)
-  if (onOpen) openSubs.add(onOpen)
+  // Ét aktivt login. Luk den gamle strøm, før et nyt login eller en ny
+  // server overtager. Gamle afmeldinger må kun ramme deres egen tilmelding.
+  const replaced = cfg && (cfg.apiBaseUrl !== config.apiBaseUrl || cfg.authToken !== config.authToken)
+    ? [...subscribers] : []
+  if (replaced.length) {
+    subscribers.clear()
+    close()
+  }
+  cfg ??= { ...config }
+  const sub = { onItem, onError, onOpen }
+  subscribers.add(sub)
   if (connected) { try { onOpen?.() } catch { /* isolate subscribers */ } }
   open()
+  for (const previous of replaced) {
+    try { previous.onError?.() } catch { /* en gammel lytter må ikke blokere den nye */ }
+  }
   return () => {
-    itemSubs.delete(onItem)
-    if (onError) errSubs.delete(onError)
-    if (onOpen) openSubs.delete(onOpen)
-    if (itemSubs.size === 0) close()
+    if (subscribers.delete(sub) && subscribers.size === 0) close()
   }
 }

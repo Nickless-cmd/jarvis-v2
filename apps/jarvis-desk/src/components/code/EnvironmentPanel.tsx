@@ -831,7 +831,7 @@ export function EnvironmentPanel({
       {/* ── 1. Environment ── */}
       <section className="miljoe-sec">
         <div className="miljoe-sec-head">
-          <span className="miljoe-head">Environment</span>
+          <span className="miljoe-head">{presentation === 'chat' ? 'Overblik' : 'Environment'}</span>
           <div className="miljoe-head-actions">
             {onFuld && (
               <button
@@ -852,7 +852,23 @@ export function EnvironmentPanel({
           </div>
         </div>
 
-        <div className="miljoe-env-rows">
+        <button
+          type="button"
+          className="miljoe-sec-toggle miljoe-workspace"
+          aria-expanded={read('workspace')}
+          onClick={() => {
+            setStiAaben(false)
+            setMenuAaben(false)
+            toggle('workspace')
+          }}
+        >
+          <span className="miljoe-navn">Arbejdsområde</span>
+          {read('workspace')
+            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
+            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
+          {!read('workspace') && <span className="miljoe-vaerdi" title={vaert}>{vaert}</span>}
+        </button>
+        {read('workspace') && <div className="miljoe-env-rows">
           {/* Linje 1 — maskinen BRUGEREN sidder ved. `git.host` er API-serverens
               (eller bro-værtens) navn og kan ikke bruges her (målt 5/12-2026).
               Gear-ikonet åbner miljø-menuen i BEGGE flader; før var det dødt i
@@ -994,7 +1010,7 @@ export function EnvironmentPanel({
               {installingTool === 'git' ? 'Installerer git…' : 'git mangler — installér'}
             </button>
           )}
-        </div>
+        </div>}
       </section>
 
       {planSource && <WorkPlan key={planSource.draft.key} source={planSource}

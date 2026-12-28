@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { Code2 } from 'lucide-react'
 import type { ApiConfig, MindIndexEntry, CentralFeedItem } from '../../lib/api'
 import { actOnDecision, getMindIndex, getMindSection } from '../../lib/api'
@@ -95,19 +95,24 @@ export function JarvisMind({ config, advanced }: { config?: ApiConfig; advanced?
   )
 }
 
-/** Den levende puls fra den DELTE Central-stream. Ejer sin EGEN items-state (konstant
+/** Den levende puls fra den DELTE Central-stream. Ejer sin egen seneste hændelse (konstant
  *  opdateret) så de hyppige fyringer kun re-renderer DENNE linje — ikke sektionerne. Løfter
  *  kun `live` op (connect/disconnect = sjældent). */
 function LivePulseLine({ config, onLive }: { config?: ApiConfig; onLive: (v: boolean) => void }) {
-  const [items, setItems] = useState<CentralFeedItem[]>([])
+  const [latest, setLatest] = useState<CentralFeedItem | null>(null)
   const [live, setLive] = useState(false)
+  // Fjern den forrige forbindelses puls, også hvis den nye aldrig åbner.
+  useLayoutEffect(() => {
+    setLatest(null)
+    setLive(false)
+    onLive(false)
+  }, [config?.apiBaseUrl, config?.authToken, onLive])
   useVisibleCentralStream(config,
-    (it) => { setItems((prev) => [it, ...prev].slice(0, 6)); setLive(true); onLive(true) },
-    () => { setLive(false); onLive(false) },
+    (it) => { setLatest(it); setLive(true); onLive(true) },
+    () => { setLatest(null); setLive(false); onLive(false) },
     undefined,
     () => { setLive(true); onLive(true) },
   )
-  const latest = items[0]
   return (
     <div className="jm-pulse" aria-live="off">
       <span className={`jm-pulse-dot ${live ? 'live' : ''}`} />

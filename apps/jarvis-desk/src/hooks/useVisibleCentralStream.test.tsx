@@ -33,4 +33,18 @@ describe('Central-stream mens siden ses', () => {
     expect(subscribeCentralStream).toHaveBeenCalledTimes(2)
     unmount(); expect(off).toHaveBeenCalledTimes(2)
   })
+
+  it('kasserer den ventende puls når strømmen afbrydes', () => {
+    const onItem = vi.fn(), onError = vi.fn()
+    const { unmount } = renderHook(() => useVisibleCentralStream(cfg, onItem, onError))
+    act(() => {
+      emit({ kind: 'first' } as never)
+      emit({ kind: 'pending' } as never)
+      vi.mocked(subscribeCentralStream).mock.lastCall?.[2]?.()
+      vi.advanceTimersByTime(1000)
+    })
+    expect(onError).toHaveBeenCalledOnce()
+    expect(onItem.mock.calls).toEqual([[{ kind: 'first' }]])
+    unmount()
+  })
 })

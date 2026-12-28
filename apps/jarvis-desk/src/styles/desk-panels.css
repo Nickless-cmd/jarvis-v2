@@ -412,6 +412,17 @@ body.desk-resizing-row { cursor: row-resize !important; user-select: none !impor
   opacity: 1;
 }
 
+.miljoe-workspace { min-height: 26px; }
+@media (pointer: coarse), (max-width: 600px) {
+  .miljoe-workspace { min-height: 42px; }
+}
+.miljoe-workspace .miljoe-vaerdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.miljoe-workspace[aria-expanded="true"] { margin-bottom: 10px; }
+
 .miljoe-env-rows {
   display: flex;
   flex-direction: column;

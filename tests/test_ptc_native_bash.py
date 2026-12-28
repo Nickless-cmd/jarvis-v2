@@ -78,3 +78,22 @@ def test_bridge_waits_for_host_but_keeps_js_limit():
     )
     assert result.inspected == ("ready",)
     assert host.stopped()
+
+
+@pytest.mark.parametrize("cancelled,status", [(False, "pending"), (True, "resolving")])
+def test_bridge_stop_or_claimed_approval_is_not_a_confirmed_cancel(monkeypatch, cancelled, status):
+    from core.services import visible_first_pass_results as publisher, visible_runs as vr
+
+    host = native.HostWait(lambda: cancelled)
+
+    async def unused(*args, **kwargs):
+        pytest.fail("stopped bridge must not publish")
+        yield ""
+
+    monkeypatch.setattr(publisher, "publish_first_pass_results", unused)
+    monkeypatch.setattr(vr, "_get_visible_approval_state", lambda key: {"status": status})
+    monkeypatch.setattr(native, "_expire", lambda key: None)
+    host.bridge_stop.set()
+    result = asyncio.run(native._approval(
+        {"approval_id": "card"}, SimpleNamespace(native_run=object()), host, lambda: True))
+    assert not result.ok and result.error == "Afbrudt" and not hasattr(result, "reason")

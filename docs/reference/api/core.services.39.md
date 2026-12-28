@@ -252,10 +252,10 @@ _Wave-local observations of PTC handlers. No arguments or results cross this bou
 | method | `PtcWave.drain` | `(self)` | — | [src](../../../core/services/visible_ptc_progress.py#L62) |
 | class | `_Child` | `` | — | [src](../../../core/services/visible_ptc_progress.py#L77) |
 | method | `_Child.__init__` | `(self, wave, parent, child, seq, tool)` | — | [src](../../../core/services/visible_ptc_progress.py#L78) |
-| method | `_Child.finish` | `(self, outcome)` | — | [src](../../../core/services/visible_ptc_progress.py#L90) |
-| function | `bind_child` | `(worker, ctx, child, seq, name)` | Require the actual enclosing executor binding, independently of dispatch arguments. | [src](../../../core/services/visible_ptc_progress.py#L108) |
-| function | `is_native_child` | `(call_id)` | — | [src](../../../core/services/visible_ptc_progress.py#L133) |
-| function | `handler_started` | `(name)` | Only mark_dispatched reaches this point, after the last gateway check. | [src](../../../core/services/visible_ptc_progress.py#L139) |
+| method | `_Child.finish` | `(self, outcome, *, failure_reason=…)` | — | [src](../../../core/services/visible_ptc_progress.py#L90) |
+| function | `bind_child` | `(worker, ctx, child, seq, name)` | Require the actual enclosing executor binding, independently of dispatch arguments. | [src](../../../core/services/visible_ptc_progress.py#L112) |
+| function | `is_native_child` | `(call_id)` | — | [src](../../../core/services/visible_ptc_progress.py#L137) |
+| function | `handler_started` | `(name)` | Only mark_dispatched reaches this point, after the last gateway check. | [src](../../../core/services/visible_ptc_progress.py#L143) |
 
 ## `core/services/visible_round_identity.py`
 _Autoritativ rundeidentitet, mintet ved rundens FØDSEL (1/12-2026)._

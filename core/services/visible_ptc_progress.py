@@ -69,8 +69,8 @@ class PtcWave:
                 rows = self.completed.setdefault(event["parent_tool_use_id"], [])
                 if not any(r["seq"] == event["seq"] or r["tool_use_id"] == event["tool_use_id"] for r in rows):
                     rows.append({k: event[k] for k in (
-                        "tool_use_id", "seq", "tool", "detail", "status", "duration_ms",
-                    )})
+                        "tool_use_id", "seq", "tool", "detail", "status", "duration_ms", "failure_reason",
+                    ) if k in event})
             yield event
 
 
@@ -87,7 +87,7 @@ class _Child:
             "tool_use_id": child, "seq": seq, "tool": tool, "detail": _tool_label(tool, {}),
         }
 
-    def finish(self, outcome: str) -> None:
+    def finish(self, outcome: str, *, failure_reason: str | None = None) -> None:
         if self.closed:
             return
         self.closed = True
@@ -96,7 +96,11 @@ class _Child:
         try:
             status = {"ok": "done", "unknown_outcome": "unknown"}.get(outcome, "error")
             elapsed = int((time.monotonic() - self.started) * 1000)
-            self.events.put({**self.identity, "status": status, "duration_ms": elapsed})
+            event = {**self.identity, "status": status, "duration_ms": elapsed}
+            if (self.identity["tool"] == "bash" and outcome == "error"
+                    and failure_reason in ("denied", "cancelled")):
+                event["failure_reason"] = failure_reason
+            self.events.put(event)
         except Exception:
             logger.warning("Skipped PTC completion observation")
 

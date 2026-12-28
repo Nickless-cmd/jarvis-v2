@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13167/23698 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13167/23699 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13167/23698 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 8996 | 16244 | 55% |
+| `core.services` | 8996 | 16245 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -2091,7 +2091,7 @@ Generated from source. 13167/23698 functions/methods documented (55%). The list 
 - `core/services/ptc_native_bash.py` :: `HostWait.unknown` (L58)
 - `core/services/ptc_native_bash.py` :: `available` (L16)
 - `core/services/ptc_native_bash.py` :: `claim` (L72)
-- `core/services/ptc_native_bash.py` :: `execute` (L165)
+- `core/services/ptc_native_bash.py` :: `execute` (L181)
 - `core/services/ptc_native_bash.py` :: `valid_args` (L40)
 - `core/services/ptc_owner_presence.py` :: `capture_request` (L29)
 - `core/services/ptc_owner_presence.py` :: `reset_request` (L49)
@@ -2821,7 +2821,7 @@ Generated from source. 13167/23698 functions/methods documented (55%). The list 
 - `core/services/visible_ptc_progress.py` :: `ObservedResults.for_history` (L29)
 - `core/services/visible_ptc_progress.py` :: `PtcWave.drain` (L62)
 - `core/services/visible_ptc_progress.py` :: `PtcWave.frames` (L53)
-- `core/services/visible_ptc_progress.py` :: `is_native_child` (L133)
+- `core/services/visible_ptc_progress.py` :: `is_native_child` (L137)
 - `core/services/visible_round_identity.py` :: `round_key` (L24)
 - `core/services/visible_run_interruption.py` :: `classify_visible_run_interruption` (L17)
 - `core/services/visible_run_outcome_state.py` :: `RunOutcomeState.error` (L61)

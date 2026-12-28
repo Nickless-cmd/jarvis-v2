@@ -90,6 +90,14 @@ def _expire(approval_id):
             vr._set_visible_approval_state(approval_id, {**state, "status": "expired"})
 
 
+class _ApprovalFailure(DispatchResult):
+    """Observation for the host only. The sandbox still receives an ordinary rejection."""
+
+    def __init__(self, reason: str, message: str):
+        super().__init__(False, error=message)
+        self.reason = reason
+
+
 async def _approval(sr, wave, host, check):
     from core.services import visible_runs as vr
     from core.services.visible_first_pass_results import publish_first_pass_results
@@ -110,6 +118,12 @@ async def _approval(sr, wave, host, check):
     try:
         while not task.done():
             if host.stopped():
+                # A bridge timeout or a lost host is not an explicit run cancellation.
+                key = sr.get("approval_id")
+                if key and host.cancelled and host.cancelled():
+                    state = vr._get_visible_approval_state(key) or {}
+                    if state.get("status") == "pending":
+                        return _ApprovalFailure("cancelled", "Afbrudt")
                 return DispatchResult(False, error="Afbrudt")
             await asyncio.wait([task], timeout=0.1)
         await task
@@ -120,6 +134,8 @@ async def _approval(sr, wave, host, check):
             # A timeout can race an approval already claimed by the HTTP thread.
             # Do not let a catch block or queued mutation proceed in that case.
             return host.unknown()
+        if state.get("status") == "denied":
+            return _ApprovalFailure("denied", text or "Bash blev ikke bekræftet udført. Gentag ikke kaldet.")
         if state.get("status") != "approved" or state.get("tool_status") not in ("ok", "completed"):
             return DispatchResult(False, error=text or "Bash blev ikke bekræftet udført. Gentag ikke kaldet.")
         return DispatchResult(True, value={"status": "ok", "text": text})
@@ -180,14 +196,18 @@ def execute(ctx, child, args, host):
     owner_context = contextvars.copy_context()
     host.interval = (host.elapsed(), time.monotonic())
     outcome = "unknown_outcome"
+    failure_reason = None
     try:
         result = asyncio.run(_native(wave, child.identity["tool_use_id"], args, host,
                                      lambda: owner_context.run(live)))
         outcome = "ok" if result.ok else "error"
+        if isinstance(result, _ApprovalFailure):
+            failure_reason = result.reason
         return result
     except Exception as exc:
         logger.warning("Native PTC Bash failed (%s)", type(exc).__name__)
         return host.unknown()
     finally:
-        child.finish("unknown_outcome" if host.uncertain.is_set() else outcome)
+        child.finish("unknown_outcome" if host.uncertain.is_set() else outcome,
+                     failure_reason=failure_reason)
         host.interval = (host.elapsed(), None)

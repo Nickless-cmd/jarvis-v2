@@ -220,6 +220,16 @@ def test_owner_code_bash_across_v2_frames(isolated_runtime, tmp_path, monkeypatc
                         assert not worker.is_alive()
         from core.services import ptc_native_bash
         assert not ptc_native_bash._live
+        children = [
+            frame["payload"] for line in resp.text.splitlines()
+            if line.startswith("data: {") and (frame := json.loads(line[6:])).get("kind") == "ptc_subcall"
+        ]
+        reasons = [(child["seq"], child["status"], child["failure_reason"])
+                   for child in children if "failure_reason" in child]
+        assert reasons == {
+            "ask": [(2, "error", "denied")],
+            "stop": [(1, "error", "cancelled")],
+        }.get(mode, [])
         if mode != "stop":
             assert resp.text.count('"kind": "ptc_subcall"') == (4 if mode == "ask" else 8)
         if mode == "stop":

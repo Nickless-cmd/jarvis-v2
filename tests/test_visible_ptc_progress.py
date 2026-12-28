@@ -190,3 +190,29 @@ def test_worker_identity_and_observed_start_are_both_required():
         observed.finish("ok")
     list(wave.drain())
     assert [(row["seq"], row["status"]) for row in wave.completed["batch"]] == [(2, "error")]
+
+
+@pytest.mark.parametrize("outcome,reason,expected", [
+    ("error", "denied", "denied"), ("error", "cancelled", "cancelled"),
+    ("error", None, None), ("unknown_outcome", "denied", None),
+    ("error", "expired", None), ("denied", None, None),
+])
+def test_bash_cause_is_optional_and_preserved_in_history(outcome, reason, expected):
+    from contextvars import Context
+
+    from core.services.visible_ptc_progress import ObservedResults, PtcWave, _Child
+
+    wave = PtcWave(Context(), "r", "s", "r:round:0", {"batch"})
+    child = _Child(wave, "batch", "b", 1, "bash")
+    child.started = 0.0
+    child.finish(outcome, failure_reason=reason)
+    child.finish("error", failure_reason="denied")  # late observation must not overwrite the first outcome
+    event, = wave.drain()
+    assert event["status"] == ("unknown" if outcome == "unknown_outcome" else "error")
+    saved = ObservedResults([], "r", "s", "r:round:0", wave.completed)
+    row, = saved.for_history("r:round:0", "batch")
+    assert row == {k: v for k, v in event.items() if k not in ("run_id", "round_key", "parent_tool_use_id")}
+    assert ("failure_reason" in row) is (expected is not None)
+    assert row.get("failure_reason") == expected
+    assert saved.for_history("r:round:1", "batch") == []
+    assert json.dumps(saved) == "[]"

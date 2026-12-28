@@ -376,9 +376,11 @@ _Owner Code only. The sandbox submits data to the existing visible Bash executor
 | method | `HostWait.elapsed` | `(self)` | — | [src](../../../core/services/ptc_native_bash.py#L62) |
 | function | `claim` | `(approval_id)` | — | [src](../../../core/services/ptc_native_bash.py#L72) |
 | function | `_expire` | `(approval_id)` | — | [src](../../../core/services/ptc_native_bash.py#L82) |
-| function | `_approval` | `(sr, wave, host, check)` | — | [src](../../../core/services/ptc_native_bash.py#L93) |
-| function | `_native` | `(wave, cid, args, host, check)` | — | [src](../../../core/services/ptc_native_bash.py#L136) |
-| function | `execute` | `(ctx, child, args, host)` | — | [src](../../../core/services/ptc_native_bash.py#L165) |
+| class | `_ApprovalFailure` | `` | Observation for the host only. The sandbox still receives an ordinary rejection. | [src](../../../core/services/ptc_native_bash.py#L93) |
+| method | `_ApprovalFailure.__init__` | `(self, reason, message)` | — | [src](../../../core/services/ptc_native_bash.py#L96) |
+| function | `_approval` | `(sr, wave, host, check)` | — | [src](../../../core/services/ptc_native_bash.py#L101) |
+| function | `_native` | `(wave, cid, args, host, check)` | — | [src](../../../core/services/ptc_native_bash.py#L152) |
+| function | `execute` | `(ctx, child, args, host)` | — | [src](../../../core/services/ptc_native_bash.py#L181) |
 
 ## `core/services/ptc_owner_presence.py`
 _Narrow proof of an interactive owner's presence solely for PTC project reads._

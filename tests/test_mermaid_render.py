@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import pytest
 
+from core.services import mermaid_render as mr
 from core.services.mermaid_render import (
     MAX_KILDE_BYTES,
     MermaidFejl,
@@ -547,3 +548,11 @@ def test_readiness_negativ_trin2_efter_gyldig_svg(monkeypatch):
     # Trin 2 fik præcis den gyldige SVG fra trin 1, begge som probe.
     assert seen == {"svg_skip": True, "png_svg": gyldig_svg,
                     "png_skip": True}
+
+
+def test_headless_shell_forst_og_nofile_loft():
+    """Fuld Chrome 145 hænger i dump-dom/screenshot (målt Nexus 28/12);
+    headless shell med korrekt Playwright-sti skal vælges først, og
+    nofile-loftet må ikke dræbe zygoten (128 gav Too many open files)."""
+    assert "chrome-headless-shell" in str(mr.CHROME_STIER[0])
+    assert mr.WORKER_OPEN_FILES >= 512

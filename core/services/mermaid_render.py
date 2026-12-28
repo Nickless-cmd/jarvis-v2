@@ -41,8 +41,11 @@ from typing import Any
 log = logging.getLogger(__name__)
 
 CHROME_STIER = (
+    # Headless shell først: fuld Chrome 145 hænger i --dump-dom/--screenshot
+    # på Nexus-værten (målt 28/12), shellen rendrer på ~0,5 s. Stien er
+    # chrome-headless-shell-linux64/chrome-headless-shell i Playwright 1208.
+    Path.home() / ".cache/ms-playwright/chromium_headless_shell-1208/chrome-headless-shell-linux64/chrome-headless-shell",
     Path.home() / ".cache/ms-playwright/chromium-1208/chrome-linux64/chrome",
-    Path.home() / ".cache/ms-playwright/chromium_headless_shell-1208/chrome-linux/headless_shell",
 )
 MERMAID_STIER = (
     Path("/media/projects/jarvis-v2/apps/jarvis-desk/node_modules/mermaid/dist/mermaid.min.js"),
@@ -75,7 +78,7 @@ WORKER_CPU_QUOTA = "200%"
 WORKER_TASKS_MAX = 128
 WORKER_TMPFS_BYTES = 64 * 1024 * 1024
 WORKER_FILE_SIZE = 64 * 1024 * 1024
-WORKER_OPEN_FILES = 128
+WORKER_OPEN_FILES = 512  # 128 dræbte fuld Chrome (Too many open files i zygote)
 BAGGRUND = "#0d1117"
 
 

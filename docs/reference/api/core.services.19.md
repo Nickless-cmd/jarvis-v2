@@ -2,6 +2,17 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/hollow_promise_census.py`
+_Optælling af tomme løfter — så Centralen kan SE Jarvis' værste mønster._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_census_queries` | `(use_run_id)` | — | [src](../../../core/services/hollow_promise_census.py#L89) |
+| function | `_has_run_id_column` | `(conn)` | — | [src](../../../core/services/hollow_promise_census.py#L116) |
+| function | `_since` | `(hours)` | ISO-UTC-grænse. DB'en gemmer `2026-09-05T16:20:19.213749+00:00`, så en | [src](../../../core/services/hollow_promise_census.py#L121) |
+| function | `census` | `(hours=…)` | Indikator pr. model, manglende runmatch og værnets egne tal. Self-safe. | [src](../../../core/services/hollow_promise_census.py#L129) |
+| function | `_guard_counts` | `(grænse, workspace_name=…)` | Hvad værnet selv greb i samme workspace. Self-safe og fail-closed. | [src](../../../core/services/hollow_promise_census.py#L215) |
+
 ## `core/services/hollow_promise_guard.py`
 _Hollow-promise guard (4. jul) — fang "lovede handling, kaldte intet værktøj"._
 
@@ -648,16 +659,4 @@ _Indbakken som LÆSEFLADE. Otte sektioner, én linje per post, aldrig payload._
 | function | `_render_indbakke` | `(bruger_id, *, nu_ts, alle_poster, side_opgaver_raekker, vaekning_raekker, job_raekker, godkendelse_raekker, planlagte_raekker, gentagende_raekker, proces_lever, turens_wake=…, planlagte_vaek_ids=…, afgjorte_vaek_ids=…, ekstra_afgjorte=…, inkluder_sideopgaver=…, filter_min_post=…, backlog_tal=…, backlog_handling_tal=…, workspace_navn=…, kilde_meta=…, group_similar_titles=…, apply_caps=…)` | Delt ren renderer til indbakke-sektioner. Kaldes efter scope-filter. | [src](../../../core/services/inbox_view.py#L606) |
 | function | `_byg_indbakke_ren` | `(bruger_id, *, nu_ts=…, kilder=…)` | Privat ren renderer-indgang til legacy/pure-renderer unit tests. | [src](../../../core/services/inbox_view.py#L1124) |
 | function | `byg_indbakke` | `(bruger_id, *, nu_ts=…, kilder=…)` | Scope-autoriseret session-indbakke via M1 `current_inbox_scope`. | [src](../../../core/services/inbox_view.py#L1178) |
-
-## `core/services/inbox_view_format.py`
-_Pure row formatting shared by the existing inbox projection._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_kort` | `(tekst, loft)` | Afkort på et ordskel. Den GEMTE post afkortes aldrig — kun linjen. | [src](../../../core/services/inbox_view_format.py#L28) |
-| function | `_bytes_tekst` | `(b)` | `None` ⇒ «stoerrelse ukendt», aldrig «0 B». | [src](../../../core/services/inbox_view_format.py#L37) |
-| function | `_alder_dage` | `(fra_iso, nu_ts)` | Hele dage siden `fra_iso`. `None` når tidsstemplet ikke kan læses. | [src](../../../core/services/inbox_view_format.py#L55) |
-| function | `_post` | `(*, post_id, status, beskrivelse, ejer, nu_ts, kildetype=…, udfald=…, output_sti=…, output_bytes=…, har_artefakt=…, forfalden_dage=…, alder_dage=…, tid_tekst=…, bloker=…, udloebet=…, importance=…, vist_at=…, created_at=…)` | Byg én post med de seks felter — og ÉN linje, uden payload. | [src](../../../core/services/inbox_view_format.py#L77) |
-| function | `_meta_source_id` | `(raekke, kilde_meta)` | — | [src](../../../core/services/inbox_view_format.py#L165) |
-| function | `_tilfoej_kilde_meta` | `(post, raekke, kilde_meta, *, kilde_id=…)` | — | [src](../../../core/services/inbox_view_format.py#L177) |
 

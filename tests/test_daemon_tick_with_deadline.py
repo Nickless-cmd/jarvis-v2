@@ -54,6 +54,48 @@ def test_daemon_tick_with_deadline_orphans_on_timeout(monkeypatch) -> None:
     assert deadline_events[0][1]["daemon"] == "test-slow"
 
 
+def test_daemon_tick_timeout_naar_daemon_health_nerven(monkeypatch) -> None:
+    """Timeout skal rapporteres til Centralen — ikke kun til eventbus'en.
+
+    Uden dette returnerer wrapperen None, kalderen sender {} til
+    record_daemon_tick, og _tick_fejl({}) er tom: et hængende dæmon-tick
+    stod uden spor i daemon_health-nerven.
+    """
+    def _slow_daemon() -> dict[str, str]:
+        time.sleep(5.0)
+        return {"status": "should-not-reach"}
+
+    noted: list[tuple[str, str]] = []
+    from core.services import daemon_health
+
+    monkeypatch.setattr(hb.event_bus, "publish", lambda name, payload: None)
+    monkeypatch.setattr(
+        daemon_health, "note_error",
+        lambda daemon, error, **kw: noted.append((daemon, error)),
+    )
+
+    assert hb._daemon_tick_with_deadline(
+        "test-deadline-health", _slow_daemon, deadline_seconds=0.5,
+    ) is None
+    assert noted == [("test-deadline-health", "deadline_exceeded (0.5s)")]
+
+
+def test_daemon_tick_uden_timeout_rapporterer_ikke_fejl(monkeypatch) -> None:
+    """Et tick der bliver færdig inden deadline må ikke sende en fejl til nerven."""
+    noted: list[tuple[str, str]] = []
+    from core.services import daemon_health
+
+    monkeypatch.setattr(
+        daemon_health, "note_error",
+        lambda daemon, error, **kw: noted.append((daemon, error)),
+    )
+
+    assert hb._daemon_tick_with_deadline(
+        "test-fast-health", lambda: {"status": "ok"}, deadline_seconds=2.0,
+    ) == {"status": "ok"}
+    assert noted == []
+
+
 def test_daemon_tick_with_deadline_swallows_exception() -> None:
     """Exception i daemon må ikke bryde heartbeat-tick — returnerer None."""
     def _crashing_daemon() -> dict:

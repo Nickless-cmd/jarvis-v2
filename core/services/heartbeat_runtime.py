@@ -1442,6 +1442,10 @@ def _daemon_tick_with_deadline(
         })
     except Exception:
         pass
+    try:
+        _dm._rapportér_tick_fejl(name, f"deadline_exceeded ({deadline_seconds}s)")
+    except Exception:  # helbreds-rapporten må aldrig vælte deadline-stien
+        pass
     return None
 
 

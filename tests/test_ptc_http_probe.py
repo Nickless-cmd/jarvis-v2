@@ -224,6 +224,16 @@ def test_owner_code_bash_across_v2_frames(isolated_runtime, tmp_path, monkeypatc
             frame["payload"] for line in resp.text.splitlines()
             if line.startswith("data: {") and (frame := json.loads(line[6:])).get("kind") == "ptc_subcall"
         ]
+        assert children and all(c.get("command_preview") for c in children), children
+        for c in children:
+            if c["status"] == "done":
+                assert c.get("output_preview"), c
+                if native:
+                    assert c["command_preview"].split()[-1] in c["output_preview"]
+                if mode != "ask":
+                    assert c.get("exit_code") == 0
+            else:
+                assert "output_preview" not in c and "exit_code" not in c
         reasons = [(child["seq"], child["status"], child["failure_reason"])
                    for child in children if "failure_reason" in child]
         assert reasons == {

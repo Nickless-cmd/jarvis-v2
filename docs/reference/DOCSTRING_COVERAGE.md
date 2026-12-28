@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13223/23889 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13226/23894 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 13223/23889 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 68 | 85 | 80% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 840 | 1221 | 68% |
+| `apps.api.jarvis_api.routes` | 841 | 1222 | 68% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -28,7 +28,7 @@ Generated from source. 13223/23889 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9043 | 16413 | 55% |
+| `core.services` | 9045 | 16417 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 13223/23889 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3294)
+## Undocumented public functions (3296)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L241)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -2096,6 +2096,8 @@ Generated from source. 13223/23889 functions/methods documented (55%). The list 
 - `core/services/provider_adapter.py` :: `ProviderRequestPlan.as_dict` (L93)
 - `core/services/ptc_bash_read.py` :: `command` (L78)
 - `core/services/ptc_bridge.py` :: `BridgeOutcome.call_count` (L149)
+- `core/services/ptc_display.py` :: `result_preview` (L59)
+- `core/services/ptc_display.py` :: `start_preview` (L41)
 - `core/services/ptc_native_bash.py` :: `HostWait.elapsed` (L62)
 - `core/services/ptc_native_bash.py` :: `HostWait.stopped` (L55)
 - `core/services/ptc_native_bash.py` :: `HostWait.unknown` (L58)
@@ -2831,7 +2833,7 @@ Generated from source. 13223/23889 functions/methods documented (55%). The list 
 - `core/services/visible_ptc_progress.py` :: `ObservedResults.for_history` (L29)
 - `core/services/visible_ptc_progress.py` :: `PtcWave.drain` (L62)
 - `core/services/visible_ptc_progress.py` :: `PtcWave.frames` (L53)
-- `core/services/visible_ptc_progress.py` :: `is_native_child` (L137)
+- `core/services/visible_ptc_progress.py` :: `is_native_child` (L151)
 - `core/services/visible_round_identity.py` :: `round_key` (L24)
 - `core/services/visible_run_interruption.py` :: `classify_visible_run_interruption` (L17)
 - `core/services/visible_run_outcome_state.py` :: `RunOutcomeState.error` (L61)

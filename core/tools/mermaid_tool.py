@@ -165,10 +165,12 @@ def _exec_render_mermaid(args: dict[str, Any]) -> dict[str, Any]:
         "path": str(sti),
         "size_bytes": len(png),
         "titel": titel,
+        "plads": f"⟦flade:{attachment_id}⟧",
         "text": (
             "Diagrammet er tegnet og lagt i tråden som billede — det ses nu på "
             "både desk og mobil. Skriv ikke mermaid-kilden i svaret; den er "
-            "allerede vist."
+            "allerede vist. Placér diagrammet ved at skrive "
+            f"⟦flade:{attachment_id}⟧ på sin egen linje én gang i slutsvaret."
         ),
     }
 

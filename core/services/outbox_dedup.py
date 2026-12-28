@@ -14,10 +14,18 @@ Tilstandsmaskine (Codex-review PR #66): en reservation er IKKE en kvittering.
 - ``appended``: brugerbeskeden er persisteret, men intet arbejde er endnu
   bevist bestilt. En retry her er et UKENDT udfald — den maa hverken
   geneksekvere eller kvittere som replay.
-- ``accepted``: arbejde er holdbart koblet til posten (run_id, eller
-  outcome for en legacy-stroem uden kendt run-id). Foerst her er replay en
-  aerlig kvittering.
+- ``accepted``: arbejde er holdbart koblet til posten — gyldigt run_id
+  (started/attached) eller dokumenteret legacy-accept ved foerste frame
+  (``legacy_first_frame``, run kan mangle). Foerst her er replay en aerlig
+  kvittering. At OPRETTE en iterator er ikke accept: en async-generator
+  har ikke koert foer foerste iteration.
 - ``terminal``: proven terminal uden run (override/guard/skip-reply).
+
+Overgangene er sikrede: ``accepter``/``terminal_uden_run`` kraever en
+registreret besked (eller besked-id'et atomisk med overgangen) og en
+komplet konsistent run/outcome-kombination. En direkte
+pending -> accepted uden besked-id giver aldrig replay. Inkonsistente
+raekker (gamle eller beskadigede) afstemmes som ``ukendt``, aldrig replay.
 
 Principal udledes altid server-side fra den autentificerede bruger — aldrig
 fra klientens payload.
@@ -44,6 +52,45 @@ KODER = {
     "konflikt": ("dedup_conflict", False),
     "karantaene": ("dedup_expired", False),
 }
+
+
+def _gyldig_id(value: str) -> bool:
+    return (isinstance(value, str) and bool(value)
+            and value.strip() == value and value != "skipped")
+
+
+def _gyldig_accepteret(run_id: str, outcome: str) -> bool:
+    """Komplet konsistent accept: run+started/attached, eller legacy."""
+    if outcome in ("started", "attached"):
+        return _gyldig_id(run_id)
+    if outcome == "legacy_first_frame":
+        return run_id == "" or _gyldig_id(run_id)
+    return False
+
+
+def _gyldig_terminal(run_id: str, outcome: str) -> bool:
+    """Dokumenteret terminal uden run — intet andet er proven terminal."""
+    if run_id != "":
+        return False
+    if outcome in ("override", "identity_guard"):
+        return True
+    if outcome.startswith("reply_skipped:"):
+        grund = outcome.split(":", 1)[1]
+        return bool(grund) and all(
+            c.isalnum() or c in "_.:-" for c in grund)
+    return False
+
+
+def _kvittering_gyldig(state: str, message_id: str, run_id: str,
+                       outcome: str) -> bool:
+    """Er raekken et komplet bevis, der maa genudstedes som replay?"""
+    if not _gyldig_id(message_id):
+        return False
+    if state == "accepted":
+        return _gyldig_accepteret(run_id, outcome)
+    if state == "terminal":
+        return _gyldig_terminal(run_id, outcome)
+    return False
 
 
 def indholdshash(session_id: str, message: str, attachment_ids: list[str] | None,
@@ -153,47 +200,136 @@ def reserver(principal: str, client_message_id: str, session_id: str,
     if udloebet:
         return _svar("karantaene", message_id, run_id, outcome, state)
     if state in ("accepted", "terminal"):
-        return _svar("replay", message_id, run_id, outcome, state)
+        if _kvittering_gyldig(state, message_id, run_id, outcome):
+            return _svar("replay", message_id, run_id, outcome, state)
+        # Inkonsistent kvittering (tomt besked-id, accept uden gyldigt
+        # run/outcome, terminal med run): beviset holder ikke hele vejen.
+        # Afstem som ukendt — genudsted aldrig en kvittering mobilen
+        # med rette afviser, og geneksekver aldrig.
+        return _svar("ukendt", message_id, run_id, outcome, state)
     if state == "appended":
         # Beskeden findes, men arbejdet er ikke bevist bestilt (crash mellem
-        # append og run-bestilling). Afstem som ukendt: ingen geneksekvering,
+        # append og run-bestilling, eller legacy-iterator oprettet men
+        # aldrig itereret). Afstem som ukendt: ingen geneksekvering,
         # ingen falsk kvittering.
         return _svar("ukendt", message_id, run_id, outcome, state)
-    return _svar("pending", message_id, run_id, outcome, state)
+    if state == "pending" and not message_id and not run_id and not outcome:
+        return _svar("pending", message_id, run_id, outcome, state)
+    # Ukendt state eller pending med halve felter: ukendt, ikke pending.
+    return _svar("ukendt", message_id, run_id, outcome, state)
 
 
-def registrer_besked(principal: str, client_message_id: str, message_id: str) -> None:
-    """Beskeden er appended. Det er IKKE en kvittering endnu."""
+def registrer_besked(principal: str, client_message_id: str,
+                     message_id: str) -> bool:
+    """Beskeden er appended. Det er IKKE en kvittering endnu.
+
+    Kun pending -> appended med et gyldigt besked-id. Et tomt id
+    efterlader posten pending i stedet for en appended-raekke uden
+    besked, som ingen kvittering nogensinde kan binde til.
+    """
+    if not _gyldig_id(message_id):
+        return False
     with connect() as conn:
         _ensure(conn)
-        conn.execute(
+        cur = conn.execute(
             "UPDATE client_message_dedup SET message_id=?, state='appended'"
-            " WHERE principal=? AND client_message_id=? AND state='pending'",
+            " WHERE principal=? AND client_message_id=? AND state='pending'"
+            " AND message_id=''",
             (message_id, principal, client_message_id),
         )
+        return cur.rowcount > 0
+
+
+def _overgang(principal: str, client_message_id: str, *, state: str,
+              run_id: str, outcome: str, message_id: str) -> bool:
+    """Sikret overgang til accepted/terminal.
+
+    Kraever enten en allerede registreret besked (appended med gyldigt
+    id) eller besked-id'et leveret atomisk med overgangen — saa et brud
+    mellem registrering og accept ikke efterlader en kvittering uden
+    besked. Direkte pending -> accepted uden besked-id afvises altid.
+    """
+    if message_id and not _gyldig_id(message_id):
+        return False
+    with connect() as conn:
+        _ensure(conn)
+        if message_id:
+            cur = conn.execute(
+                "UPDATE client_message_dedup"
+                " SET state=?, run_id=?, outcome=?,"
+                "     message_id=CASE WHEN message_id='' THEN ?"
+                "                     ELSE message_id END"
+                " WHERE principal=? AND client_message_id=?"
+                " AND state IN ('pending', 'appended')"
+                " AND (message_id='' OR message_id=?)",
+                (state, run_id, outcome, message_id,
+                 principal, client_message_id, message_id),
+            )
+        else:
+            cur = conn.execute(
+                "UPDATE client_message_dedup"
+                " SET state=?, run_id=?, outcome=?"
+                " WHERE principal=? AND client_message_id=?"
+                " AND state='appended' AND message_id<>''"
+                " AND message_id<>'skipped'",
+                (state, run_id, outcome, principal, client_message_id),
+            )
+        return cur.rowcount > 0
 
 
 def accepter(principal: str, client_message_id: str, run_id: str = "",
-             outcome: str = "") -> None:
-    """Holdbar kobling til accepteret arbejde. Foerst nu er replay aerlig."""
-    with connect() as conn:
-        _ensure(conn)
-        conn.execute(
-            "UPDATE client_message_dedup SET state='accepted', run_id=?, outcome=?"
-            " WHERE principal=? AND client_message_id=? AND state IN ('pending', 'appended')",
-            (run_id or "", outcome or "", principal, client_message_id),
-        )
+             outcome: str = "", message_id: str = "") -> bool:
+    """Holdbar kobling til accepteret arbejde. Foerst nu er replay aerlig.
+
+    Kun komplet konsistente kombinationer: gyldigt run med
+    started/attached (outcome tom = started), eller dokumenteret
+    legacy-accept ved foerste frame. Alt andet er ingen overgang —
+    posten forbliver appended/ukendt i stedet for falsk accepteret.
+    """
+    run_id = run_id or ""
+    outcome = outcome or ""
+    if run_id and not outcome:
+        outcome = "started"
+    if not _gyldig_accepteret(run_id, outcome):
+        return False
+    return _overgang(principal, client_message_id, state="accepted",
+                     run_id=run_id, outcome=outcome, message_id=message_id)
 
 
-def terminal_uden_run(principal: str, client_message_id: str, outcome: str) -> None:
+def terminal_uden_run(principal: str, client_message_id: str,
+                      outcome: str, message_id: str = "") -> bool:
     """Proven terminal uden run (override/guard/skip). Replay er aerlig."""
-    with connect() as conn:
-        _ensure(conn)
-        conn.execute(
-            "UPDATE client_message_dedup SET state='terminal', outcome=?"
-            " WHERE principal=? AND client_message_id=? AND state IN ('pending', 'appended')",
-            (outcome or "", principal, client_message_id),
-        )
+    if not _gyldig_terminal("", outcome or ""):
+        return False
+    return _overgang(principal, client_message_id, state="terminal",
+                     run_id="", outcome=outcome, message_id=message_id)
+
+
+async def accepter_ved_foerste_frame(iterator, principal: str,
+                                     client_message_id: str, *,
+                                     run_id: str = "",
+                                     message_id: str = ""):
+    """Legacy-accept foerst ved foerste virkning.
+
+    At oprette iteratoren (``stream_research_run`` er en async-generator,
+    ``start_visible_run`` returnerer en u-itereret stroem) beviser intet:
+    crasher processen foer foerste iteration, har arbejdet aldrig koert.
+    Derfor registreres accepten foerst naar den foerste frame faktisk
+    er produceret — og foer den gives videre nedstroems. En tom eller
+    fejlende iterator accepterer aldrig; posten forbliver ukendt.
+    """
+    accepteret = False
+    async for frame in iterator:
+        if not accepteret:
+            try:
+                accepter(principal, client_message_id, run_id=run_id,
+                         outcome="legacy_first_frame", message_id=message_id)
+            except Exception:
+                # Beviset kunne ikke skrives: posten forbliver ukendt ved
+                # retry, men stroemmen maa ikke doede paa bogfoering.
+                pass
+            accepteret = True
+        yield frame
 
 
 def fuldfoer(principal: str, client_message_id: str, message_id: str) -> None:

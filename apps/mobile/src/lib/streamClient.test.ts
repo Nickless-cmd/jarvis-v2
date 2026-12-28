@@ -613,15 +613,71 @@ it('dedup-kvittering med forkert binding kvitterer ikke', () => {
     { config, sessionId: 's1', message: 'Hej', clientMessageId: 'outbox-1' },
     { onEvent: jest.fn(), onDedupReceipt }
   )
+  const gyldig = { version: 1, session_id: 's1', client_message_id: 'outbox-1',
+    message_id: 'm1', run_id: 'run-1', state: 'accepted', outcome: 'started' }
   for (const payload of [
-    { version: 1, session_id: 'anden', client_message_id: 'outbox-1', message_id: 'm1' },
-    { version: 1, session_id: 's1', client_message_id: 'outbox-2', message_id: 'm1' },
-    { version: 1, session_id: 's1', client_message_id: 'outbox-1', message_id: '' },
-    { version: 2, session_id: 's1', client_message_id: 'outbox-1', message_id: 'm1' },
+    { ...gyldig, session_id: 'anden' },
+    { ...gyldig, client_message_id: 'outbox-2' },
+    { ...gyldig, message_id: '' },
+    { ...gyldig, version: 2 },
   ]) {
     getListener('system_event')({ data: JSON.stringify({
       type: 'system_event', kind: 'dedup_receipt', payload
     }) })
   }
   expect(onDedupReceipt).not.toHaveBeenCalled()
+})
+
+it('dedup-kvittering uden bevist accept kvitterer ikke (Codex-modproever)', () => {
+  const onDedupReceipt = jest.fn()
+  const onRunId = jest.fn()
+  startStream(
+    { config, sessionId: 's1', message: 'Hej', clientMessageId: 'outbox-1' },
+    { onEvent: jest.fn(), onDedupReceipt, onRunId }
+  )
+  // Den faktiske server-SSE med state=accepted/run/outcome=started er
+  // gyldig (testen ovenfor). Skift ALENE state til pending/appended —
+  // eller goer felterne indbyrdes modstridende — og der maa vaere
+  // nul callbacks: posten er ikke bevist accepteret.
+  const basis = { version: 1, session_id: 's1', client_message_id: 'outbox-1',
+    message_id: 'original-id', run_id: 'run-1', state: 'accepted', outcome: 'started' }
+  for (const payload of [
+    { ...basis, state: 'pending' },
+    { ...basis, state: 'appended' },
+    { ...basis, state: 'ukendt' },
+    { ...basis, state: '' },
+    { ...basis, run_id: '' },
+    { ...basis, run_id: 'skipped' },
+    { ...basis, outcome: '' },
+    { ...basis, outcome: 'legacy_stream_started', run_id: '' },
+    { ...basis, state: 'terminal', outcome: 'reply_skipped:ack' },
+    { ...basis, state: 'terminal', run_id: '', outcome: 'started' },
+    { ...basis, state: 'terminal', run_id: '', outcome: 'reply_skipped:' },
+    { ...basis, message_id: 'skipped' },
+  ]) {
+    getListener('system_event')({ data: JSON.stringify({
+      type: 'system_event', kind: 'dedup_receipt', payload
+    }) })
+  }
+  expect(onDedupReceipt).not.toHaveBeenCalled()
+  expect(onRunId).not.toHaveBeenCalled()
+})
+
+it('dokumenteret terminal og legacy-accept uden run kvitterer', () => {
+  const onDedupReceipt = jest.fn()
+  startStream(
+    { config, sessionId: 's1', message: 'Hej', clientMessageId: 'outbox-1' },
+    { onEvent: jest.fn(), onDedupReceipt }
+  )
+  for (const payload of [
+    { version: 1, session_id: 's1', client_message_id: 'outbox-1',
+      message_id: 'm1', run_id: '', state: 'terminal', outcome: 'reply_skipped:ack' },
+    { version: 1, session_id: 's1', client_message_id: 'outbox-1',
+      message_id: 'm1', run_id: '', state: 'accepted', outcome: 'legacy_first_frame' },
+  ]) {
+    getListener('system_event')({ data: JSON.stringify({
+      type: 'system_event', kind: 'dedup_receipt', payload
+    }) })
+  }
+  expect(onDedupReceipt).toHaveBeenCalledTimes(2)
 })

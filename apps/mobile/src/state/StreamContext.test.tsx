@@ -837,3 +837,29 @@ it('reports send acceptance only once an actual run identity arrives', async () 
   await act(async () => { handlers.onError?.(new Error('later stream failure')) })
   expect(rejected).not.toHaveBeenCalled()
 })
+
+it('dedup-kvittering uden bevist accept kvitterer ikke i StreamContext', async () => {
+  const accepted = jest.fn()
+  function DedupProbe() {
+    const { send } = useStream()
+    return <Text onPress={() => send(config, 'session-1', 'Hej', {
+      clientMessageId: 'outbox-1', onAccepted: accepted })}>dedup-send</Text>
+  }
+  const screen = await render(<StreamProvider><DedupProbe /></StreamProvider>)
+  await act(async () => { screen.getByText('dedup-send').props.onPress() })
+  const handlers = mockStartStream.mock.calls[0][1] as StreamHandlers
+  const basis = { version: 1 as const, sessionId: 'session-1',
+    clientMessageId: 'outbox-1', messageId: 'm1', runId: 'run-1',
+    state: 'accepted' as const, outcome: 'started' }
+  // Transporten er mocket vaek: selv hvis en ugyldig kvittering naar
+  // hertil, maa den ikke kvittere koeposten.
+  await act(async () => {
+    handlers.onDedupReceipt?.({ ...basis, state: 'pending' as never })
+    handlers.onDedupReceipt?.({ ...basis, state: 'appended' as never })
+    handlers.onDedupReceipt?.({ ...basis, runId: '' })
+    handlers.onDedupReceipt?.({ ...basis, state: 'terminal', outcome: 'reply_skipped:ack' })
+  })
+  expect(accepted).not.toHaveBeenCalled()
+  await act(async () => { handlers.onDedupReceipt?.(basis) })
+  expect(accepted).toHaveBeenCalledTimes(1)
+})

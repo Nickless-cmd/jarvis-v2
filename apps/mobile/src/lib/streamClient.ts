@@ -5,6 +5,9 @@ import { noterEvent } from './streamTempo'
 import type { ApiConfig } from './types'
 import { renderAckHeaders, type StreamEvent } from './sseProtocol'
 import { RenderAckCoordinator, hentRenderAck, saetRenderAck } from './renderAck'
+import { validerDedupReceiptPayload, type DedupReceipt } from './dedupReceipt'
+
+export type { DedupReceipt } from './dedupReceipt'
 
 export interface StreamRequest {
   config: ApiConfig
@@ -29,16 +32,6 @@ export interface StreamRequest {
    *  ingen måde tilbage til et kørende run — man måtte lukke appen helt.
    */
   genoptag?: { runId: string; fromIdx: number }
-}
-
-export interface DedupReceipt {
-  version: 1
-  sessionId: string
-  clientMessageId: string
-  messageId: string
-  runId: string
-  state: string
-  outcome: string
 }
 
 export interface StreamHandlers {
@@ -388,28 +381,20 @@ export function startStream(request: StreamRequest, handlers: StreamHandlers): S
           ack?.bindRun(parsed.payload.run_id)
           handlers.onRunId?.(parsed.payload.run_id)
         }
-        // Dedup-replay-kvittering (PR #66): verificer bindingen mod DENNE
-        // foresporgsel (konto/generation er hegnet af source-fencen ovenfor
-        // og den fangede config), foer den maa kvittere koeeposten. Et
-        // mismatch er ikke en kvittering — det ignoreres som ukendt event.
+        // Dedup-replay-kvittering (PR #66): kun en komplet, indbyrdes
+        // konsistent kvittering bundet til DENNE foresporgsel maa kvittere
+        // koeeposten (konto/generation er hegnet af source-fencen ovenfor
+        // og den fangede config). Pending/appended/ukendt state eller
+        // modstridende felter er ikke et bevis for accepteret arbejde —
+        // det ignoreres som ukendt event, og posten bliver i koeen.
         if (
           parsed.type === 'system_event' &&
           parsed.kind === 'dedup_receipt' &&
-          request.clientMessageId &&
-          parsed.payload.version === 1 &&
-          parsed.payload.session_id === request.sessionId &&
-          parsed.payload.client_message_id === request.clientMessageId &&
-          typeof parsed.payload.message_id === 'string' && parsed.payload.message_id
+          request.clientMessageId
         ) {
-          handlers.onDedupReceipt?.({
-            version: 1,
-            sessionId: request.sessionId,
-            clientMessageId: request.clientMessageId,
-            messageId: String(parsed.payload.message_id),
-            runId: typeof parsed.payload.run_id === 'string' ? parsed.payload.run_id : '',
-            state: typeof parsed.payload.state === 'string' ? parsed.payload.state : '',
-            outcome: typeof parsed.payload.outcome === 'string' ? parsed.payload.outcome : '',
-          })
+          const receipt = validerDedupReceiptPayload(
+            parsed.payload, request.sessionId, request.clientMessageId)
+          if (receipt) handlers.onDedupReceipt?.(receipt)
         }
         // Maal hvor jaevnt deltaerne NAAR frem (lib/streamTempo). Ren
         // bogfoering, ingen I/O — og aldrig i vejen for streamen.

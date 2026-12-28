@@ -687,12 +687,18 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
         except Exception:
             logger.warning("outbox-dedup besked-registrering fejlede", exc_info=True)
 
+    # Besked-id'et foelger atomisk med accept/terminal-overgangen, saa et
+    # brud mellem registrering og accept aldrig giver en kvittering uden
+    # besked (Codex PR #66: direkte pending -> accepted afvises).
+    _dedup_message_id = str((_user_msg or {}).get("id") or "")
+
     def _dedup_terminal(outcome: str) -> None:
         if not _dedup_id:
             return
         try:
             from core.services.outbox_dedup import terminal_uden_run
-            terminal_uden_run(_uid, _dedup_id, outcome)
+            terminal_uden_run(_uid, _dedup_id, outcome,
+                              message_id=_dedup_message_id)
         except Exception:
             logger.warning("outbox-dedup terminal-registrering fejlede", exc_info=True)
 
@@ -701,7 +707,8 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
             return
         try:
             from core.services.outbox_dedup import accepter
-            accepter(_uid, _dedup_id, run_id=run_id, outcome=outcome)
+            accepter(_uid, _dedup_id, run_id=run_id, outcome=outcome,
+                     message_id=_dedup_message_id)
         except Exception:
             logger.warning("outbox-dedup accept-registrering fejlede", exc_info=True)
 
@@ -1231,9 +1238,11 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
         ) if research_enabled() else start_visible_run(**_legacy_args)
     else:
         legacy_iter = start_visible_run(**_legacy_args)
-    # Legacy-stroemmen er bestilt; run-id kendes foerst nedenfor (hvis
-    # verificerbart). Arbejdet er accepteret, saa replay er aerlig.
-    _dedup_accepter(outcome="legacy_stream_started")
+    # INGEN accept her: at oprette iteratoren beviser intet arbejde.
+    # stream_research_run er en async-generator, som ikke har koert foer
+    # foerste iteration, og start_visible_run returnerer en u-itereret
+    # stroem. Accept registreres foerst ved foerste frame nedenfor —
+    # crasher processen foer da, forbliver posten ukendt, ikke replay.
 
     # Bind the direct stream to the actual, server-created native run before
     # wrapping or translating it. Events in the stream cannot choose this id.
@@ -1248,6 +1257,16 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
             trusted_direct_run = verified_stream_run(legacy_iter, session_id=session_id, principal=principal)
     except Exception:
         logger.debug('direct stream run identity unavailable', exc_info=True)
+
+    if _dedup_id:
+        # Foerste frame = foerste virkning. Wrapperen accepterer (med det
+        # verificerede run-id, hvis det findes) foer framen gives videre;
+        # en tom/fejlende iterator accepterer aldrig.
+        from core.services.outbox_dedup import accepter_ved_foerste_frame
+        legacy_iter = accepter_ved_foerste_frame(
+            legacy_iter, _uid, _dedup_id,
+            run_id=trusted_direct_run, message_id=_dedup_message_id,
+        )
 
     if trusted_direct_run and _pause_scope is not None:
         legacy_iter = _pause_run_scope.wrap(legacy_iter, _pause_scope)

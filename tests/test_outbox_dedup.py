@@ -95,3 +95,106 @@ def test_udloebet_vindue_er_karantaene_ikke_geneksekvering(dedup_db):
     senere = start + timedelta(days=outbox_dedup.VINDUE_DAGE + 1)
     r = outbox_dedup.reserver("bjorn", "outbox-1", "s1", "hej", [], nu=senere)
     assert r["status"] == "karantaene" and r["code"] == "dedup_expired" and not r["retryable"]
+
+
+def test_pending_til_accepter_uden_besked_giver_aldrig_replay(dedup_db):
+    # Codex-modproeve: direkte pending -> accepter(run_id=r3) uden
+    # registrer_besked gav replay med tomt message_id.
+    outbox_dedup.reserver("bjorn", "outbox-1", "s1", "hej", [])
+    assert outbox_dedup.accepter("bjorn", "outbox-1", run_id="r3") is False
+    r = outbox_dedup.reserver("bjorn", "outbox-1", "s1", "hej", [])
+    assert r["status"] == "pending" and r["message_id"] == ""
+    # Besked-id atomisk med overgangen er derimod komplet bevis.
+    assert outbox_dedup.accepter(
+        "bjorn", "outbox-1", run_id="r3", message_id="msg-1") is True
+    replay = outbox_dedup.reserver("bjorn", "outbox-1", "s1", "hej", [])
+    assert replay["status"] == "replay" and replay["message_id"] == "msg-1"
+    assert replay["run_id"] == "r3" and replay["outcome"] == "started"
+
+
+def test_inkonsistente_accepterede_og_terminale_er_ukendt(dedup_db):
+    # Kun komplet konsistente kombinationer maa overgaa.
+    outbox_dedup.reserver("bjorn", "outbox-1", "s1", "hej", [])
+    outbox_dedup.registrer_besked("bjorn", "outbox-1", "msg-1")
+    for run_id, outcome in [
+        ("", "started"), ("", "attached"), ("skipped", "started"),
+        ("run-1", "legacy_stream_started"), ("run-1", "ukendt"),
+        ("", ""), (" run-1", "started"),
+    ]:
+        assert outbox_dedup.accepter(
+            "bjorn", "outbox-1", run_id=run_id, outcome=outcome) is False
+    for outcome in ["started", "reply_skipped:", "ukendt", ""]:
+        assert outbox_dedup.terminal_uden_run(
+            "bjorn", "outbox-1", outcome) is False
+    r = outbox_dedup.reserver("bjorn", "outbox-1", "s1", "hej", [])
+    assert r["status"] == "ukendt" and r["state"] == "appended"
+
+
+def test_inkonsistent_raekke_i_db_genudstedes_ikke_som_replay(dedup_db):
+    # Gammel/beskadiget raekke: accepted uden gyldigt bevis (fx den gamle
+    # legacy_stream_started-accept ved iterator-oprettelse).
+    outbox_dedup.reserver("bjorn", "outbox-1", "s1", "hej", [])
+    outbox_dedup.registrer_besked("bjorn", "outbox-1", "msg-1")
+    with db_core.connect() as conn:
+        conn.execute(
+            "UPDATE client_message_dedup SET state='accepted', run_id='',"
+            " outcome='legacy_stream_started' WHERE client_message_id='outbox-1'")
+    db_core.close_pooled_connection()
+    r = outbox_dedup.reserver("bjorn", "outbox-1", "s1", "hej", [])
+    assert r["status"] == "ukendt" and r["retryable"]
+
+
+def test_legacy_accept_foerst_ved_foerste_frame(dedup_db):
+    import asyncio
+
+    outbox_dedup.reserver("bjorn", "outbox-1", "s1", "hej", [])
+    outbox_dedup.registrer_besked("bjorn", "outbox-1", "msg-1")
+
+    async def kilde():
+        yield "frame-1"
+        yield "frame-2"
+
+    async def koer():
+        # Iteratoren er oprettet, men ikke itereret: intet arbejde bevist.
+        it = outbox_dedup.accepter_ved_foerste_frame(
+            kilde(), "bjorn", "outbox-1", message_id="msg-1")
+        db_core.close_pooled_connection()
+        r = outbox_dedup.reserver("bjorn", "outbox-1", "s1", "hej", [])
+        assert r["status"] == "ukendt" and r["state"] == "appended"
+        frames = [f async for f in it]
+        assert frames == ["frame-1", "frame-2"]
+
+    asyncio.run(koer())
+    db_core.close_pooled_connection()
+    replay = outbox_dedup.reserver("bjorn", "outbox-1", "s1", "hej", [])
+    assert replay["status"] == "replay" and replay["state"] == "accepted"
+    assert replay["outcome"] == "legacy_first_frame"
+    assert replay["message_id"] == "msg-1" and replay["run_id"] == ""
+
+
+def test_legacy_tom_eller_fejlende_iterator_accepterer_aldrig(dedup_db):
+    import asyncio
+
+    async def tom():
+        if False:
+            yield "aldrig"
+
+    async def fejl():
+        raise RuntimeError("doede foer foerste frame")
+        yield "aldrig"  # pragma: no cover
+
+    for navn, fabrik in [("tom", tom), ("fejl", fejl)]:
+        outbox_dedup.reserver("bjorn", navn, "s1", "hej", [])
+        outbox_dedup.registrer_besked("bjorn", navn, "msg-1")
+
+        async def koer(fabrik=fabrik, navn=navn):
+            it = outbox_dedup.accepter_ved_foerste_frame(
+                fabrik(), "bjorn", navn, message_id="msg-1")
+            try:
+                return [f async for f in it]
+            except RuntimeError:
+                return []
+
+        assert asyncio.run(koer()) == []
+        r = outbox_dedup.reserver("bjorn", navn, "s1", "hej", [])
+        assert r["status"] == "ukendt" and r["state"] == "appended"

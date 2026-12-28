@@ -287,3 +287,32 @@ describe('Samtaler og opgaver i samme resultatliste', () => {
     expect(screen.getByRole('heading', { name: 'Havnekort' })).toBeVisible()
   })
 })
+
+describe('Status og kildebevis i opgavesøgning', () => {
+  it.each([
+    ['completed', 'Færdig', 'Bevis', 'Godkendt i revision abc123'],
+    ['dismissed', 'Afvist', 'Afvist fordi', 'Dublet af planen'],
+    ['running', 'Kører', 'Aktuelt trin', 'Måler svartid'],
+    ['blocked', 'Blokeret', 'Årsag', 'Mangler svar'],
+  ])('viser kun relevante oplysninger for %s', async (status, label, heading, detail) => {
+    api.tasks.mockResolvedValue([{ side_task_id: 's-1', title: 'Broen', session_id: 'first', status,
+      bevis: 'Godkendt i revision abc123', dismiss_reason: 'Dublet af planen',
+      state_reason: 'Mangler svar', current_step: 'Måler svartid', prompt: 'Undersøg broen' }])
+    render(<Fixture />)
+    fireEvent.click(screen.getByText('Søg'))
+    fireEvent.click(screen.getByText('Opgaver'))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: detail } })
+    fireEvent.click(await screen.findByText('Broen'))
+    const summary = screen.getByRole('region', { name: 'Opgavestatus' })
+    expect(summary).toHaveTextContent(label)
+    expect(summary).toHaveTextContent(heading)
+    expect(summary).toHaveTextContent(detail)
+    for (const other of ['Godkendt i revision abc123', 'Dublet af planen', 'Mangler svar', 'Måler svartid']) {
+      if (other !== detail) expect(summary).not.toHaveTextContent(other)
+    }
+    fireEvent.click(screen.getByText('Tilbage til opgaver'))
+    expect(screen.getByRole('textbox')).toHaveValue(detail)
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: status === 'completed' ? 'Dublet' : 'abc123' } })
+    expect(screen.queryByText('Broen')).toBeNull()
+  })
+})

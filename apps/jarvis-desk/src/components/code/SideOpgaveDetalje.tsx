@@ -215,7 +215,11 @@ export function SideOpgaveDetalje({
         config, opgave.side_task_id, lukkeTilstand,
         lukkeTilstand === 'completed' ? { bevis: lukkeTekst.trim() } : { reason: lukkeTekst.trim() },
       )
-      setOpgave((o) => ({ ...o, status: lukkeTilstand }))
+      setOpgave(o => ({
+        ...o, status: lukkeTilstand, state_reason: undefined,
+        bevis: lukkeTilstand === 'completed' ? lukkeTekst.trim().slice(0, 1000) : undefined,
+        dismiss_reason: lukkeTilstand === 'dismissed' ? lukkeTekst.trim().slice(0, 500) : undefined,
+      }))
       setLukkeTilstand(null)
       setLukkeTekst('')
       setBesked(lukkeTilstand === 'completed' ? 'Opgaven er lukket som færdig' : 'Opgaven er afvist')

@@ -17,6 +17,20 @@ export interface IndexActions {
 
 export type SearchPage = 'sessions' | 'tasks' | 'library'
 
+// Only the state-specific source counts. An initial finding is never proof of completion.
+function taskProgress(t: SideTask) {
+  switch (t.status) {
+    case 'completed': return { label: 'Bevis', text: t.bevis }
+    case 'dismissed': return { label: 'Afvist fordi', text: t.dismiss_reason }
+    case 'running':
+    case 'activated': return { label: 'Aktuelt trin', text: t.current_step }
+    case 'blocked':
+    case 'failed':
+    case 'paused': return { label: 'Årsag', text: t.state_reason }
+    default: return undefined
+  }
+}
+
 const PREVIEW_SIZE = 6
 export function SearchIndexes({ page, config, query, actions, includeTasks, children, emptySessions, onShowTasks }: {
   includeTasks: boolean
@@ -75,8 +89,17 @@ export function SearchIndexes({ page, config, query, actions, includeTasks, chil
   const matches = (text: string) => text.toLocaleLowerCase().includes(q)
   const task = tasks?.find(t => t.side_task_id === selected)
   const workSession = task?.arbejds_session
+  const progress = task && taskProgress(task)
   const statuses = new Set(tasks?.map(t => t.status))
-  const taskHits = mixed && !q ? undefined : tasks?.filter(t => (mixed || !status || t.status === status) && matches([t.title, t.tldr, t.side_task_id, t.prompt].join(' ')))
+  const taskHits = mixed && !q ? undefined : tasks?.filter(t =>
+    (mixed || !status || t.status === status) &&
+    (!q || matches([t.title, t.tldr, t.side_task_id, t.prompt, taskProgress(t)?.text].join(' '))))
+  const snippet = (t: SideTask) => {
+    const progress = taskProgress(t)
+    return progress?.text && q && matches(progress.text)
+      ? progress.label + ' · ' + progress.text
+      : t.tldr || t.side_task_id
+  }
   const fileHits = files?.filter(f => matches([f.rel, f.session_title].join(' ')))
   const rows = library ? fileHits : taskHits
   const preview = mixed ? taskHits?.slice(0, PREVIEW_SIZE) : taskHits
@@ -88,6 +111,12 @@ export function SearchIndexes({ page, config, query, actions, includeTasks, chil
         <ArrowLeft size={15} /> {mixed ? 'Tilbage til søgeresultater' : 'Tilbage til opgaver'}
       </button>
       <h3>{task.title}</h3>
+      <section aria-label="Opgavestatus" className="search-task-progress">
+        <strong>{labels[task.status] ?? task.status}</strong>
+        {task.lukket_af && (task.status === 'completed' || task.status === 'dismissed') &&
+          <span> · {task.lukket_af}</span>}
+        {progress?.text && <p><b>{progress.label}</b> {progress.text}</p>}
+      </section>
       <button type="button" className="index-link" onClick={() => setDetail(true)}>Vis opgavedetaljer</button>
       {detail && <SideOpgaveDetalje opgave={task} config={config}
         onClose={() => setDetail(false)} onAendret={() => refresh(n => n + 1)} />}
@@ -134,7 +163,7 @@ export function SearchIndexes({ page, config, query, actions, includeTasks, chil
           <span className="search-hit-title">{t.title}</span>
           <span className="search-task-status">{labels[t.status] ?? t.status}</span>
         </span>
-        <span className="search-hit-snippet">{t.tldr || t.side_task_id}</span>
+        <span className="search-hit-snippet">{snippet(t)}</span>
       </button>)}
       {mixed && taskHits && taskHits.length > PREVIEW_SIZE &&
         <button type="button" className="index-link" onClick={onShowTasks}>

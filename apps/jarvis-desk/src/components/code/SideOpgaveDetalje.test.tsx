@@ -160,6 +160,7 @@ describe('SideOpgaveDetalje — afvis (den gamle «slet»)', () => {
     const [, , status, opts] = førsteKald(setSideTaskStatus)
     expect(status).toBe('dismissed')
     expect(opts.reason).toBe('ikke relevant længere')
+    expect(await screen.findByText('ikke relevant længere')).toBeVisible()
     expect(await screen.findByText('Opgaven er afvist')).toBeInTheDocument()
   })
 
@@ -174,5 +175,6 @@ describe('SideOpgaveDetalje — afvis (den gamle «slet»)', () => {
     const [, , status, opts] = førsteKald(setSideTaskStatus)
     expect(status).toBe('completed')
     expect(opts.bevis).toBe('tre fejl rettet i commit abc')
+    expect(await screen.findByText('tre fejl rettet i commit abc')).toBeVisible()
   })
 })

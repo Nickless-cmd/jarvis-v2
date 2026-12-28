@@ -88,3 +88,14 @@ dialog.search-overlay::backdrop { background: transparent; }
 .search-task-heading svg, .search-task-status { flex: none; }
 .search-task-status { margin-left: auto; font-size: .8rem; color: var(--fg-2, var(--fg)); }
 .search-task-filter ~ .search-hit { scroll-margin-top: 4rem; }
+.search-task-progress {
+  padding: 10px 12px;
+  background: var(--bg-1, var(--bg));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--fg-2, var(--fg));
+  overflow-wrap: anywhere;
+}
+.search-task-progress strong, .search-task-progress b { color: var(--fg); }
+.search-task-progress p { margin: 6px 0 0; }
+.search-task h3 { overflow-wrap: anywhere; }

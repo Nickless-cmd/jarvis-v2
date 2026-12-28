@@ -173,3 +173,28 @@ describe('ChatFlowPresentation — widgetten ankommer efter pacen', () => {
     expect(iEfter).toBeGreaterThan(iLev)
   })
 })
+
+it('tegner to PNGer på markerede pladser, også ved omvendt udgivelse og genindlæsning', async () => {
+  const img = (id: string): ContentBlock => ({ type: 'image', kilde: 'generated', delivery: 'published',
+    filename: id + '.png', mime_type: 'image/png', attachment_id: id, tool_use_id: 'tool-' + id,
+    src: 'data:image/png;base64,AAA' })
+  const text = (value: string): ContentBlock => ({ type: 'text', text: value, phase: 'final_answer', code_answer_start: true })
+  const prose = text('Før\n⟦flade:a⟧\nMidt\n⟦flade:b⟧\nEfter')
+  const turn = (blocks: ContentBlock[], live = true) => <ChatFlowPresentation blocks={blocks} density="compact"
+    streaming={live} status={live ? 'working' : 'done'} finalAnswerStarted runId="mermaid-order" />
+  const view = render(turn([prose, img('b')]))
+  const order = () => Array.from(view.container.querySelectorAll('p, .generated-gallery'))
+    .map(el => el.getAttribute('data-blink-source') ?? el.textContent?.trim())
+  for (let i = 0; i < 80; i++) frame()
+  expect(order()).toEqual(['Før'])
+  view.rerender(turn([prose, img('b'), img('a')]))
+  for (let i = 0; i < 160; i++) frame()
+  expect(order()).toEqual(['Før', 'a', 'Midt', 'b', 'Efter'])
+  const { foldToolResults } = await import('../../lib/foldToolResults')
+  const saved = foldToolResults([text('Før'), img('a'), text('Midt'), img('b'), text('Efter')]
+    .map(b => ({ ...b, delivery: 'terminal', src: undefined })))
+  view.unmount()
+  const restored = render(turn(saved, false))
+  expect(Array.from(restored.container.querySelectorAll('p, .generated-gallery'))
+    .map(el => el.getAttribute('data-blink-source') ?? el.textContent?.trim())).toEqual(['Før', 'a', 'Midt', 'b', 'Efter'])
+})

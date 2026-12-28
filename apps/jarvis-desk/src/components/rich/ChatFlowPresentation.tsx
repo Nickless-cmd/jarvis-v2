@@ -156,6 +156,7 @@ export function ChatFlowPresentation({
   const surfaceHost = useSoftBlink(turId || runId || beskedId || undefined,
     (streaming || paceFinalAnswer) && !turDoed && !uafklaretTransport && !flushFinalAnswer)
   const paced = useChatPacedBlocks(blocks, {
+    publicationOpen: streaming && !turDoed,
     surfaceHost,
     live: streaming || paceFinalAnswer,
     finalAnswerStarted: pacingFinal,

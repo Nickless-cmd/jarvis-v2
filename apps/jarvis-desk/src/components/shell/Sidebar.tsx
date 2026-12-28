@@ -1,3 +1,4 @@
+import { householdViewer } from '../../lib/householdViewer'
 import { SessionTitle } from './SessionTitle'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, Fragment, type ReactNode } from 'react'
 import {
@@ -573,11 +574,14 @@ export function Sidebar({
  *  2026-07-01: simpelhed slår kompakthed; Mikkel skal bæres igennem). Zone-skift via emitZone. */
 function CoworkMenu() {
   const [zone, setZone] = useState<Zone>(getCurrentZone)
-  const { auth } = useSettings()
+  const { auth, verifiedSession } = useSettings()
   const isOwner = auth?.role === 'owner'
   // Hold lokal markering i sync med Jarvis-styret zone-skift (open_ui_panel); 'settings' → 'konto'.
   useEffect(() => onZone((z) => setZone(normalizeZone(z))), [])
   const visible = COWORK_ZONES.filter((z) => isOwner || !z.ownerOnly)
+  if (householdViewer(auth, verifiedSession)) {
+    visible.push({ id: 'household', group: 'Husstand', label: 'Sansernes arkiv', icon: 'Database' })
+  }
   let lastGroup = ''
   return (
     <div className="sessions cowork-menu">

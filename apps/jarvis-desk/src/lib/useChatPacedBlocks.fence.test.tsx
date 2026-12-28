@@ -179,3 +179,52 @@ describe('useChatPacedBlocks — spring over jarvis-ui-flader', () => {
     expect(halve.length).toBeGreaterThan(0)
   })
 })
+
+describe('PNG-ankre i slutsvaret', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  it('venter på den navngivne PNG og dens blink før næste linje', () => {
+    frames = []
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+    const blink = { id: 'jarvis-soft-blink', playState: 'running' }
+    const host = Object.assign(document.createElement('div'), { getAnimations: () => [blink] })
+    const before = 'Før 🐾\n'
+    const marker = '⟦flade:png-a⟧'
+    const text = before + marker + '\nEfter'
+    const view = renderHook(({ ready }) => useChatPacedBlocks(
+      [{ type: 'text', text, code_answer_start: true }, ...(ready ? [{ type: 'image' as const,
+        attachment_id: 'png-a', delivery: 'published' as const }] : [])],
+      { live: true, publicationOpen: true, finalAnswerStarted: true, runId: 'diagram', surfaceHost: { current: host } },
+    ), { initialProps: { ready: false } })
+    let t = 0
+    const tick = () => act(() => flushFrame(t += 16))
+    for (let n = 0; n < 100; n++) tick()
+    expect(tekst(view.result.current)).toBe(before)
+    view.rerender({ ready: true })
+    for (let n = 0; n < 12; n++) tick()
+    expect(tekst(view.result.current)).toBe(before + marker)
+    blink.playState = 'finished'
+    for (let n = 0; n < 100; n++) tick()
+    expect(tekst(view.result.current)).toBe(text)
+  })
+})
+
+it('releases remaining text at stream end if a marker never resolves', () => {
+  frames = []
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
+  vi.stubGlobal('cancelAnimationFrame', () => {})
+  try {
+    const text = 'Før ⟦flade:ukendt⟧ efter'
+    const view = renderHook(({ open }) => useChatPacedBlocks(
+      [{ type: 'text', text, code_answer_start: true }],
+      { live: true, finalAnswerStarted: true, publicationOpen: open, runId: 'missing' },
+    ), { initialProps: { open: true } })
+    for (let n = 1; n <= 80; n++) act(() => flushFrame(n * 16))
+    expect(tekst(view.result.current)).toBe('Før ')
+    view.rerender({ open: false })
+    for (let n = 81; n <= 200; n++) act(() => flushFrame(n * 16))
+    expect(tekst(view.result.current)).toBe(text)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

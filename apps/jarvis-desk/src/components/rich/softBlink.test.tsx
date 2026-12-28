@@ -94,3 +94,13 @@ describe('soft blink at live release', () => {
     expect(playSurface(surface!).length).toBeGreaterThan(0)
   })
 })
+
+it('indexes a late gallery by source, not its changing display position', async () => {
+  const img = (id: string) => <div key={id} className="generated-gallery" data-blink-source={id} />
+  const view = render(<Host id="png-reorder" />)
+  view.rerender(<Host id="png-reorder">{img('b')}</Host>)
+  await waitFor(() => expect(animate).toHaveBeenCalledOnce())
+  view.rerender(<Host id="png-reorder">{img('a')}{img('b')}</Host>)
+  await waitFor(() => expect(animate).toHaveBeenCalledTimes(2))
+  expect(animate.mock.contexts.map(el => (el as unknown as HTMLElement).dataset.blinkSource)).toEqual(['b', 'a'])
+})

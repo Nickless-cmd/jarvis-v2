@@ -29,7 +29,11 @@ const tekst = (t: string): ContentBlock => ({ type: 'text', text: t })
 const overskrift = (c: HTMLElement) =>
   c.querySelector('.rv-arbejdsfortaelling')?.textContent ?? null
 const trin = (c: HTMLElement) => Array.from(c.querySelectorAll('.rv-trinRaekke'))
-const meta = (c: HTMLElement) => c.querySelector('.rv-arbejdsmeta')?.textContent ?? null
+function meta(c: HTMLElement) {
+  const button = c.querySelector('.rv-arbejdsknap')
+  expect(button?.querySelector('.rv-arbejdsmeta')).toBeNull()
+  return c.querySelector('.rv-arbejdsdetaljer .rv-arbejdsmeta')?.textContent ?? null
+}
 const detaljer = (c: HTMLElement) => c.querySelector('.rv-arbejdsdetaljer')
 
 /** Uden streaming er TURENS fold lukket, og så rendres runderne slet ikke.
@@ -128,7 +132,13 @@ describe('Rundelinjen — ærlighed når noget ikke gik som det skulle', () => {
         ]}
         streaming={false} />)
     aabnTur(container)
+    const button = container.querySelector('.rv-arbejdsknap')!
+    expect(button).not.toHaveTextContent('uden resultat')
+    expect(container.querySelector('.rv-arbejdsmeta')).not.toBeVisible()
+    fireEvent.click(button)
+    expect(button).not.toHaveTextContent('uden resultat')
     expect(meta(container)).toContain('1 uden resultat')
+    expect(container.querySelector('.rv-arbejdsmeta')).toBeVisible()
   })
 })
 
@@ -204,7 +214,7 @@ describe('Rundelinjen — genindlæsning og historik', () => {
 
   it('9. et kald huset har stemplet «uden resultat» meldes stadig ærligt', () => {
     // `afslutForladteKald` sætter `anomali` på et kald der aldrig fik et svar.
-    // Stemplet skal nå linjen, ikke blive liggende i detaljen.
+    // Stemplet skal kunne læses i foldens detaljer.
     const forladt = {
       ...kald('p3', { command: 'git status' }, 'done'),
       anomali: 'uden-resultat' as const,

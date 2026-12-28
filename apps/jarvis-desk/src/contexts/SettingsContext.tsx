@@ -21,6 +21,8 @@ export interface AppSettings {
 export interface SettingsContextValue {
   settings: AppSettings | null
   auth: WhoAmI | null
+  /** Kun sat efter whoami for den aktuelle server og det aktuelle login. */
+  verifiedSession?: symbol
   isConfigured: boolean
   authStatus?: 'checking' | 'ready' | 'offline' | 'idle'
   update: (partial: Partial<AppSettings>) => Promise<void>
@@ -57,6 +59,11 @@ export function SettingsProvider({
     initialConfig ? { ...DEFAULTS, ...initialConfig } : null,
   )
   const [auth, setAuth] = useState<WhoAmI | null>(null)
+  const session = useMemo(
+    () => settings?.apiBaseUrl && settings?.authToken ? Symbol() : undefined,
+    [settings?.apiBaseUrl, settings?.authToken],
+  )
+  const [verified, setVerified] = useState<symbol>()
   const browser = !initialConfig && !deskBridge()
   const [authStatus, setAuthStatus] = useState<'checking' | 'ready' | 'offline' | 'idle'>(
     browser ? 'checking' : 'ready',
@@ -101,6 +108,7 @@ export function SettingsProvider({
         if (!alive) return
         if (browser && identity.role !== 'owner') clearPrivateComposerStorage()
         setAuth(identity)
+        setVerified(session)
         if (browser) setAuthStatus('ready')
       })
       .catch((err: unknown) => {
@@ -116,7 +124,7 @@ export function SettingsProvider({
         }
       })
     return () => { alive = false }
-  }, [browser, isConfigured, settings?.apiBaseUrl, settings?.authToken])
+  }, [browser, isConfigured, settings?.apiBaseUrl, settings?.authToken, session])
 
   const update = async (partial: Partial<AppSettings>) => {
     const next = settings ? { ...settings, ...partial } : { ...DEFAULTS, ...readBrowserConfig(), ...partial }
@@ -173,8 +181,8 @@ export function SettingsProvider({
   }, [settings?.apiBaseUrl, settings?.authToken])
 
   const value = useMemo<SettingsContextValue>(
-    () => ({ settings, auth, isConfigured, authStatus: browser ? authStatus : undefined, update }),
-    [settings, auth, isConfigured, authStatus, browser],
+    () => ({ settings, auth, verifiedSession: verified === session ? session : undefined, isConfigured, authStatus: browser ? authStatus : undefined, update }),
+    [settings, auth, isConfigured, authStatus, browser, session, verified],
   )
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>
 }

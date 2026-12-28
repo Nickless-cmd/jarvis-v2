@@ -5,6 +5,14 @@ import { initialStreamState, streamReducer } from '../../lib/streamReducer'
 import { MessageRow } from './MessageRow'
 
 const key = 'run:round:1'
+
+function checkCounts(button: Element, counts: string) {
+  expect(button).not.toHaveTextContent(/underkald|fejlede|uden resultat|afbrudt|afvist/)
+  const meta = button.parentElement!.querySelector('.rv-arbejdsdetaljer .rv-arbejdsmeta')
+  expect(meta).toHaveTextContent(counts)
+  expect(meta!.closest('.rv-arbejdsdetaljer')!.hasAttribute('hidden'))
+    .toBe(button.getAttribute('aria-expanded') === 'false')
+}
 it.each(['chat', 'code'] as const)('%s keeps one round and shows only observed PTC children', async presentation => {
   let state = streamReducer({
     ...initialStreamState(), status: 'working', activeRunId: 'run', aktuelRunde: key,
@@ -30,7 +38,7 @@ it.each(['chat', 'code'] as const)('%s keeps one round and shows only observed P
   fireEvent.click(button)
   expect(button).not.toHaveTextContent('underkald')
   observe(1, 'running')
-  expect(button).toHaveTextContent('1 underkald')
+  checkCounts(button, '1 underkald')
   await waitFor(() => expect(button).toHaveTextContent('Læser fil'))
   observe(2, 'running')
   await waitFor(() => expect(button).toHaveTextContent('Henter webside'))
@@ -42,7 +50,7 @@ it.each(['chat', 'code'] as const)('%s keeps one round and shows only observed P
   await waitFor(() => expect(button).toHaveTextContent('Samler data'))
   const rows = container.querySelectorAll('.rv-arbejdsdetaljer .rv-r')
   expect(rows).toHaveLength(3)
-  expect(button).toHaveTextContent('2 underkald')
+  checkCounts(button, '2 underkald')
   expect(rows[1]).toHaveTextContent('Læser fil · trin 1')
   expect(rows[1]).toHaveTextContent('17 ms')
   expect(rows[2]).toHaveAttribute('data-fejl')
@@ -70,7 +78,7 @@ it.each(['chat', 'code'] as const)('%s resumes a still running sibling batch in 
   const {container, rerender} = render(view())
   const title = () => container.querySelector('.rv-arbejdsknap') as HTMLButtonElement
   await waitFor(() => expect(title()).toHaveTextContent('Søger i filer'))
-  expect(title()).toHaveTextContent('2 underkald')
+  checkCounts(title(), '2 underkald')
   fireEvent.click(title())
   s = streamReducer(s, { type: 'system_event', kind: 'ptc_subcall', payload: {
     run_id: 'run', round_key: key, tool_use_id: 'second-1', parent_tool_use_id: 'second', seq: 1,
@@ -165,7 +173,9 @@ it.each(['chat', 'code'] as const)('%s keeps parallel Bash reads distinct when t
   fireEvent.click(container.querySelector('.rv-arbejdsknap')!)
   const rows = container.querySelectorAll('.rv-arbejdsdetaljer .rv-r')
   expect(rows).toHaveLength(3)
-  expect(container.querySelector('.rv-arbejdsknap')).toHaveTextContent('2 underkald')
+  const button = container.querySelector('.rv-arbejdsknap')!
+  checkCounts(button, '2 underkald')
+  await waitFor(() => expect(button).toHaveTextContent('Samler data'))
   expect(rows[1]).toHaveTextContent('Bash · trin 1')
   expect(rows[1]).toHaveAttribute('data-koerer')
   expect(rows[2]).toHaveTextContent('Bash · trin 2')
@@ -186,7 +196,10 @@ it.each(['chat', 'code'] as const)('%s restores the parent and only observed Bas
       { type: 'text', text: 'Svar.', phase: 'final_answer', code_answer_protocol: 1, code_answer_start: true },
     ]} />)
   fireEvent.click(container.querySelector('.rv-tur')!)
-  await waitFor(() => expect(container.querySelector('.rv-arbejdsknap')).toHaveTextContent('2 underkald · 1 fejlede'))
+  const button = container.querySelector('.rv-arbejdsknap')!
+  await waitFor(() => checkCounts(button, '2 underkald · 1 fejlede'))
+  expect(button).toHaveTextContent('Samler data')
+  expect(button.querySelector('.rv-turC')).not.toBeNull()
   expect(container.querySelectorAll('.rv-arbejdsrunde[data-fejl]')).toHaveLength(1)
   fireEvent.click(container.querySelector('.rv-arbejdsknap')!)
   const rows = container.querySelectorAll('.rv-arbejdsdetaljer .rv-r')
@@ -237,7 +250,55 @@ it.each(['chat', 'code'] as const)('%s keeps explicit Bash decisions through rep
       ...restored, { type: 'text', text: 'Svar.', phase: 'final_answer', code_answer_protocol: 1, code_answer_start: true },
     ]} />)
   fireEvent.click(container.querySelector('.rv-tur')!)
-  await waitFor(() => expect(container.querySelector('.rv-arbejdsknap'))
-    .toHaveTextContent('4 underkald · 1 afvist · 1 afbrudt · 2 fejlede'))
+  await waitFor(() => checkCounts(container.querySelector('.rv-arbejdsknap')!,
+    '4 underkald · 1 afvist · 1 afbrudt · 2 fejlede'))
   verify(container)
+})
+
+it.each(['chat', 'code'] as const)('%s keeps bounded previews in their own rows live and after reload', async presentation => {
+  const parent = { type: 'tool_use', name: 'run_code', id: 'batch', round_key: key, input: { description: 'Samler data' } } as const
+  const children = ['git status', 'git log'].map((command_preview, index) => ({
+    tool_use_id: 'p' + index, seq: index + 1, tool: 'bash', detail: 'Bash', status: index ? 'error' : 'done',
+    duration_ms: 14, command_preview, exit_code: index, output_preview: index ? 'Fejltekst' : 'Rent\nTOKEN=PRIVATE',
+    result: 'PRIVATE', args: 'PRIVATE',
+  }))
+  let s = streamReducer({
+    ...initialStreamState(), status: 'working', activeRunId: 'run', aktuelRunde: key,
+  }, { type: 'content_block_start', index: 0, content_block: parent })
+  const push = (child: Record<string, unknown>) => {
+    s = streamReducer(s, { type: 'system_event', kind: 'ptc_subcall', payload: {
+      run_id: 'run', round_key: key, parent_tool_use_id: 'batch', ...child,
+    } })
+  }
+  push({ ...children[0], status: 'running' })
+  const view = () => <MessageRow presentation={presentation} role="assistant" density="compact"
+    streaming status="working" runId="run" turId="turn" blocks={s.blocks}
+    workingStep="Samler data" workingStepRunde={key} />
+  const live = render(view())
+  fireEvent.click(live.container.querySelector('.rv-arbejdsknap')!)
+  expect(live.container).toHaveTextContent('git status')
+  expect(live.container).not.toHaveTextContent('Rent')
+  for (const c of [...children].reverse().concat(children)) push(c)
+  live.rerender(view())
+  const check = (container: HTMLElement) => {
+    const rows = container.querySelectorAll('[aria-label="Underkald"] .rv-r')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent(/git status.*Rent.*exit code 0/)
+    expect(rows[1]).toHaveTextContent(/git log.*Fejltekst.*exit code 1/)
+    expect(container).not.toHaveTextContent('PRIVATE')
+    expect(container.querySelector('.rv-arbejdsknap')).not.toHaveTextContent(/git status|git log|Rent|Fejltekst/)
+  }
+  check(live.container)
+  live.unmount()
+  const restored = foldToolResults([
+    parent, { type: 'tool_result', tool_use_id: 'batch', round_key: key, status: 'done', ptc_children: children },
+  ])
+  const {container} = render(<MessageRow presentation={presentation} role="assistant" density="compact"
+    streaming={false} status="done" runId="run" blocks={[
+      ...restored, { type: 'text', text: 'Svar.', phase: 'final_answer', code_answer_protocol: 1, code_answer_start: true },
+    ]} />)
+  fireEvent.click(container.querySelector('.rv-tur')!)
+  await waitFor(() => expect(container.querySelector('.rv-arbejdsknap')).toBeTruthy())
+  fireEvent.click(container.querySelector('.rv-arbejdsknap')!)
+  check(container)
 })

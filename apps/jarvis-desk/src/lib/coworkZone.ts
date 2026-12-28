@@ -10,7 +10,7 @@ export type Zone =
   | 'marketplace' | 'cheapLane' | 'providers'
   | 'konto' | 'privacy' | 'notifications' | 'appearance' | 'sprog'
   | 'location' | 'presence' | 'memory' | 'connections'
-  | 'central' | 'jarvisMind' | 'settings'
+  | 'central' | 'jarvisMind' | 'settings' | 'household'
 
 /** Arbejde-fanens punkter (06/12-2026: adskilt fra brugerindstillinger).
  *  Indeholder udelukkende operationelt arbejde, drift og systemobservation.

@@ -635,7 +635,7 @@ describe('RaekkeTranskript', () => {
     }]
     const { container } = render(<FoldScenarie blocks={med} streaming />)
     fireEvent.click(container.querySelector('.rv-arbejdsknap')!)
-    fireEvent.click(container.querySelector('.rv-r[data-foldbar]')!)
+    expect(container.querySelector('.rv-r[data-kind="terminal"]')).not.toHaveAttribute('data-foldbar')
     expect(container.querySelector('.rv-term .rv-kh')?.textContent).toContain('sleep 5')
     expect(container.querySelector('.rv-term pre')?.textContent).toContain('Kører stadig · intet output endnu')
   })
@@ -648,7 +648,7 @@ describe('RaekkeTranskript', () => {
     }]
     const { container } = render(<FoldScenarie blocks={med} streaming />)
     fireEvent.click(container.querySelector('.rv-arbejdsknap')!)
-    fireEvent.click(container.querySelector('.rv-r[data-foldbar]')!)
+    expect(container.querySelector('.rv-r[data-kind="terminal"]')).not.toHaveAttribute('data-foldbar')
     expect(container.querySelector('.rv-term pre')?.textContent).toContain('trin 2')
     expect(container.querySelector('.rv-term pre')?.textContent).not.toContain('Kører…')
   })
@@ -661,7 +661,7 @@ describe('RaekkeTranskript', () => {
     }]
     const { container } = render(<FoldScenarie blocks={med} streaming />)
     fireEvent.click(container.querySelector('.rv-arbejdsknap')!)
-    fireEvent.click(container.querySelector('.rv-r[data-foldbar]')!)
+    expect(container.querySelector('.rv-r[data-kind="terminal"]')).not.toHaveAttribute('data-foldbar')
     expect(container.textContent).toContain('live output afkortet')
   })
 
@@ -844,22 +844,21 @@ describe('RaekkeTranskript', () => {
 
   it('bruger engelske etiketter (Bjørn 22/9-2026)', () => {
     render(<FoldScenarie blocks={TUR} streaming />)
-    expect(screen.getByText('Think')).toBeInTheDocument()
+    expect(screen.queryByText('Think')).not.toBeInTheDocument()
     expect(screen.getByText('Search')).toBeInTheDocument()
     expect(screen.getByText('Bash')).toBeInTheDocument()
   })
 
-  it('folder en enkelt række ud og ind igen, og chevronen skifter retning', () => {
+  it('viser Bash direkte uden en ekstra fold og bevarer markering ved klik', () => {
     const { container } = render(<FoldScenarie blocks={TUR} streaming />)
-    const raekke = [...container.querySelectorAll('.rv-r')]
-      .find((r) => r.querySelector('.rv-slags')?.textContent === 'Bash')!
-    expect(raekke.querySelector('.rv-chev .lucide-chevron-right')).not.toBeNull()
-    expect(raekke.querySelector('.rv-krop')).toBeNull()
-    fireEvent.click(raekke)
-    expect(raekke.querySelector('.rv-chev .lucide-chevron-down')).not.toBeNull()
-    expect(raekke.querySelector('.rv-krop')).not.toBeNull()
-    fireEvent.click(raekke)
-    expect(raekke.querySelector('.rv-chev .lucide-chevron-right')).not.toBeNull()
+    const row = container.querySelector('.rv-r[data-kind="terminal"]')!
+    expect(row.querySelector('.rv-chev')).toBeNull()
+    expect(row).not.toHaveAttribute('role', 'button')
+    expect(row.querySelector('.rv-kh')).toHaveTextContent('curl -s /v1/models')
+    expect(row.querySelector('pre')).toHaveTextContent('http=200 bytes=96185')
+    fireEvent.click(row.querySelector('pre')!)
+    expect(row.querySelector('pre')).toHaveTextContent('http=200 bytes=96185')
+    expect(container).not.toHaveTextContent('Nøglen starter')
   })
 
   it('fold-pilen er et rigtigt ikon — teksttegnet ▸/▾ findes ikke længere', () => {

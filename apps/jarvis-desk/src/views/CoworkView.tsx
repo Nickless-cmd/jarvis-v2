@@ -6,6 +6,8 @@ import { useCoworkData } from '../hooks/useCoworkData'
 import { MissionControlSide } from '../components/cowork/missioncontrol/MissionControlSide'
 import { CoworkZones } from '../components/cowork/CoworkZones'
 import { CategoryPage, CategorySection } from '../components/cowork/CategoryPage'
+import { HouseholdPanel } from '../components/cowork/HouseholdSenses'
+import { householdViewer } from '../lib/householdViewer'
 import { SystemStatus } from '../components/cowork/SystemStatus'
 import { CheapLanePanel } from '../components/cowork/cheaplane/CheapLanePanel'
 import { AgentPoolPanel } from '../components/cowork/agentpool/AgentPoolPanel'
@@ -32,7 +34,7 @@ export function CoworkView({
   currentUserId?: string
   onEditRoutine?: (routine: Routine | null) => void
 }) {
-  const { settings } = useSettings()
+  const { settings, auth, verifiedSession } = useSettings()
   const isOwner = role === 'owner'
   const config = useMemo(() => settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : undefined, [settings?.apiBaseUrl, settings?.authToken])
   const [activeZone, setActiveZone] = useState(getCurrentZone)
@@ -143,6 +145,12 @@ export function CoworkView({
           )}
         </CategoryPage>
       )
+
+      case 'household': {
+        const viewer = householdViewer(auth, verifiedSession)
+        if (!viewer || !config || viewer.role !== role || currentUserId !== viewer.userId) return null
+        return <HouseholdPanel config={config} role={role} session={viewer.session} />
+      }
 
       case 'system': return isOwner ? <SystemStatus config={config} isOwner={isOwner} initialSection={zone} /> : null
 

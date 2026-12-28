@@ -15,6 +15,10 @@ export interface PtcChild {
   detail: string
   status: 'running' | 'done' | 'error' | 'unknown'
   failureReason?: 'denied' | 'cancelled'
+  commandPreview?: string
+  outputPreview?: string
+  previewTruncated?: boolean
+  exitCode?: number
   durationMs?: number
 }
 

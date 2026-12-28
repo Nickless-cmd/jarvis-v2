@@ -107,7 +107,9 @@ it('lader ikke en tænkeblok alene åbne en ny arbejdsrunde', () => {
   rerender(<FoldScenarie blocks={[...blocks, toolR('two', 'r2')]} streaming />)
   const rounds = Array.from(container.querySelectorAll('[data-code-round]'))
   expect(rounds).toHaveLength(2)
-  expect(rounds[1]).toHaveTextContent('thought-two')
+  expect(rounds[1]).toHaveTextContent('two')
+  expect(container).not.toHaveTextContent('thought-two')
+  expect(container).not.toHaveTextContent('thought-one')
 })
 
 it('does not split parallel completed calls into separate rounds', () => {

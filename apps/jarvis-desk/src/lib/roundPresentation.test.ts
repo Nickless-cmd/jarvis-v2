@@ -438,3 +438,18 @@ describe('roundPresentation — synlig autoritativ leverance', () => {
     expect(projection.headOpen).toBe(true)
   })
 })
+
+it('uses author order for late PNGs, replay and persisted server composition', async () => {
+  const { foldToolResults } = await import('./foldToolResults')
+  const pic = (id: string) => ({ type: 'image', kilde: 'generated', attachment_id: id,
+    tool_use_id: 'call-' + id, mime_type: 'image/png', delivery: 'published' } as const)
+  const answer = text('før⟦flade:a⟧midt⟦flade:b⟧efter⟦flade:a⟧', { code_answer_start: true })
+  const live = [answer, pic('b'), pic('a'), pic('b')]
+  const saved = foldToolResults(['før', pic('a'), 'midt', pic('b'), 'efter'].map(x =>
+    ({ ...(typeof x === 'string' ? { type: 'text', text: x } : x), delivery: 'terminal' })))
+  for (const [source, done] of [[live, false], [live, true], [saved, true]] as const) {
+    const placed = placePublishedSurfaces(source, source, done)
+    expect(placed.visible.map(b => b.type === 'text' ? b.text : b.type === 'image' && b.attachment_id))
+      .toEqual(['før', 'a', 'midt', 'b', 'efter'])
+  }
+})

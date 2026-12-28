@@ -144,7 +144,7 @@ describe('MessageRow', () => {
     render(<MessageRow role="assistant" blocks={[{ type: 'text', text: '**hej**' }]} density="compact" streaming={false} />)
     expect(screen.getByText('hej').tagName).toBe('STRONG')
   })
-  it('tænkning er én linje: live med tid, bagefter foldbar — monologen står aldrig åben i tråden', async () => {
+  it('tænkning viser kun tid og synlige handlinger, også ved udfoldning', async () => {
     // 16/9-2026: live strømmede hele monologen ind i tråden, og bagefter var
     // den væk. Nu en linje begge steder, som mobilen.
     const { rerender } = render(<MessageRow role="assistant" blocks={[{ type: 'thinking', thinking: 'intern' }]} density="compact" streaming />)
@@ -152,7 +152,8 @@ describe('MessageRow', () => {
     for (const line of screen.queryAllByText('intern')) expect(line).not.toBeVisible()
     rerender(<MessageRow role="assistant" blocks={[{ type: 'thinking', thinking: 'intern', seconds: 8 }]} density="compact" streaming={false} />)
     fireEvent.click(screen.getByRole('button', { name: /Tænkte i 8s/ }))
-    expect(screen.getByText('intern')).toBeInTheDocument()
+    expect(screen.getByText('Ingen synlige værktøjskald')).toBeVisible()
+    expect(screen.queryByText('intern')).not.toBeInTheDocument()
   })
   it('en tanke FØR efterfølgende synlig tekst er færdig, selv mens turen streamer', async () => {
     render(<MessageRow role="assistant" blocks={[{ type: 'thinking', thinking: 'plan' }, { type: 'text', text: 'svar' }]} density="compact" streaming />)

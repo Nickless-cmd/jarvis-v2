@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import './diagramPng.css'
 
 /**
  * Et billede man kan trykke på.
@@ -25,6 +26,7 @@ export function KlikbartBillede({
   alt,
   className,
   onSelect,
+  diagram = false,
 }: {
   src: string
   alt?: string
@@ -32,6 +34,7 @@ export function KlikbartBillede({
   className?: string
   /** Miniaturer vælger et billede i stedet for at åbne lightbox. */
   onSelect?: () => void
+  diagram?: boolean
 }) {
   const [aaben, setAaben] = useState(false)
   const luk = useCallback(() => setAaben(false), [])
@@ -51,7 +54,7 @@ export function KlikbartBillede({
     <>
       <button
         type="button"
-        className="billed-knap"
+        className={diagram ? 'billed-knap diagram-png' : 'billed-knap'}
         onClick={(e) => { e.stopPropagation(); if (onSelect) onSelect(); else setAaben(true) }}
         aria-label={onSelect ? `Vælg ${alt || 'billede'}` : alt ? `Åbn ${alt} i fuld størrelse` : 'Åbn billedet i fuld størrelse'}
         title="Åbn i fuld størrelse"
@@ -71,7 +74,12 @@ export function KlikbartBillede({
           <button type="button" className="billed-luk" aria-label="Luk" onClick={luk}>
             <X size={18} />
           </button>
-          <img src={src} alt={alt ?? ''} onClick={(e) => e.stopPropagation()} />
+          {diagram ? (
+            <div className="diagram-detalje" tabIndex={0} role="region" aria-label="Diagram i fuld størrelse"
+                 onClick={(e) => e.stopPropagation()}>
+              <img src={src} alt={alt ?? ''} />
+            </div>
+          ) : <img src={src} alt={alt ?? ''} onClick={(e) => e.stopPropagation()} />}
         </div>, document.body,
       )}
     </>

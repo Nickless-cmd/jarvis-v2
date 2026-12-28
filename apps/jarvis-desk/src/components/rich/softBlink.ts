@@ -86,7 +86,7 @@ export function useSoftBlink(turn: string | undefined, live: boolean) {
       const positions = new Map<string, number>()
       host!.querySelectorAll<HTMLElement>(surface).forEach(el => {
         if (el.parentElement?.closest(surface) || el.closest('.flade-ankomst--pip, .flade-ankomst--fuldskaerm')) return
-        const base = el.dataset.blinkReady || el.classList[0] || el.tagName
+        const base = el.dataset.blinkSource || el.dataset.blinkReady || el.classList[0] || el.tagName
         const index = positions.get(base) ?? 0
         positions.set(base, index + 1)
         const id = base + ':' + index

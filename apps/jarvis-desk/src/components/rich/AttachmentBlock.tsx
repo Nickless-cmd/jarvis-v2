@@ -188,7 +188,11 @@ export function AttachmentBlock({ block, onImageSelect, imageClassName }: {
     // Klik åbner fuld størrelse (Bjørn 20/9-2026). Formen kommer fra
     // `.attachment-image` — men uden `object-fit: cover`, som KLIPPEDE
     // kanterne af ens eget billede.
-    return <KlikbartBillede className={imageClassName || 'attachment-image'} src={billedeUrl} alt={navn} onSelect={onImageSelect} />
+    // render_mermaid gemmer PNG'en med dette navn i både stream og historik.
+    // Et foto, et vilkårligt alt-felt og galleriets miniature beholder normal størrelse.
+    const diagram = !onImageSelect && (!block.mime_type || block.mime_type === 'image/png')
+      && /^diagram-\d{8}T\d{6}-[a-f0-9]{8}\.png$/.test(block.filename ?? '')
+    return <KlikbartBillede diagram={diagram} className={imageClassName || 'attachment-image'} src={billedeUrl} alt={navn} onSelect={onImageSelect} />
   }
 
   const stoerrelse = formatSize(block.size_bytes)

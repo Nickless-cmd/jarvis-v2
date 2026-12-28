@@ -1,0 +1,21 @@
+/* render_mermaid leverer rastergrafik. Giv diagrammet hele tekstkolonnen
+   og lad billedets egne proportioner bestemme højden. */
+.billed-knap.diagram-png { width: 100%; min-width: 0; }
+.billed-knap.diagram-png > img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  max-height: none;
+  border-radius: 0;
+}
+
+/* Originale pixels i et separat rullefelt. Luk-knappen bliver i vinduet. */
+.billed-lightbox > .diagram-detalje {
+  max-width: calc(100vw - 64px);
+  max-height: calc(100dvh - 64px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  cursor: default;
+}
+.diagram-detalje > img { display: block; max-width: none; max-height: none; }

@@ -247,7 +247,7 @@ export function GeneratedImageGallery({ images }: { images: ImageBlock[] }) {
     return <AttachmentBlock block={{ ...image, type: 'image' }} onImageSelect={onSelect}
       imageClassName={miniature ? 'generated-thumbnail' : 'generated-main'} />
   }
-  return <div className="generated-gallery" data-testid="generated-image-gallery">
+  return <div className="generated-gallery" data-blink-source={images[0]?.attachment_id} data-testid="generated-image-gallery">
     {render(active)}
     {images.length > 1 ? <div className="generated-choices" aria-label="Billedvalg">
       {images.map((image, i) => <span key={image.attachment_id || image.src || i} className={i === selected ? 'selected' : ''}>

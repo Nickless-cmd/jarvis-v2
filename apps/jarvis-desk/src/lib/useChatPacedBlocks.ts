@@ -34,6 +34,8 @@ const ARRIVAL_LIMIT_MS = 1000
 
 export interface ChatPacingOptions {
   live: boolean
+  /** Transport can still supply an attachment for a marked answer slot. */
+  publicationOpen?: boolean
   finalAnswerStarted: boolean
   /** Vis hele det modtagne mål i samme render som turen går til `done`. */
   flush?: boolean
@@ -176,14 +178,35 @@ export function useChatPacedBlocks(
       workAfterText = true
     }
   }
+  // Only an explicit answer marker binds a publication to prose. File names,
+  // tool completion order and the diagram's content cannot establish placement.
+  const markers: Array<{ start: number; end: number; closed: boolean }> = []
+  if (options.finalAnswerStarted && target.includes('⟦flade:')) {
+    const images = new Set(blocks.flatMap(b => b?.type === 'image' && b.attachment_id ? [b.attachment_id] : []))
+    const files = new Set(blocks.flatMap(b => (b?.type === 'file' || b?.type === 'video') && b.attachment_id ? [b.attachment_id] : []))
+    let offset = 0
+    for (const index of textIndices) {
+      const block = blocks[index]
+      if (block?.type !== 'text') continue
+      if (block.phase !== 'commentary') {
+        for (const match of block.text.matchAll(/⟦flade:([A-Za-z0-9_.:-]{1,128})⟧/g)) {
+          const id = match[1]!
+          if (files.has(id) || (!images.has(id) && !options.publicationOpen)) continue
+          const start = offset + match.index!
+          markers.push({ start, end: start + match[0].length, closed: images.has(id) })
+        }
+      }
+      offset += block.text.length
+    }
+  }
   const [cursor, setCursor] = useState<Cursor>({ key: '', shown: '' })
   const cursorRef = useRef(cursor)
   cursorRef.current = cursor
 
   const active = textIndices.length > 0 && target.length > 0 && (options.live || harVaeretLive)
 
-  const latest = useRef({ active, key, target, hold: options.live, workBoundaries })
-  latest.current = { active, key, target, hold: options.live, workBoundaries }
+  const latest = useRef({ active, key, target, hold: options.live, workBoundaries, markers })
+  latest.current = { active, key, target, hold: options.live, workBoundaries, markers }
   const frame = useRef<number | null>(null)
   const sidst = useRef(0)
   const kredit = useRef(0)
@@ -337,7 +360,10 @@ export function useChatPacedBlocks(
     // umuligt. `prefix.length` er en UTF-16-offset (fence-scanneren regner i
     // UTF-16), mens cursoren tæller kodepunkter — derfor konverteres tilbage.
     const nextWorkBoundary = current.workBoundaries.find(pos => pos > shownPoints.length)
-    const surface = fladeSpring(current.target, prefix.length, step, current.hold)
+    const fence = fladeSpring(current.target, prefix.length, step, current.hold)
+    const marker = current.markers.find(m => m.end > prefix.length
+      && m.start < prefix.length + targetPoints.slice(shownPoints.length, shownPoints.length + step).join('').length)
+    const surface = marker && (!fence || marker.start < fence.start) ? marker : fence
     if (surface !== null) {
       const spring = prefix.length < surface.start ? surface.start : surface.closed ? surface.end : prefix.length
       const unboundedSpringPoints = spring === prefix.length

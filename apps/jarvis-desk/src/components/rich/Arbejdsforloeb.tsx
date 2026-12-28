@@ -4,7 +4,7 @@
  * svar og leverede flader ejes af den fælles turpræsentation.
  */
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Sparkles, ChevronDown, type LucideIcon } from 'lucide-react'
+import { ChevronDown, type LucideIcon } from 'lucide-react'
 import { FoldPil, TitelCrossfade } from './TurHoved'
 import { formatTid } from './LabelSkift'
 import type { ContentBlock } from '../../lib/sseProtocol'
@@ -18,6 +18,7 @@ import { describeTool, egenBeskrivelse as toolDescription, erInterntVaerktoejsna
 import { arbejdsTrin, ptcTrinTekst, trinMeta } from '../../lib/rundeTrin'
 import { isMeaningfulStatus } from '../../lib/chatFlowModel'
 import { diffFraResultat, diffStat } from '../../lib/diffStat'
+import { KommandoDetalje, UnderkaldDetalje, visKommando } from './KommandoDetalje'
 import { postFor, kropFor } from './raekkeKroppe'
 import { erUnderagent } from '../../lib/agentKald'
 import { BlocksRenderer, etiketterFraBlokke, resumeerFraBlokke } from './BlocksRenderer'
@@ -27,12 +28,6 @@ import { JarvisRing } from '../shell/JarvisRing'
 import { RullendeCifre, RullendeUr } from '../feedback/RullendeTal'
 import { synthesisPreview } from '../../lib/synthesisPreview'
 import { useCodeCollapsePresence } from './useCodeCollapsePresence'
-
-/** Første linje af en tanke — resten ligger i kroppen. */
-function foersteLinje(s: string): string {
-  const t = s.trim().split('\n').find((l) => l.trim()) ?? ''
-  return t.trim()
-}
 
 /** Fold-pilen bor nu i TurHoved.tsx, så code og chat deler ÉN definition. */
 
@@ -104,7 +99,7 @@ const Syntese = memo(function Syntese({ tekst, streaming, hale, blokId, ackTurn,
 })
 
 function Raekke({
-  Ikon, slags, sum, krop, koerer, fejl, tanke, mrkat, kind,
+  Ikon, slags, sum, krop, direkte, koerer, fejl, tanke, mrkat, kind,
 }: {
   Ikon: LucideIcon
   /** Kort etiket foer sammenfatningen. Udelades naar raekken ER sit eget
@@ -113,6 +108,7 @@ function Raekke({
   slags?: string
   sum: React.ReactNode
   krop?: React.ReactNode
+  direkte?: React.ReactNode
   koerer?: boolean
   fejl?: boolean
   tanke?: boolean
@@ -170,6 +166,7 @@ function Raekke({
         {mrkat && <span className="rv-mrkat">{mrkat}</span>}
         {foldbar && <span className="rv-chev" aria-hidden="true"><FoldPil aaben={aaben} /><FoldPil aaben={aaben} className="rv-ikon-glimt" /></span>}
       </div>
+      {direkte}
       {foldbar && aaben && <div className="rv-krop">{krop}</div>}
     </div>
   )
@@ -216,16 +213,7 @@ function Element({ e, streaming, hale, config, beskedId }: {
     )
   }
   const b = e.blok
-  if (b.type === 'thinking') {
-    return (
-      <Raekke
-        tanke Ikon={Sparkles} slags="Think"
-        sum={foersteLinje(b.thinking)}
-        koerer={streaming && !b.seconds}
-        krop={<div className="rv-kort"><pre>{b.thinking}</pre></div>}
-      />
-    )
-  }
+  if (b.type === 'thinking') return null
   if (b.type === 'skill_surface') {
     return <BlocksRenderer blocks={[b]} density="compact" streaming={streaming} config={config} />
   }
@@ -233,7 +221,8 @@ function Element({ e, streaming, hale, config, beskedId }: {
     if (SKILL_VAERKTOEJER.has(b.name)) {
       return <BlocksRenderer blocks={[b]} density="compact" streaming={streaming} config={config} />
     }
-    const { etiket } = postFor(b.name)
+    const { etiket, familie } = postFor(b.name)
+    const direkte = familie === 'terminal' || b.name === 'run_code' || b.name === 'operator_run_code'
     const meta = lookupTool(b.name)
     const fejl = b.status === 'error'
     // `input` er TOMT mens argumenterne stroemmer ind — de ligger i
@@ -253,10 +242,12 @@ function Element({ e, streaming, hale, config, beskedId }: {
       <>
         <Raekke
           Ikon={meta.Icon} slags={etiket}
-          sum={sum}
+          sum={direkte ? visKommando(ptcLabel || (familie === 'terminal' && !b.input.command && streaming
+            ? subjectFromInput({}, b.partialJson).split(/\s+/)[0] ?? '' : '')) : sum}
           koerer={streaming && b.status === 'running'}
           fejl={fejl}
-          krop={kropFor(b.name, b.input, b.result, fejl, config,
+          direkte={direkte ? <KommandoDetalje b={b} streaming={streaming} /> : null}
+          krop={direkte ? null : kropFor(b.name, b.input, b.result, fejl, config,
             {
               partialJson: b.partialJson,
               running: streaming && b.result == null && (b.status ?? 'running') === 'running',
@@ -277,6 +268,7 @@ function Element({ e, streaming, hale, config, beskedId }: {
                 : child.failureReason === 'cancelled' ? 'Afbrudt' : 'Fejl'
               return <Raekke key={child.id} Ikon={lookupTool(child.tool).Icon}
                 sum={ptcTrinTekst(child)}
+                direkte={child.commandPreview ? <UnderkaldDetalje child={child} active={active} /> : null}
                 koerer={active} fejl={child.status === 'error' && !child.failureReason}
                 mrkat={child.durationMs == null ? status : status + ' · ' + child.durationMs + ' ms'} />
             })}
@@ -309,7 +301,9 @@ function sammeArbejdsElementer(a: ArbejdsElement[], b: ArbejdsElement[]): boolea
   return true
 }
 
-const Arbejdsdetaljer = memo(function Arbejdsdetaljer({ elementer, aaben, streaming, hale, config, beskedId }: {
+const Arbejdsdetaljer = memo(function Arbejdsdetaljer({ elementer, aaben, streaming, hale, config, beskedId, meta, ptcUdfald }: {
+  meta: string
+  ptcUdfald: boolean
   elementer: ArbejdsElement[]
   aaben: boolean
   streaming: boolean
@@ -319,12 +313,16 @@ const Arbejdsdetaljer = memo(function Arbejdsdetaljer({ elementer, aaben, stream
 }) {
   return (
     <div className="rv-arbejdsdetaljer" hidden={!aaben}>
+      {!meta && aaben && elementer.every(e => e.slags === 'blok' && e.blok.type === 'thinking')
+        && <span className="rv-arbejdsmeta">Ingen synlige værktøjskald</span>}
+      {meta && <span className="rv-arbejdsmeta" data-ptc-udfald={ptcUdfald || undefined}>{meta}</span>}
       {elementer.map((e, i) => <Element key={e.slags === 'blok'
         ? (e.blok.type === 'tool_use' ? e.blok.id : ('blokId' in e.blok && e.blok.blokId) || e.noegle || i)
         : i} e={e} streaming={streaming} hale={hale} config={config} beskedId={beskedId} />)}
     </div>
   )
-}, (a, b) => a.aaben === b.aaben && a.streaming === b.streaming && a.hale === b.hale
+}, (a, b) => a.meta === b.meta && a.ptcUdfald === b.ptcUdfald
+  && a.aaben === b.aaben && a.streaming === b.streaming && a.hale === b.hale
   && a.config === b.config && a.beskedId === b.beskedId
   && sammeArbejdsElementer(a.elementer, b.elementer))
 
@@ -448,7 +446,9 @@ const aktivRunde = aktivSidste && !codeClosing
   const batch = koerer ? seneste : siblings.at(-1)
   const batchDescription = batch && ['run_code', 'operator_run_code'].includes(batch.name)
     ? toolDescription(batch.name, batch.input, batch.partialJson) : ''
-  const kandidat = childStep || batchDescription || (levendeStep && isMeaningfulStatus(levendeStep) && !internt(levendeStep) ? levendeStep
+  // Et generisk underkald som »Kører kommando« skal ikke skjule scriptets handling.
+  const childAction = childStep && isMeaningfulStatus(childStep) && !internt(childStep) ? childStep : ''
+  const kandidat = childAction || batchDescription || (levendeStep && isMeaningfulStatus(levendeStep) && !internt(levendeStep) ? levendeStep
     : koerer && seneste ? describeTool(seneste.name, seneste.input, true, seneste.partialJson, seneste.result, seneste.status, seneste.effectClass) : '')
   if (beskrivelseAktiv && kandidat) staaendeTitel.current = kandidat
   // En linje der præsenteres aktivt mens runtime allerede er videre (kaldet er færdigt, intet step er kommet) og aldrig har haft en titel, fortæller stadig hvad den
@@ -456,12 +456,16 @@ const aktivRunde = aktivSidste && !codeClosing
   const egenBeskrivelse = seneste ? describeTool(seneste.name, seneste.input, true, seneste.partialJson, seneste.result, seneste.status) : ''
   const tankeSekunder = elementer.flatMap(e => e.slags === 'blok' && e.blok.type === 'thinking'
     && typeof e.blok.seconds === 'number' ? [e.blok.seconds] : []).reduce((a, b) => a + b, 0)
+  // En konkret beskrivelse fra et enkelt script overlever genindlæsning.
+  // Ved flere scripts må ét af dem ikke komme til at beskrive hele runden.
+  const handling = !beskrivelseAktiv && vaerktoejer.length === 1 && seneste
+    ? toolDescription(seneste.name, seneste.input, seneste.partialJson) : ''
   const beskrivelse = beskrivelseAktiv
     ? (kandidat || staaendeTitel.current || egenBeskrivelse)
     // En forladt linje bærer modellens etiket for strækningen (Jarvis' egen linje eller den lokale qwen, dømt af serverens værn), og først når den ikke
     // er landet endnu, den mekaniske. 2/12-2026: 0.6.474 lod den mekaniske overtage helt; Bjørn: «beskrivelsen for den efterladte runde skal ikke være
     // mekanisk». `etiketFor` tager den SENESTE rundes etiket i strækningen, og den foregående hvis den endnu ikke er landet.
-    : (etiket && !internt(etiket) ? etiket : mekanisk || (!vaerktoejer.length && tankeSekunder >= 1 ? `Tænkte i ${formatTid(tankeSekunder)}` : ''))
+    : (etiket && !internt(etiket) ? etiket : (handling && !internt(handling) ? handling : mekanisk) || (!vaerktoejer.length && tankeSekunder >= 1 ? `Tænkte i ${formatTid(tankeSekunder)}` : ''))
   // ── Arbejdstrinnene (Bjørn 15/11-2026) ──────────────────────────────────
   // Den AKTIVE runde viser processen, den AFSLUTTEDE viser resultatet.
   // Trinnene udledes af rundens egne `tool_use`-blokke (`lib/rundeTrin.ts`),
@@ -523,14 +527,13 @@ const aktivRunde = aktivSidste && !codeClosing
           {!overdraget && typeof frozenSeconds.current === 'number'
             ? <span className="rv-rundeur"><RullendeUr sek={frozenSeconds.current!} /></span>
             : null}
-          {meta && <span className="rv-arbejdsmeta" data-ptc-udfald={ptcUdfald || undefined}>{meta}</span>}
         </span>
         <span className="rv-turC" aria-hidden="true"><FoldPil aaben={aaben} /><span className="rv-glimt-vindue"><FoldPil aaben={aaben} className="rv-ikon-glimt" /></span></span>
       </button>
       {/* Niveau 1-listen er fjernet 1/12-2026 — se kommentaren ved `trin`.
           Linjen bærer selv den levende beskrivelse; trinnene ligger uændret i
           folden (`Arbejdsdetaljer`), som er stedet man læser historikken. */}
-      <Arbejdsdetaljer elementer={elementer} aaben={aaben} streaming={streaming} hale={hale} config={config} beskedId={beskedId} />
+      <Arbejdsdetaljer meta={meta} ptcUdfald={ptcUdfald} elementer={elementer} aaben={aaben} streaming={streaming} hale={hale} config={config} beskedId={beskedId} />
     </div>
   )
 }

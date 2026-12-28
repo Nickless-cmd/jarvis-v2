@@ -11,6 +11,15 @@ function decodeChild(parent: string, p: Record<string, unknown>): PtcChild | und
     || (status !== 'running' && status !== 'done' && status !== 'error' && status !== 'unknown')) return
 
   const next: PtcChild = { id, seq, tool, detail, status }
+  // Only accept the display projection. Never fall back to arguments, raw results or wrapper code.
+  if (typeof p.command_preview === 'string' && p.command_preview.trim() && p.command_preview.length <= 2048) {
+    next.commandPreview = p.command_preview
+    if (p.preview_truncated === true) next.previewTruncated = true
+    if (status === 'done' || (status === 'error' && !p.failure_reason)) {
+      if (typeof p.output_preview === 'string' && p.output_preview.length <= 8192) next.outputPreview = p.output_preview
+      if (tool === 'bash' && typeof p.exit_code === 'number' && Number.isSafeInteger(p.exit_code)) next.exitCode = p.exit_code
+    }
+  }
   const reason = p.failure_reason
   if (tool === 'bash' && status === 'error' && (reason === 'denied' || reason === 'cancelled')) {
     next.failureReason = reason

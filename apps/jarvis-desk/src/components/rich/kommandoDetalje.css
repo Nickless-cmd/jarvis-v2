@@ -1,0 +1,45 @@
+.raekkevisning .rv-r:has(> .rv-kommando) {
+  margin-block: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  min-width: 0;
+}
+.raekkevisning .rv-r .rv-kommando > .rv-kh,
+.raekkevisning .rv-r .rv-kommando > .rv-kommando-ud {
+  display: block;
+  max-height: min(40vh, 23rem);
+  margin: 5px 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 13px/1.5 ui-monospace, monospace;
+  color: var(--fg-2);
+}
+.raekkevisning .rv-r .rv-kommando > .rv-kh {
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--fg-1);
+}
+.raekkevisning .rv-kommando .rv-kommando-ud pre {
+  font: inherit; margin: 0; white-space: inherit; overflow-wrap: inherit;
+}
+.raekkevisning .rv-kommando > span { font-size: 12px; margin-right: 8px; color: var(--fg-3); }
+.raekkevisning .rv-kommando[data-fejl] > span { color: var(--error-fg); }
+.raekkevisning .rv-r:has(> .rv-kommando) {
+  height: auto;
+  display: block;
+  box-sizing: border-box;
+}
+.raekkevisning .rv-r .rv-kommando .rv-kh > span:first-child {
+  max-width: none;
+  white-space: inherit;
+  overflow: visible;
+}
+.raekkevisning .rv-r .rv-kommando .rv-kh,
+.raekkevisning .rv-r .rv-kommando .rv-kommando-ud {
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+  width: 100%;
+}

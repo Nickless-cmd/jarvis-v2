@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13146/23657 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13149/23662 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,7 +41,7 @@ Generated from source. 13146/23657 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 532 | 1097 | 48% |
+| `scripts` | 535 | 1102 | 48% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 7 | 18 | 38% |
 | `scripts.pipelines` | 64 | 83 | 77% |
@@ -2979,7 +2979,7 @@ Generated from source. 13146/23657 functions/methods documented (55%). The list 
 - `core/tools/workspace_capabilities.py` :: `load_workspace_capabilities` (L147)
 - `core/undo/message_edits.py` :: `capture_after` (L168)
 - `core/util/timezone.py` :: `dk_weekday_en` (L70)
-- `scripts/ab_contextual_resolution.py` :: `main` (L133)
+- `scripts/ab_contextual_resolution.py` :: `main` (L256)
 - `scripts/acceptance/migration_gate.py` :: `main` (L203)
 - `scripts/acceptance/migration_gate.py` :: `run_suites` (L99)
 - `scripts/api_reference_gen.py` :: `main` (L74)
@@ -3045,9 +3045,9 @@ Generated from source. 13146/23657 functions/methods documented (55%). The list 
 - `scripts/e2e_indbakke.py` :: `Led.bestod` (L64)
 - `scripts/e2e_indbakke.py` :: `main` (L408)
 - `scripts/enforce_commit_hygiene.py` :: `main` (L114)
-- `scripts/eval_contextual_resolution.py` :: `main` (L478)
-- `scripts/eval_contextual_resolution.py` :: `production_db_path` (L87)
-- `scripts/eval_contextual_resolution.py` :: `resolve_db_path` (L91)
+- `scripts/eval_contextual_resolution.py` :: `main` (L483)
+- `scripts/eval_contextual_resolution.py` :: `production_db_path` (L67)
+- `scripts/eval_contextual_resolution.py` :: `resolve_db_path` (L71)
 - `scripts/eval_memory_selection.py` :: `koer` (L170)
 - `scripts/eval_memory_selection.py` :: `main` (L266)
 - `scripts/eval_provider_proxy.py` :: `main` (L259)

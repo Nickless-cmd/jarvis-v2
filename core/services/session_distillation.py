@@ -1152,10 +1152,18 @@ def build_previous_session_summaries(*, limit: int = 3) -> str | None:
     Returns None if no summaries are available.
     """
     try:
-        from core.runtime.db import session_summary_recent
+        # EN udvaelger for alle automatiske indgange til resumeer: art, eksplicit
+        # privatlivs-scopet bruger (ogsaa under TOTP-override), verificerbar ejer.
+        # Probe 28/12-2026: uden den saa et medlem andres, ejerloese og code-resumeer.
+        from core.services.continuity import select_private_summaries
 
-        summaries = session_summary_recent(limit=limit)
+        summaries = select_private_summaries(fetch=limit * 10)[:limit]
     except Exception:
+        import logging
+
+        logging.getLogger(__name__).warning(
+            "previous session summaries failed", exc_info=True,
+        )
         return None
 
     if not summaries:

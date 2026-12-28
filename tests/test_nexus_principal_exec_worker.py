@@ -277,16 +277,54 @@ def test_job_runner_skriver_logs_og_exit_json(tmp_path, monkeypatch):
         "job_id": "job-000000000001", "principal": "external:muse",
         "argv": ["echo", "hej"], "timeout_s": 60, "started_at": "x", "pid": 1,
     }))
-    monkeypatch.setattr(
-        worker.subprocess, "run",
-        lambda *a, **k: subprocess.CompletedProcess(a[0], 0, stdout="hej\n", stderr=""),
-    )
+    class _FakeProc:
+        returncode = 0
+
+        def wait(self, timeout=None):
+            return 0
+
+    def _fake_popen(cmd, **kwargs):
+        kwargs["stdout"].write(b"hej\n")
+        kwargs["stdout"].flush()
+        return _FakeProc()
+
+    monkeypatch.setattr(worker.subprocess, "Popen", _fake_popen)
     rc = worker._job_runner(str(job_dir))
     assert rc == 0
     assert (job_dir / "stdout.log").read_text() == "hej\n"
     ex = json.loads((job_dir / "exit.json").read_text())
     assert ex["exit_code"] == 0
     assert ex["timed_out"] is False
+
+
+def test_job_runner_streamer_output_under_koersel(tmp_path, monkeypatch):
+    """Output skal være læsbart mens jobbet kører, ikke først ved afslutning."""
+    monkeypatch.setattr(worker, "WORK_ROOT", str(tmp_path))
+    (tmp_path / "muse" / "repo").mkdir(parents=True)
+    job_dir = tmp_path / "muse" / "jobs" / "job-000000000002"
+    job_dir.mkdir(parents=True)
+    (job_dir / "meta.json").write_text(json.dumps({
+        "job_id": "job-000000000002", "principal": "external:muse",
+        "argv": ["echo", "hej"], "timeout_s": 60, "started_at": "x", "pid": 1,
+    }))
+    seen: dict[str, str] = {}
+
+    class _FakeProc:
+        returncode = 0
+
+        def wait(self, timeout=None):
+            # Mens jobbet stadig kører: logfilen skal allerede have indhold.
+            seen["during"] = (job_dir / "stdout.log").read_text()
+            return 0
+
+    def _fake_popen(cmd, **kwargs):
+        kwargs["stdout"].write(b"del1\n")
+        kwargs["stdout"].flush()
+        return _FakeProc()
+
+    monkeypatch.setattr(worker.subprocess, "Popen", _fake_popen)
+    worker._job_runner(str(job_dir))
+    assert seen["during"] == "del1\n"
 
 
 def test_job_id_valideres(tmp_path, monkeypatch):

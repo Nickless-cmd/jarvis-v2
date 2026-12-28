@@ -589,26 +589,24 @@ def _job_runner(job_dir_raw: str) -> int:
     started = time.monotonic()
     timed_out = False
     exit_code = -9
-    stdout = ""
-    stderr = ""
-    try:
-        proc = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=timeout_s + 10, cwd=str(scratch),
-        )
-        exit_code = proc.returncode
-        stdout = proc.stdout or ""
-        stderr = proc.stderr or ""
-    except subprocess.TimeoutExpired as exc:
-        timed_out = True
-        raw_out = exc.stdout if isinstance(exc.stdout, str) else (exc.stdout or b"").decode("utf-8", "replace")
-        raw_err = exc.stderr if isinstance(exc.stderr, str) else (exc.stderr or b"").decode("utf-8", "replace")
-        stdout = raw_out
-        stderr = raw_err
+    out_path = job_dir / "stdout.log"
+    err_path = job_dir / "stderr.log"
+    # Barnets stdout/stderr går direkte i logfilerne, så ``exec.output`` kan
+    # læse under kørslen. At samle op i hukommelsen og skrive ved afslutning
+    # gjorde output tomt indtil jobbet var færdigt (målt 28/12-2026).
+    with out_path.open("wb") as out_f, err_path.open("wb") as err_f:
+        proc = subprocess.Popen(cmd, stdout=out_f, stderr=err_f, cwd=str(scratch))
+        try:
+            exit_code = proc.wait(timeout=timeout_s + 10)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            proc.kill()
+            exit_code = proc.wait()
     duration_ms = int((time.monotonic() - started) * 1000)
-    out_bytes = stdout.encode("utf-8")[:MAX_JOB_LOG_BYTES]
-    err_bytes = stderr.encode("utf-8")[:MAX_JOB_LOG_BYTES]
-    (job_dir / "stdout.log").write_bytes(out_bytes)
-    (job_dir / "stderr.log").write_bytes(err_bytes)
+    for path in (out_path, err_path):
+        if path.stat().st_size > MAX_JOB_LOG_BYTES:
+            with path.open("r+b") as f:
+                f.truncate(MAX_JOB_LOG_BYTES)
     (job_dir / "exit.json").write_text(json.dumps({
         "exit_code": exit_code,
         "duration_ms": duration_ms,

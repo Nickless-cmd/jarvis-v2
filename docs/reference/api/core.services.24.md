@@ -575,7 +575,7 @@ _Exec-worker på Nexus for agent-principaler (muse, finch, chatgpt)._
 | function | `_cancel` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L512) |
 | function | `_list` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L550) |
 | function | `_job_runner` | `(job_dir_raw)` | Intern runner: kører ét job i sandkassen og skriver exit.json. | [src](../../../core/services/nexus_principal_exec_worker.py#L573) |
-| function | `main` | `(argv=…)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L634) |
+| function | `main` | `(argv=…)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L632) |
 
 ## `core/services/nexus_response_gate.py`
 _Nexus External Response Completion Gate._

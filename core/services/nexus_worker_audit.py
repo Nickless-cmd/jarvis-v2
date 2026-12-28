@@ -38,11 +38,14 @@ class AuditWriteError(Exception):
     """Fail-closed: audit kunne ikke skrives, og adgang skal afvises."""
 
 
-def _audit_dir() -> Path:
+def state_dir() -> Path:
     """Resolvér state-roden ved kald, så JARVIS_STATE_DIR i tests virker."""
     env = os.getenv("JARVIS_STATE_DIR", "").strip()
-    base = Path(env) if env else Path.home() / ".jarvis-v2" / "state"
-    return base / "nexus-worker-audit"
+    return Path(env) if env else Path.home() / ".jarvis-v2" / "state"
+
+
+def _audit_dir() -> Path:
+    return state_dir() / "nexus-worker-audit"
 
 
 def audit_path() -> Path:

@@ -661,10 +661,42 @@ _Append-only audit receiver for Nexus worker access (fase 1)._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | class | `AuditWriteError` | `` | Fail-closed: audit kunne ikke skrives, og adgang skal afvises. | [src](../../../core/services/nexus_worker_audit.py#L37) |
-| function | `_audit_dir` | `()` | Resolvér state-roden ved kald, så JARVIS_STATE_DIR i tests virker. | [src](../../../core/services/nexus_worker_audit.py#L41) |
-| function | `audit_path` | `()` | — | [src](../../../core/services/nexus_worker_audit.py#L48) |
-| function | `_validate` | `(event)` | — | [src](../../../core/services/nexus_worker_audit.py#L52) |
-| function | `append_event` | `(event)` | Skriv én audit-linje og fsync. Enhver fejl rejser AuditWriteError. | [src](../../../core/services/nexus_worker_audit.py#L77) |
+| function | `state_dir` | `()` | Resolvér state-roden ved kald, så JARVIS_STATE_DIR i tests virker. | [src](../../../core/services/nexus_worker_audit.py#L41) |
+| function | `_audit_dir` | `()` | — | [src](../../../core/services/nexus_worker_audit.py#L47) |
+| function | `audit_path` | `()` | — | [src](../../../core/services/nexus_worker_audit.py#L51) |
+| function | `_validate` | `(event)` | — | [src](../../../core/services/nexus_worker_audit.py#L55) |
+| function | `append_event` | `(event)` | Skriv én audit-linje og fsync. Enhver fejl rejser AuditWriteError. | [src](../../../core/services/nexus_worker_audit.py#L80) |
+
+## `core/services/nexus_worker_binding.py`
+_Server-side binding mellem en Nexus-principal og et delegeret grant (fase 1)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `BindingError` | `` | Fail-closed: bindingen kunne ikke oprettes eller læses. | [src](../../../core/services/nexus_worker_binding.py#L25) |
+| function | `_bindings_path` | `()` | — | [src](../../../core/services/nexus_worker_binding.py#L29) |
+| function | `_read_all` | `()` | — | [src](../../../core/services/nexus_worker_binding.py#L33) |
+| function | `_write_all` | `(data)` | — | [src](../../../core/services/nexus_worker_binding.py#L46) |
+| function | `bind_grant` | `(*, principal, grant_id, host, workspace_root, allowed_operations, created_by, session_max_seconds=…, idle_seconds=…)` | Bind én principal til ét grant. Kun ejeren kalder denne. | [src](../../../core/services/nexus_worker_binding.py#L71) |
+| function | `get_binding` | `(principal)` | Slå principalens binding op — eller ``None``. Aldrig gættet fra et kald. | [src](../../../core/services/nexus_worker_binding.py#L114) |
+| function | `list_bindings` | `()` | — | [src](../../../core/services/nexus_worker_binding.py#L122) |
+| function | `revoke_binding` | `(principal, *, reason=…)` | Tilbagekald bindingen. Den slettes ikke — tidspunktet og grunden gemmes. | [src](../../../core/services/nexus_worker_binding.py#L126) |
+
+## `core/services/nexus_worker_gateway.py`
+_Gateway for Nexus worker-adgang (fase 1: inspect)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `GatewayError` | `` | Fail-closed afvisning med stabil kode. | [src](../../../core/services/nexus_worker_gateway.py#L35) |
+| method | `GatewayError.__init__` | `(self, code, reason=…)` | — | [src](../../../core/services/nexus_worker_gateway.py#L38) |
+| function | `_now` | `(now)` | — | [src](../../../core/services/nexus_worker_gateway.py#L44) |
+| function | `_audit_event` | `(event, **fields)` | — | [src](../../../core/services/nexus_worker_gateway.py#L48) |
+| function | `_deny` | `(event, code, reason, *, principal=…, grant_id=…, operation=…, session_id=…, host=…)` | Skriv afslaget til audit og returnér fejlen. Audit-fejl boble som AuditWriteError. | [src](../../../core/services/nexus_worker_gateway.py#L52) |
+| function | `_reset_sessions` | `()` | Kun til tests: luk alle sessioner uden audit. | [src](../../../core/services/nexus_worker_gateway.py#L77) |
+| function | `_safe_rel_path` | `(params)` | Returnér den relative sti fra params — eller afvis en eskapende sti. | [src](../../../core/services/nexus_worker_gateway.py#L83) |
+| function | `open_session` | `(principal, *, host=…, now=…)` | Åbn en session for en principal med en gyldig, server-side binding. | [src](../../../core/services/nexus_worker_gateway.py#L96) |
+| function | `execute` | `(session_id, principal, operation, params=…, *, worker=…, now=…)` | Udfør én inspect-operation efter grant-tjek og audit. Fail-closed. | [src](../../../core/services/nexus_worker_gateway.py#L179) |
+| function | `close_session` | `(session_id, principal, *, now=…)` | Luk en session. En ukendt session er en no-op der svarer lukket. | [src](../../../core/services/nexus_worker_gateway.py#L309) |
+| function | `revoke_principal` | `(principal, *, reason=…)` | Tilbagekald bindingen og luk alle principalens sessioner straks. | [src](../../../core/services/nexus_worker_gateway.py#L332) |
 
 ## `core/services/non_visible_fallback.py`
 _Non-visible (autonomous) LLM fallback chain._
@@ -813,36 +845,4 @@ _Notifikations-feedens lager (spec docs/superpowers/specs/2026-09-21-...)._
 | function | `genaabn` | `(slags, ref)` | Genaabn en LUKKET raekke for (slags, ref). Returnerer True hvis en | [src](../../../core/services/notifikationer.py#L196) |
 | function | `luk_foraeldede` | `(dage=…, *, slags=…)` | Luk AABNE raekker der er blevet foraeldede. Returnerer antal lukkede. | [src](../../../core/services/notifikationer.py#L243) |
 | function | `ryd_gamle` | `(dage=…)` | Fjern KLAREDE raekker aeldre end `dage`. Returnerer antal fjernede. | [src](../../../core/services/notifikationer.py#L290) |
-
-## `core/services/notifikationer_hydrering.py`
-_Feedens laesning — den slaar op hos EJEREN, ikke i sin egen kopi._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_hydrer_approval` | `(raekke)` | None = ejeren er faerdig, luk raekken. Kaster = ejeren er utilgaengelig. | [src](../../../core/services/notifikationer_hydrering.py#L45) |
-| function | `uden_flade_hegn` | `(tekst)` | Notifikationens forhaandsvisning maa ikke vise en flades raa JSON (maalt i Electron-Desk 25/12-2026: toasten viste | [src](../../../core/services/notifikationer_hydrering.py#L65) |
-| function | `_hydrer_run` | `(raekke)` | None = koerslen er ikke laengere i den tilstand der skabte raekken. | [src](../../../core/services/notifikationer_hydrering.py#L71) |
-| function | `_hydrer_proposal` | `(raekke)` | None = forslaget er afgjort, luk raekken. | [src](../../../core/services/notifikationer_hydrering.py#L108) |
-| function | `_hydrer` | `(raekke)` | (felter, foraeldet). felter=None betyder «luk raekken». | [src](../../../core/services/notifikationer_hydrering.py#L133) |
-| function | `_luk_foraeldede_throttlet` | `()` | Luk foraeldede raekker FOER hydreringen, hoejst hvert FORAELDET_INTERVAL_S. | [src](../../../core/services/notifikationer_hydrering.py#L166) |
-| function | `feed` | `(user_id, *, er_owner, aktiv_session=…)` | Aabne notifikationer, hydreret hos deres ejere. | [src](../../../core/services/notifikationer_hydrering.py#L184) |
-| function | `tidligere` | `(user_id, *, er_owner, dage=…)` | KLAREDE notifikationer — ren laesning, ingen hydrering. | [src](../../../core/services/notifikationer_hydrering.py#L239) |
-
-## `core/services/notifikations_emittere.py`
-_Hvor notifikationer foedes (spec 2026-09-21)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_owner_id` | `()` | Ejeren. Systemraekker hoerer til ham — de handler om maskinen. | [src](../../../core/services/notifikations_emittere.py#L22) |
-| function | `_maaske_push` | `(user_id, slags, titel, tekst, *, session_id=…, ref=…)` | — | [src](../../../core/services/notifikations_emittere.py#L44) |
-| function | `_foed` | `(*, user_id, slags, kilde, titel, tekst=…, ref=…, session_id=…, data=…)` | — | [src](../../../core/services/notifikations_emittere.py#L112) |
-| function | `paa_godkendelse` | `(approval_id, *, user_id, session_id, vaerktoej)` | — | [src](../../../core/services/notifikations_emittere.py#L121) |
-| function | `paa_koersel_fejlet` | `(run_id, *, user_id, session_id, titel)` | — | [src](../../../core/services/notifikations_emittere.py#L131) |
-| function | `paa_koersel_faerdig` | `(run_id, *, user_id, session_id, titel)` | — | [src](../../../core/services/notifikations_emittere.py#L137) |
-| function | `fra_jarvis` | `(user_id, slags, titel, tekst=…)` | Det Jarvis selv sender. Har ingen ejer — raekken ER sandheden. | [src](../../../core/services/notifikations_emittere.py#L143) |
-| function | `system` | `(slags, titel, tekst=…, *, ref=…, data=…)` | — | [src](../../../core/services/notifikations_emittere.py#L148) |
-| function | `_forslag_er_foraeldet` | `(forslag)` | Er forslagets anker stadig i koden? (Bjørn 2/11-2026) | [src](../../../core/services/notifikations_emittere.py#L157) |
-| function | `paa_forslag` | `(forslag, *, user_id)` | Én raekke pr. ventende forslag. `ref` = proposal_id, saa `opret()` | [src](../../../core/services/notifikations_emittere.py#L201) |
-| function | `afstem_forslag` | `(user_id)` | Laeg raekker for ALLE ventende forslag der mangler. Returnerer antal | [src](../../../core/services/notifikations_emittere.py#L222) |
-| function | `afstem_godkendelser` | `(user_id)` | Laeg raekker for ALLE ventende godkendelser der mangler. Returnerer | [src](../../../core/services/notifikations_emittere.py#L257) |
 

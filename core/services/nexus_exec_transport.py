@@ -34,7 +34,7 @@ MUSE_WORKER = "/srv/nexus-work/muse/nexus_exec_worker.py"
 MUSE_USER = "muse"
 
 #: Principaler der bruger den delte muse-worker. Alt andet falder tilbage på bs-workeren.
-_SHARED_PRINCIPALS = frozenset({"external:muse", "external:muse2", "external:finch"})
+_SHARED_PRINCIPALS = frozenset({"external:muse", "external:muse2", "external:finch", "external:chatgpt"})
 
 
 def _uses_shared_worker(principal: str) -> bool:

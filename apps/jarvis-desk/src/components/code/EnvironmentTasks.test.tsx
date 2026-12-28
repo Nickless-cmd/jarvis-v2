@@ -5,6 +5,54 @@ import { EnvironmentSources } from './EnvironmentSources'
 import { environmentScope, useEnvironmentFolds } from './useEnvironmentFolds'
 import type { SideTask } from '../../lib/sideTasksApi'
 
+const rows = Array.from({ length: 8 }, (_, i) => ({
+  side_task_id: 'task-' + i, title: 'Undersøgelse ' + i, status: i === 6 ? 'failed' : 'queued',
+} as SideTask))
+const taskView = (scope?: string, tasks = rows) => <EnvironmentTasks tasks={tasks} preferenceScope={scope}
+  renderRow={task => <li key={task.side_task_id}>{task.title}</li>} />
+
+it('restores the task list and filters after remount only in the same tab, account and mode', () => {
+  sessionStorage.clear()
+  const chat = environmentScope('https://example.test', 'a', 'chat')
+  const first = render(taskView(chat))
+  fireEvent.click(screen.getByText('Vis alle 8'))
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'task-6' } })
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'failed' } })
+  first.unmount()
+  const next = render(taskView(chat, rows.slice(0, 3)))
+  expect(screen.getByRole('searchbox')).toHaveValue('task-6')
+  expect(screen.getByRole('combobox')).toHaveValue('failed')
+  expect(screen.getByText('Ingen match')).toBeVisible()
+  next.rerender(taskView(environmentScope('https://example.test', 'a', 'code')))
+  expect(screen.queryByRole('searchbox')).toBeNull()
+  next.rerender(taskView(environmentScope('https://example.test', 'b', 'chat')))
+  expect(screen.getAllByRole('listitem')).toHaveLength(5)
+  next.rerender(taskView(chat))
+  expect(screen.getByText('1 af 8')).toBeVisible()
+  expect(screen.getByText('Undersøgelse 6')).toBeVisible()
+  fireEvent.click(screen.getByText('Vis færre'))
+  next.unmount()
+  render(taskView(chat))
+  expect(screen.queryByRole('searchbox')).toBeNull()
+  fireEvent.click(screen.getByText('Vis alle 8'))
+  expect(screen.getByRole('searchbox')).toHaveValue('task-6')
+  sessionStorage.clear()
+})
+
+it('uses safe defaults without an account or when tab storage is unavailable', () => {
+  sessionStorage.clear()
+  const first = render(taskView())
+  fireEvent.click(screen.getByText('Vis alle 8'))
+  expect(sessionStorage.length).toBe(0)
+  first.unmount()
+  const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota') })
+  try {
+    render(taskView('private'))
+    fireEvent.click(screen.getByText('Vis alle 8'))
+    expect(screen.getAllByRole('listitem')).toHaveLength(8)
+  } finally { spy.mockRestore() }
+})
+
 it('opens all 30, filters by title, status and ID, preserves the selection on refresh', () => {
   const open = vi.fn()
   const tasks = Array.from({ length: 30 }, (_, n) => ({

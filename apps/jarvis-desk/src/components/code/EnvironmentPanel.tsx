@@ -632,7 +632,8 @@ export function EnvironmentPanel({
 
         {tasksOpen && (
           <div className="miljoe-task-body">
-            {sideTasks === null && !taskError ? <span role="status">Henter opgaver…</span> : <EnvironmentTasks tasks={aabneSideTasks} onOpenAll={onOpenSideopgaver}
+            {sideTasks === null && !taskError ? <span role="status">Henter opgaver…</span> : <EnvironmentTasks tasks={aabneSideTasks}
+              preferenceScope={preferenceScope} onOpenAll={onOpenSideopgaver}
               stale={Boolean(taskError)} renderRow={(t) => (
                   <li key={t.side_task_id} className="miljoe-task-row">
                     <TaskStatusIkon status={t.status} />

@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/prompt_heartbeat_self_knowledge.py`
+_Heartbeat self-knowledge section builder._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `build_heartbeat_self_knowledge_section` | `()` | Build a compact self-knowledge section for the heartbeat prompt. | [src](../../../core/services/prompt_heartbeat_self_knowledge.py#L28) |
+| function | `partition_heartbeat_self_knowledge_section` | `(section)` | Split the critical prefix from ordinary heartbeat self-knowledge. | [src](../../../core/services/prompt_heartbeat_self_knowledge.py#L779) |
+
 ## `core/services/prompt_memory_recall.py`
 _Supplementary non-blocking recall during visible prompt assembly._
 
@@ -579,18 +587,4 @@ _Owner Code only. The sandbox submits data to the existing visible Bash executor
 | function | `_approval` | `(sr, wave, host, check)` | — | [src](../../../core/services/ptc_native_bash.py#L101) |
 | function | `_native` | `(wave, cid, args, host, check)` | — | [src](../../../core/services/ptc_native_bash.py#L152) |
 | function | `execute` | `(ctx, child, args, host)` | — | [src](../../../core/services/ptc_native_bash.py#L181) |
-
-## `core/services/ptc_owner_presence.py`
-_Narrow proof of an interactive owner's presence solely for PTC project reads._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_note` | `(reason, minute)` | — | [src](../../../core/services/ptc_owner_presence.py#L12) |
-| function | `note_gate` | `(reason)` | Fixed labels only, once per reason per minute. Never cache the decision. | [src](../../../core/services/ptc_owner_presence.py#L16) |
-| function | `capture_request` | `(request, sid, actor, *, enabled)` | — | [src](../../../core/services/ptc_owner_presence.py#L29) |
-| function | `reset_request` | `(token)` | — | [src](../../../core/services/ptc_owner_presence.py#L49) |
-| function | `bind_producer` | `(sid, actor, producer)` | Consume the request marker in the detached worker's private context. | [src](../../../core/services/ptc_owner_presence.py#L53) |
-| function | `_unique_link` | `(conn, canonical, actor)` | Require one direct account link. Neither workspace nor a cached identity is proof. | [src](../../../core/services/ptc_owner_presence.py#L63) |
-| function | `_current_session` | `(conn, run_id, session_id, actor)` | Use only the current run, explicit owner stamp and newest user metadata. | [src](../../../core/services/ptc_owner_presence.py#L91) |
-| function | `verified_code_owner` | `(session_id, *, require_v2=…, prompt_only=…)` | Recheck at discovery and dispatch without setting general user presence. | [src](../../../core/services/ptc_owner_presence.py#L128) |
 

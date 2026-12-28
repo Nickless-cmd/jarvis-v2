@@ -244,6 +244,13 @@ OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     "brain.trace": ("nexus.audit.read", False),
     "db.view": ("nexus.audit.read", False),
     "tools.audit": ("nexus.audit.read", False),
+    # Owner-approved visible-conversation audit v2 (2026-12-28): five read-only
+    # operations, same dedicated capability so the same grant can name them.
+    "visible.audit.runs": ("nexus.audit.read", False),
+    "visible.audit.rounds": ("nexus.audit.read", False),
+    "visible.audit.calls": ("nexus.audit.read", False),
+    "visible.audit.script": ("nexus.audit.read", False),
+    "visible.audit.summary": ("nexus.audit.read", False),
     "peer.discover": ("nexus.peer.read", False),
     "peer.send": ("nexus.peer.send", True),
     "peer.status": ("nexus.peer.read", False),

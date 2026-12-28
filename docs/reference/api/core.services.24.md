@@ -163,21 +163,22 @@ _The authoritative Nexus operation registry._
 | function | `_exec_operations` | `()` | — | [src](../../../core/services/nexus_operations.py#L402) |
 | function | `_inspect_operations` | `()` | — | [src](../../../core/services/nexus_operations.py#L408) |
 | function | `_audit_read_operations` | `()` | Owner-approved audit grant reads (2026-12-28): runtime/workspace/brain/db/tools. | [src](../../../core/services/nexus_operations.py#L414) |
-| function | `_build` | `()` | — | [src](../../../core/services/nexus_operations.py#L421) |
-| function | `_audit` | `(code, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L445) |
-| function | `_denied` | `(code, error, *, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L455) |
-| function | `_capabilities_for` | `(mandate)` | — | [src](../../../core/services/nexus_operations.py#L460) |
-| function | `_holds` | `(capabilities, capability)` | Does the principal hold this capability? | [src](../../../core/services/nexus_operations.py#L466) |
-| function | `_visible` | `(operation_id, capabilities, principal_id=…)` | An operation is visible only if the principal holds its capability. | [src](../../../core/services/nexus_operations.py#L478) |
-| function | `domains` | `(capabilities, *, principal_id=…)` | Domain overview — counts of what THIS principal can actually reach. | [src](../../../core/services/nexus_operations.py#L487) |
-| function | `search` | `(query, capabilities, *, principal_id=…)` | Free-text match on id, summary and domain — filtered by capability. | [src](../../../core/services/nexus_operations.py#L502) |
-| function | `describe` | `(operation_id, capabilities, *, principal_id=…)` | The full contract for one operation the principal may reach. | [src](../../../core/services/nexus_operations.py#L517) |
-| function | `catalogue` | `(capabilities, *, principal_id=…)` | Every operation this principal may reach, contract included. | [src](../../../core/services/nexus_operations.py#L526) |
-| function | `_execute` | `(op, mandate, params)` | — | [src](../../../core/services/nexus_operations.py#L535) |
-| function | `_verify_delegated_grant_if_present` | `(op, mandate, principal_uid)` | Intersect any server-bound ``delegated_grant_id`` on the mandate fail-closed. | [src](../../../core/services/nexus_operations.py#L560) |
-| function | `read` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised read through the closed operation table. | [src](../../../core/services/nexus_operations.py#L585) |
-| function | `act` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised mutation through the closed operation table. | [src](../../../core/services/nexus_operations.py#L610) |
-| function | `self_view` | `(mandate)` | Principal, mandate, capabilities and what the gateway can reach for them. | [src](../../../core/services/nexus_operations.py#L638) |
+| function | `_visible_audit_operations` | `()` | Owner-approved visible-conversation audit v2 (2026-12-28): runs/rounds/calls/script/summary. | [src](../../../core/services/nexus_operations.py#L421) |
+| function | `_build` | `()` | — | [src](../../../core/services/nexus_operations.py#L428) |
+| function | `_audit` | `(code, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L453) |
+| function | `_denied` | `(code, error, *, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L463) |
+| function | `_capabilities_for` | `(mandate)` | — | [src](../../../core/services/nexus_operations.py#L468) |
+| function | `_holds` | `(capabilities, capability)` | Does the principal hold this capability? | [src](../../../core/services/nexus_operations.py#L474) |
+| function | `_visible` | `(operation_id, capabilities, principal_id=…)` | An operation is visible only if the principal holds its capability. | [src](../../../core/services/nexus_operations.py#L486) |
+| function | `domains` | `(capabilities, *, principal_id=…)` | Domain overview — counts of what THIS principal can actually reach. | [src](../../../core/services/nexus_operations.py#L495) |
+| function | `search` | `(query, capabilities, *, principal_id=…)` | Free-text match on id, summary and domain — filtered by capability. | [src](../../../core/services/nexus_operations.py#L510) |
+| function | `describe` | `(operation_id, capabilities, *, principal_id=…)` | The full contract for one operation the principal may reach. | [src](../../../core/services/nexus_operations.py#L525) |
+| function | `catalogue` | `(capabilities, *, principal_id=…)` | Every operation this principal may reach, contract included. | [src](../../../core/services/nexus_operations.py#L534) |
+| function | `_execute` | `(op, mandate, params)` | — | [src](../../../core/services/nexus_operations.py#L543) |
+| function | `_verify_delegated_grant_if_present` | `(op, mandate, principal_uid)` | Intersect any server-bound ``delegated_grant_id`` on the mandate fail-closed. | [src](../../../core/services/nexus_operations.py#L568) |
+| function | `read` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised read through the closed operation table. | [src](../../../core/services/nexus_operations.py#L593) |
+| function | `act` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised mutation through the closed operation table. | [src](../../../core/services/nexus_operations.py#L618) |
+| function | `self_view` | `(mandate)` | Principal, mandate, capabilities and what the gateway can reach for them. | [src](../../../core/services/nexus_operations.py#L646) |
 
 ## `core/services/nexus_ops_agent_pool.py`
 _External Agent Pool fase 1 as Nexus operations — a door, not a second engine._
@@ -506,6 +507,24 @@ _Nexus §13 Test Execution — asynchronous, allowlisted pytest jobs._
 | function | `_build_operations` | `()` | — | [src](../../../core/services/nexus_ops_tests.py#L429) |
 | function | `build_operations` | `()` | — | [src](../../../core/services/nexus_ops_tests.py#L468) |
 
+## `core/services/nexus_ops_visible_audit.py`
+_Read-only Nexus operations for the owner-approved visible-conversation audit (v2)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_parse_utc` | `(value, key)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L62) |
+| function | `_window` | `(params, default_days=…)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L76) |
+| function | `_require_run` | `(conn, run_id, scope)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L94) |
+| function | `_session_ref` | `(session_id)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L107) |
+| function | `_connect` | `()` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L113) |
+| function | `_runs` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L118) |
+| function | `_rounds` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L228) |
+| function | `_calls` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L299) |
+| function | `_classify` | `(tool, command)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L399) |
+| function | `_script` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L411) |
+| function | `_summary` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L483) |
+| function | `_op` | `(operation_id, summary, *, boundary, evidence, load)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L606) |
+
 ## `core/services/nexus_ops_workspace.py`
 _Isolated Nexus workspace operations (§14 Isoleret ChatGPT Workspace)._
 
@@ -811,22 +830,4 @@ _Authoritative persistent storage and versioning engine for Nexus Shared Workspa
 | function | `read_file_bytes` | `(mandate, *, workspace_id, file_id=…, path=…, revision=…, root=…)` | Read raw verified bytes for HTTP binary download (no inline size cap). | [src](../../../core/services/nexus_shared_store.py#L947) |
 | function | `move_file` | `(mandate, *, workspace_id, file_id=…, path=…, new_path, expected_revision, message=…, root=…)` | Move or rename a file while preserving its file_id and full revision history. | [src](../../../core/services/nexus_shared_store.py#L978) |
 | function | `delete_file` | `(mandate, *, workspace_id, file_id=…, path=…, expected_revision, message=…, root=…)` | Soft-delete a file (recoverable via restore_file; preserves full history). | [src](../../../core/services/nexus_shared_store.py#L1043) |
-
-## `core/services/nexus_shared_transfer.py`
-_History/restore, chunked uploads, sandbox input staging, and backup/recovery for Nexus Shared Workspaces._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_st` | `()` | — | [src](../../../core/services/nexus_shared_transfer.py#L35) |
-| function | `file_history` | `(mandate, *, workspace_id, file_id=…, path=…, root=…)` | Return full ordered revision history of a file (including soft-deleted files). | [src](../../../core/services/nexus_shared_transfer.py#L42) |
-| function | `lookup_version` | `(mandate, *, workspace_id, file_id=…, path=…, revision=…, sha256=…, include_content=…, root=…)` | Look up a specific file version by revision number or SHA-256 hash. | [src](../../../core/services/nexus_shared_transfer.py#L67) |
-| function | `restore_file` | `(mandate, *, workspace_id, file_id=…, path=…, target_revision=…, expected_revision=…, message=…, root=…)` | Restore a prior revision (or undelete) as a NEW revision preserving history & authorship. | [src](../../../core/services/nexus_shared_transfer.py#L112) |
-| function | `init_chunked_upload` | `(mandate, *, workspace_id, path, total_size, expected_sha256=…, expected_revision=…, mime_type=…, message=…, root=…)` | Initialize a resumable chunked upload session for binary or large files. | [src](../../../core/services/nexus_shared_transfer.py#L204) |
-| function | `append_upload_chunk` | `(mandate, *, upload_id, offset, chunk, root=…)` | Append one verified sequential chunk to an active upload session. | [src](../../../core/services/nexus_shared_transfer.py#L264) |
-| function | `commit_chunked_upload` | `(mandate, *, upload_id, root=…)` | Verify completed upload session and atomically commit it as a file revision. | [src](../../../core/services/nexus_shared_transfer.py#L318) |
-| function | `resolve_file_ref` | `(mandate, *, ref, root=…)` | Verify and resolve a canonical ``nexus-file://...`` collaboration reference. | [src](../../../core/services/nexus_shared_transfer.py#L370) |
-| function | `stage_versioned_input` | `(mandate, *, workspace_id, file_id, revision, target_private_workspace_id, root=…)` | Copy ONE explicit immutable file revision into the caller's OWN isolated workspace. | [src](../../../core/services/nexus_shared_transfer.py#L402) |
-| function | `verify_integrity_and_recover` | `(root=…)` | Clean stale ``.tmp`` crash debris and verify SHA-256 of every referenced blob. | [src](../../../core/services/nexus_shared_transfer.py#L461) |
-| function | `backup_archive` | `(backup_path, *, root=…)` | Create a verified, atomic 0600 tar.gz snapshot of the shared workspace archive. | [src](../../../core/services/nexus_shared_transfer.py#L509) |
-| function | `restore_archive` | `(backup_path, *, target_root)` | Safely restore a backup archive into ``target_root`` and verify all checksums. | [src](../../../core/services/nexus_shared_transfer.py#L560) |
 

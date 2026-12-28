@@ -26717,7 +26717,7 @@
       ]
     },
     "memory_edges": {
-      "digest": "f4:f4:80:37:66:ac:12:80:39:b6:2e:60:d8:1b:11:23:ab:69:76:ff:84:4a:56:30:28:15:21:5c:1e:be:b6:5f",
+      "digest": "6a:6e:7d:a4:fc:54:08:87:6a:b3:c5:f8:d4:cb:1d:69:0c:66:4a:c3:92:eb:ba:49:c2:a9:d3:7d:f3:86:af:4f",
       "schema": {
         "columns": [
           {
@@ -26750,6 +26750,14 @@
             "nullable": true,
             "default": null,
             "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "owner_user_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
             "hidden": 0
           },
           {
@@ -26796,6 +26804,25 @@
               }
             ],
             "sql": "CREATE INDEX idx_edges_dst ON memory_edges(dst_id)"
+          },
+          {
+            "name": "idx_edges_owner",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "owner_user_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_edges_owner ON memory_edges(owner_user_id)"
           },
           {
             "name": "idx_edges_src",

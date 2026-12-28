@@ -418,6 +418,13 @@ def _audit_read_operations() -> dict[str, Operation]:
     return dict(nexus_ops_audit_read.OPERATIONS)
 
 
+def _visible_audit_operations() -> dict[str, Operation]:
+    """Owner-approved visible-conversation audit v2 (2026-12-28): runs/rounds/calls/script/summary."""
+    from core.services import nexus_ops_visible_audit
+
+    return dict(nexus_ops_visible_audit.OPERATIONS)
+
+
 def _build() -> dict[str, Operation]:
     registry: dict[str, Operation] = {}
     for source in (_inbox_change_operations(), _event_operations(), _central_operations(), _implemented_operations(), _repo_operations(),
@@ -430,6 +437,7 @@ def _build() -> dict[str, Operation]:
                    _brain_operations(),
                    _grant_operations(),
                    _audit_read_operations(),
+                   _visible_audit_operations(),
                    _declared_operations()):
         for key, op in source.items():
             if key in registry:

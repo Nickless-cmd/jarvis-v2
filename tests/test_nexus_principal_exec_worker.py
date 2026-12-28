@@ -538,6 +538,7 @@ def test_start_afviser_naar_samlet_joblog_er_naaet(tmp_path, monkeypatch):
     _repo(tmp_path, monkeypatch)
     _fake_git(monkeypatch)
     monkeypatch.setattr(worker.subprocess, "Popen", lambda *a, **k: _FakePopen())
+    monkeypatch.setattr(worker, "MAX_JOB_LOG_BYTES", 20)
     monkeypatch.setattr(worker, "MAX_JOB_LOG_BYTES_PER_PRINCIPAL", 100)
     jobs = tmp_path / "muse" / "jobs"
     (jobs / "job-000000000001").mkdir(parents=True)
@@ -552,6 +553,7 @@ def test_start_taeller_kun_principalens_egne_logfiler(tmp_path, monkeypatch):
     _repo(tmp_path, monkeypatch)
     _fake_git(monkeypatch)
     monkeypatch.setattr(worker.subprocess, "Popen", lambda *a, **k: _FakePopen())
+    monkeypatch.setattr(worker, "MAX_JOB_LOG_BYTES", 20)
     monkeypatch.setattr(worker, "MAX_JOB_LOG_BYTES_PER_PRINCIPAL", 100)
     jobs = tmp_path / "muse" / "jobs"
     (jobs / "job-000000000001").mkdir(parents=True)
@@ -563,3 +565,76 @@ def test_start_taeller_kun_principalens_egne_logfiler(tmp_path, monkeypatch):
     (jobs / "not-a-job" / "stdout.log").write_bytes(b"q" * 500)
     out = worker._start({"principal": "external:muse"}, {"argv": ["true"]})
     assert out["status"] == "running"
+
+
+def test_start_reserverer_for_levende_job_med_tom_log(tmp_path, monkeypatch):
+    _repo(tmp_path, monkeypatch)
+    _fake_git(monkeypatch)
+    monkeypatch.setattr(worker.subprocess, "Popen", lambda *a, **k: _FakePopen())
+    monkeypatch.setattr(worker, "MAX_JOB_LOG_BYTES", 20)
+    monkeypatch.setattr(worker, "MAX_JOB_LOG_BYTES_PER_PRINCIPAL", 60)
+    jobs = tmp_path / "muse" / "jobs"
+    live = jobs / "job-000000000001"
+    live.mkdir(parents=True)
+    (live / "meta.json").write_text(json.dumps({"job_id": "job-000000000001"}))
+    # ingen logfiler endnu — men jobbet lever og har reserveret plads
+    with pytest.raises(worker.WorkerError) as exc:
+        worker._start({"principal": "external:muse"}, {"argv": ["true"]})
+    assert exc.value.code == "JOB_LOG_LIMIT"
+
+
+def test_start_afviser_naar_reservationen_overstiger_loftet(tmp_path, monkeypatch):
+    _repo(tmp_path, monkeypatch)
+    _fake_git(monkeypatch)
+    monkeypatch.setattr(worker.subprocess, "Popen", lambda *a, **k: _FakePopen())
+    monkeypatch.setattr(worker, "MAX_JOB_LOG_BYTES", 60)
+    monkeypatch.setattr(worker, "MAX_JOB_LOG_BYTES_PER_PRINCIPAL", 100)
+    with pytest.raises(worker.WorkerError) as exc:
+        worker._start({"principal": "external:muse"}, {"argv": ["true"]})
+    assert exc.value.code == "JOB_LOG_LIMIT"
+
+
+def test_job_log_bytes_afviser_ukendt_stat(tmp_path, monkeypatch):
+    root = tmp_path / "jobs"
+    (root / "job-000000000001").mkdir(parents=True)
+    log = root / "job-000000000001" / "stdout.log"
+    log.write_bytes(b"x")
+    real_stat = worker.Path.stat
+
+    def _boom(self, *a, **k):
+        if self == log:
+            raise PermissionError("nægtet")
+        return real_stat(self, *a, **k)
+
+    monkeypatch.setattr(worker.Path, "stat", _boom)
+    with pytest.raises(worker.WorkerError) as exc:
+        worker._job_log_bytes(root)
+    assert exc.value.code == "JOB_LOG_UNKNOWN"
+
+
+def test_to_samtidige_starter_kan_ikke_begge_reservere(tmp_path, monkeypatch):
+    import threading
+
+    _repo(tmp_path, monkeypatch)
+    _fake_git(monkeypatch)
+    monkeypatch.setattr(worker.subprocess, "Popen", lambda *a, **k: _FakePopen())
+    monkeypatch.setattr(worker, "MAX_JOB_LOG_BYTES", 20)
+    monkeypatch.setattr(worker, "MAX_JOB_LOG_BYTES_PER_PRINCIPAL", 60)
+    results: list[str] = []
+    lock = threading.Lock()
+
+    def go() -> None:
+        try:
+            worker._start({"principal": "external:muse"}, {"argv": ["true"]})
+            outcome = "running"
+        except worker.WorkerError as exc:
+            outcome = exc.code
+        with lock:
+            results.append(outcome)
+
+    threads = [threading.Thread(target=go) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(results) == ["JOB_LOG_LIMIT", "running"]

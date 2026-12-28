@@ -18,6 +18,7 @@ Operationer (valgt med --op, sat af transporten):
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -381,7 +382,11 @@ def _jobs_root(principal: str) -> Path:
 
 
 def _job_log_bytes(root: Path) -> int:
-    """Samlet logdisk (stdout.log + stderr.log) på tværs af principalens jobmapper."""
+    """Samlet logdisk (stdout.log + stderr.log) på tværs af principalens jobmapper.
+
+    Ukendt stat afvises frem for at tælle nul: en log vi ikke kan måle, må ikke
+    åbne for et nyt job.
+    """
     total = 0
     if not root.is_dir():
         return 0
@@ -391,9 +396,29 @@ def _job_log_bytes(root: Path) -> int:
         for name in ("stdout.log", "stderr.log"):
             try:
                 total += (d / name).stat().st_size
-            except OSError:  # logfilen findes ikke endnu — tæller nul
+            except FileNotFoundError:  # logfilen findes ikke endnu — tæller nul
                 continue
+            except OSError as exc:  # ukendt stat — afvis frem for at gætte nul
+                raise WorkerError("JOB_LOG_UNKNOWN", str(exc)) from exc
     return total
+
+
+def _live_job_count(root: Path) -> int:
+    """Jobmapper uden exit.json: deres logplads er reserveret, ikke forbrugt endnu."""
+    count = 0
+    if not root.is_dir():
+        return 0
+    for d in root.iterdir():
+        if not (d.is_dir() and _JOB_ID_RE.fullmatch(d.name)):
+            continue
+        if (d / "meta.json").is_file() and not (d / "exit.json").is_file():
+            count += 1
+    return count
+
+
+def _log_reservation() -> int:
+    """Plads et nyt job reserverer: begge streams op til loftet hver."""
+    return 2 * MAX_JOB_LOG_BYTES
 
 
 def _job_dir(principal: str, job_id: str) -> Path:
@@ -504,44 +529,51 @@ def _start(session: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
     root = _jobs_root(principal)
     try:
         root.mkdir(parents=True, exist_ok=True)
-        existing = sum(1 for p in root.iterdir() if p.is_dir() and _JOB_ID_RE.fullmatch(p.name))
-        if existing >= MAX_JOBS_PER_PRINCIPAL:
-            raise WorkerError("JOB_LIMIT", f"højst {MAX_JOBS_PER_PRINCIPAL} jobmapper pr. principal")
-        if _job_log_bytes(root) >= MAX_JOB_LOG_BYTES_PER_PRINCIPAL:
-            raise WorkerError(
-                "JOB_LOG_LIMIT",
-                f"samlet joblog pr. principal er nået ({MAX_JOB_LOG_BYTES_PER_PRINCIPAL} bytes)",
-            )
-        job_id = f"job-{uuid.uuid4().hex[:12]}"
-        job_dir = root / job_id
-        job_dir.mkdir(parents=True, exist_ok=False)
-        meta = {
-            "job_id": job_id,
-            "principal": principal,
-            "argv": argv,
-            "timeout_s": timeout_s,
-            "started_at": datetime.now(UTC).isoformat(),
-            "pid": None,
-            "revision": identity["revision"],
-            "tree": identity["tree"],
-            "dirty": identity["dirty"],
-            "dirty_hash": identity["dirty_hash"],
-            "expected_commit": expected["expected_commit"],
-            "expected_tree": expected["expected_tree"],
-            "require_clean_tree": expected["require_clean_tree"],
-        }
-        (job_dir / "meta.json").write_text(
-            json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8",
-        )
-        runner = subprocess.Popen(
-            [sys.executable, os.path.abspath(__file__), "--op", "exec.job-runner", "--job-dir", str(job_dir)],
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            start_new_session=True, cwd=str(job_dir),
-        )
-        meta["pid"] = runner.pid
-        (job_dir / "meta.json").write_text(
-            json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8",
-        )
+        with (root / ".log-budget.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                existing = sum(1 for p in root.iterdir() if p.is_dir() and _JOB_ID_RE.fullmatch(p.name))
+                if existing >= MAX_JOBS_PER_PRINCIPAL:
+                    raise WorkerError("JOB_LIMIT", f"højst {MAX_JOBS_PER_PRINCIPAL} jobmapper pr. principal")
+                reserved = _log_reservation()
+                committed = _job_log_bytes(root) + _live_job_count(root) * reserved
+                if committed + reserved > MAX_JOB_LOG_BYTES_PER_PRINCIPAL:
+                    raise WorkerError(
+                        "JOB_LOG_LIMIT",
+                        f"samlet joblog pr. principal er nået ({MAX_JOB_LOG_BYTES_PER_PRINCIPAL} bytes)",
+                    )
+                job_id = f"job-{uuid.uuid4().hex[:12]}"
+                job_dir = root / job_id
+                job_dir.mkdir(parents=True, exist_ok=False)
+                meta = {
+                    "job_id": job_id,
+                    "principal": principal,
+                    "argv": argv,
+                    "timeout_s": timeout_s,
+                    "started_at": datetime.now(UTC).isoformat(),
+                    "pid": None,
+                    "revision": identity["revision"],
+                    "tree": identity["tree"],
+                    "dirty": identity["dirty"],
+                    "dirty_hash": identity["dirty_hash"],
+                    "expected_commit": expected["expected_commit"],
+                    "expected_tree": expected["expected_tree"],
+                    "require_clean_tree": expected["require_clean_tree"],
+                }
+                (job_dir / "meta.json").write_text(
+                    json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8",
+                )
+                runner = subprocess.Popen(
+                    [sys.executable, os.path.abspath(__file__), "--op", "exec.job-runner", "--job-dir", str(job_dir)],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    start_new_session=True, cwd=str(job_dir),
+                )
+                meta["pid"] = runner.pid
+                (job_dir / "meta.json").write_text(
+                    json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8",
+                )
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
     except OSError as exc:
         raise WorkerError("JOBS_UNAVAILABLE", str(exc)) from exc
 

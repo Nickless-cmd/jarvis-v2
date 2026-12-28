@@ -10,7 +10,7 @@ import type { PersistedBlock } from '../lib/persistedBlocks'
 import { tokens } from '../theme/tokens'
 import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
 import { nextUserRow } from '../lib/messageNav'
-import { CompanionReply, ConversationContext } from '../companion/Conversation'
+import { CompanionReply, ConversationContext, WaitingForJarvis } from '../companion/Conversation'
 import { MessageBubble } from './MessageBubble'
 import { InlineToolGroup, type TankeRaekke } from './InlineToolGroup'
 import { formatTid } from '../lib/arbejdslinje'
@@ -1298,6 +1298,9 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
       }}
       renderItem={({ item }) => {
         if (item.kind === 'turn-header') {
+          if (gutter != null && item.live && item.turnId === 'stream' && !blocks.length && !arbejdslinje && !outputTokens) {
+            return <WaitingForJarvis gutter={gutter} />
+          }
           return <TurnHeader
             label={item.label} live={item.live} open={item.open} sekunder={item.sekunder} steps={item.steps} companion={companionCode} gutter={gutter}
             tokens={presentation === 'code' && item.turnId === 'stream' ? outputTokens : undefined}
@@ -1406,7 +1409,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
       }}
       // INVERTERET: paddingTop lander visuelt NEDERST — det er dér tastaturet
       // og komponisten æder plads.
-      contentContainerStyle={[styles.content, { paddingTop: BOTTOM_CLEARANCE + bottomInset, paddingBottom: TOP_CLEARANCE + topInset }]}
+      contentContainerStyle={[styles.content, { paddingTop: BOTTOM_CLEARANCE + bottomInset, paddingBottom: (companion ? 0 : TOP_CLEARANCE) + topInset }]}
       keyboardShouldPersistTaps="handled"
     />
     </View>

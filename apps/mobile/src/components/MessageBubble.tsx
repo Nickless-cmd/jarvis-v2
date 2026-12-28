@@ -11,7 +11,7 @@ import * as Clipboard from 'expo-clipboard'
 import { readAloud as readAloudText, stopReading } from '../lib/readAloud'
 import { useAuthOptional } from '../state/AuthContext'
 import { sendMessageFeedback } from '../lib/apiClient'
-import { Animated, Linking, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Animated, Linking, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native'
 import { CodeBlock } from './CodeBlock'
 import { MermaidBlock } from './MermaidBlock'
 import { FladeAckContext, FladeFriskContext, FladeStreamingContext, NativeRichBlock } from './NativeRichBlock'
@@ -220,6 +220,7 @@ export const MessageBubble = memo(function MessageBubble({
 }) {
   const tokens = useTheme()
   const styles = useStyles(makestyles)
+  const { width } = useWindowDimensions()
   const markdownStyles = useStyles(makemarkdownStyles)
   const streaming = message.id.startsWith('stream-')
   // Blokke frem for én stor markdown: under streaming parses kun den sidste
@@ -378,7 +379,7 @@ export const MessageBubble = memo(function MessageBubble({
         styles.root,
         isUser ? styles.userRod : styles.assistant,
         gutter != null && { marginLeft: gutter, marginRight: gutter },
-        gutter != null && isUser && { marginTop: 6, marginBottom: 15 },
+        gutter != null && isUser && { marginTop: 12, marginBottom: 21, maxWidth: Math.max(0, width - gutter * 2) * 0.88 },
         { opacity: enter, transform: [{ scale: enterScale }] }
       ]}
     >

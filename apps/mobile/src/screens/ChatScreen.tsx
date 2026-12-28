@@ -675,11 +675,11 @@ export function ChatScreen({
   // Skub en tekst ind i det KØRENDE run i stedet for at starte et nyt. Delt af
   // komponistens «Send nu» og af kortets svar: begge steder er teksten en
   // fortsættelse af et run der allerede kører — ikke en ny besked.
-  const steerAktivtRun = async (tekst: string) => {
+  const steerAktivtRun = async (tekst: string, key?: string) => {
     if (!config) throw new Error('Forbindelsen er ikke klar')
     const runId = stream.state.activeRunId || activeRunId
     if (!runId) throw new Error('Venter på run-id. Prøv igen om lidt.')
-    await steerRun(config, runId, tekst)
+    await steerRun(config, runId, tekst, key)
   }
 
   const followups = useFollowupQueue({
@@ -687,7 +687,7 @@ export function ChatScreen({
     busy: stream.state.status === 'working' || serverBusy,
     online: connectivity !== 'offline',
     send: (item) => sendNu(item.text, item.attachmentIds, item.controls, item.attachmentBlocks),
-    steer: (item) => steerAktivtRun(item.text),
+    steer: (item) => steerAktivtRun(item.text, item.steerKey),
   })
 
   // Et svar på et spørgsmål er ikke en NY besked — det er afslutningen på det
@@ -707,8 +707,8 @@ export function ChatScreen({
   const answerPauseAsk = async (answer: string) => {
     if (!config) throw new Error('Forbindelsen er ikke klar')
     const busy = stream.state.status === 'working' || serverBusy
-    if (busy && (stream.state.activeRunId || activeRunId)) {
-      await steerAktivtRun(answer)
+    if (busy) {
+      await steerAktivtRun(answer, pendingPauseAsk?.toolId ? 'ask:' + pendingPauseAsk.toolId : undefined)
       return
     }
     await ensureSessionAndSend(answer)
@@ -924,6 +924,7 @@ export function ChatScreen({
   const pendingPauseAsk = activePauseAsk(
     sessions.messages,
     stream.state.status === 'working' ? visibleStreamBlocks(stream.state) : [],
+    stream.state.status === 'working' ? stream.state.activeRunId ?? undefined : serverBusy ? activeRunId : undefined,
   )
   // Render-ACK-attribution skal bruge blokkens OPRINDELIGE strømindeks.
   // `withoutPauseAsk` nedenfor fjerner pause-blokken fra visningslisten, så
@@ -1123,7 +1124,7 @@ export function ChatScreen({
         ) : null}
         {pendingPauseAsk ? (
           <PauseAndAskCard
-            key={pendingPauseAsk.question}
+            key={JSON.stringify([sessions.activeId, pendingPauseAsk.toolId ?? pendingPauseAsk.question])}
             ask={pendingPauseAsk}
             onAnswer={answerPauseAsk}
           />

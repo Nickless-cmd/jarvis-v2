@@ -2,7 +2,7 @@ import { fireEvent, render, waitFor } from '@testing-library/react-native'
 import { Text } from 'react-native'
 import { CompanionReply, ConversationContext } from './Conversation'
 import { Composer } from '../components/Composer'
-import { CompanionFrame, useCompanion } from './Companion'
+import { CompanionFrame, useCompanion, profileIntro } from './Companion'
 import { latestWeather, weatherIntro } from './weather'
 import type { ChatMessage } from '../lib/types'
 
@@ -292,4 +292,10 @@ it('viser kun et vejrråd med en frisk måling fra den valgte by', () => {
   expect(weatherIntro(reading, now, 'Odense')).toBeNull()
   expect(weatherIntro(reading, now + 900000, '')).toBeNull()
   expect(weatherIntro(null, now, '')).toBeNull()
+})
+
+it('beskriver den rigtige by og tid på døgnet i profilens startvalg', () => {
+  expect(profileIntro('Svendborg', 7)).toBe('Din morgen i Svendborg')
+  expect(profileIntro('Aarhus', 20)).toBe('Din aften i Aarhus')
+  expect(profileIntro(undefined, 20)).toBe('Et overblik, før du skriver')
 })

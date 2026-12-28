@@ -1,5 +1,5 @@
 import type { ChatMessage } from '../lib/types'
-import { followUps } from './followUps'
+import { followUps, previousChoices } from './followUps'
 
 function dialogue(question: string, answer = 'OK'): ChatMessage[] {
   return [
@@ -22,4 +22,14 @@ it('keeps follow-ups tied to the current exchange', () => {
     'Vis testeksempel',
   ])
   expect(labels(dialogue('Vis mig testtrinnene.', 'Her er de.'), true)).toEqual(['Til Chat'])
+})
+
+it('bevarer kun det seneste, fulgte kladdevalg i den oprindelige svarrække', () => {
+  const [question, answer] = dialogue('Jeg cykler til Tved', 'Vil du have vejret med?')
+  const history = [question!, { ...answer!, id: 'a1' }]
+  const next = dialogue('Hvordan ser vejret ud på cykelturen?')
+  expect(previousChoices([...history, ...next])?.id).toBe('a1')
+  expect(previousChoices([...history, ...dialogue('Noget andet')])).toBeUndefined()
+  expect(previousChoices([...history, next[0]!])).toBeUndefined()
+  expect(previousChoices([...dialogue('Hjælp med kamera'), ...next])).toBeUndefined()
 })

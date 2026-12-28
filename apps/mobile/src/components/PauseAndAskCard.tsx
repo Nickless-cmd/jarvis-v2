@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native'
 import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
 import type { PauseAsk } from '../lib/pauseAsk'
@@ -10,13 +10,17 @@ export function PauseAndAskCard({ ask, onAnswer }: { ask: PauseAsk; onAnswer: (a
   const [selected, setSelected] = useState<string[]>([])
   const [ownAnswer, setOwnAnswer] = useState('')
   const [submitted, setSubmitted] = useState(false)
+  const [received, setReceived] = useState(false)
   const [error, setError] = useState('')
-  const identity = JSON.stringify([ask.question, ask.options, ask.allowMultiple])
+  const sending = useRef(false)
+  const identity = JSON.stringify([ask.toolId, ask.question, ask.options, ask.allowMultiple])
 
   useEffect(() => {
+    sending.current = false
     setSelected([])
     setOwnAnswer('')
     setSubmitted(false)
+    setReceived(false)
     setError('')
   }, [identity])
 
@@ -28,17 +32,20 @@ export function PauseAndAskCard({ ask, onAnswer }: { ask: PauseAsk; onAnswer: (a
   }
 
   const send = async () => {
-    if (submitted) return
+    if (submitted || sending.current) return
     const own = ownAnswer.trim()
     const answer = own || (ask.allowMultiple
       ? selected.length ? `Jeg vælger:\n${ask.options.filter((o) => selected.includes(o)).map((o) => `- ${o}`).join('\n')}` : ''
       : selected[0] || '')
     if (!answer) return
+    sending.current = true
     setSubmitted(true)
     setError('')
     try {
       await onAnswer(answer)
+      setReceived(true)
     } catch {
+      sending.current = false
       setSubmitted(false)
       setError('Svaret kunne ikke sendes. Prøv igen.')
     }
@@ -77,7 +84,7 @@ export function PauseAndAskCard({ ask, onAnswer }: { ask: PauseAsk; onAnswer: (a
         <Pressable accessibilityRole="button" onPress={() => { void send() }}
           disabled={submitted || (!ownAnswer.trim() && selected.length === 0)}
           style={[styles.send, (submitted || (!ownAnswer.trim() && selected.length === 0)) && styles.sendDisabled]}>
-          <Text style={styles.sendText}>{submitted ? 'Sender…' : 'Send svar'}</Text>
+          <Text style={styles.sendText}>{received ? 'Svar sendt' : submitted ? 'Sender…' : 'Send svar'}</Text>
         </Pressable>
       </View>
     </View>
@@ -86,7 +93,10 @@ export function PauseAndAskCard({ ask, onAnswer }: { ask: PauseAsk; onAnswer: (a
 }
 
 const makeStyles = (theme: Theme) => StyleSheet.create({
-  card: { backgroundColor: theme.color.bg2, borderRadius: theme.radius.lg, padding: theme.spacing.lg, gap: 0 },
+  card: {
+    backgroundColor: theme.scheme === 'dark' ? '#171e1f' : theme.color.bg2,
+    borderRadius: 22, padding: 18, borderWidth: 1, borderColor: theme.scheme === 'dark' ? '#ffffff12' : theme.color.line,
+  },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 13 },
   dot: { width: 7, height: 7, borderRadius: 4 },
   status: { color: theme.color.accentText, fontSize: 11, fontWeight: '700', letterSpacing: 1 },
@@ -101,9 +111,9 @@ const makeStyles = (theme: Theme) => StyleSheet.create({
   optionSelected: { color: theme.color.accentText },
   ownLabel: { color: theme.color.fg2, fontSize: 12, marginTop: 12, marginBottom: 6 },
   input: { color: theme.color.fg1, backgroundColor: theme.color.bg3, borderRadius: theme.radius.md, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
-  actions: { alignItems: 'flex-end', marginTop: 12 },
-  send: { backgroundColor: theme.color.accent, borderRadius: theme.radius.md, paddingHorizontal: 16, paddingVertical: 10 },
+  actions: { alignItems: 'stretch', marginTop: 12 },
+  send: { alignItems: 'center', backgroundColor: theme.scheme === 'dark' ? '#81e9cf' : theme.color.accent, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14 },
   sendDisabled: { opacity: 0.45 },
-  sendText: { color: theme.color.onAccent, fontWeight: '700', fontSize: 14 },
+  sendText: { color: theme.scheme === 'dark' ? '#0b211e' : theme.color.onAccent, fontWeight: '700', fontSize: 16 },
   error: { color: theme.color.error, fontSize: 12, marginTop: 7 }
 })

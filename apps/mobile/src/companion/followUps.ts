@@ -10,7 +10,7 @@ const draft = (title: string, text: string): FollowUp => ({ title, kind: 'draft'
 const weather = panel('Se vejret', 'weather')
 const location = panel('Brug min placering', 'lokation')
 export const forecastActions = [location, panel('Vælg by', 'weather')]
-const bike = draft('Tjek forlygten', 'Hvordan kan jeg tjekke forlygten på min cykel?')
+const bike = draft('Tjek forlygten', 'Hvad var det med forlygten?')
 
 // A shortcut can offer a local draft or open an explanation. It cannot
 // send a message, request a permission, or start a tool on its own.
@@ -39,7 +39,7 @@ export function followUps(messages: ChatMessage[], code: boolean): FollowUp[] {
   if (/\b(?:tilladelse|adgange|hjælp med adgang)/i.test(text) && !/\bapi\b/i.test(text)) return help('access')
   if (/\b(?:vejr|regn(?:er|vejr)?\b|temperatur|vind(?:styrke|en)?\b|koldt\b|tørt\b)/i.test(text)) {
     return /\b(?:cykl|cykel|forlygt)/i.test(text + ' ' + answer)
-      ? [draft('Hvad med lygten?', 'Hvad skal jeg tjekke ved cykellygten?'), location]
+      ? [draft('Hvad med lygten?', 'Hvad var det med forlygten?'), location]
       : forecastActions
   }
   if (/\b(?:e-?mail|mail|rejseplanen)/i.test(text))
@@ -56,4 +56,17 @@ export function followUps(messages: ChatMessage[], code: boolean): FollowUp[] {
       panel('Hjælp med adgang', 'access'),
     ]
   return []
+}
+
+// Retain the previous pair of draft chips only when the user followed one
+// verbatim. Never replay a permission prompt or a dismissal from history.
+export function previousChoices(messages: ChatMessage[]) {
+  const [first, reply, follow, last] = messages.slice(-4)
+  if (first?.role !== 'user' || reply?.role !== 'assistant' || !reply.id ||
+      follow?.role !== 'user' || last?.role !== 'assistant') return
+  const actions = followUps([first, reply], false)
+  if (actions.length !== 2 || !actions.every(a => a.kind === 'draft')) return
+  if (actions.some(a => a.kind === 'draft' && a.text === follow.content.trim())) {
+    return { id: String(reply.id), actions }
+  }
 }

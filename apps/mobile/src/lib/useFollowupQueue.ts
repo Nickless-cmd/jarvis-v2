@@ -1,9 +1,12 @@
+import { randomUUID } from 'expo-crypto'
 import { useEffect, useRef, useState } from 'react'
 import type { tilStreamFelter } from './chatSettings'
 import type { PersistedBlock } from './persistedBlocks'
 
 export interface FollowupItem {
   id: number
+  steerKey?: string
+  hold?: boolean
   sessionId: string
   text: string
   attachmentIds?: string[]
@@ -31,6 +34,7 @@ export function useFollowupQueue({
   const [queue, setQueue] = useState<FollowupItem[]>([])
   const [error, setError] = useState('')
   const nextId = useRef(0)
+  const sending = useRef(new Set<number>())
   const dispatched = useRef<string | null>(null)
   const sendRef = useRef(send)
   const steerRef = useRef(steer)
@@ -43,7 +47,7 @@ export function useFollowupQueue({
     if (busy) { dispatched.current = null; return }
     if (!online || !sessionId || dispatched.current || error) return
     const item = queue.find((entry) => entry.sessionId === sessionId)
-    if (!item) return
+    if (!item || item.hold || sending.current.has(item.id)) return
     dispatched.current = sessionId
     setQueue((current) => current.filter((entry) => entry.id !== item.id))
     void Promise.resolve().then(() => sendRef.current(item)).catch((cause) => {
@@ -62,15 +66,22 @@ export function useFollowupQueue({
       attachmentBlocks?: PersistedBlock[],
     ) => {
       if (!sessionId) return
-      setQueue((current) => [
-        ...current,
-        { id: ++nextId.current, sessionId, text, attachmentIds, controls, attachmentBlocks },
-      ])
+      const item = { id: ++nextId.current, steerKey: 'send:' + randomUUID(), sessionId, text, attachmentIds, controls, attachmentBlocks }
+      setQueue((current) => [...current, item])
       setError('')
     },
-    remove: (id: number) => setQueue((current) => current.filter((item) => item.id !== id)),
-    edit: (id: number, text: string) => setQueue((current) => current.map((item) =>
-      item.id === id ? { ...item, text: text.trim() } : item)),
+    remove: (id: number) => {
+      if (sending.current.has(id)) return
+      setQueue((current) => current.filter((item) => item.id !== id))
+      setError('')
+    },
+    edit: (id: number, text: string) => {
+      if (sending.current.has(id)) return
+      const value = text.trim()
+      const key = 'send:' + randomUUID()
+      setQueue((current) => current.map((item) =>
+        item.id === id && item.text !== value ? { ...item, text: value, steerKey: key } : item))
+    },
     move: (id: number, direction: -1 | 1) => setQueue((current) => {
       const from = current.findIndex((item) => item.id === id)
       if (from < 0) return current
@@ -83,11 +94,13 @@ export function useFollowupQueue({
     }),
     sendNow: async (id: number) => {
       const item = queue.find((entry) => entry.id === id && entry.sessionId === sessionId)
-      if (!item || !online) return
+      if (!item || !online || sending.current.has(id)) return
       if (busy && item.attachmentIds?.length) {
         setError('Vedhæftninger kan først sendes, når det aktuelle svar er færdigt.')
         return
       }
+      // Lock synchronously before the first await. Idle may arrive before the POST response.
+      sending.current.add(id)
       try {
         if (busy) await steerRef.current(item)
         else {
@@ -98,8 +111,12 @@ export function useFollowupQueue({
         if (busy) setQueue((current) => current.filter((entry) => entry.id !== id))
         setError('')
       } catch (cause) {
-        if (!busy) setQueue((current) => [item, ...current])
+        // A lost receipt must never turn a steer into an automatic new turn.
+        if (busy) setQueue((current) => current.map(entry => entry.id === id ? { ...entry, hold: true } : entry))
+        else setQueue((current) => [item, ...current])
         setError(cause instanceof Error ? cause.message : 'Kunne ikke sende beskeden')
+      } finally {
+        sending.current.delete(id)
       }
     },
   }

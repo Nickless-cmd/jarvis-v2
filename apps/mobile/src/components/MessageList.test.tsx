@@ -871,3 +871,16 @@ it.each(['error', 'running'])('bevarer den normale arbejdslinje ved kommando med
   expect(v.getByText('Kørte 2 kommandoer')).toBeTruthy()
   expect(v.queryByText('✓ npm test')).toBeNull()
 })
+
+it.each(['chat', 'code'] as const)('Companion %s viser ventepulsen frem til første blok', async presentation => {
+  const view = (blocks: ContentBlock[]) => (
+    <ConversationContext.Provider value={{ code: presentation === 'code', busy: true, choose: jest.fn(), chat: jest.fn() }}>
+      <MessageList messages={[msg({})]} blocks={blocks} working presentation={presentation} />
+    </ConversationContext.Provider>
+  )
+  const screen = await render(view([]))
+  expect(screen.getByText('Et øjeblik …')).toBeTruthy()
+  expect(screen.queryByTestId('turn-header')).toBeNull()
+  await screen.rerender(view([{ type: 'text', text: 'Svar' }]))
+  expect(screen.queryByText('Et øjeblik …')).toBeNull()
+})

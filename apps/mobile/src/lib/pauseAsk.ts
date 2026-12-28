@@ -4,6 +4,7 @@ import { parseBlocks, type PersistedBlock } from './persistedBlocks'
 import { denseBlocks } from './blockHelpers'
 
 export type PauseAsk = {
+  toolId?: string
   question: string
   options: string[]
   allowMultiple: boolean
@@ -139,16 +140,17 @@ function pauseIn(blocks: (PersistedBlock | ContentBlock)[]): PauseAsk | null {
     // tjek ligger nu i hjælperen, så felterne læses eksplicit her.
     const t = block as { result?: unknown; id?: string }
     const raa = t.result ?? (t.id ? fraResultat.get(t.id) : undefined)
-    found = parseResult(raa) ?? found
+    const question = parseResult(raa)
+    if (question) found = t.id ? { ...question, toolId: t.id } : question
   }
   return found
 }
 
-export function activePauseAsk(messages: ChatMessage[], live: ContentBlock[]): PauseAsk | null {
+export function activePauseAsk(messages: ChatMessage[], live: ContentBlock[], runId?: string): PauseAsk | null {
   let active: PauseAsk | null = null
   for (const message of messages) {
     if (message.role === 'user') active = null
-    if (message.role === 'assistant') active = pauseIn(parseBlocks(message) ?? []) ?? active
+    if (message.role === 'assistant' && (!runId || !message.run_id || message.run_id === runId)) active = pauseIn(parseBlocks(message) ?? []) ?? active
   }
   return pauseIn(denseBlocks(live)) ?? active
 }

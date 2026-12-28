@@ -80,7 +80,7 @@ const makestyles = (tokens: Theme) => StyleSheet.create({
     marginHorizontal: tokens.spacing.lg, marginBottom: tokens.spacing.xs,
     paddingHorizontal: tokens.spacing.md, paddingVertical: 8,
     borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: tokens.color.line,
-    backgroundColor: tokens.color.bg2,
+    backgroundColor: tokens.scheme === 'dark' ? '#192222' : tokens.color.bg2,
   },
   heading: { color: tokens.color.accent, fontSize: 13, fontWeight: '600', marginBottom: 4 },
   list: { maxHeight: 180 },

@@ -21,6 +21,7 @@ type Controls = {
   weatherId?: string
   weatherCardOnly?: string
   actions?: FollowUp[]
+  previous?: { id: string; actions: FollowUp[] }
   draft?: (text: string) => void
   code: boolean
   busy: boolean
@@ -46,6 +47,35 @@ function Appear({ delay, children, cell = false }: { delay: number; children: Re
     return () => a.stop()
   }, [motion, alpha, delay])
   return <Animated.View style={[cell && s.cell, { opacity: motion ? alpha : 1 }]}>{children}</Animated.View>
+}
+
+// One shared native animation, with the three phases from the demo. This
+// placeholder only owns the time before the first block arrives.
+export function WaitingForJarvis({ gutter }: { gutter: number }) {
+  const phase = useRef(new Animated.Value(0)).current
+  const reduced = useReducedMotion()
+  useEffect(() => {
+    if (reduced) return
+    phase.setValue(0)
+    const cycle = Animated.loop(Animated.timing(phase, {
+      toValue: 1500, duration: 1500, easing: Easing.linear, useNativeDriver: true, isInteraction: false,
+    }))
+    cycle.start()
+    return () => cycle.stop()
+  }, [phase, reduced])
+  return (
+    <View accessible accessibilityLiveRegion="polite" style={[s.waiting, { marginHorizontal: gutter }]}>
+      {[0, 400, 200].map(offset => (
+        <Animated.View key={offset} style={[s.bar, !reduced && {
+          transform: [{ scaleY: phase.interpolate({
+            inputRange: [-offset, 750 - offset, 1500 - offset, 2250 - offset],
+            outputRange: [1, 0.28, 1, 0.28],
+          }) }],
+        }]} />
+      ))}
+      <Text style={s.waitText}>Et øjeblik …</Text>
+    </View>
+  )
 }
 
 export function Hours({ weather }: { weather: Forecast }) {
@@ -97,13 +127,14 @@ export function CompanionReply({ id, children }: { id: string; children: ReactNo
   const [hidden, hide] = useState<string>()
   if (!ctx) return <>{children}</>
   const weather = !ctx.code && ctx.weatherId === id ? ctx.weather : null
-  const actions = ctx.actions?.length
+  const previous = ctx.previous?.id === id ? ctx.previous.actions : undefined
+  const actions = previous ?? (ctx.actions?.length
     ? ctx.actions
     : ctx.code
       ? [{ kind: 'chat', title: 'Til Chat' } as const]
       : weather
         ? forecastActions
-        : []
+        : [])
   const useAction = (action: FollowUp) => {
     switch (action.kind) {
       case 'panel':
@@ -121,7 +152,7 @@ export function CompanionReply({ id, children }: { id: string; children: ReactNo
         break
     }
   }
-  const shortcuts = ctx.answerId === id && !ctx.busy && hidden !== id
+  const shortcuts = !ctx.busy && (previous || (ctx.answerId === id && hidden !== id))
   const horizontal = { marginHorizontal: Math.max(17, Math.min(26, width * 0.055)) }
   if (!weather && !(shortcuts && actions.length)) return <>{children}</>
   // An inverted FlatList reverses siblings at the cell boundary. Keep the
@@ -139,7 +170,7 @@ export function CompanionReply({ id, children }: { id: string; children: ReactNo
       {children}
       {shortcuts && actions.length > 0 && (
         <View style={horizontal}>
-          <Appear delay={weather ? 350 : 0}>
+          <Appear delay={weather ? 720 : 0}>
             <View style={s.chips}>
               {actions.map((action) => (
                 <Chip key={action.title} title={action.title} press={() => useAction(action)} />
@@ -231,6 +262,9 @@ export function Suggestions({
 }
 
 const s = StyleSheet.create({
+  waiting: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 6 },
+  bar: { width: 4, height: 15, borderRadius: 4, backgroundColor: '#7ee9cc' },
+  waitText: { marginLeft: 6, color: '#adbfba', fontSize: 14, lineHeight: 22 },
   hours: { flexDirection: 'row', gap: 6, marginTop: 7, marginBottom: 14 },
   cell: { flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: 14, backgroundColor: '#1a2529' },
   degree: { fontSize: 14, color: '#f2f6f5' },

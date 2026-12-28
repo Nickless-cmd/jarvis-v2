@@ -37,7 +37,7 @@ import { Sheet, Choice, Access, ui } from './Sheet'
 import { degrees, latestWeather, weatherIntro } from './weather'
 import { ConversationContext, Hours, Suggestions } from './Conversation'
 import { latestNews, News } from './News'
-import { followUps } from './followUps'
+import { followUps, previousChoices } from './followUps'
 
 export type Navigation = { active: boolean; work: () => void; more: () => void; push: () => void }
 type Panel =
@@ -235,6 +235,12 @@ function Weather({ p }: { p: Props }) {
   )
 }
 
+export function profileIntro(city: string | undefined, hour: number) {
+  if (!city) return 'Et overblik, før du skriver'
+  const part = hour < 5 ? 'nat' : hour < 10 ? 'morgen' : hour < 18 ? 'dag' : 'aften'
+  return 'Din ' + part + ' i ' + city
+}
+
 function Tools({ p, weatherCity }: { p: Props; weatherCity?: string }) {
   const { show, panel, access, recent, save, city, failed, begin } = p.state
   const close = () => show(null)
@@ -375,7 +381,7 @@ function Tools({ p, weatherCity }: { p: Props; weatherCity?: string }) {
           <ActionRow
             icon={House}
             title="Levende start"
-            detail={city ? 'Dit overblik i ' + city : 'Et overblik, før du skriver'}
+            detail={profileIntro(city || weatherCity, new Date().getHours())}
             action={() => {
               close()
               p.state.back()
@@ -502,6 +508,7 @@ export function CompanionFrame(p: Props) {
           : undefined,
       answerId: last?.role === 'assistant' ? String(last.id) : undefined,
       actions: followUps(p.messages, p.code),
+      previous: p.code ? undefined : previousChoices(p.messages),
       draft: (text: string) => draftRef.current(text),
       code: p.code,
       busy: p.busy || !!p.pending,

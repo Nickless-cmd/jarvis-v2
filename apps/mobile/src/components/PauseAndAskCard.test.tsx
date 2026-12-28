@@ -25,3 +25,15 @@ test('flere valg får cirkler og sendes som ét svar', async () => {
   await fireEvent.press(view.getByText('Send svar'))
   expect(send).toHaveBeenCalledWith('Jeg vælger:\n- Desk\n- Mobil')
 })
+
+test('erstatter venteteksten med en kvittering og skelner identiske spørgsmål', async () => {
+  const onAnswer = jest.fn()
+  const card = (toolId: string) => <PauseAndAskCard ask={{ ...ask, toolId }} onAnswer={onAnswer} />
+  const view = await render(card('a'))
+  await fireEvent.press(view.getByText('Desk'))
+  await fireEvent.press(view.getByText('Send svar'))
+  expect(view.getByText('Svar sendt')).toBeTruthy()
+  await view.rerender(card('b'))
+  expect(view.getByText('Send svar')).toBeTruthy()
+  expect(onAnswer).toHaveBeenCalledTimes(1)
+})

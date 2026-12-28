@@ -56,28 +56,29 @@ _Visible-run control state — udskilt fra visible_runs.py (Boy Scout)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_visible_run_control_key` | `(run_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L32) |
-| function | `_visible_run_approval_key` | `(approval_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L36) |
-| function | `_set_visible_run_control` | `(run_id, payload)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L40) |
-| function | `_get_visible_run_control` | `(run_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L44) |
-| function | `_set_active_visible_run` | `(payload)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L49) |
-| function | `_get_active_visible_run_state` | `()` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L53) |
-| function | `_turn_closed_key` | `(session_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L77) |
-| function | `mark_turn_closed` | `(session_id, run_id=…)` | Kvittér at turen i denne session er HELT afsluttet. | [src](../../../core/services/visible_runs_sections/run_control_state.py#L81) |
-| function | `turn_is_open` | `(session_id)` | Kører der stadig en tur i denne session? Spørger journalen, ikke et ur. | [src](../../../core/services/visible_runs_sections/run_control_state.py#L103) |
-| function | `turn_closed_at` | `(session_id)` | Hvornår blev turen i denne session kvitteret HELT lukket? ``""`` = ukendt. | [src](../../../core/services/visible_runs_sections/run_control_state.py#L144) |
-| function | `relay_owns_open_run` | `(run_id)` | Whether the detached relay still owns this run, independent of age. | [src](../../../core/services/visible_runs_sections/run_control_state.py#L163) |
-| function | `touch_active_visible_run` | `(run_id)` | Heartbeat: opdatér last_activity_at i den DELTE active-run state (DB), | [src](../../../core/services/visible_runs_sections/run_control_state.py#L172) |
-| function | `_visible_run_cancelled` | `(run_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L206) |
-| function | `_mark_visible_run_cancelled` | `(run_id, *, cancelled=…)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L210) |
-| function | `append_visible_run_steer` | `(run_id, content)` | Append a mid-flight 'steer' message that the agentic loop will pick | [src](../../../core/services/visible_runs_sections/run_control_state.py#L219) |
-| function | `consume_visible_run_steers` | `(run_id)` | Pop unread steers for this run. Marks them consumed in shared state | [src](../../../core/services/visible_runs_sections/run_control_state.py#L243) |
-| function | `_set_visible_approval_state` | `(approval_id, payload)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L264) |
-| function | `_get_visible_approval_state` | `(approval_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L268) |
-| function | `_visible_run_client_tool_key` | `(call_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L276) |
-| function | `_set_visible_client_tool_state` | `(call_id, payload)` | Sæt state for en delegeret klient-tool (cross-worker via DB). | [src](../../../core/services/visible_runs_sections/run_control_state.py#L280) |
-| function | `_get_visible_client_tool_state` | `(call_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L285) |
-| function | `resolve_visible_client_tool` | `(call_id, result_text)` | Klienten leverer resultatet af en delegeret tool. Flip pending → resolved | [src](../../../core/services/visible_runs_sections/run_control_state.py#L290) |
+| function | `_visible_run_control_key` | `(run_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L33) |
+| function | `_visible_run_approval_key` | `(approval_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L37) |
+| function | `_set_visible_run_control` | `(run_id, payload)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L41) |
+| function | `_get_visible_run_control` | `(run_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L45) |
+| function | `_set_active_visible_run` | `(payload)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L50) |
+| function | `_get_active_visible_run_state` | `()` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L54) |
+| function | `_turn_closed_key` | `(session_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L78) |
+| function | `mark_turn_closed` | `(session_id, run_id=…)` | Kvittér at turen i denne session er HELT afsluttet. | [src](../../../core/services/visible_runs_sections/run_control_state.py#L82) |
+| function | `turn_is_open` | `(session_id)` | Kører der stadig en tur i denne session? Spørger journalen, ikke et ur. | [src](../../../core/services/visible_runs_sections/run_control_state.py#L104) |
+| function | `turn_closed_at` | `(session_id)` | Hvornår blev turen i denne session kvitteret HELT lukket? ``""`` = ukendt. | [src](../../../core/services/visible_runs_sections/run_control_state.py#L145) |
+| function | `relay_owns_open_run` | `(run_id)` | Whether the detached relay still owns this run, independent of age. | [src](../../../core/services/visible_runs_sections/run_control_state.py#L164) |
+| function | `touch_active_visible_run` | `(run_id)` | Heartbeat: opdatér last_activity_at i den DELTE active-run state (DB), | [src](../../../core/services/visible_runs_sections/run_control_state.py#L173) |
+| function | `_visible_run_cancelled` | `(run_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L207) |
+| function | `_mark_visible_run_cancelled` | `(run_id, *, cancelled=…)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L211) |
+| function | `visible_steer_session` | `(run_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L220) |
+| function | `append_visible_run_steer` | `(run_id, content, *, owner=…, idempotency_key=…, session_id=…)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L224) |
+| function | `consume_visible_run_steers` | `(run_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L234) |
+| function | `_set_visible_approval_state` | `(approval_id, payload)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L238) |
+| function | `_get_visible_approval_state` | `(approval_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L242) |
+| function | `_visible_run_client_tool_key` | `(call_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L250) |
+| function | `_set_visible_client_tool_state` | `(call_id, payload)` | Sæt state for en delegeret klient-tool (cross-worker via DB). | [src](../../../core/services/visible_runs_sections/run_control_state.py#L254) |
+| function | `_get_visible_client_tool_state` | `(call_id)` | — | [src](../../../core/services/visible_runs_sections/run_control_state.py#L259) |
+| function | `resolve_visible_client_tool` | `(call_id, result_text)` | Klienten leverer resultatet af en delegeret tool. Flip pending → resolved | [src](../../../core/services/visible_runs_sections/run_control_state.py#L264) |
 
 ## `core/services/visible_runs_sections/run_finalization.py`
 _Hvad der skal ske NÅR et visible run er slut — samlet ét sted._
@@ -99,6 +100,20 @@ _Stuck-run liveness and cross-process activity checks for visible runs._
 | function | `_stilhed_siden_aktivitet` | `(run_id, age_s)` | Sekunder siden runnet sidst rørte sig — eller alderen, hvis vi intet ved. | [src](../../../core/services/visible_runs_sections/run_liveness.py#L14) |
 | function | `_stuck_run_dom` | `(*, age_s, stilhed_s, still_alive, relay_open, levende_ude)` | Skal den aktive kørsel ryddes? ``(bool, grund)``. | [src](../../../core/services/visible_runs_sections/run_liveness.py#L43) |
 | function | `_lever_i_anden_proces` | `(run_id, session_id)` | Kører DETTE run stadig — set fra en proces der ikke ejer det? (27/10-2026) | [src](../../../core/services/visible_runs_sections/run_liveness.py#L70) |
+
+## `core/services/visible_runs_sections/steer_queue.py`
+_Atomic delivery of mid-run steers in the existing per-run control row._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `SteerConflict` | `` | The same logical intervention already has a different payload. | [src](../../../core/services/visible_runs_sections/steer_queue.py#L14) |
+| function | `_read` | `(conn, key)` | — | [src](../../../core/services/visible_runs_sections/steer_queue.py#L18) |
+| function | `session_for` | `(key)` | Read the actual binding across processes. append rechecks it under lock. | [src](../../../core/services/visible_runs_sections/steer_queue.py#L28) |
+| function | `_write` | `(conn, key, state)` | — | [src](../../../core/services/visible_runs_sections/steer_queue.py#L35) |
+| function | `store_control` | `(key, payload)` | A heartbeat or lifecycle update may have read before append or drain. | [src](../../../core/services/visible_runs_sections/steer_queue.py#L44) |
+| function | `append` | `(key, content, *, owner=…, attempt=…, session=…)` | — | [src](../../../core/services/visible_runs_sections/steer_queue.py#L73) |
+| function | `_fresh` | `(state)` | — | [src](../../../core/services/visible_runs_sections/steer_queue.py#L107) |
+| function | `consume` | `(key)` | — | [src](../../../core/services/visible_runs_sections/steer_queue.py#L111) |
 
 ## `core/services/visible_runs_sections/stream_observers.py`
 _Stream-observabilitets-nerver — Boy Scout-udtrækning fra visible_runs.py._

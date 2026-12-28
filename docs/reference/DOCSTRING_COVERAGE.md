@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13141/23633 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13141/23642 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 13141/23633 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 68 | 85 | 80% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 840 | 1216 | 69% |
+| `apps.api.jarvis_api.routes` | 840 | 1217 | 69% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -33,7 +33,7 @@ Generated from source. 13141/23633 functions/methods documented (55%). The list 
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
-| `core.services.visible_runs_sections` | 37 | 55 | 67% |
+| `core.services.visible_runs_sections` | 37 | 63 | 58% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
 | `core.tools` | 757 | 1435 | 52% |
@@ -47,7 +47,7 @@ Generated from source. 13141/23633 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3262)
+## Undocumented public functions (3268)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L240)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -103,6 +103,7 @@ Generated from source. 13141/23633 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/chat_projects.py` :: `hent_session_projekt` (L105)
 - `apps/api/jarvis_api/routes/chat_projects.py` :: `list_projekter` (L80)
 - `apps/api/jarvis_api/routes/chat_projects.py` :: `opret_projekt` (L89)
+- `apps/api/jarvis_api/routes/chat_steer.py` :: `enqueue_steer` (L7)
 - `apps/api/jarvis_api/routes/chat_stream_v2.py` :: `chat_render_ack` (L86)
 - `apps/api/jarvis_api/routes/cheap_lane_control.py` :: `audit` (L192)
 - `apps/api/jarvis_api/routes/cheap_lane_control.py` :: `capacity` (L123)
@@ -2831,6 +2832,11 @@ Generated from source. 13141/23633 functions/methods documented (55%). The list 
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L936)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)
+- `core/services/visible_runs_sections/run_control_state.py` :: `append_visible_run_steer` (L224)
+- `core/services/visible_runs_sections/run_control_state.py` :: `consume_visible_run_steers` (L234)
+- `core/services/visible_runs_sections/run_control_state.py` :: `visible_steer_session` (L220)
+- `core/services/visible_runs_sections/steer_queue.py` :: `append` (L73)
+- `core/services/visible_runs_sections/steer_queue.py` :: `consume` (L111)
 - `core/services/visible_stream_gate.py` :: `enter_visible_stream` (L38)
 - `core/services/visible_stream_gate.py` :: `exit_visible_stream` (L44)
 - `core/services/visible_terminal_policy.py` :: `classify_terminal` (L148)

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13222/23887 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13223/23889 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13222/23887 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9042 | 16411 | 55% |
+| `core.services` | 9043 | 16413 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -2113,8 +2113,8 @@ Generated from source. 13222/23887 functions/methods documented (55%). The list 
 - `core/services/reasoning_continuity.py` :: `ContinuityReport.as_dict` (L149)
 - `core/services/reasoning_escalation.py` :: `build_reasoning_escalation_surface` (L232)
 - `core/services/reasoning_interceptor.py` :: `intercept_round` (L161)
-- `core/services/reboot_awareness_daemon.py` :: `build_reboot_awareness_surface` (L750)
-- `core/services/reboot_awareness_daemon.py` :: `get_last_boot_event` (L732)
+- `core/services/reboot_awareness_daemon.py` :: `build_reboot_awareness_surface` (L791)
+- `core/services/reboot_awareness_daemon.py` :: `get_last_boot_event` (L773)
 - `core/services/reboot_repository_check.py` :: `check_repository` (L15)
 - `core/services/recall.py` :: `empty_message` (L302)
 - `core/services/recall_observability.py` :: `emit_recall_outcome` (L14)

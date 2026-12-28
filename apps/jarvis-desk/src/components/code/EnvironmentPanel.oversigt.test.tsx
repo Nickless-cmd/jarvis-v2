@@ -1,3 +1,7 @@
+import { startJobsStream, type JobsStreamHandlers } from '../../lib/jobsStream'
+import { listRoutines } from '../../lib/routinesApi'
+import { getKontraktOverblik } from '../../lib/agentContractApi'
+
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { getKontekst, getReviewAendringer } from '../../lib/coworkApi'
 import { listJobs, stopJob } from '../../lib/jobsApi'
@@ -93,6 +97,10 @@ vi.mock('../../lib/agentContractApi', () => ({
     ],
   }),
   kontraktStop: vi.fn().mockResolvedValue({ receipt: { accepted: true } }),
+}))
+
+vi.mock('../../lib/jobsStream', () => ({
+  startJobsStream: vi.fn(() => ({ abort: vi.fn() })),
 }))
 
 vi.mock('../../lib/routinesApi', () => ({
@@ -452,4 +460,78 @@ describe('EnvironmentPanel — en sideopgave kan åbnes', () => {
     expect(boks).toBeInTheDocument()
     expect(boks).toHaveTextContent('Ret tre datafejl i Mission Control')
   })
+})
+
+it.each([
+  ['chat', 'before'], ['chat', 'after'], ['chat', 'slow jobs'],
+  ['code', 'before'], ['code', 'after'], ['code', 'slow jobs'],
+])('%s keeps an operator job terminal across HTTP and job_finished (%s)', async (presentation, when) => {
+  const running = {
+    id: 'bg-104', kilde: 'operator' as const, navn: 'Local build',
+    kommando: 'build', status: 'running', can_stop: true,
+  }
+  const done = { ...running, status: 'exited', exit_code: 1 }
+  const snapshot = { jobs: [running], bridge_ok: true }
+  let releaseJobs!: () => void
+  if (when === 'slow jobs') {
+    vi.mocked(listJobs).mockReturnValueOnce(new Promise(resolve => {
+      releaseJobs = () => resolve(snapshot)
+    }))
+  } else vi.mocked(listJobs).mockResolvedValueOnce(snapshot)
+  vi.mocked(getKontraktOverblik).mockResolvedValueOnce({
+    status: 'ok', agents: [], groups: [], contract_version: 'fixture',
+    counts: { active: 0, queued: 0, waiting: 0, blocked: 0, attention: 0, open: 0 },
+    capability: { enabled: true, reason: '', contract_version: 'fixture' },
+  })
+  let release!: () => void
+  vi.mocked(listRoutines).mockReturnValueOnce(new Promise(resolve => {
+    release = () => resolve([])
+  }))
+  const view = vis({ presentation, isOwner: true, onOpenBackground: vi.fn() })
+  await waitFor(() => expect(listRoutines).toHaveBeenCalledOnce())
+  expect(listJobs).toHaveBeenCalledWith(cfg, true, 's1')
+  const handlers: JobsStreamHandlers = vi.mocked(startJobsStream).mock.calls[0]![1]
+  expect(handlers.sessionId).toBe('s1')
+  const button = () => screen.queryByRole('button', { name: 'Stop Local build' })
+  const summary = () => view.container.querySelector('.miljoe-bg-summary')?.textContent
+  act(() => handlers.onEvent({ type: 'snapshot', cursor: 0, ...snapshot }))
+  if (when !== 'after') await act(async () => { release() })
+  expect(button()).toBeVisible()
+  act(() => handlers.onEvent({
+    type: 'job_finished', job_key: running.id, source: running.kilde, cursor: 1, session_id: '',
+    payload: { job: done, status: done.status, exit_code: done.exit_code },
+  }))
+  expect(button()).toBeNull()
+  expect(screen.getByText('1 failed')).toBeVisible()
+  const before = summary()
+  if (when === 'after') await act(async () => { release() })
+  if (when === 'slow jobs') await act(async () => { releaseJobs() })
+  expect(summary()).toBe(before)
+  expect(button()).toBeNull()
+  expect(stopJob).not.toHaveBeenCalled()
+})
+
+it('afviser ældre jobsvar og hændelser fra en lukket samtale, mens heartbeat tillader fallback', async () => {
+  const stale = { id: 'old', kilde: 'operator' as const, navn: 'Fra s1', kommando: 'build', status: 'running' }
+  const fresh = { ...stale, id: 'fresh', navn: 'Fra s2' }
+  let late!: () => void
+  let next!: () => void
+  vi.mocked(listJobs)
+    .mockReturnValueOnce(new Promise(resolve => { late = () => resolve({ jobs: [stale], bridge_ok: true }) }))
+    .mockReturnValueOnce(new Promise(resolve => { next = () => resolve({ jobs: [fresh], bridge_ok: true }) }))
+  const view = vis()
+  await waitFor(() => expect(listJobs).toHaveBeenCalledOnce())
+  view.rerender(panel({ sessionId: 's2' }))
+  await waitFor(() => expect(listJobs).toHaveBeenCalledTimes(2))
+  const [first, second] = vi.mocked(startJobsStream).mock.calls
+  if (!first || !second) throw new Error('Der mangler en jobstrøm for en af samtalerne')
+  act(() => second[1].onEvent({ type: 'heartbeat', cursor: 9 }))
+  await act(async () => { next() })
+  expect(screen.getByText('Fra s2')).toBeVisible()
+  await act(async () => {
+    late()
+    first[1].onEvent({ type: 'snapshot', cursor: 10, jobs: [stale], bridge_ok: true })
+  })
+  expect(screen.getByText('Fra s2')).toBeVisible()
+  expect(screen.queryByText('Fra s1')).toBeNull()
 })

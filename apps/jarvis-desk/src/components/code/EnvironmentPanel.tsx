@@ -411,51 +411,63 @@ export function EnvironmentPanel({
   }, [config?.apiBaseUrl, config?.authToken, kind, root, refreshKey])
 
   // Samme autoritative baggrundsdata som JobsPanel (jobs + agenter + rutiner + wakeups).
-  const hentBaggrund = useCallback(() => {
+  const opdaterBaggrund = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    setLiveJobs(emptyLiveJobs())
+    setAgenter([])
+    setRutiner([])
+    setWakeups([])
     if (!config) return
     let cancelled = false
-    void Promise.allSettled([
-      Promise.resolve().then(() => listJobs(config, true, sessionId)),
-      Promise.resolve().then(() => getKontraktOverblik(config, 'panel')),
-      Promise.resolve().then(() => listRoutines(config)),
-      Promise.resolve().then(() => apiFetch<SchedulingState>(config, '/api/scheduling/state')),
-    ]).then(([jobsRes, kontraktRes, rutineRes, schedRes]) => {
-      if (cancelled) return
-      if (jobsRes.status === 'fulfilled') {
-        setLiveJobs((old) => fromSnapshot(jobsRes.value, old.cursor, old))
-      }
-      if (kontraktRes.status === 'fulfilled') setAgenter(kontraktRes.value?.agents ?? [])
-      if (rutineRes.status === 'fulfilled') {
-        const allR = Array.isArray(rutineRes.value) ? rutineRes.value : []
-        setRutiner(allR.filter((r) => r.status === 'active' && (!sessionId || sessionFraRutine(r) === sessionId || r.trigger_kind === 'schedule' || r.trigger_kind === 'interval')))
-      }
-      if (schedRes.status === 'fulfilled') {
-        const pending = schedRes.value?.wakeups?.pending ?? []
-        setWakeups(sessionId ? pending.filter((w) => !w.session_id || w.session_id === sessionId) : pending)
-      }
-    })
-    return () => { cancelled = true }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config?.apiBaseUrl, config?.authToken, sessionId])
-
-  useEffect(() => {
-    const cancel = hentBaggrund()
+    let request = 0
+    let latestJobs = 0
+    let latestPanel = 0
+    const hentBaggrund = () => {
+      const current = ++request
+      // Et ældre HTTP-svar må ikke genåbne et job, som strømmen har afsluttet.
+      // Hent jobs uafhængigt af langsomme rutiner og andre paneler.
+      void Promise.resolve().then(() => listJobs(config, true, sessionId)).then((result) => {
+        if (cancelled || current <= latestJobs) return
+        latestJobs = current
+        setLiveJobs((old) => fromSnapshot(result, old.cursor, old))
+      }, () => { /* Behold sidste kendte status. */ })
+      void Promise.allSettled([
+        Promise.resolve().then(() => getKontraktOverblik(config, 'panel')),
+        Promise.resolve().then(() => listRoutines(config)),
+        Promise.resolve().then(() => apiFetch<SchedulingState>(config, '/api/scheduling/state')),
+      ]).then(([kontraktRes, rutineRes, schedRes]) => {
+        if (cancelled || current <= latestPanel) return
+        latestPanel = current
+        if (kontraktRes.status === 'fulfilled') setAgenter(kontraktRes.value?.agents ?? [])
+        if (rutineRes.status === 'fulfilled') {
+          const allR = Array.isArray(rutineRes.value) ? rutineRes.value : []
+          setRutiner(allR.filter((r) => r.status === 'active' && (!sessionId || sessionFraRutine(r) === sessionId || r.trigger_kind === 'schedule' || r.trigger_kind === 'interval')))
+        }
+        if (schedRes.status === 'fulfilled') {
+          const pending = schedRes.value?.wakeups?.pending ?? []
+          setWakeups(sessionId ? pending.filter((w) => !w.session_id || w.session_id === sessionId) : pending)
+        }
+      })
+    }
+    opdaterBaggrund.current = hentBaggrund
+    hentBaggrund()
     const id = window.setInterval(() => { if (!document.hidden) hentBaggrund() }, 8000)
-    return () => { cancel?.(); window.clearInterval(id) }
-  }, [hentBaggrund])
-
-  // Live jobstrøm. Pollingen ovenfor er nu kun et fald-tilbage-lag: når strømmen
-  // er forbundet, kommer hvert job-event med det samme i stedet for op til 8 s
-  // senere — og panelet viser præcis det samme som JobsPanel, fordi det ER den
-  // samme strøm og den samme reduktion.
-  useEffect(() => {
-    if (!config) return
     const stream = startJobsStream(config, {
       sessionId,
-      onEvent: (event) => setLiveJobs((old) => applyJobEvent(old, event)),
+      onEvent: (event) => {
+        if (cancelled || event.type === 'heartbeat') return
+        if (event.type === 'snapshot' || event.type.startsWith('job_')) latestJobs = request
+        setLiveJobs((old) => applyJobEvent(old, event))
+      },
       onError: () => { /* snapshot-pollingen dækker hullet */ },
     })
-    return () => stream.abort()
+    return () => {
+      cancelled = true
+      opdaterBaggrund.current = null
+      window.clearInterval(id)
+      stream.abort()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config?.apiBaseUrl, config?.authToken, sessionId])
 
   // Kilder fra samtalens evidens (bevares så kilde-inspectoren virker 100%).
@@ -766,7 +778,7 @@ export function EnvironmentPanel({
                         aria-label={`Pause ${rutineTitel(r)}`}
                         title="Sæt på pause"
                         onClick={() => {
-                          void routineAction(config, r.routine_id, 'pause').finally(() => hentBaggrund())
+                          void routineAction(config, r.routine_id, 'pause').finally(() => opdaterBaggrund.current?.())
                         }}
                       >
                         <CirclePause size={11} />
@@ -836,7 +848,7 @@ export function EnvironmentPanel({
                       disabled={busyId === item.id}
                       onClick={() => {
                         setBusyId(item.id)
-                        void item.onStop!().finally(() => { setBusyId(''); hentBaggrund() })
+                        void item.onStop!().finally(() => { setBusyId(''); opdaterBaggrund.current?.() })
                       }}
                     >
                       <Square size={8} fill="currentColor" strokeWidth={0} />

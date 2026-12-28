@@ -79,7 +79,7 @@ incident-livscyklus.
 | # | Spec-krav | Status | Bevis |
 |---|---|---|---|
 | 1 | «Send til Jarvis»-flade i Centralen (UI, kvittering, deep link, reply) | **Mangler** | Kun adapterens `publish`-API |
-| 2 | Dæmon-inventar: ejer, destination, meningsfuldt output, fejlsignal, kadence, forventet stilhed | **Mangler** | `_REGISTRY` har 68 dæmoner med module/kadence — intet ejer-/output-/fejlsignal-felt |
+| 2 | Dæmon-inventar: ejer, destination, meningsfuldt output, fejlsignal, kadence, forventet stilhed | **Delvist** | Ejer + destination findes nu på alle 18 levende (`_REGISTRY`, commit `20635cf9b`, eksponeret i `get_all_daemon_states()`). Stadig mangler: meningsfuldt output pr. dæmon, fejlsignal, forventet stilhed |
 | 3 | Supervisor-adapter for crash, timeout, manglende tick, stale worker | **Mangler** | Ingen supervisor-adapter i søgningen |
 | 4 | Kontrakttyper: `event_id`, `correlation_id`, `incident_key`, `reply_to`, causation | **Mangler** | `incident_key` = 0 filer; `publish` tager kun text/owner/session/importance |
 | 5 | Outbox med bounded retry, backoff+jitter, crash-safe replay, failed-delivery-kø | **Delvist** | `agent_result_outbox` + `failed_delivery`/`dead_letter` i 3 filer; ingen generel inbox-outbox |

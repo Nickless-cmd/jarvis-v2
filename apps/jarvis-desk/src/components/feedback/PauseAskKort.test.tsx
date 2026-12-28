@@ -88,3 +88,41 @@ it('gentager ikke et modstridende svar eller luk efter 409', async () => {
   expect(screen.queryByRole('alert')).toBeNull()
   expect(steerRun).toHaveBeenCalledTimes(1)
 })
+
+it.each([404, 410])('bevarer et sent svar lokalt efter HTTP %i uden at gensende', async statusCode => {
+  const id = 'deadline-' + statusCode
+  state.blocks = [question(id)]
+  const view = render(<PauseAskKort sessionId="s" />)
+  let expire!: () => void
+  vi.mocked(steerRun).mockReturnValueOnce(new Promise<void>((_, reject) => {
+    expire = () => reject({ statusCode })
+  }))
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Brug mit arkiv' } })
+  send()
+  state.status = 'done'
+  state.blocks = []
+  view.rerender(<PauseAskKort sessionId="s" />)
+  await act(async () => expire())
+  expect(screen.getByRole('alert')).toHaveTextContent('ikke bekræftet')
+  expect(screen.getByRole('textbox', { name: 'Svar uden kvittering' })).toHaveValue('Brug mit arkiv')
+  expect(screen.queryByText('Send svar')).toBeNull()
+  expect(steerRun).toHaveBeenCalledTimes(1)
+  expect(steerRun).toHaveBeenCalledWith(expect.anything(), 'run', 'Brug mit arkiv', 'ask:' + id)
+  view.rerender(<PauseAskKort sessionId="other" />)
+  expect(screen.queryByDisplayValue('Brug mit arkiv')).toBeNull()
+  state.status = 'working'
+  state.blocks = [question(id + '-next')]
+  view.rerender(<PauseAskKort sessionId="s" />)
+  expect(screen.getByRole('textbox')).toHaveValue('')
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('viser ingen kladde når krydset falder efter fristen', async () => {
+  state.blocks = [question('late-dismiss')]
+  vi.mocked(steerRun).mockRejectedValueOnce({ statusCode: 404 })
+  render(<PauseAskKort sessionId="s" />)
+  fireEvent.click(screen.getByRole('button', { name: 'luk' }))
+  await waitFor(() => expect(screen.queryByText('Hvor?')).toBeNull())
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(steerRun).toHaveBeenCalledTimes(1)
+})

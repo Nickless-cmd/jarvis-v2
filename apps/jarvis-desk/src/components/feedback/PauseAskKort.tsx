@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { PauseAndAskCard } from '../rich/PauseAndAskCard'
 import { useStreamForSession } from '../../hooks/useStreamForSession'
 import { useSettings } from '../../hooks/useSettings'
@@ -42,6 +42,23 @@ export function PauseAskKort({ sessionId, follow }: {
   const state = useSyncExternalStore(subscribe, () =>
     sending.has(key) ? 'sending' : failed.get(key) ?? 'ready')
 
+  // Et POST ved fristen kan afvises efter message_stop. Bevar kun
+  // brugerens ubekræftede tekst i dette view, aldrig i den fælles status.
+  const [late, setLate] = useState<{ session: string; run: string; id: string; answer: string } | null>(null)
+  const showLate = late && late.session === sessionId && (!run || run === late.run)
+    && (!id || id === late.id) && (!follow || follow.id === late.id)
+  useEffect(() => {
+    if (late && !showLate) setLate(null)
+  }, [late, showLate])
+
+  if (late && showLate) return <section className="pauseask">
+    <div role="alert">Turen er slut. Dit svar blev ikke bekræftet. Du kan kopiere det til chatten.</div>
+    <textarea className="pauseask-own" readOnly aria-label="Svar uden kvittering" value={late.answer} />
+    <div className="pauseask-actions">
+      <button type="button" className="pauseask-send" onClick={() => setLate(null)}>Luk</button>
+    </div>
+  </section>
+
   if (follow ? id !== follow.id || stream.status !== 'working' : local.turSessionId !== sessionId) return null
   if (!sessionId || !run || !id || !ask || !settings || erPauseLukket(key)
     || !['working', 'reconnecting', 'hung'].includes(stream.status)) return null
@@ -51,7 +68,7 @@ export function PauseAskKort({ sessionId, follow }: {
     <button type="button" onClick={() => { failed.delete(key); lukPause(key) }}>Luk</button>
   </div>
 
-  const submit = async (answer: string) => {
+  const submit = async (answer: string, dismiss = false) => {
     if (sending.has(key) || erPauseLukket(key) || stream.status !== 'working') return
     sending.add(key)
     failed.delete(key)
@@ -62,8 +79,10 @@ export function PauseAskKort({ sessionId, follow }: {
       lukPause(key)
     } catch (error) {
       const status = (error as { statusCode?: number } | null)?.statusCode
-      if (status === 404 || status === 410) lukPause(key)
-      else failed.set(key, status === 409 ? 'conflict' : 'failed')
+      if (status === 404 || status === 410) {
+        if (!dismiss) setLate({ session: sessionId, run, id, answer })
+        lukPause(key)
+      } else failed.set(key, status === 409 ? 'conflict' : 'failed')
     } finally {
       sending.delete(key)
       notify()
@@ -74,5 +93,5 @@ export function PauseAskKort({ sessionId, follow }: {
     pending={state === 'sending'} offline={stream.status !== 'working'}
     error={state === 'failed' ? 'Ingen kvittering. Tjek turen, før du sender igen.' : undefined}
     onAnswer={submit}
-    onLuk={() => void submit('Lukket uden svar — fortsæt som du vurderer bedst.')} />
+    onLuk={() => void submit('Lukket uden svar — fortsæt som du vurderer bedst.', true)} />
 }

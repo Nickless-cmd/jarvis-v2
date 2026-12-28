@@ -318,7 +318,7 @@
       ]
     },
     "agent_approval_audit": {
-      "digest": "26:a3:45:ef:02:dc:6d:c4:ac:38:79:5b:51:ed:1d:ea:a5:d3:3a:78:8b:6a:fe:7d:81:60:9e:4b:4f:73:b0:e9",
+      "digest": "34:6b:30:88:f6:06:fb:06:78:2a:15:3d:d5:88:1e:04:aa:5f:8e:52:86:d7:a2:09:70:86:9a:0f:bd:24:34:d2",
       "schema": {
         "columns": [
           {
@@ -370,7 +370,32 @@
             "hidden": 0
           }
         ],
-        "indexes": []
+        "indexes": [
+          {
+            "name": "idx_approval_audit_by_approval",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "approval_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "event",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_approval_audit_by_approval ON agent_approval_audit(approval_id, event)"
+          }
+        ]
       },
       "created_at_formats": []
     },

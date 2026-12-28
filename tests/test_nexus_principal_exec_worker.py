@@ -532,3 +532,34 @@ def test_runner_markerer_revision_drift(tmp_path, monkeypatch):
     worker._job_runner(str(job_dir))
     ex = json.loads((job_dir / "exit.json").read_text())
     assert ex["revision_drifted"] is True
+
+
+def test_start_afviser_naar_samlet_joblog_er_naaet(tmp_path, monkeypatch):
+    _repo(tmp_path, monkeypatch)
+    _fake_git(monkeypatch)
+    monkeypatch.setattr(worker.subprocess, "Popen", lambda *a, **k: _FakePopen())
+    monkeypatch.setattr(worker, "MAX_JOB_LOG_BYTES_PER_PRINCIPAL", 100)
+    jobs = tmp_path / "muse" / "jobs"
+    (jobs / "job-000000000001").mkdir(parents=True)
+    (jobs / "job-000000000001" / "stdout.log").write_bytes(b"x" * 60)
+    (jobs / "job-000000000001" / "stderr.log").write_bytes(b"y" * 60)
+    with pytest.raises(worker.WorkerError) as exc:
+        worker._start({"principal": "external:muse"}, {"argv": ["true"]})
+    assert exc.value.code == "JOB_LOG_LIMIT"
+
+
+def test_start_taeller_kun_principalens_egne_logfiler(tmp_path, monkeypatch):
+    _repo(tmp_path, monkeypatch)
+    _fake_git(monkeypatch)
+    monkeypatch.setattr(worker.subprocess, "Popen", lambda *a, **k: _FakePopen())
+    monkeypatch.setattr(worker, "MAX_JOB_LOG_BYTES_PER_PRINCIPAL", 100)
+    jobs = tmp_path / "muse" / "jobs"
+    (jobs / "job-000000000001").mkdir(parents=True)
+    (jobs / "job-000000000001" / "stdout.log").write_bytes(b"x" * 60)
+    # en anden principal og en ikke-job-mappe må ikke tælle med
+    (tmp_path / "gpt" / "jobs" / "job-000000000002").mkdir(parents=True)
+    (tmp_path / "gpt" / "jobs" / "job-000000000002" / "stdout.log").write_bytes(b"z" * 500)
+    (jobs / "not-a-job").mkdir()
+    (jobs / "not-a-job" / "stdout.log").write_bytes(b"q" * 500)
+    out = worker._start({"principal": "external:muse"}, {"argv": ["true"]})
+    assert out["status"] == "running"

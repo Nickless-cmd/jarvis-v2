@@ -50,6 +50,8 @@ DEFAULT_JOB_TIMEOUT_S = 1800
 MAX_JOB_TIMEOUT_S = 3600
 MAX_JOBS_PER_PRINCIPAL = 100
 MAX_JOB_LOG_BYTES = 2_000_000
+#: Samlet logdisk pr. principal på tværs af alle jobmapper (ikke pr. job).
+MAX_JOB_LOG_BYTES_PER_PRINCIPAL = 50_000_000
 
 WORK_ROOT = "/srv/nexus-work"
 RUNTIME_ROOT = "/home/bs/.jarvis-v2"
@@ -378,6 +380,22 @@ def _jobs_root(principal: str) -> Path:
     return Path(WORK_ROOT) / _work_name(principal) / "jobs"
 
 
+def _job_log_bytes(root: Path) -> int:
+    """Samlet logdisk (stdout.log + stderr.log) på tværs af principalens jobmapper."""
+    total = 0
+    if not root.is_dir():
+        return 0
+    for d in root.iterdir():
+        if not (d.is_dir() and _JOB_ID_RE.fullmatch(d.name)):
+            continue
+        for name in ("stdout.log", "stderr.log"):
+            try:
+                total += (d / name).stat().st_size
+            except OSError:  # logfilen findes ikke endnu — tæller nul
+                continue
+    return total
+
+
 def _job_dir(principal: str, job_id: str) -> Path:
     if not _JOB_ID_RE.fullmatch(job_id):
         raise WorkerError("INVALID_PARAMS", "ugyldigt job_id")
@@ -489,6 +507,11 @@ def _start(session: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         existing = sum(1 for p in root.iterdir() if p.is_dir() and _JOB_ID_RE.fullmatch(p.name))
         if existing >= MAX_JOBS_PER_PRINCIPAL:
             raise WorkerError("JOB_LIMIT", f"højst {MAX_JOBS_PER_PRINCIPAL} jobmapper pr. principal")
+        if _job_log_bytes(root) >= MAX_JOB_LOG_BYTES_PER_PRINCIPAL:
+            raise WorkerError(
+                "JOB_LOG_LIMIT",
+                f"samlet joblog pr. principal er nået ({MAX_JOB_LOG_BYTES_PER_PRINCIPAL} bytes)",
+            )
         job_id = f"job-{uuid.uuid4().hex[:12]}"
         job_dir = root / job_id
         job_dir.mkdir(parents=True, exist_ok=False)

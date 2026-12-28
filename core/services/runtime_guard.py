@@ -23,7 +23,7 @@ heartbeat kan pr. definition ikke rejse runtime når runtime er død. Den skal
 køre **udenfor**, som en systemd-timer. Alt nedenfor er derfor ren logik der
 kan kaldes fra en oneshot-service, ikke fra et heartbeat-tick.
 
-## Fire tilstande, ikke to
+## Tilstande under opstart og drift
 
 `aktiv` og `sund` er ikke det samme, og forskellen er farlig:
 
@@ -31,6 +31,7 @@ kan kaldes fra en oneshot-service, ikke fra et heartbeat-tick.
 |---|---|---|---|
 | active | svarer | sund | intet |
 | inactive | intet svar | død | **start** |
+| active | intet svar | ny hovedproces inden for opstartsfristen | **vent** |
 | active | intet svar | hængt proces | **restart** |
 | inactive | svarer | nogen ANDEN holder porten | **blind** — ingen handling |
 
@@ -85,6 +86,7 @@ import urllib.error
 import urllib.request
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from time import monotonic_ns
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -382,6 +384,10 @@ def laes_systemd_status(service: str = SERVICE) -> dict[str, Any]:
                 "-p", "NRestarts",
                 "-p", "ExecMainStatus",
                 "-p", "InvocationID",
+                "-p", "ActiveState",
+                "-p", "SubState",
+                "-p", "MainPID",
+                "-p", "ExecMainStartTimestampMonotonic",
             ],
             capture_output=True, text=True, timeout=10, check=False,
         )
@@ -401,12 +407,19 @@ def laes_systemd_status(service: str = SERVICE) -> dict[str, Any]:
         return ukendt
 
     result_raat = (felter.get("Result") or "").strip().lower()
-    return {
+    status = {
         "result": result_raat or "unknown",
         "n_restarts": _parse_int(felter.get("NRestarts")),
         "exec_main_status": _parse_int(felter.get("ExecMainStatus")),
         "invocation_id": (felter.get("InvocationID") or "").strip(),
     }
+    # Type=simple announces active before uvicorn starts listening. systemd
+    # reports microseconds on the same monotonic clock as monotonic_ns().
+    start_us = _parse_int(felter.get("ExecMainStartTimestampMonotonic"))
+    if (felter.get("ActiveState") == "active" and felter.get("SubState") == "running"
+            and (_parse_int(felter.get("MainPID")) or 0) > 0 and start_us is not None and start_us > 0):
+        status["age_us"] = monotonic_ns() // 1_000 - start_us
+    return status
 
 
 def _er_systemd_oom_entry(entry: dict[str, Any]) -> bool:
@@ -988,6 +1001,14 @@ def tjek_og_rejs(*, tør_handle: bool = True) -> dict[str, Any]:
             resultat.update(handling="vent", detalje="startup after memory restart")
             _log(f"sund=False efter memgenstart ({age:.0f}s) -> vent paa opstart")
             return resultat
+
+    age_us = sd_status.get("age_us", -1)
+    if handling == "restart" and 0 <= age_us < START_VENT_SEKUNDER * 1_000_000:
+        resultat.update(handling="vent", detalje=f"opstart ({age_us / 1_000_000:.1f}s)")
+        _log(f"aktiv={aktiv} sund={sund} {status_del} -> vent {resultat['detalje']}{oom_suffiks}")
+        if tør_handle and json.dumps(state, sort_keys=True) != state_foer:
+            _skriv_state(state)
+        return resultat
 
     # handling er 'start' eller 'restart' — nu gælder rate-limit.
     nu = _nu()

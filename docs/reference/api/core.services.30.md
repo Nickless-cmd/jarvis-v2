@@ -2,6 +2,111 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/repeated_requests.py`
+_Gentagne anmodninger → regel-forslag (lærings-sløjfe 2026-09-04, blok C)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_now` | `()` | — | [src](../../../core/services/repeated_requests.py#L60) |
+| function | `_stems` | `(text)` | Betydningsbærende ord, forkortet til deres første `_STEM_CHARS` tegn. | [src](../../../core/services/repeated_requests.py#L64) |
+| function | `normalize` | `(text)` | Anmodningens stammer, sorteret — noeglen en anmodning gemmes under. | [src](../../../core/services/repeated_requests.py#L80) |
+| function | `similarity` | `(a, b)` | Jaccard mellem to anmodningers stammer (0-1). | [src](../../../core/services/repeated_requests.py#L85) |
+| function | `ensure_table` | `(conn)` | — | [src](../../../core/services/repeated_requests.py#L93) |
+| function | `_row` | `(r)` | — | [src](../../../core/services/repeated_requests.py#L117) |
+| function | `_sessions` | `(raw)` | — | [src](../../../core/services/repeated_requests.py#L121) |
+| function | `note_request` | `(*, text, session_id=…, kind=…)` | Tæl én anmodning. Returnerer rækken plus ``matured`` når den nu er en regel-kandidat. | [src](../../../core/services/repeated_requests.py#L125) |
+| function | `build_question` | `(*, text, mention_count, session_count, kind)` | Det ene spørgsmål Bjørn får at se. Konkret, med tallet der udløste det. | [src](../../../core/services/repeated_requests.py#L209) |
+| function | `mark_asked` | `(request_id)` | — | [src](../../../core/services/repeated_requests.py#L224) |
+| function | `record_decision` | `(*, request_id, accepted)` | Bjørns svar. Ja → linjen skrives i `## Kerne` med begrundelse. | [src](../../../core/services/repeated_requests.py#L236) |
+| function | `surface_matured` | `(result, *, kind=…, session_id=…)` | Læg et modnet regel-forslag i den proaktive kø. Ét spørgsmål, én gang. | [src](../../../core/services/repeated_requests.py#L273) |
+| function | `note_and_surface` | `(*, text, session_id=…, kind=…)` | Tæl, og stil spørgsmålet hvis anmodningen netop modnede. Self-safe. | [src](../../../core/services/repeated_requests.py#L303) |
+| function | `counts` | `()` | — | [src](../../../core/services/repeated_requests.py#L315) |
+| function | `build_repeated_requests_surface` | `()` | — | [src](../../../core/services/repeated_requests.py#L325) |
+
+## `core/services/repetition_guard.py`
+_Gentagelses-vagt (5/11-2026) — fang "sagde det samme igen, intet er ændret"._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_fact_tokens` | `(text)` | Konkrete fakta i teksten: tal, filnavne, hashes (lowercased). | [src](../../../core/services/repetition_guard.py#L53) |
+| function | `_normaliser` | `(text)` | Tegnsætning væk, så «færdig.» og «færdig» ikke tæller som forskellige ord. | [src](../../../core/services/repetition_guard.py#L62) |
+| function | `is_repetition` | `(final_text, previous_texts, nudged_already=…, window=…, threshold=…, min_words=…)` | Gentagelse = svaret ligner et af de seneste svar + ingen ny information. | [src](../../../core/services/repetition_guard.py#L67) |
+| function | `previous_assistant_texts` | `(session_id, limit=…)` | Jarvis' seneste svar i sessionen, ældste først. Self-safe → [] ved fejl. | [src](../../../core/services/repetition_guard.py#L103) |
+| function | `should_nudge` | `(final_text, session_id)` | Produktions-indgangen: flag + sessionens seneste svar + is_repetition. | [src](../../../core/services/repetition_guard.py#L113) |
+| function | `repetition_guard_enabled` | `()` | Default TRUE. Env `JARVIS_REPETITION_GUARD` vinder; ellers runtime-state | [src](../../../core/services/repetition_guard.py#L119) |
+
+## `core/services/reply_decision.py`
+_Reply decision — Jarvis må vælge IKKE at svare._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ReplyDecision` | `` | Udfaldet af svar-beslutningen for én indkommende besked. | [src](../../../core/services/reply_decision.py#L89) |
+| class | `SvarKontekst` | `` | Det minimale, autoriserede billede af sessionens ventende tilstand. | [src](../../../core/services/reply_decision.py#L153) |
+| method | `SvarKontekst.ingen_ventende` | `(cls, session_id=…)` | Test-/nødkontekst: alle opslag lykkedes, intet venter. | [src](../../../core/services/reply_decision.py#L197) |
+| method | `SvarKontekst.veto_aarsag` | `(self)` | Første veto-begrundelse, eller ``None`` hvis intet venter. | [src](../../../core/services/reply_decision.py#L205) |
+| function | `reply_skip_enabled` | `()` | Settings-flag for skip-reply. Ved enhver fejl: slået fra (svar). | [src](../../../core/services/reply_decision.py#L233) |
+| function | `reaktion_er_tillaadt` | `(user_id)` | Må Jarvis kvittere med en reaktion for denne bruger? | [src](../../../core/services/reply_decision.py#L242) |
+| function | `decide_reply` | `(text, *, has_attachments=…, enabled=…, context=…)` | Afgør om en indkommende besked kræver et svar. ERSTATTER v1. | [src](../../../core/services/reply_decision.py#L271) |
+| function | `spring_er_garanteret` | `(reaktion, *, reaktioner_tillaadt, registreret)` | Må springet ske? Kun når stilheden efterlader et spor (Bjørn 10/12-2026). | [src](../../../core/services/reply_decision.py#L343) |
+| function | `_normalisér` | `(text)` | Små bogstaver, samlet whitespace, tegnsætning i slutningen væk. | [src](../../../core/services/reply_decision.py#L369) |
+| function | `_kun_emoji` | `(text)` | Returnér emojien hvis teksten kun er ét understøttet emoji, ellers None. | [src](../../../core/services/reply_decision.py#L375) |
+| function | `samle_svar_kontekst` | `(session_id, *, user_id=…, message_id=…)` | Samle sessionens ventende tilstand i ét billigt, afgrænset opslag. | [src](../../../core/services/reply_decision.py#L393) |
+| function | `_sidste_assistent_tur` | `(session_id, *, message_id)` | Den sidste assistent-tur før den indkommende besked: spørgsmål? | [src](../../../core/services/reply_decision.py#L565) |
+| function | `_toolraekke_er_pause_and_ask` | `(indhold)` | Er denne tool-række et pause_and_ask-resultat? | [src](../../../core/services/reply_decision.py#L685) |
+
+## `core/services/repo_change_coordination.py`
+_Koordination af samtidige aendringer i hovedrepoet._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `RepoBusy` | `` | En anden aktor holder skriveretten til arbejdstraeet. | [src](../../../core/services/repo_change_coordination.py#L63) |
+| method | `RepoBusy.__init__` | `(self, holder)` | — | [src](../../../core/services/repo_change_coordination.py#L66) |
+| class | `StaleBase` | `` | Grenen er baseret paa en HEAD der ikke laengere er den gaeldende. | [src](../../../core/services/repo_change_coordination.py#L75) |
+| method | `StaleBase.__init__` | `(self, *, base_commit, head, ahead, files_changed)` | — | [src](../../../core/services/repo_change_coordination.py#L78) |
+| function | `_now` | `()` | — | [src](../../../core/services/repo_change_coordination.py#L89) |
+| function | `_iso` | `(dt)` | — | [src](../../../core/services/repo_change_coordination.py#L93) |
+| function | `_pid_alive` | `(pid)` | Lever processen? En doed holders lease skal kunne overtages, ellers blokerer | [src](../../../core/services/repo_change_coordination.py#L97) |
+| function | `holder_identity` | `(actor)` | Hvem er «jeg» i denne lease? Aktørnavn + pid, saa en efterladt lease kan | [src](../../../core/services/repo_change_coordination.py#L118) |
+| function | `_read` | `()` | — | [src](../../../core/services/repo_change_coordination.py#L128) |
+| function | `_is_stale` | `(lease, *, now=…)` | Er leasen efterladt? Returnerer (stale, grund) saa afvisningen kan begrundes. | [src](../../../core/services/repo_change_coordination.py#L133) |
+| function | `acquire` | `(*, actor, intent, ttl_s=…, repo=…)` | Tag skriveretten til arbejdstraeet. | [src](../../../core/services/repo_change_coordination.py#L153) |
+| function | `release` | `(lease, *, actor=…)` | Frigiv KUN hvis det stadig er min lease. En aktor der frigiver en andens | [src](../../../core/services/repo_change_coordination.py#L185) |
+| function | `status` | `()` | Hvem holder skriveretten lige nu — eller hvem der efterlod den. | [src](../../../core/services/repo_change_coordination.py#L206) |
+| function | `_git` | `(repo, *args)` | — | [src](../../../core/services/repo_change_coordination.py#L222) |
+| function | `head_of` | `(repo)` | HEAD som sha, eller tom streng naar repoet ikke kan laeses. | [src](../../../core/services/repo_change_coordination.py#L229) |
+| function | `commits_ahead` | `(repo, *, base_commit, head)` | Hvor mange commits HEAD er foran basen. 0 = basen ER HEAD eller nyere. | [src](../../../core/services/repo_change_coordination.py#L238) |
+| function | `files_changed_between` | `(repo, *, base_commit, head)` | — | [src](../../../core/services/repo_change_coordination.py#L247) |
+| function | `check_base_current` | `(repo, *, base_commit)` | Er grenens base stadig den gaeldende HEAD? | [src](../../../core/services/repo_change_coordination.py#L252) |
+| function | `assert_base_current` | `(repo, *, base_commit)` | Som ``check_base_current``, men rejser ``StaleBase`` naar basen er bagud. | [src](../../../core/services/repo_change_coordination.py#L284) |
+| function | `tree_fingerprint` | `(repo)` | HEAD + de aendrede filer lige nu. Sammenlign to fingerprints for at se om | [src](../../../core/services/repo_change_coordination.py#L302) |
+| function | `detect_foreign_mutation` | `(repo, before, *, mine=…)` | Sammenlign to fingerprints og navngiv hvad der aendrede sig uden om ``mine``. | [src](../../../core/services/repo_change_coordination.py#L319) |
+
+## `core/services/repo_index.py`
+_Separat søgeindeks over repoets DOKUMENTATION — ikke kildekoden._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_model_tag` | `()` | — | [src](../../../core/services/repo_index.py#L77) |
+| function | `_embed_single` | `(text)` | — | [src](../../../core/services/repo_index.py#L82) |
+| function | `_embed_corpus` | `(texts)` | — | [src](../../../core/services/repo_index.py#L87) |
+| function | `_repo_root` | `()` | Repoets rod. Kan overstyres med JARVIS_REPO_ROOT (tests, worktrees). | [src](../../../core/services/repo_index.py#L112) |
+| function | `_index_path` | `()` | Global sti — dokumentationen er den samme for alle brugere. | [src](../../../core/services/repo_index.py#L120) |
+| function | `_is_excluded` | `(rel)` | — | [src](../../../core/services/repo_index.py#L125) |
+| function | `repo_files` | `(root=…)` | Alle dokumentationsfiler der skal indekseres, sorteret. | [src](../../../core/services/repo_index.py#L132) |
+| function | `_file_mtime` | `(path)` | — | [src](../../../core/services/repo_index.py#L158) |
+| function | `_chunk_files` | `(files, root)` | Læs + chunk. Kun fil-I/O — ingen embedding. | [src](../../../core/services/repo_index.py#L165) |
+| function | `_load_cached_vectors` | `(path)` | chunk-tekst → vektor fra eksisterende cache, til inkrementel reindeksering. | [src](../../../core/services/repo_index.py#L182) |
+| function | `build_index` | `(*, root=…, force=…)` | Byg indekset og skriv cachen. Blokerer indtil embeddings er færdige. | [src](../../../core/services/repo_index.py#L200) |
+| function | `_schedule_background_build` | `()` | Byg i baggrunden (fire-and-forget, kun én ad gangen). | [src](../../../core/services/repo_index.py#L276) |
+| function | `_load_or_build` | `()` | (chunks, embeddings, mtimes). Blokerer aldrig på en fuld embedding. | [src](../../../core/services/repo_index.py#L300) |
+| function | `_path_matches` | `(source, path_prefix)` | — | [src](../../../core/services/repo_index.py#L331) |
+| function | `_area_weight` | `(source)` | Vægt for en chunk-kilde. Første match vinder, mest specifikke først. | [src](../../../core/services/repo_index.py#L370) |
+| function | `_lexical_score` | `(query_terms, chunk)` | Andel af query-termer der optræder i chunk, sektion eller sti. | [src](../../../core/services/repo_index.py#L396) |
+| function | `search_repo` | `(query, *, limit=…, path_prefix=…)` | Semantisk søgning i repoets dokumentation. | [src](../../../core/services/repo_index.py#L404) |
+| function | `get_stats` | `()` | Indeksets tilstand uden at bygge noget. | [src](../../../core/services/repo_index.py#L474) |
+| function | `invalidate` | `()` | Slet cachen, så næste søgning genopbygger. | [src](../../../core/services/repo_index.py#L512) |
+| function | `_main` | `(argv=…)` | — | [src](../../../core/services/repo_index.py#L522) |
+
 ## `core/services/report_claim_guard.py`
 _Efterproev det et barn PAASTAAR — Fase 6._
 
@@ -411,83 +516,4 @@ _Owner-bound authenticated encryption for Routine content._
 | function | `open_sealed` | `(owner_user_id, blob)` | — | [src](../../../core/services/routine_crypto.py#L31) |
 | function | `_read_existing_owner_key` | `(owner_user_id, *, conn=…)` | Read an existing owner DEK strictly read-only; never creates keys or runs DDL. | [src](../../../core/services/routine_crypto.py#L37) |
 | function | `open_sealed_readonly` | `(owner_user_id, blob, *, conn=…, key=…)` | Decrypt sealed routine content using only an existing key; never creates keys. | [src](../../../core/services/routine_crypto.py#L87) |
-
-## `core/services/routine_delivery.py`
-_Fenced delivery outbox for Routine results._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `StaleDeliveryLease` | `` | A worker attempted to settle a delivery it no longer owns. | [src](../../../core/services/routine_delivery.py#L25) |
-| class | `DeliveryClaim` | `` | — | [src](../../../core/services/routine_delivery.py#L30) |
-| class | `DeliveryView` | `` | — | [src](../../../core/services/routine_delivery.py#L41) |
-| class | `_RepositoryView` | `` | — | [src](../../../core/services/routine_delivery.py#L52) |
-| method | `_RepositoryView.count_runs` | `(routine_id)` | — | [src](../../../core/services/routine_delivery.py#L54) |
-| function | `_push_owner` | `(claim)` | Giv ejeren et push naar resultatet ligger klar paa rutinens egen flade. | [src](../../../core/services/routine_delivery.py#L58) |
-| function | `_claim` | `(row)` | — | [src](../../../core/services/routine_delivery.py#L117) |
-| function | `_view` | `(row)` | — | [src](../../../core/services/routine_delivery.py#L129) |
-| class | `RoutineDeliveryService` | `` | — | [src](../../../core/services/routine_delivery.py#L142) |
-| method | `RoutineDeliveryService.__init__` | `(self, *, holder=…)` | — | [src](../../../core/services/routine_delivery.py#L143) |
-| method | `RoutineDeliveryService.claim_for_run` | `(self, run_id, holder)` | — | [src](../../../core/services/routine_delivery.py#L147) |
-| method | `RoutineDeliveryService.claim_next` | `(self)` | — | [src](../../../core/services/routine_delivery.py#L151) |
-| method | `RoutineDeliveryService.deliver_next` | `(self)` | Deliver one due item to its private Routine surface. | [src](../../../core/services/routine_delivery.py#L155) |
-| method | `RoutineDeliveryService.settle` | `(self, delivery_id, *, holder, outcome, next_attempt_at=…, receipt=…)` | — | [src](../../../core/services/routine_delivery.py#L190) |
-| method | `RoutineDeliveryService.record_terminal_failure` | `(self, *, run_id)` | Record no execution failure state; delivery owns its retry budget. | [src](../../../core/services/routine_delivery.py#L219) |
-
-## `core/services/routine_diagnostics.py`
-_Content-free operational failure projections for owner and Jarvis._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `OperationalFailure` | `` | — | [src](../../../core/services/routine_diagnostics.py#L11) |
-| function | `_opaque` | `(prefix, value)` | — | [src](../../../core/services/routine_diagnostics.py#L27) |
-| function | `_bounded_count` | `(value)` | — | [src](../../../core/services/routine_diagnostics.py#L32) |
-| function | `project_failure` | `(exc, metadata)` | — | [src](../../../core/services/routine_diagnostics.py#L39) |
-| function | `render_projection` | `(projection)` | — | [src](../../../core/services/routine_diagnostics.py#L62) |
-| function | `publish_failure` | `(projection)` | Publish the same fixed-schema projection to operational inbox and app chat. | [src](../../../core/services/routine_diagnostics.py#L72) |
-
-## `core/services/routine_dispatch.py`
-_Deterministic execution-path routing for queued Routine occurrences._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `RouteOutcome` | `` | — | [src](../../../core/services/routine_dispatch.py#L23) |
-| function | `_classification` | `(row)` | — | [src](../../../core/services/routine_dispatch.py#L29) |
-| function | `runtime_presence` | `(session_id)` | Return idle/busy/unknown from shared runtime truth and cooldown state. | [src](../../../core/services/routine_dispatch.py#L35) |
-| function | `_note_activation` | `(run_id, state, reason_code, context)` | — | [src](../../../core/services/routine_dispatch.py#L62) |
-| function | `_wait` | `(run_id, reason, *, state, reason_code, context=…)` | — | [src](../../../core/services/routine_dispatch.py#L75) |
-| function | `_context` | `(row, generation)` | — | [src](../../../core/services/routine_dispatch.py#L82) |
-| function | `_activation_state_for_reason` | `(reason)` | — | [src](../../../core/services/routine_dispatch.py#L88) |
-| function | `_route_system_owner` | `(runner, *, run_id, metadata, private, owner)` | — | [src](../../../core/services/routine_dispatch.py#L96) |
-| function | `_route_user_background` | `(runner, *, run_id, metadata, private, owner)` | Kør en user_private baggrundsrutine isoleret — samme adfærd som før rev3. | [src](../../../core/services/routine_dispatch.py#L139) |
-| function | `_register_booked_occurrence` | `(private, *, routine_id, auth)` | — | [src](../../../core/services/routine_dispatch.py#L183) |
-| function | `route_next` | `(runner, *, exclude=…)` | Route one occurrence via verified exact home or authorized system runner. | [src](../../../core/services/routine_dispatch.py#L245) |
-
-## `core/services/routine_identity.py`
-_Canonical, fail-closed identity resolution for Routine entry points._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `UnresolvedRoutinePrincipal` | `` | No active canonical account owns the supplied identity token. | [src](../../../core/services/routine_identity.py#L8) |
-| function | `resolve_principal` | `(raw_user_id, role_hint=…)` | Resolve a canonical user ID first, then an encrypted Discord mapping. | [src](../../../core/services/routine_identity.py#L12) |
-
-## `core/services/routine_identity_migration.py`
-_Explicit users.json -> canonical account cutover for Routine ownership._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `IdentitySourceChanged` | `` | The source registry changed since the reviewed dry-run. | [src](../../../core/services/routine_identity_migration.py#L25) |
-| class | `IdentityMigrationConflict` | `` | At least one legacy identity cannot be linked without guessing. | [src](../../../core/services/routine_identity_migration.py#L29) |
-| class | `IdentityCutoverItem` | `` | — | [src](../../../core/services/routine_identity_migration.py#L34) |
-| class | `IdentityCutoverReport` | `` | — | [src](../../../core/services/routine_identity_migration.py#L44) |
-| method | `IdentityCutoverReport.create_count` | `(self)` | — | [src](../../../core/services/routine_identity_migration.py#L49) |
-| method | `IdentityCutoverReport.linked_count` | `(self)` | — | [src](../../../core/services/routine_identity_migration.py#L53) |
-| method | `IdentityCutoverReport.conflict_count` | `(self)` | — | [src](../../../core/services/routine_identity_migration.py#L57) |
-| class | `IdentityCutoverResult` | `` | — | [src](../../../core/services/routine_identity_migration.py#L62) |
-| function | `_canonical_id` | `(discord_id)` | — | [src](../../../core/services/routine_identity_migration.py#L67) |
-| function | `_fingerprint` | `(discord_id)` | — | [src](../../../core/services/routine_identity_migration.py#L73) |
-| function | `_source_payload` | `()` | — | [src](../../../core/services/routine_identity_migration.py#L77) |
-| function | `_watermark` | `(source)` | — | [src](../../../core/services/routine_identity_migration.py#L89) |
-| function | `_expected_target_matches` | `(external_id, row)` | Verify our deterministic target without treating its ID as proof. | [src](../../../core/services/routine_identity_migration.py#L106) |
-| function | `plan_legacy_identity_cutover` | `()` | — | [src](../../../core/services/routine_identity_migration.py#L124) |
-| function | `apply_legacy_identity_cutover` | `(*, expected_watermark)` | — | [src](../../../core/services/routine_identity_migration.py#L165) |
 

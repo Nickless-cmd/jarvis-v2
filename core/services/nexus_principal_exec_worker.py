@@ -380,7 +380,21 @@ def _job_meta(job_dir: Path) -> dict[str, Any]:
         raise WorkerError("JOB_UNREADABLE", str(exc)) from exc
 
 
+def _truncated_marker(job_dir: Path) -> Path:
+    return job_dir / "output_truncated.flag"
+
+
+def _mark_truncated(job_dir: Path) -> None:
+    """Sæt en synlig markør mens jobbet lever — exit.json findes først ved afslutning."""
+    try:
+        _truncated_marker(job_dir).write_text("1", encoding="utf-8")
+    except OSError:  # manglende skriveret må ikke dræbe pumpen; exit.json bærer flaget ved afslutning
+        return
+
+
 def _output_truncated(job_dir: Path) -> bool:
+    if _truncated_marker(job_dir).is_file():
+        return True
     try:
         ex = json.loads((job_dir / "exit.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):  # ingen exit.json endnu eller ulæselig — ikke klippet
@@ -413,6 +427,7 @@ def _job_status(job_dir: Path, meta: dict[str, Any]) -> dict[str, Any]:
         "started_at": meta.get("started_at"),
         "pid": pid,
         "timeout_s": meta.get("timeout_s"),
+        "output_truncated": _output_truncated(job_dir),
     }
 
 
@@ -556,6 +571,7 @@ def _cancel(session: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
                 "finished_at": datetime.now(UTC).isoformat(),
                 "timed_out": False,
                 "cancelled": True,
+                "output_truncated": _output_truncated(job_dir),
             }), encoding="utf-8")
         except OSError as exc:
             raise WorkerError("CANCEL_FAILED", str(exc)) from exc
@@ -607,8 +623,10 @@ def _pump(stream: Any, dst_path: Path, truncated: dict[str, bool]) -> None:
                     dst.flush()
                     if len(chunk) > room:
                         truncated["flag"] = True
+                        _mark_truncated(dst_path.parent)
                 else:
                     truncated["flag"] = True
+                    _mark_truncated(dst_path.parent)
     finally:
         stream.close()
 

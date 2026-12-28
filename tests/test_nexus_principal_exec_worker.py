@@ -341,6 +341,41 @@ def test_pump_haandhaever_loftet_under_koersel(tmp_path, monkeypatch):
     worker._pump(io.BytesIO(b"x" * 100), dst, truncated)
     assert dst.read_bytes() == b"x" * 8
     assert truncated["flag"] is True
+    assert worker._truncated_marker(tmp_path).is_file()
+
+
+def test_pump_skriver_markør_og_output_flagger_under_koersel(tmp_path, monkeypatch):
+    """output_truncated er True mens jobbet kører — ikke først når exit.json findes."""
+    monkeypatch.setattr(worker, "MAX_JOB_LOG_BYTES", 8)
+    out = _fake_start(tmp_path, monkeypatch)
+    job_dir = tmp_path / "muse" / "jobs" / out["job_id"]
+    truncated = {"flag": False}
+    worker._pump(io.BytesIO(b"x" * 100), job_dir / "stdout.log", truncated)
+    assert worker._truncated_marker(job_dir).is_file()
+    o = worker._output({"principal": "external:muse"}, {"job_id": out["job_id"]})
+    assert o["output_truncated"] is True
+    st = worker._status({"principal": "external:muse"}, {"job_id": out["job_id"]})
+    assert st["output_truncated"] is True
+
+
+def test_cancel_efter_cap_baerer_trunkeret_flag(tmp_path, monkeypatch):
+    """En cancel efter loftet må ikke skrive en syntetisk exit.json der skjuler afkortningen."""
+    monkeypatch.setattr(worker, "MAX_JOB_LOG_BYTES", 8)
+    out = _fake_start(tmp_path, monkeypatch)
+    job_dir = tmp_path / "muse" / "jobs" / out["job_id"]
+    worker._pump(io.BytesIO(b"x" * 100), job_dir / "stdout.log", {"flag": False})
+    monkeypatch.setattr(worker.os, "killpg", lambda pid, sig: None)
+    clock = {"t": 0.0}
+
+    def _mono():
+        clock["t"] += 1.0
+        return clock["t"]
+
+    monkeypatch.setattr(worker.time, "monotonic", _mono)
+    res = worker._cancel({"principal": "external:muse"}, {"job_id": out["job_id"]})
+    assert res["status"] == "cancelled"
+    ex = json.loads((job_dir / "exit.json").read_text())
+    assert ex["output_truncated"] is True
 
 
 def test_job_runner_haandhaever_loft_og_markerer_trunkeret(tmp_path, monkeypatch):

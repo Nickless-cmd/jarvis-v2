@@ -11,7 +11,11 @@ from __future__ import annotations
 from core.identity.workspace_context import reset_context, set_context
 from core.runtime.db import connect, session_summary_insert
 from core.tools.tool_scoping import reset_tool_scope, set_tool_scope
-from core.services.chat_sessions import append_chat_message, create_chat_session
+from core.services.chat_sessions import (
+    append_chat_message,
+    create_chat_session,
+    set_session_flags,
+)
 from core.services.continuity import build_conversation_continuity
 
 MICHELLE = "1313522677369143429"
@@ -129,3 +133,22 @@ def test_resume_uden_kendt_samtale_vises_ikke(isolated_runtime) -> None:
     _resume("chat-findes-ikke", "Forældreløst resumé")
 
     assert _som_michelle("chat", limit=3) is None
+
+
+def test_nyeste_titel_vinder_over_fastgjorte_gamle(isolated_runtime) -> None:
+    """Listen sorterer fastgjorte FOERST (sidebar-raekkefoelge). «seneste foerst»
+    skal vaere tid, ikke fastgoerelse: tre gamle fastgjorte maa ikke fortraenge
+    den nyeste samtale (Codex-review paa PR 59)."""
+    for i in range(3):
+        sid = _samtale(f"Fastgjort {i}", MICHELLE)
+        set_session_flags(sid, pinned=True)
+    _samtale("Nyeste samtale", MICHELLE)
+
+    blok = _som_michelle("chat", limit=3)
+
+    assert blok is not None
+    assert blok.splitlines()[0] == "## Tidligere samtaler (seneste først)"
+    titler = [ln for ln in blok.splitlines() if ln.startswith("- **")]
+    assert [t.split("**")[1] for t in titler] == [
+        "Nyeste samtale", "Fastgjort 2", "Fastgjort 1",
+    ]

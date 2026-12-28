@@ -530,7 +530,13 @@ def build_conversation_continuity(*, limit: int = 3) -> str | None:
         from core.services.user_scope import scope_uid
         _uid = scope_uid()
         if _uid:
-            sessions = list(_lcs(user_id=_uid, kind=kind) or [])[:limit]
+            # Listen er sorteret som sidebaren (fastgjorte foerst). Overskriften
+            # lover «seneste foerst», saa sorter paa tid FOER limit skaerer.
+            sessions = sorted(
+                _lcs(user_id=_uid, kind=kind) or [],
+                key=lambda r: str(r.get("updated_at") or ""),
+                reverse=True,
+            )[:limit]
         if sessions:
             for s in sessions:
                 sid = str(s.get("id") or s.get("session_id") or "")

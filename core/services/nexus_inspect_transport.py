@@ -37,7 +37,10 @@ def make_ssh_worker(
 
     def worker(session: dict[str, Any], operation: str, params: dict[str, Any]) -> dict[str, Any]:
         payload = {
-            "session": {"workspace_root": str(session.get("workspace_root") or "")},
+            "session": {
+                "workspace_root": str(session.get("workspace_root") or ""),
+                "principal": str(session.get("principal") or ""),
+            },
             "params": dict(params or {}),
         }
         cmd = [

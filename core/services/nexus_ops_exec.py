@@ -29,7 +29,7 @@ _WORKER = None
 def _worker():
     global _WORKER
     if _WORKER is None:
-        _WORKER = transport.make_exec_worker()
+        _WORKER = transport.make_principal_worker()
     return _WORKER
 
 

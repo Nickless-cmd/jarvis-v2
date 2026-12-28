@@ -587,7 +587,9 @@ _SSH-transport mellem gatewayen (CT105) og exec-workeren på Nexus._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `make_exec_worker` | `(*, host=…, user=…, remote_script=…, python=…, timeout_s=…)` | Returnér en gateway-worker der kalder exec-workeren på Nexus over SSH. | [src](../../../core/services/nexus_exec_transport.py#L22) |
+| function | `_uses_shared_worker` | `(principal)` | — | [src](../../../core/services/nexus_exec_transport.py#L40) |
+| function | `make_exec_worker` | `(*, host=…, user=…, remote_script=…, python=…, timeout_s=…)` | Returnér en gateway-worker der kalder exec-workeren på Nexus over SSH. | [src](../../../core/services/nexus_exec_transport.py#L44) |
+| function | `make_principal_worker` | `(*, host=…, python=…, timeout_s=…)` | Returnér en worker der vælger bs- eller muse-workeren ud fra sessionens principal. | [src](../../../core/services/nexus_exec_transport.py#L62) |
 
 ## `core/services/nexus_exec_worker.py`
 _Exec-worker til Nexus — kører én kommando i en bubblewrap-sandkasse._

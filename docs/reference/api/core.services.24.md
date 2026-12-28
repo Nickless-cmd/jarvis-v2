@@ -655,6 +655,17 @@ _Persistent comment store for Nexus side tasks (table `nexus_task_comments`)._
 | function | `count_comments` | `(side_task_id)` | How many comments a task carries — used for the list projection. | [src](../../../core/services/nexus_task_comment_store.py#L217) |
 | function | `page_comments` | `(side_task_id, *, limit, order, cursor=…)` | Read a bounded stable-key page and count from one SQLite snapshot. | [src](../../../core/services/nexus_task_comment_store.py#L230) |
 
+## `core/services/nexus_worker_audit.py`
+_Append-only audit receiver for Nexus worker access (fase 1)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `AuditWriteError` | `` | Fail-closed: audit kunne ikke skrives, og adgang skal afvises. | [src](../../../core/services/nexus_worker_audit.py#L37) |
+| function | `_audit_dir` | `()` | Resolvér state-roden ved kald, så JARVIS_STATE_DIR i tests virker. | [src](../../../core/services/nexus_worker_audit.py#L41) |
+| function | `audit_path` | `()` | — | [src](../../../core/services/nexus_worker_audit.py#L48) |
+| function | `_validate` | `(event)` | — | [src](../../../core/services/nexus_worker_audit.py#L52) |
+| function | `append_event` | `(event)` | Skriv én audit-linje og fsync. Enhver fejl rejser AuditWriteError. | [src](../../../core/services/nexus_worker_audit.py#L77) |
+
 ## `core/services/non_visible_fallback.py`
 _Non-visible (autonomous) LLM fallback chain._
 
@@ -834,11 +845,4 @@ _Hvor notifikationer foedes (spec 2026-09-21)._
 | function | `paa_forslag` | `(forslag, *, user_id)` | Én raekke pr. ventende forslag. `ref` = proposal_id, saa `opret()` | [src](../../../core/services/notifikations_emittere.py#L201) |
 | function | `afstem_forslag` | `(user_id)` | Laeg raekker for ALLE ventende forslag der mangler. Returnerer antal | [src](../../../core/services/notifikations_emittere.py#L222) |
 | function | `afstem_godkendelser` | `(user_id)` | Laeg raekker for ALLE ventende godkendelser der mangler. Returnerer | [src](../../../core/services/notifikations_emittere.py#L257) |
-
-## `core/services/notifikations_opstart.py`
-_Det notifikations-feeden skal have gjort ved hver opstart (spec 2026-09-21)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `koer_ved_opstart` | `()` | — | [src](../../../core/services/notifikations_opstart.py#L13) |
 

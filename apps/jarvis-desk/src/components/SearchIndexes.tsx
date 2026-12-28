@@ -3,12 +3,12 @@ import { SideOpgaveDetalje } from './code/SideOpgaveDetalje'
 import { LibrarySources } from './LibrarySources'
 import { ArrowLeft, ChevronRight, FileCode2, Images, ListChecks } from 'lucide-react'
 import type { ApiConfig } from '../lib/api'
-import { hentArtefakter, laesKodeMappe, type Artefakt } from '../lib/artefakter'
+import { hentArtefakter, laesKodeMappe, type Artefakt, type MappeValg } from '../lib/artefakter'
 import { getAlleSideTasks, type SideTask } from '../lib/sideTasksApi'
 
 export interface IndexActions {
   close?: () => void
-  artifact: (target: { root: string; path: string }) => void
+  artifact: (target: MappeValg & { path: string }) => void
   gallery: () => void
   session: (id: string) => void
   sessionIds: Set<string>
@@ -97,7 +97,7 @@ export function SearchIndexes({ page, config, query, actions }: {
         <span className="search-hit-snippet">{t.tldr || t.side_task_id}</span>
       </button>)}
       {fileHits?.map(f => <button type="button" key={f.path} className="search-hit"
-        onClick={() => actions.artifact({ root: folder.root, path: f.path })}>
+        onClick={() => actions.artifact({ ...folder, path: f.path })}>
         <span className="search-hit-title"><FileCode2 size={14} /> {f.rel}</span>
         {f.session_title && <span className="search-hit-snippet">{f.session_title}</span>}
       </button>)}

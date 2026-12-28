@@ -477,7 +477,7 @@ function Shell({
           {surface === 'nexus' && <Suspense fallback={<p role="status">Åbner Nexus…</p>}><NexusView config={cfg} currentUserId={currentUserId} /></Suspense>}
           {surface === 'memory' && <MemoryView role={role} />}
           {surface === 'gallery' && <ImageGalleryView onOpenSession={openSession} onOpenChat={() => setSurface('chat')} />}
-          {surface === 'artifacts' && <ArtifactsView target={history.entry?.artifact} />}
+          {surface === 'artifacts' && <ArtifactsView target={history.entry?.artifact} onNavigate={history.openArtifact} />}
           {surface === 'scheduling' && <SchedulingView role={role} />}
           {surface === 'routines' && <RoutinesView
             config={cfg!}

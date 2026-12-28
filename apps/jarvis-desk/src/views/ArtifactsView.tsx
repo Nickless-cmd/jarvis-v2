@@ -5,7 +5,7 @@ import { ArtifactNavigation } from '../contexts/ArtifactNavigation'
 import { useSettings } from '../hooks/useSettings'
 import { useSessions } from '../hooks/useSessions'
 import { downloadBlob, getFile } from '../lib/api'
-import { hentArtefakter, laesKodeMappe, type Artefakt, type ArtefaktListe } from '../lib/artefakter'
+import { hentArtefakter, laesKodeMappe, type Artefakt, type ArtefaktListe, type ArtifactLocation } from '../lib/artefakter'
 import { mappeNavn } from '../lib/arbejdsmapper'
 import { formatRelativeTime } from '../lib/formatTime'
 import { CodeBlock } from '../components/rich/CodeBlock'
@@ -23,10 +23,11 @@ import { MarkdownRenderer } from '../components/rich/MarkdownRenderer'
  * Filen vises i visningen selv og ikke i inspektør-panelet. Panelet henter kun
  * fra server-roden `repo`; artefakter kan ligge i en mappe på din maskine.
  */
-export function ArtifactsView({ onOpenCode, onOpenSession, target }: {
+export function ArtifactsView({ onOpenCode, onOpenSession, target, onNavigate }: {
   onOpenCode?: () => void
   onOpenSession?: (id: string) => void
-  target?: { root: string; path: string }
+  target?: ArtifactLocation
+  onNavigate?: (location: ArtifactLocation) => void
 }) {
   const { settings } = useSettings()
   const { select } = useSessions()
@@ -52,7 +53,8 @@ export function ArtifactsView({ onOpenCode, onOpenSession, target }: {
 
   function backToList() {
     returnTo.current = selectedRow.current ?? filter.current
-    setValgt(null)
+    if (onNavigate) onNavigate({ ...mappe, filter: søg })
+    else setValgt(null)
   }
 
   useLayoutEffect(() => {
@@ -81,15 +83,20 @@ export function ArtifactsView({ onOpenCode, onOpenSession, target }: {
     return () => { levende = false }
   }, [base, token, mappe.root])
 
+  // A slow index response must not erase text typed after navigation.
+  const sameFolder = target?.root === mappe.root && (!target.kind || target.kind === mappe.kind)
+  useLayoutEffect(() => {
+    setSøg(sameFolder ? target?.filter ?? '' : '')
+  }, [target, sameFolder])
+
   // Only open a file from the current workspace index, never a path from
   // navigation alone. A stale hit must not open another folder's namesake.
-  useEffect(() => {
-    if (!target || !liste?.ok) return
-    const match = target.root === mappe.root && liste.artifacts.find(a => a.path === target.path)
+  useLayoutEffect(() => {
+    if (!liste?.ok) return
+    const match = sameFolder && target?.path && liste.artifacts.find(a => a.path === target.path)
     setValgt(match || null)
-    setMissing(!match)
-    setSøg('')
-  }, [target, liste, mappe.root])
+    setMissing(Boolean(target?.path && !match))
+  }, [target, liste, sameFolder])
 
   // Filen hentes som den står NU — ikke som Jarvis efterlod den. Står der
   // noget andet end hans sidste ændring, er det den sandhed man skal se.
@@ -156,7 +163,10 @@ export function ArtifactsView({ onOpenCode, onOpenSession, target }: {
                 ref={valgt === a ? selectedRow : undefined}
                 aria-current={valgt === a ? true : undefined}
                 className={`artefakt-raekke${valgt?.path === a.path ? ' er-valgt' : ''}`}
-                onClick={() => { setMissing(false); setValgt(a) }}
+                onClick={() => {
+                  if (onNavigate) onNavigate({ ...mappe, path: a.path, filter: søg })
+                  else { setMissing(false); setValgt(a) }
+                }}
                 title={a.path}
               >
                 <FileCode2 size={14} className="artefakt-ikon" />

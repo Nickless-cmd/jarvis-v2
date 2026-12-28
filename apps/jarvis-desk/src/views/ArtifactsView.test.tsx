@@ -1,3 +1,6 @@
+import { useState } from 'react'
+import { useDeskHistory } from '../hooks/useDeskHistory'
+import type { Surface } from '../components/shell/Sidebar'
 /**
  * Artefakt-fladen (Bjørn 18/9-2026). Formerne i fixturerne er dem serveren
  * FAKTISK sender — kørt mod CT105's data før testen blev skrevet.
@@ -19,6 +22,25 @@ vi.mock('../hooks/useSettings', () => ({ useSettings: () => ({ settings: { apiBa
 vi.mock('../hooks/useSessions', () => ({ useSessions: () => ({ select }) }))
 
 import { ArtifactsView } from './ArtifactsView'
+
+const cfg = { apiBaseUrl: 'http://x', authToken: 't' }
+
+function Journey({ owner = 'first' }: { owner?: string }) {
+  const [surface, navigate] = useState<Surface>('artifacts')
+  const [session, switchSession] = useState('chat-a')
+  const history = useDeskHistory(cfg, owner, surface, session, switchSession, navigate)
+  return <>
+    <button disabled={!history.back} onClick={history.back}>Tilbage</button>
+    <button disabled={!history.forward} onClick={history.forward}>Frem</button>
+    <ArtifactNavigation.Provider value={{
+      openOrigin: () => false, openFile: file => history.openCodeFile(file, 'code-a'),
+    }}>
+      {surface === 'artifacts'
+        ? <ArtifactsView key={owner} target={history.entry?.artifact} onNavigate={history.openArtifact} />
+        : <output>{session}/{history.entry?.file?.rel}</output>}
+    </ArtifactNavigation.Provider>
+  </>
+}
 
 const ROD = '/media/projects/jarvis-v2'
 const artefakt = (rel: string, over: Record<string, unknown> = {}) => ({
@@ -78,6 +100,54 @@ describe('artefakt-fladen', () => {
     fireEvent.keyDown(title, { key: 'Escape' })
     expect(screen.getByTitle(ROD + '/README.md')).toHaveFocus()
     expect(screen.queryByText(/Filen kunne ikke hentes/)).toBeNull()
+  })
+
+  it('genskaber fil, filter og fokus efter Code og holder listens plads i historikken', async () => {
+    render(<Journey />)
+    const filter = screen.getByLabelText('Filtrér artefakter')
+    fireEvent.change(filter, { target: { value: 'daemon' } })
+    fireEvent.click(await screen.findByText('decision_review_daemon.py'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Åbn i Code' }))
+    expect(screen.getByText('code-a/core/services/decision_review_daemon.py')).toBeVisible()
+    fireEvent.click(screen.getByText('Tilbage'))
+    expect(await screen.findByRole('heading', { name: 'core/services/decision_review_daemon.py' })).toHaveFocus()
+    expect(screen.getByLabelText('Filtrér artefakter')).toHaveValue('daemon')
+    fireEvent.click(screen.getByText('Tilbage'))
+    expect(screen.queryByRole('heading')).toBeNull()
+    expect(screen.getByLabelText('Filtrér artefakter')).toHaveValue('daemon')
+    expect(screen.getByText('Tilbage')).toBeDisabled()
+    fireEvent.click(screen.getByText('Frem'))
+    expect(await screen.findByRole('heading', { name: 'core/services/decision_review_daemon.py' })).toHaveFocus()
+    fireEvent.click(screen.getByText('Frem'))
+    expect(screen.getByText('code-a/core/services/decision_review_daemon.py')).toBeVisible()
+  })
+
+  it('holder manuel navigation, luk og nyt valg adskilt og rydder historik ved ejerskift', async () => {
+    const view = render(<Journey />)
+    const readme = await screen.findByTitle(ROD + '/README.md')
+    fireEvent.click(readme)
+    fireEvent.click(readme)
+    fireEvent.click(screen.getByTitle(ROD + '/core/services/decision_review_daemon.py'))
+    fireEvent.click(screen.getByText('Tilbage'))
+    expect(screen.getByRole('heading', { name: 'README.md' })).toHaveFocus()
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(readme).toHaveFocus()
+    expect(screen.getByText('Frem')).toBeDisabled()
+    fireEvent.click(screen.getByText('Tilbage'))
+    expect(screen.getByRole('heading', { name: 'README.md' })).toHaveFocus()
+    fireEvent.click(screen.getByText('Tilbage'))
+    expect(screen.getByText('Tilbage')).toBeDisabled()
+    view.rerender(<Journey owner="second" />)
+    await screen.findByText('README.md')
+    expect(screen.getByText('Frem')).toBeDisabled()
+    expect(screen.queryByRole('heading')).toBeNull()
+  })
+
+  it('afviser et gemt træf på en anden vært med ens rod og sti', async () => {
+    render(<ArtifactsView target={{ root: ROD, kind: 'container', path: ROD + '/README.md', filter: 'gammel' }} />)
+    expect(await screen.findByRole('status')).toHaveTextContent('ikke længere')
+    expect(screen.getByLabelText('Filtrér artefakter')).toHaveValue('')
+    expect(getFile).not.toHaveBeenCalled()
   })
 
   it('henter for den mappe code står i', async () => {

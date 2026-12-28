@@ -49,6 +49,15 @@ export async function hentArtefakter(config: ApiConfig, root: string): Promise<A
 
 export type MappeValg = { root: string; kind: 'container' | 'workstation' }
 
+// Only identifiers and the current list filter belong in in-memory navigation.
+// A location without a path denotes the list. Re-resolve every file in its index.
+export interface ArtifactLocation {
+  root: string
+  kind?: MappeValg['kind']
+  path?: string
+  filter?: string
+}
+
 /**
  * Den mappe code mode står i lige nu.
  *

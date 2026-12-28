@@ -44,6 +44,19 @@ def run_streaming(
         bufsize=0,
         start_new_session=(os.name != "nt"),
     )
+    from core.services.tool_execution_trace import observe_bash_execution
+
+    with observe_bash_execution(process):
+        return _collect(process, started, timeout_s, on_output, isolated)
+
+
+def _collect(
+    process: subprocess.Popen,
+    started: float,
+    timeout_s: float,
+    on_output: Callable[[str, str], None] | None,
+    isolated: bool,
+) -> StreamingProcessResult:
     collected: dict[str, list[bytes]] = {"stdout": [], "stderr": []}
     first_output: list[float | None] = [None]
     timing_lock = threading.Lock()

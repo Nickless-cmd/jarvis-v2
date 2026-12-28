@@ -462,6 +462,7 @@ _One-shot subprocess execution with best-effort incremental output._
 |---|---|---|---|---|
 | class | `StreamingProcessResult` | `` | — | [src](../../../core/tools/streaming_subprocess.py#L19) |
 | function | `run_streaming` | `(argv, *, cwd, timeout_s, on_output)` | — | [src](../../../core/tools/streaming_subprocess.py#L28) |
+| function | `_collect` | `(process, started, timeout_s, on_output, isolated)` | — | [src](../../../core/tools/streaming_subprocess.py#L53) |
 
 ## `core/tools/stripe_tools.py`
 _Stripe integration tools — balance, transactions, and Issuing virtual cards._

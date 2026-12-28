@@ -29,13 +29,17 @@ def park_uncertain_effects(conn, run_id: str, *, now: str | None = None) -> bool
     if not str(run_id or "").strip() or not has_uncertain_effects(conn, run_id):
         return False
     stamp = now or datetime.now(UTC).isoformat()
-    conn.execute(
+    changed = conn.execute(
         "UPDATE routine_tool_effects SET status='outcome_unknown',finished_at=COALESCE(finished_at,?) "
         "WHERE run_id=? AND status='dispatching'", (stamp, run_id),
     )
+    # A periodic check of the same evidence is not progress. Still refresh
+    # when another dispatch has become uncertain since the previous check.
     conn.execute(
         "UPDATE routine_runs SET diagnostic_code='tool_outcome_unknown',updated_at=? "
-        "WHERE run_id=? AND status='running'", (stamp, run_id),
+        "WHERE run_id=? AND status='running' "
+        "AND (? OR diagnostic_code IS NOT 'tool_outcome_unknown')",
+        (stamp, run_id, changed.rowcount > 0),
     )
     return True
 

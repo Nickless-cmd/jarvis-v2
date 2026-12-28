@@ -276,3 +276,40 @@ def test_desk_code_container_session_to_real_repo(visible, monkeypatch):
     script = f"inspect(parseInt((await tools.bash_read({{op:'bytes',path:'{path}'}})).text))"
     result = run_code({"code": script, "description": "Count source bytes"}, dispatch_ctx=ctx)
     assert result["status"] == "ok" and result["inspected"] == [path.stat().st_size], result
+
+
+@pytest.mark.parametrize("mode,peak", [("on", 2), ("off", 1)])
+def test_run_code_records_real_bash_concurrency(visible, monkeypatch, mode, peak):
+    """Slow down the two real commands after the gateway so both can be sampled."""
+    from core.services import tool_execution_trace as trace
+
+    ctx, root = visible
+    path = str(root / "log")
+    monkeypatch.setenv("JARVIS_TOOL_CONCURRENCY_MODE", mode)
+    sent = []
+    monkeypatch.setattr("core.tools.tool_call_telemetry.udgiv_execution_timing", sent.append)
+    real = streaming_subprocess.run_streaming
+    rendezvous = threading.Barrier(2, timeout=5)
+
+    def slow(argv, **kwargs):
+        if mode == "on":
+            rendezvous.wait()
+        return real(["bash", "-c", 'sleep 0.25; exec "$@"', "--", *argv], **kwargs)
+
+    monkeypatch.setattr(streaming_subprocess, "run_streaming", slow)
+    trace.start_call("batch", tool="run_code", run_id="r", session_id=ctx.session_id)
+    with bind_execution("batch", None):
+        dispatch = pd.build_dispatch(ctx)
+        with ThreadPoolExecutor(2) as pool:
+            replies = list(pool.map(dispatch, [
+                Call(i, "bash_read", {"op": op, "path": path, "lines": 1})
+                for i, op in enumerate(("head", "tail"), 1)
+            ]))
+    trace.surface_result("batch", status="ok")
+    assert [r.value["text"] for r in replies] == ["first", "last"]
+    assert len(sent) == 1
+    assert {k: v for k, v in sent[0].items() if k.startswith("bash_")} == {
+        "bash_via_ptc": True, "bash_oneshots": 2, "bash_pty_requests": 0,
+        "bash_inflight_peak": peak, "bash_live_oneshot_peak": peak,
+    }
+    assert path not in str(sent) and "private" not in str(sent)

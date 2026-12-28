@@ -58,10 +58,10 @@ _Park routine occurrences with uncertain tool effects; never settle them._
 | function | `_writer` | `()` | — | [src](../../../core/runtime/db_routine_park.py#L8) |
 | function | `has_uncertain_effects` | `(conn, run_id)` | — | [src](../../../core/runtime/db_routine_park.py#L14) |
 | function | `park_uncertain_effects` | `(conn, run_id, *, now=…)` | Caller owns the writer TX. True when uncertain effects exist (run diagnosed, not settled). | [src](../../../core/runtime/db_routine_park.py#L27) |
-| function | `is_parked_diagnostic` | `(code)` | True when a routine_runs diagnostic indicates an already-parked occurrence. | [src](../../../core/runtime/db_routine_park.py#L43) |
-| function | `park_routine_run_for_visible` | `(visible_run_id, reason)` | — | [src](../../../core/runtime/db_routine_park.py#L51) |
-| function | `park_visible_run_interrupted` | `(visible_run_id)` | Mark an existing running visible_runs row interrupted so reconcile never renews forever. | [src](../../../core/runtime/db_routine_park.py#L64) |
-| function | `record_unledgered_effect_unknown` | `(*, run_id, call_id, tool_name, owner_user_id, lease_generation, now=…)` | — | [src](../../../core/runtime/db_routine_park.py#L89) |
+| function | `is_parked_diagnostic` | `(code)` | True when a routine_runs diagnostic indicates an already-parked occurrence. | [src](../../../core/runtime/db_routine_park.py#L47) |
+| function | `park_routine_run_for_visible` | `(visible_run_id, reason)` | — | [src](../../../core/runtime/db_routine_park.py#L55) |
+| function | `park_visible_run_interrupted` | `(visible_run_id)` | Mark an existing running visible_runs row interrupted so reconcile never renews forever. | [src](../../../core/runtime/db_routine_park.py#L68) |
+| function | `record_unledgered_effect_unknown` | `(*, run_id, call_id, tool_name, owner_user_id, lease_generation, now=…)` | — | [src](../../../core/runtime/db_routine_park.py#L93) |
 
 ## `core/runtime/db_routine_preferences.py`
 _Owner-scoped routine inbox preferences._

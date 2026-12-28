@@ -131,6 +131,11 @@ def get_session_milestones(session_id: str, *, tillad_llm: bool = True) -> list[
     if len(turns) <= _PER_TURN_MAX:
         return _per_turn_milestones(turns)
 
+    if not tillad_llm:
+        # En kapiteloverskrift fra navigationen kan være omskrevet af en
+        # model. Kontekstvalget bruger kun de oprindelige ejerbeskeder.
+        return _per_turn_milestones(turns[:_MAX_MILESTONES])
+
     key = _CACHE_PREFIX + (session_id or "").strip()
     try:
         from core.services import shared_cache
@@ -142,9 +147,6 @@ def get_session_milestones(session_id: str, *, tillad_llm: bool = True) -> list[
                 return ms  # frisk nok
     except Exception:
         pass
-
-    if not tillad_llm:
-        return _per_turn_milestones(turns)[:_MAX_MILESTONES]
 
     milestones = _generate(turns)
     try:

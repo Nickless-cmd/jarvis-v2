@@ -193,3 +193,70 @@ def test_approval_wait_is_measured_separately_from_approved_execution(monkeypatc
 
     assert sent[0][1]["approval_wait_ms"] == 2000
     assert sent[0][1]["approved_dispatch_to_result_ms"] == 110
+
+
+def test_mixed_shell_requests_are_not_two_live_processes(monkeypatch, tmp_path):
+    import threading
+    from core.tools import bash_session as bs
+    from core.tools.streaming_subprocess import run_streaming
+
+    sent = _capture_timing(monkeypatch)
+    signals = threading.Event()
+    release = tmp_path / "release"
+    shell = bs._Session("isolated")
+
+    def local_ipc(request, **_):
+        return shell.run(request["command"], timeout=3)
+
+    monkeypatch.setattr(bs, "_client_call", local_ipc)
+    for cid in ("one", "pty", "other"):
+        trace.start_call(cid, tool="call_loaded_tool" if cid == "one" else "bash",
+                         run_id="r", session_id="s" if cid != "other" else "other")
+
+    def held():
+        with trace.bind_execution("one", None, tool_name="bash"):
+            return run_streaming(
+                ["bash", "-c", 'echo running; until test -f release; do sleep .02; done'],
+                cwd=str(tmp_path), timeout_s=6, on_output=lambda *_: signals.set(),
+            )
+
+    try:
+        with ThreadPoolExecutor(1) as pool:
+            future = pool.submit(held)
+            try:
+                assert signals.wait(3)
+                for cid in ("other", "pty"):
+                    with trace.bind_execution(cid, None):
+                        result = bs._exec_bash_session_run({
+                            "session_id": "isolated", "command": "echo hidden",
+                            "_runtime_tool_use_id": cid,
+                        })
+                        assert result["exit_code"] == 0 and result["output"].strip() == "hidden"
+            finally:
+                release.touch()
+            assert future.result().exit_code == 0
+    finally:
+        shell.close()
+    for cid in ("one", "pty", "other"):
+        trace.surface_result(cid, status="ok")
+    assert len(sent) == 3 and "hidden" not in str(sent)
+    assert all(p["bash_via_ptc"] is False for _, p in sent)
+    assert [(p["bash_inflight_peak"], p["bash_live_oneshot_peak"],
+             p["bash_oneshots"], p["bash_pty_requests"]) for _, p in sent] == [
+        (2, 1, 1, 0), (2, 0, 0, 1), (1, 0, 0, 1),
+    ]
+
+
+def test_unavailable_process_probe_never_breaks_execution(monkeypatch, tmp_path):
+    from core.tools.streaming_subprocess import run_streaming
+
+    sent = _capture_timing(monkeypatch)
+    monkeypatch.delattr(trace.os, "waitid", raising=False)
+    trace.start_call("missing", tool="bash", run_id="r", session_id="s")
+    with trace.bind_execution("missing", None):
+        result = run_streaming(["bash", "-c", "echo okay"], cwd=str(tmp_path),
+                               timeout_s=2, on_output=None)
+    trace.surface_result("missing", status="ok")
+    assert (result.stdout, result.exit_code) == ("okay\n", 0)
+    assert len(sent) == 1 and sent[0][1]["bash_oneshots"] == 1
+    assert sent[0][1]["bash_live_oneshot_peak"] == 0

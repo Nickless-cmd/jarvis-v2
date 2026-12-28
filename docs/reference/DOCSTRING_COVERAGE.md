@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13145/23654 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13146/23657 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13145/23654 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1130 | 1970 | 57% |
-| `core.services` | 8980 | 16211 | 55% |
+| `core.services` | 8981 | 16213 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -36,7 +36,7 @@ Generated from source. 13145/23654 functions/methods documented (55%). The list 
 | `core.services.visible_runs_sections` | 37 | 63 | 58% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
-| `core.tools` | 757 | 1435 | 52% |
+| `core.tools` | 757 | 1436 | 52% |
 | `core.tools.agent_dispatch_tool` | 0 | 1 | 0% |
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
@@ -668,8 +668,8 @@ Generated from source. 13145/23654 functions/methods documented (55%). The list 
 - `core/runtime/db_routine_migration.py` :: `get_legacy_routine_id` (L33)
 - `core/runtime/db_routine_migration.py` :: `put_quarantine` (L7)
 - `core/runtime/db_routine_park.py` :: `has_uncertain_effects` (L14)
-- `core/runtime/db_routine_park.py` :: `park_routine_run_for_visible` (L51)
-- `core/runtime/db_routine_park.py` :: `record_unledgered_effect_unknown` (L89)
+- `core/runtime/db_routine_park.py` :: `park_routine_run_for_visible` (L55)
+- `core/runtime/db_routine_park.py` :: `record_unledgered_effect_unknown` (L93)
 - `core/runtime/db_routine_preferences.py` :: `get_inbox_preference` (L25)
 - `core/runtime/db_routine_preferences.py` :: `set_inbox_preference` (L6)
 - `core/runtime/db_routine_reconciliation.py` :: `reconcile_expired_runs` (L122)
@@ -2690,18 +2690,18 @@ Generated from source. 13145/23654 functions/methods documented (55%). The list 
 - `core/services/tool_contract_shadow.py` :: `taellere_fra_cache` (L57)
 - `core/services/tool_embeddings.py` :: `get_embedding` (L145)
 - `core/services/tool_embeddings.py` :: `invalidate` (L165)
-- `core/services/tool_execution_trace.py` :: `BoundedOutputBuffer.drain` (L61)
-- `core/services/tool_execution_trace.py` :: `BoundedOutputBuffer.put` (L40)
-- `core/services/tool_execution_trace.py` :: `bind_execution` (L325)
-- `core/services/tool_execution_trace.py` :: `cancel_call` (L320)
-- `core/services/tool_execution_trace.py` :: `emit_current_output` (L348)
-- `core/services/tool_execution_trace.py` :: `mark_approval_wait` (L198)
-- `core/services/tool_execution_trace.py` :: `mark_approved_dispatch` (L205)
-- `core/services/tool_execution_trace.py` :: `mark_dispatch` (L184)
-- `core/services/tool_execution_trace.py` :: `mark_execution_complete` (L191)
-- `core/services/tool_execution_trace.py` :: `note_executor_timing` (L212)
-- `core/services/tool_execution_trace.py` :: `start_call` (L129)
-- `core/services/tool_execution_trace.py` :: `surface_result` (L299)
+- `core/services/tool_execution_trace.py` :: `BoundedOutputBuffer.drain` (L62)
+- `core/services/tool_execution_trace.py` :: `BoundedOutputBuffer.put` (L41)
+- `core/services/tool_execution_trace.py` :: `bind_execution` (L396)
+- `core/services/tool_execution_trace.py` :: `cancel_call` (L391)
+- `core/services/tool_execution_trace.py` :: `emit_current_output` (L420)
+- `core/services/tool_execution_trace.py` :: `mark_approval_wait` (L201)
+- `core/services/tool_execution_trace.py` :: `mark_approved_dispatch` (L208)
+- `core/services/tool_execution_trace.py` :: `mark_dispatch` (L187)
+- `core/services/tool_execution_trace.py` :: `mark_execution_complete` (L194)
+- `core/services/tool_execution_trace.py` :: `note_executor_timing` (L215)
+- `core/services/tool_execution_trace.py` :: `start_call` (L132)
+- `core/services/tool_execution_trace.py` :: `surface_result` (L370)
 - `core/services/tool_intent_approval_runtime.py` :: `build_approval_feedback_surface` (L364)
 - `core/services/tool_intent_approval_runtime.py` :: `build_sudo_approval_window_surface` (L177)
 - `core/services/tool_intent_approval_runtime.py` :: `build_tool_intent_approval_surface` (L50)

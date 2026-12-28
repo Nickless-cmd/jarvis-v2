@@ -163,8 +163,8 @@ _Persistent bash sessions — Jarvis' one-shot bash forced him to restart his_
 | function | `_exec_bash_session_open` | `(args)` | — | [src](../../../core/tools/bash_session.py#L992) |
 | function | `_open_arbejdssession` | `(scope=…)` | Aabn den DELTE arbejds-shell — den `bash`-vaerktoejet genbruger. | [src](../../../core/tools/bash_session.py#L997) |
 | function | `_exec_bash_session_run` | `(args)` | — | [src](../../../core/tools/bash_session.py#L1010) |
-| function | `_exec_bash_session_close` | `(args)` | — | [src](../../../core/tools/bash_session.py#L1049) |
-| function | `_exec_bash_session_list` | `(_args)` | — | [src](../../../core/tools/bash_session.py#L1056) |
+| function | `_exec_bash_session_close` | `(args)` | — | [src](../../../core/tools/bash_session.py#L1050) |
+| function | `_exec_bash_session_list` | `(_args)` | — | [src](../../../core/tools/bash_session.py#L1057) |
 
 ## `core/tools/bash_tool_session.py`
 _Persistent-session execution for the ordinary ``bash`` tool._

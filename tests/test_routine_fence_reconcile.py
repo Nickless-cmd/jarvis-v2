@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
 from uuid import uuid4
 import pytest
 
@@ -224,6 +223,7 @@ def test_system_native_open_effect_reconciliation_parks_unknown_without_rerun(pa
     out1 = {o["run_id"]: o for o in db_routines.reconcile_expired_runs(now=future)}
     assert out1[r_open["run_id"]] == {"run_id": r_open["run_id"], "status": "running", "diagnostic_code": "tool_outcome_unknown"}
     assert out1[r_clean["run_id"]] == {"run_id": r_clean["run_id"], "status": "queued", "diagnostic_code": "lease_expired"}
+    first_parked = db_routines.get_run(r_open["run_id"])
     # Second reconciliation tick MUST still keep r_open parked (never requeue after status became outcome_unknown).
     out2 = {o["run_id"]: o for o in db_routines.reconcile_expired_runs(now=future + timedelta(hours=1))}
     assert out2[r_open["run_id"]] == {"run_id": r_open["run_id"], "status": "running", "diagnostic_code": "tool_outcome_unknown"}
@@ -235,3 +235,33 @@ def test_system_native_open_effect_reconciliation_parks_unknown_without_rerun(pa
                             (r_open["run_id"],)).fetchone()[0] == "outcome_unknown"
         assert conn.execute("SELECT count(*) FROM routine_run_events WHERE run_id=? AND terminal=1",
                             (r_open["run_id"],)).fetchone()[0] == 0
+    assert cur_open["updated_at"] == first_parked["updated_at"]
+    from core.runtime.db_routine_park import park_uncertain_effects
+    with db_core.connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        before = conn.total_changes
+        assert park_uncertain_effects(conn, r_open["run_id"], now=(future + timedelta(hours=2)).isoformat())
+        assert conn.total_changes == before
+    old = db_routines.create_run(routine_id=sys_rid, idempotency_key="sys-open", trigger_source="system")
+    assert old["run_id"] == r_open["run_id"] and old["status"] == "running"
+    assert old["finished_at"] is None
+    other = db_routines.create_run(routine_id=sys_rid, idempotency_key="sys-next", trigger_source="system")
+    assert other["run_id"] != old["run_id"] and other["status"] == "queued"
+    claim = db_routines.claim_run(other["run_id"], holder="sys-w-3", lease_seconds=60)
+    assert claim["status"] == "running"
+    assert db_routines.get_run(old["run_id"])["status"] == "running"
+
+    # A new open effect still counts as a change with an existing diagnostic.
+    db_routines.record_tool_effect_started(
+        run_id=other["run_id"], call_id="sys-call-2", tool_name="read_file",
+        expected_generation=claim["lease_generation"], holder="sys-w-3",
+    )
+    with db_core.connect() as conn:
+        conn.execute("UPDATE routine_runs SET diagnostic_code='tool_outcome_unknown' WHERE run_id=?",
+                     (other["run_id"],))
+        stamp = (future + timedelta(hours=3)).isoformat()
+        assert park_uncertain_effects(conn, other["run_id"], now=stamp)
+        assert conn.execute("SELECT updated_at FROM routine_runs WHERE run_id=?",
+                            (other["run_id"],)).fetchone()[0] == stamp
+        assert conn.execute("SELECT status FROM routine_tool_effects WHERE run_id=?",
+                            (other["run_id"],)).fetchone()[0] == "outcome_unknown"

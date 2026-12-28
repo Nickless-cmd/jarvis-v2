@@ -11,9 +11,18 @@ aldrig overlever en ny deling, og en anden ejers post med samme item_id er
 en anden post. Delingen er bundet til objektversionen ved oprettelse; en ny
 version kraever ny deling.
 
-Gaesteudloeb er pr. modtager. Ugyldig tidsgrænse fejler lukket baade ved
-oprettelse og ved laesning af en korrupt post. Hvem-kan-se-hvad returneres
-ved selve objektet.
+Gaesteudloeb er pr. modtager og foelger modtagerens rolle fra kilden, ikke
+delingens visibility: en gaest i en blandet shared-gruppe kraever et
+eksplicit gyldigt udloeb og kan aldrig vaere evig. Rollen genbekraeftes ved
+laesning; en rolle, der er aendret siden oprettelse (eller er ugyldig/
+slettet), lukker adgangen, indtil ejeren deler paa ny. Ugyldig tidsgrænse
+fejler lukket baade ved oprettelse og ved laesning af en korrupt post.
+Hvem-kan-se-hvad returneres ved selve objektet.
+
+already_seen_count ved tilbagekaldelse taeller unikke ikke-ejer-modtagere
+med tilladt adgang i netop den generation, der tilbagekaldes (beregnet i
+samme transaktion); already_seen_access_count er det samlede antal
+tilladte laesninger i den generation.
 """
 from __future__ import annotations
 
@@ -129,11 +138,16 @@ def create_share(*, owner_user_id: str, item_kind: str, item_id: str,
             raise ValueError(f"modtager uden gyldig rolle i kilden: {uid}")
         if visibility == "guest" and role != "guest":
             raise ValueError("guest-deling kan kun have guest-modtagere")
+        if eternal and role == "guest":
+            raise ValueError("gaest kan ikke deles evigt")
         days = r.get("expires_days", expires_days)
         if eternal:
             rec_expires = None
         else:
             if days is None:
+                if role == "guest":
+                    raise ValueError(
+                        "gaest kraever eksplicit gyldigt udloeb (fail-closed)")
                 days = DEFAULT_EXPIRY_DAYS
             if not isinstance(days, int) or isinstance(days, bool) or days <= 0:
                 raise ValueError("ugyldig tidsgrænse for modtager (fail-closed)")
@@ -170,23 +184,39 @@ def create_share(*, owner_user_id: str, item_kind: str, item_id: str,
         return _find(conn, owner, item_kind, str(item_id))
 
 
-def _recipient_active(recipient: dict, rec: dict, moment: datetime) -> bool:
-    if rec.get("eternal"):
-        return True
-    expires = _parse(recipient.get("expires_at"))
-    return expires is not None and expires > moment  # ugyldig = lukket
+def _recipient_active(recipient: dict, rec: dict, moment: datetime,
+                      resolve: Callable[[str], str | None]) -> bool:
+    uid = str(recipient.get("user_id") or "").strip()
+    stored_role = str(recipient.get("role") or "").strip().lower()
+    if not uid or not is_valid_role(stored_role) or stored_role == "external_peer":
+        return False
+    # Genbekraeft rollen i kilden ved laesning. Aendret, ugyldig eller
+    # slettet rolle lukker adgangen (fail-closed), ogsaa hvis den nye rolle
+    # er gaest paa en evig deling eller ikke-laengere-gaest paa en
+    # gaestedeling; ejeren maa dele paa ny med den aktuelle rolle.
+    current_role = str(resolve(uid) or "").strip().lower()
+    if current_role != stored_role:
+        return False
+    if current_role == "guest" or not rec.get("eternal"):
+        expires = _parse(recipient.get("expires_at"))
+        return expires is not None and expires > moment  # ugyldig = lukket
+    return True
 
 
-def _active_recipients(rec: dict, moment: datetime) -> list[dict]:
+def _active_recipients(rec: dict, moment: datetime,
+                       role_resolver: Callable[[str], str | None] | None = None
+                       ) -> list[dict]:
     if rec.get("revoked_at"):
         return []
+    resolve = role_resolver or _default_role
     return [r for r in rec.get("recipients", [])
-            if _recipient_active(r, rec, moment)]
+            if isinstance(r, dict) and _recipient_active(r, rec, moment, resolve)]
 
 
 def who_can_see(*, item_kind: str, item_id: str, owner_user_id: str,
                 object_version: int | None = None,
-                now: datetime | None = None) -> dict:
+                now: datetime | None = None,
+                role_resolver: Callable[[str], str | None] | None = None) -> dict:
     base = {"visibility": "private", "owner_user_id": str(owner_user_id),
             "recipients": [], "expires_at": None, "item_kind": item_kind,
             "item_id": str(item_id)}
@@ -199,7 +229,7 @@ def who_can_see(*, item_kind: str, item_id: str, owner_user_id: str,
     if object_version is not None and rec["object_version"] != object_version:
         return {**base, "generation": rec["generation"],
                 "shared_object_version": rec["object_version"]}
-    active = _active_recipients(rec, _now(now))
+    active = _active_recipients(rec, _now(now), role_resolver)
     if not active:
         return {**base, "generation": rec["generation"],
                 "expires_at": rec.get("expires_at"),
@@ -213,7 +243,8 @@ def who_can_see(*, item_kind: str, item_id: str, owner_user_id: str,
 
 def can_read(*, user_id: str, item_kind: str, item_id: str,
              owner_user_id: str, object_version: int | None = None,
-             now: datetime | None = None) -> bool:
+             now: datetime | None = None,
+             role_resolver: Callable[[str], str | None] | None = None) -> bool:
     uid = str(user_id or "").strip()
     if not uid:
         return False
@@ -221,13 +252,15 @@ def can_read(*, user_id: str, item_kind: str, item_id: str,
         return True
     seen = who_can_see(item_kind=item_kind, item_id=item_id,
                        owner_user_id=owner_user_id,
-                       object_version=object_version, now=now)
+                       object_version=object_version, now=now,
+                       role_resolver=role_resolver)
     return any(r.get("user_id") == uid for r in seen["recipients"])
 
 
 def record_access(*, user_id: str, item_kind: str, item_id: str,
                   owner_user_id: str, object_version: int | None = None,
-                  now: datetime | None = None) -> dict:
+                  now: datetime | None = None,
+                  role_resolver: Callable[[str], str | None] | None = None) -> dict:
     """Adgangslog i laesevejen, samme transaktion som afgoerelsen laeses."""
     moment = _now(now)
     with connect() as conn:
@@ -243,7 +276,7 @@ def record_access(*, user_id: str, item_kind: str, item_id: str,
                     and (object_version is None
                          or rec["object_version"] == object_version)
                     and any(r.get("user_id") == uid
-                            for r in _active_recipients(rec, moment))))
+                            for r in _active_recipients(rec, moment, role_resolver))))
             entry = {"id": uuid.uuid4().hex, "owner_user_id": str(owner_user_id),
                      "item_kind": item_kind, "item_id": str(item_id),
                      "generation": rec["generation"] if rec else None,
@@ -293,6 +326,19 @@ def revoke_share(*, owner_user_id: str, item_kind: str, item_id: str,
             if rec is None:
                 conn.rollback()
                 raise ValueError("ingen deling fundet for ejeren")
+            # Generationen, der tilbagekaldes: den aktuelle foer oegning,
+            # eller (ved gentaget tilbagekaldelse) den allerede
+            # tilbagekaldte generation, som er den aktuelle minus een.
+            revoked_generation = int(rec["generation"]) - (
+                1 if rec.get("revoked_at") else 0)
+            row = conn.execute(
+                """SELECT COUNT(DISTINCT user_id), COUNT(*)
+                   FROM family_access_log
+                   WHERE owner_user_id=? AND item_kind=? AND item_id=?
+                     AND generation=? AND allowed=1 AND user_id<>?""",
+                (str(owner_user_id), item_kind, str(item_id),
+                 revoked_generation, str(owner_user_id))).fetchone()
+            already_seen, already_seen_accesses = int(row[0]), int(row[1])
             if not rec.get("revoked_at"):
                 conn.execute(
                     """UPDATE family_shares SET revoked_at=?, revoked_by=?,
@@ -318,12 +364,10 @@ def revoke_share(*, owner_user_id: str, item_kind: str, item_id: str,
             surfaces[name] = "invalidated"
         except Exception as exc:
             surfaces[name] = f"error: {exc}"
-    already_seen = sum(
-        1 for e in list_access_log(owner_user_id=owner_user_id,
-                                   item_kind=item_kind, item_id=str(item_id))
-        if e["allowed"] and e["user_id"] != str(owner_user_id))
     return {"status": "revoked", "item_kind": item_kind,
             "item_id": str(item_id), "generation": rec["generation"],
+            "revoked_generation": revoked_generation,
             "revoked_at": rec["revoked_at"], "surfaces": surfaces,
             "already_seen_count": already_seen,
+            "already_seen_access_count": already_seen_accesses,
             "note": "Tilbagekaldelse virker fremad. Allerede set kan ikke usynliggoeres."}

@@ -26,7 +26,8 @@ def _share(**kw):
 def _can(uid, **kw):
     from core.services.family_sharing import can_read
     base = dict(user_id=uid, item_kind=KIND, item_id="d1",
-                owner_user_id=OWNER, object_version=3, now=NOW)
+                owner_user_id=OWNER, object_version=3, now=NOW,
+                role_resolver=ROLES.get)
     base.update(kw)
     return can_read(**base)
 
@@ -59,9 +60,11 @@ def test_record_access_in_read_path_decides_and_logs(isolated_runtime) -> None:
     from core.services.family_sharing import list_access_log, record_access
     _share()
     ok = record_access(user_id=PARTNER, item_kind=KIND, item_id="d1",
-                       owner_user_id=OWNER, object_version=3, now=NOW)
+                       owner_user_id=OWNER, object_version=3, now=NOW,
+                       role_resolver=ROLES.get)
     no = record_access(user_id=OTHER, item_kind=KIND, item_id="d1",
-                       owner_user_id=OWNER, object_version=3, now=NOW)
+                       owner_user_id=OWNER, object_version=3, now=NOW,
+                       role_resolver=ROLES.get)
     assert ok["allowed"] and not no["allowed"]
     assert ok["generation"] == 1 and ok["object_version"] == 3
     log = list_access_log(owner_user_id=OWNER, item_kind=KIND, item_id="d1")
@@ -72,7 +75,7 @@ def test_record_access_in_read_path_decides_and_logs(isolated_runtime) -> None:
 def test_private_by_default_no_leak(isolated_runtime) -> None:
     from core.services.family_sharing import who_can_see
     seen = who_can_see(item_kind=KIND, item_id="d1", owner_user_id=OWNER,
-                       object_version=3, now=NOW)
+                       object_version=3, now=NOW, role_resolver=ROLES.get)
     assert seen["visibility"] == "private" and seen["recipients"] == []
     assert _can(OWNER) and not _can(PARTNER)
 
@@ -112,7 +115,8 @@ def test_revoke_propagates_to_each_surface_with_receipt(isolated_runtime) -> Non
     from core.services import family_sharing as fs
     _share()
     fs.record_access(user_id=PARTNER, item_kind=KIND, item_id="d1",
-                     owner_user_id=OWNER, object_version=3, now=NOW)
+                     owner_user_id=OWNER, object_version=3, now=NOW,
+                     role_resolver=ROLES.get)
     hits: list[str] = []
     for name in fs.KNOWN_SURFACES:
         fs.register_surface(name, lambda rec, n=name: hits.append(n))
@@ -162,7 +166,7 @@ def test_corrupt_stored_expiry_fails_closed_on_read(isolated_runtime) -> None:
         conn.commit()
     assert not _can(GUEST)
     seen = who_can_see(item_kind=KIND, item_id="d1", owner_user_id=OWNER,
-                       object_version=3, now=NOW)
+                       object_version=3, now=NOW, role_resolver=ROLES.get)
     assert seen["visibility"] == "private" and seen["recipients"] == []
 
 
@@ -176,8 +180,63 @@ def test_who_can_see_at_object_shows_recipient_expiry(isolated_runtime) -> None:
     from core.services.family_sharing import who_can_see
     _share(visibility="guest", recipients=[{"user_id": GUEST, "expires_days": 2}])
     seen = who_can_see(item_kind=KIND, item_id="d1", owner_user_id=OWNER,
-                       object_version=3, now=NOW)
+                       object_version=3, now=NOW, role_resolver=ROLES.get)
     assert seen["visibility"] == "guest"
     assert seen["recipients"][0]["user_id"] == GUEST
     assert seen["recipients"][0]["expires_at"] is not None
     assert seen["generation"] == 1 and seen["object_version"] == 3
+
+
+# Codex-genreview: gaest i blandet gruppe, rolle-genbekraeftelse, generation
+def test_guest_in_mixed_shared_group_cannot_be_eternal(isolated_runtime) -> None:
+    import pytest
+    with pytest.raises(ValueError):
+        _share(visibility="shared", eternal=True, recipients=[
+            {"user_id": PARTNER}, {"user_id": GUEST, "expires_days": 5}])
+
+
+def test_guest_in_mixed_shared_group_requires_explicit_expiry(isolated_runtime) -> None:
+    import pytest
+    with pytest.raises(ValueError):
+        _share(visibility="shared", recipients=[
+            {"user_id": PARTNER}, {"user_id": GUEST}])
+    rec = _share(visibility="shared", recipients=[
+        {"user_id": PARTNER}, {"user_id": GUEST, "expires_days": 1}])
+    assert rec["recipients"][1]["expires_at"] is not None
+    assert _can(GUEST)
+    assert not _can(GUEST, now=NOW + timedelta(days=2))
+    assert _can(PARTNER, now=NOW + timedelta(days=2))
+
+
+def test_role_change_at_read_fails_closed(isolated_runtime) -> None:
+    _share(visibility="shared", eternal=True, recipients=[{"user_id": PARTNER}])
+    assert _can(PARTNER)
+    # Partner bliver gaest: evig deling maa ikke overleve rolle-skiftet.
+    assert not _can(PARTNER, role_resolver=lambda uid: "guest")
+    # Slettet/ukendt rolle lukker ogsaa.
+    assert not _can(PARTNER, role_resolver=lambda uid: None)
+
+
+def test_guest_promoted_at_read_must_reshare(isolated_runtime) -> None:
+    _share(visibility="guest", recipients=[{"user_id": GUEST, "expires_days": 5}])
+    assert _can(GUEST)
+    assert not _can(GUEST, role_resolver=lambda uid: "member")
+
+
+def test_already_seen_counts_only_revoked_generation(isolated_runtime) -> None:
+    from core.services.family_sharing import record_access, revoke_share
+    _share()
+    for _ in range(2):
+        record_access(user_id=PARTNER, item_kind=KIND, item_id="d1",
+                      owner_user_id=OWNER, object_version=3, now=NOW,
+                      role_resolver=ROLES.get)
+    first = revoke_share(owner_user_id=OWNER, item_kind=KIND, item_id="d1", now=NOW)
+    assert first["revoked_generation"] == 1
+    assert first["already_seen_count"] == 1  # unikke modtagere
+    assert first["already_seen_access_count"] == 2
+    # Genudgivelse (ny generation) uden laesning: naeste tilbagekaldelse = 0.
+    _share()
+    second = revoke_share(owner_user_id=OWNER, item_kind=KIND, item_id="d1", now=NOW)
+    assert second["revoked_generation"] == 3
+    assert second["already_seen_count"] == 0
+    assert second["already_seen_access_count"] == 0

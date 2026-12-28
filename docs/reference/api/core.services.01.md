@@ -795,10 +795,10 @@ _Integration af en kodeagents arbejde - foerste forbruger af approval-flowet (ag
 | function | `_record_outcome` | `(approval, outcome)` | Skriv ``integrated`` (med commit-sha) eller ``failed`` (med fejlkode + aarsag) og log ét journal-spor. | [src](../../../core/services/agent_integration.py#L246) |
 | function | `reconcile_unterminated` | `(*, min_age_s=…)` | Forbrugte integrationer uden terminal post (f.eks. processen doede midt i udfoerelsen) faar ``failed``. | [src](../../../core/services/agent_integration.py#L262) |
 | function | `reconcile_integrated` | `()` | Stempl ``decided/integrated`` paa retained worktrees hvis arbejde FAKTISK er i target-ref. | [src](../../../core/services/agent_integration.py#L281) |
-| function | `_attributed_message` | `(message, approval)` | Saet de seks attribution-trailere paa en commit-besked fra integrations-flowet. | [src](../../../core/services/agent_integration.py#L304) |
-| function | `_rev_blob` | `(repo, rev, path)` | Blob-id for ``rev:path``, eller tom streng naar stien ikke findes i revisionen. | [src](../../../core/services/agent_integration.py#L329) |
-| function | `_verify_integration_tree` | `(repo, tree, transfer, head, excluded=…)` | Efterproev det FAKTISKE integrationstrae mod den reviewede leverance. | [src](../../../core/services/agent_integration.py#L335) |
-| function | `_merge_verified` | `(wt, approval, args, head)` | Integration bundet til det VERIFICEREDE source-trae (commit-range), ikke worktreets index. | [src](../../../core/services/agent_integration.py#L360) |
-| function | `_merge` | `(wt, approval, args, head)` | Flet agentens arbejde ovenpaa ``head`` (target-reffens spids nu; efterkommer af den godkendte base). | [src](../../../core/services/agent_integration.py#L432) |
-| function | `run_pending` | `()` | Supervisor-tik: godkendte, ubrugte integrationer (f.eks. besluttet lige foer en genstart) udfoeres. | [src](../../../core/services/agent_integration.py#L504) |
+| function | `_attributed_message` | `(message, approval)` | Saet de seks attribution-trailere paa en commit-besked fra integrations-flowet. | [src](../../../core/services/agent_integration.py#L319) |
+| function | `_rev_blob` | `(repo, rev, path)` | Blob-id for ``rev:path``, eller tom streng naar stien ikke findes i revisionen. | [src](../../../core/services/agent_integration.py#L344) |
+| function | `_verify_integration_tree` | `(repo, tree, transfer, head, excluded=…)` | Efterproev det FAKTISKE integrationstrae mod den reviewede leverance. | [src](../../../core/services/agent_integration.py#L350) |
+| function | `_merge_verified` | `(wt, approval, args, head)` | Integration bundet til det VERIFICEREDE source-trae (commit-range), ikke worktreets index. | [src](../../../core/services/agent_integration.py#L375) |
+| function | `_merge` | `(wt, approval, args, head)` | Flet agentens arbejde ovenpaa ``head`` (target-reffens spids nu; efterkommer af den godkendte base). | [src](../../../core/services/agent_integration.py#L447) |
+| function | `run_pending` | `()` | Supervisor-tik: godkendte, ubrugte integrationer (f.eks. besluttet lige foer en genstart) udfoeres. | [src](../../../core/services/agent_integration.py#L519) |
 

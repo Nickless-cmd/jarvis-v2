@@ -2,6 +2,33 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/curiosity_consolidation.py`
+_Curiosity-observations weekly consolidation._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `ensure_schema` | `()` | — | [src](../../../core/services/curiosity_consolidation.py#L27) |
+| function | `_fetch_observations` | `(since, until)` | — | [src](../../../core/services/curiosity_consolidation.py#L51) |
+| function | `_build_prompt` | `(observations)` | — | [src](../../../core/services/curiosity_consolidation.py#L66) |
+| function | `run_consolidation` | `(*, now=…)` | Build a consolidation note from last 7d observations. | [src](../../../core/services/curiosity_consolidation.py#L83) |
+| function | `latest_consolidation_for_awareness` | `()` | Awareness section showing the most recent consolidation (≤7d old). | [src](../../../core/services/curiosity_consolidation.py#L127) |
+
+## `core/services/curiosity_daemon.py`
+_Curiosity daemon — detects gaps in Jarvis' thought stream and generates curiosity signals._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_persist_open_questions` | `()` | — | [src](../../../core/services/curiosity_daemon.py#L22) |
+| function | `tick_curiosity_daemon` | `(fragments)` | Scan thought stream fragments for gaps. fragments: recent fragment buffer (latest first). | [src](../../../core/services/curiosity_daemon.py#L36) |
+| function | `_detect_gap` | `(fragments)` | Return the FULL source fragment (not clipped) so the signal can point | [src](../../../core/services/curiosity_daemon.py#L58) |
+| function | `_clip_topic` | `(text, limit=…)` | Clip the topic label at a word boundary — never mid-word. | [src](../../../core/services/curiosity_daemon.py#L69) |
+| function | `_generate_curiosity_signal` | `(topic, gap_type)` | Compose a short curiosity-signal label from the detected gap. | [src](../../../core/services/curiosity_daemon.py#L81) |
+| function | `_curiosity_cue` | `(*, topic, gap_type)` | — | [src](../../../core/services/curiosity_daemon.py#L95) |
+| function | `_source_fragment_ref` | `(source_fragment)` | Resolve the source reference for the fragment the signal came from. | [src](../../../core/services/curiosity_daemon.py#L112) |
+| function | `_store_curiosity` | `(signal, source_fragment=…)` | — | [src](../../../core/services/curiosity_daemon.py#L139) |
+| function | `get_latest_curiosity` | `()` | — | [src](../../../core/services/curiosity_daemon.py#L174) |
+| function | `build_curiosity_surface` | `()` | — | [src](../../../core/services/curiosity_daemon.py#L178) |
+
 ## `core/services/curiosity_hypothesis_debt.py`
 _Active curiosity with hypothesis debt._
 
@@ -548,51 +575,4 @@ _Slette-model — hvem må slette hvad, og hvor hårdt (spec §4.3)._
 |---|---|---|---|---|
 | function | `resolve_delete_action` | `(*, role, is_own_workspace, gdpr_erasure=…)` | Afgør slette-mode for (rolle, om det er eget workspace). | [src](../../../core/services/delete_policy.py#L22) |
 | function | `is_delete_confirmed` | `(*, role, confirmations_received)` | True hvis sletningen må udføres givet antal modtagne bekræftelser. | [src](../../../core/services/delete_policy.py#L55) |
-
-## `core/services/deletion_quarantine.py`
-_Crash recovery for owner file deletion. No authority from filename patterns._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_prefix` | `(owner)` | — | [src](../../../core/services/deletion_quarantine.py#L21) |
-| function | `_identity` | `(path)` | — | [src](../../../core/services/deletion_quarantine.py#L27) |
-| function | `_forget` | `(key, raw)` | — | [src](../../../core/services/deletion_quarantine.py#L34) |
-| function | `_quarantine` | `(path, operation)` | — | [src](../../../core/services/deletion_quarantine.py#L40) |
-| function | `remove` | `(owner, path, expected, *, final)` | Reserve this exact file and operation, then verify the file actually moved. | [src](../../../core/services/deletion_quarantine.py#L44) |
-| function | `recover` | `(owner, *, final=…)` | Return unresolved operation count. Never discover files by scanning a directory. | [src](../../../core/services/deletion_quarantine.py#L87) |
-
-## `core/services/deletion_undo.py`
-_7-dages fortrydelsesarkiv for ALMINDELIG sletning (P1, beslutning 26/12-2026)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_owner_lock_path` | `(user_id)` | Låsefil pr. ejer i state-mappen — navnet er en hash, så uid ikke står i filnavnet. | [src](../../../core/services/deletion_undo.py#L37) |
-| function | `owner_restore_lock` | `(user_id)` | Fælles lås pr. ejer omkring HELE restore og HELE sletning (inkl. endelig). | [src](../../../core/services/deletion_undo.py#L45) |
-| class | `DeletionPaused` | `` | Fremtidige sletninger er stoppet af flaget. Allerede slettede data påvirkes ikke. | [src](../../../core/services/deletion_undo.py#L81) |
-| function | `deletions_paused` | `()` | Flaget kan kun STOPPE sletninger. Fravær/læsefejl = ikke sat. | [src](../../../core/services/deletion_undo.py#L85) |
-| function | `assert_deletions_allowed` | `()` | — | [src](../../../core/services/deletion_undo.py#L94) |
-| function | `_now` | `()` | — | [src](../../../core/services/deletion_undo.py#L99) |
-| function | `_iso` | `(dt)` | — | [src](../../../core/services/deletion_undo.py#L103) |
-| function | `ensure_table` | `(conn)` | — | [src](../../../core/services/deletion_undo.py#L107) |
-| function | `encryption_key` | `(user_id)` | Ejerens nøgle til arkiv-kryptering. Kaldes FØR transaktionen: get_user_key læser DB. | [src](../../../core/services/deletion_undo.py#L122) |
-| function | `_enc` | `(value)` | — | [src](../../../core/services/deletion_undo.py#L137) |
-| function | `_dec` | `(value)` | — | [src](../../../core/services/deletion_undo.py#L141) |
-| function | `_encrypt_payload` | `(payload, key)` | — | [src](../../../core/services/deletion_undo.py#L145) |
-| function | `_decrypt_payload` | `(stored, key)` | — | [src](../../../core/services/deletion_undo.py#L150) |
-| function | `snapshot_rows` | `(conn, table, where_sql, params=…)` | Kopi af de rækker en sletning er ved at fjerne. ``None`` = tabellen findes ikke / ingen rækker. | [src](../../../core/services/deletion_undo.py#L159) |
-| function | `archive` | `(conn, user_id, layer, *, tables=…, files=…, key=…)` | Gem en fortrydelseskopi i CALLERENS transaktion (atomisk med sletningen). | [src](../../../core/services/deletion_undo.py#L169) |
-| class | `DeletionStopped` | `` | Almindelig sletning stoppet FØR datatab: den krævede krypterede fortrydelseskopi kunne ikke sikres. | [src](../../../core/services/deletion_undo.py#L199) |
-| method | `DeletionStopped.__init__` | `(self, reason, *, layer=…, detail=…)` | — | [src](../../../core/services/deletion_undo.py#L206) |
-| function | `archive_or_stop` | `(conn, user_id, layer, *, tables=…, files=…, key=…)` | Arkivér i kalderens transaktion — eller STOP før datatab. | [src](../../../core/services/deletion_undo.py#L218) |
-| function | `_has_table` | `(conn)` | — | [src](../../../core/services/deletion_undo.py#L239) |
-| function | `purge_expired` | `(conn, now=…)` | Fjern kopier hvis 7 dage er gået. Kaldes ved hver arkivering/fortryd og kan kaldes af en planlægger. | [src](../../../core/services/deletion_undo.py#L243) |
-| function | `purge_user` | `(conn, user_id)` | ENDELIG sletning: fjern ALLE kopier for brugeren straks og ophæv resten af fortrydelsesperioden. | [src](../../../core/services/deletion_undo.py#L250) |
-| function | `pending_for` | `(conn, user_id, now=…)` | — | [src](../../../core/services/deletion_undo.py#L257) |
-| function | `restore_user` | `(user_id, *, now=…)` | Fortryd: genindsæt arkiverede base-rækker/filer (``INSERT OR IGNORE``, overskriver aldrig nyere data). | [src](../../../core/services/deletion_undo.py#L266) |
-| function | `_restore_user_rows` | `(user_id, *, now=…)` | — | [src](../../../core/services/deletion_undo.py#L287) |
-| function | `_restore_file` | `(path, text)` | Skriv kun hvis filen i dag er tom/mangler — fortryd må aldrig overskrive nyere indhold. | [src](../../../core/services/deletion_undo.py#L353) |
-| function | `_hash_file` | `(path)` | — | [src](../../../core/services/deletion_undo.py#L399) |
-| function | `file_fingerprint` | `(path)` | SHA-256 af filens rå bytes, eller None hvis den ikke kan læses. | [src](../../../core/services/deletion_undo.py#L407) |
-| function | `archive_fingerprints` | `(paths)` | Fingerprint for hver eksisterende variant (plaintext og ``.enc``) af de logiske stier. | [src](../../../core/services/deletion_undo.py#L415) |
-| function | `_restore_quarantine` | `(quarantine, target)` | Læg den flyttede fil tilbage på ``target`` uden at overskrive noget. | [src](../../../core/services/deletion_undo.py#L426) |
 

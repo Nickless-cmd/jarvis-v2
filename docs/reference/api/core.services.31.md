@@ -2,6 +2,23 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/routine_change_card.py`
+_Producent for rutine create/edit-succeskort (acceptrække 01/03/04)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `build_result` | `(view, *, readback=…, read_back_attempted=…)` | Rapporteret udfald → registerets enum-konvolut. Fail-closed: manglende view → status error. | [src](../../../core/services/routine_change_card.py#L16) |
+| function | `present_routine_change` | `(view, *, actor=…)` | Læs tilbage via RoutineService, byg resultat og aflever til kortvejen. Returnerer resultatet. | [src](../../../core/services/routine_change_card.py#L34) |
+
+## `core/services/routine_classification.py`
+_Klassifikation af en rutine ved oprettelsen — valget, ikke gættet._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_parse_execution_mode` | `(raw)` | — | [src](../../../core/services/routine_classification.py#L57) |
+| function | `_parse_importance` | `(raw)` | — | [src](../../../core/services/routine_classification.py#L72) |
+| function | `classify_routine` | `(*, execution_mode=…, importance=…)` | Validér valget og udled de felter indbakken og runneren læser. | [src](../../../core/services/routine_classification.py#L85) |
+
 ## `core/services/routine_classified_fields.py`
 _Experimental, revocable source references for two routine fields._
 
@@ -623,27 +640,4 @@ _One strict run-to-owner proof for private reads and derived deletion._
 |---|---|---|---|---|
 | function | `_has_columns` | `(conn, table, required)` | — | [src](../../../core/services/run_owner_proof.py#L5) |
 | function | `proven_owner_runs_sql` | `(conn)` | Return a run-id subquery using ``:owner``; unknown/conflicting runs fail closed. | [src](../../../core/services/run_owner_proof.py#L10) |
-
-## `core/services/run_stream_locator.py`
-_Locate replayable run streams across API/runtime process boundaries._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `RunStreamLocation` | `` | — | [src](../../../core/services/run_stream_locator.py#L14) |
-| function | `_role` | `(value)` | — | [src](../../../core/services/run_stream_locator.py#L23) |
-| function | `_local_role` | `()` | — | [src](../../../core/services/run_stream_locator.py#L28) |
-| function | `_unknown` | `(run_id)` | — | [src](../../../core/services/run_stream_locator.py#L37) |
-| function | `_from_record` | `(run_id, record)` | — | [src](../../../core/services/run_stream_locator.py#L48) |
-| function | `locate_run` | `(run_id)` | Resolve one stable run ID without mutating either authority. | [src](../../../core/services/run_stream_locator.py#L70) |
-| function | `active_locations` | `(max_idle_s=…)` | All currently running streams, de-duplicated by stable run ID. | [src](../../../core/services/run_stream_locator.py#L95) |
-| function | `live_run_for_session` | `(session_id)` | Newest authoritative live stream for a session, if one exists. | [src](../../../core/services/run_stream_locator.py#L119) |
-
-## `core/services/run_stream_proxy.py`
-_Local replay and authenticated cross-process proxying for run streams._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `stream_error` | `(status, code, retry_after=…, *, run_id=…)` | — | [src](../../../core/services/run_stream_proxy.py#L19) |
-| function | `local_frame_generator` | `(run_id, from_idx)` | Replay and follow one process-local authoritative frame log. | [src](../../../core/services/run_stream_proxy.py#L34) |
-| function | `proxy_owner_stream` | `(location, from_idx, *, render_scope=…, client_catalog=…, authorization=…)` | Open the owner process before committing a public 200 response. | [src](../../../core/services/run_stream_proxy.py#L90) |
 

@@ -2,6 +2,30 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/nexus_inbox_adapter.py`
+_Message-specific Nexus reply origins, backed by authenticated local task work._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_routing_record` | `(record)` | — | [src](../../../core/services/nexus_inbox_adapter.py#L9) |
+| function | `stamp_routing` | `(record)` | Use the existing signing implementation for this immutable routing proof. | [src](../../../core/services/nexus_inbox_adapter.py#L19) |
+| function | `verified_routing` | `(record)` | — | [src](../../../core/services/nexus_inbox_adapter.py#L31) |
+| function | `capture_outbound_origin` | `(fields)` | — | [src](../../../core/services/nexus_inbox_adapter.py#L41) |
+| function | `_resolve` | `(data, source_id, occurrence_id)` | — | [src](../../../core/services/nexus_inbox_adapter.py#L62) |
+| function | `resolve_authority` | `(source_id, occurrence_id)` | — | [src](../../../core/services/nexus_inbox_adapter.py#L97) |
+| function | `wake_gate` | `(authority)` | — | [src](../../../core/services/nexus_inbox_adapter.py#L102) |
+| function | `submit` | `(record, *, owner)` | — | [src](../../../core/services/nexus_inbox_adapter.py#L119) |
+| function | `source_event` | `(post, event)` | — | [src](../../../core/services/nexus_inbox_adapter.py#L132) |
+
+## `core/services/nexus_inbox_changes.py`
+_Bounded read-only hints from durable events, authorized by current inbox ACLs._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_cursor` | `(row)` | — | [src](../../../core/services/nexus_inbox_changes.py#L32) |
+| function | `_error` | `(code, message)` | — | [src](../../../core/services/nexus_inbox_changes.py#L40) |
+| function | `read_changes` | `(mandate, params)` | — | [src](../../../core/services/nexus_inbox_changes.py#L44) |
+
 ## `core/services/nexus_inbox_routine.py`
 _Register verified Nexus source occurrences; only the canonical inbox waker starts turns._
 
@@ -792,32 +816,4 @@ _Persistent comment store for Nexus side tasks (table `nexus_task_comments`)._
 | function | `list_comments` | `(side_task_id, *, limit=…)` | Every comment on one task, oldest first. | [src](../../../core/services/nexus_task_comment_store.py#L197) |
 | function | `count_comments` | `(side_task_id)` | How many comments a task carries — used for the list projection. | [src](../../../core/services/nexus_task_comment_store.py#L217) |
 | function | `page_comments` | `(side_task_id, *, limit, order, cursor=…)` | Read a bounded stable-key page and count from one SQLite snapshot. | [src](../../../core/services/nexus_task_comment_store.py#L230) |
-
-## `core/services/nexus_worker_audit.py`
-_Append-only audit receiver for Nexus worker access (fase 1)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `AuditWriteError` | `` | Fail-closed: audit kunne ikke skrives, og adgang skal afvises. | [src](../../../core/services/nexus_worker_audit.py#L66) |
-| function | `state_dir` | `()` | Resolvér state-roden ved kald, så JARVIS_STATE_DIR i tests virker. | [src](../../../core/services/nexus_worker_audit.py#L70) |
-| function | `_audit_dir` | `()` | — | [src](../../../core/services/nexus_worker_audit.py#L76) |
-| function | `audit_path` | `()` | — | [src](../../../core/services/nexus_worker_audit.py#L80) |
-| function | `_validate` | `(event)` | — | [src](../../../core/services/nexus_worker_audit.py#L84) |
-| function | `_lock_file` | `(fd)` | — | [src](../../../core/services/nexus_worker_audit.py#L111) |
-| function | `_append_line` | `(fd, line)` | — | [src](../../../core/services/nexus_worker_audit.py#L124) |
-| function | `append_event` | `(event)` | Skriv én audit-linje og fsync. Enhver fejl rejser AuditWriteError. | [src](../../../core/services/nexus_worker_audit.py#L141) |
-
-## `core/services/nexus_worker_binding.py`
-_Server-side binding mellem en Nexus-principal og et delegeret grant (fase 1)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `BindingError` | `` | Fail-closed: bindingen kunne ikke oprettes eller læses. | [src](../../../core/services/nexus_worker_binding.py#L25) |
-| function | `_bindings_path` | `()` | — | [src](../../../core/services/nexus_worker_binding.py#L29) |
-| function | `_read_all` | `()` | — | [src](../../../core/services/nexus_worker_binding.py#L33) |
-| function | `_write_all` | `(data)` | — | [src](../../../core/services/nexus_worker_binding.py#L46) |
-| function | `bind_grant` | `(*, principal, grant_id, host, workspace_root, allowed_operations, created_by, session_max_seconds=…, idle_seconds=…)` | Bind én principal til ét grant. Kun ejeren kalder denne. | [src](../../../core/services/nexus_worker_binding.py#L71) |
-| function | `get_binding` | `(principal)` | Slå principalens binding op — eller ``None``. Aldrig gættet fra et kald. | [src](../../../core/services/nexus_worker_binding.py#L114) |
-| function | `list_bindings` | `()` | — | [src](../../../core/services/nexus_worker_binding.py#L122) |
-| function | `revoke_binding` | `(principal, *, reason=…)` | Tilbagekald bindingen. Den slettes ikke — tidspunktet og grunden gemmes. | [src](../../../core/services/nexus_worker_binding.py#L126) |
 

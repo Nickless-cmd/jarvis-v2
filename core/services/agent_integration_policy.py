@@ -25,6 +25,7 @@ the owner, with the evidence in the audit trail. Deployment is not touched.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -172,7 +173,37 @@ def record_review(*, owner_user_id: str, builder_assignment_id: str, reviewer_as
     return {"status": "ok", "review_id": rid, "diff_sha256": basis["diff_sha256"], "verdict": verdict}
 
 
-def _review_ok(builder_assignment_id: str, diff_hash: str) -> tuple[bool, str, str]:
+def _source_pin(row, text: str) -> str:
+    """Bind the exact reviewed message and delivery to the existing decision audit."""
+    values = [row[key] for key in (
+        "message_id", "last_run_id", "source_binding_json", "payload_json",
+        "builder_run_id", "requirements_sha256", "builder_assignment_id", "diff_sha256",
+    )]
+    data = json.dumps([*values, text], ensure_ascii=True, separators=(",", ":"))
+    return hashlib.sha256(data.encode("ascii")).hexdigest()
+
+
+def _review_source(conn, assignment_id, delivery):
+    """Missing projection metadata never changes an integration verdict."""
+    import sqlite3
+    try:
+        row = conn.execute(
+            "SELECT o.message_id, o.last_run_id, a.source_binding_json, o.payload_json, "
+            "b.builder_run_id, b.requirements_sha256, b.builder_assignment_id, b.diff_sha256 "
+            "FROM agent_result_outbox o JOIN agent_assignments a USING(assignment_id) "
+            "JOIN agent_review_basis b ON b.reviewer_assignment_id=a.assignment_id "
+            "WHERE o.assignment_id=? AND o.result_type='agent_result' AND o.last_run_id=?",
+            (assignment_id, delivery["run_id"]),
+        ).fetchone()
+        if row and row["source_binding_json"]:
+            return _source_pin(row, delivery["text"])
+    except (sqlite3.Error, TypeError, ValueError):
+        logger.warning("review source unavailable")
+    return ""
+
+
+def _review_ok(builder_assignment_id: str, diff_hash: str, *,
+               source: list[str] | None = None) -> tuple[bool, str, str]:
     """Latest verdict for THIS diff must be explicitly positive. A later non-positive one overrides."""
     conn = _conn()
     row = conn.execute(
@@ -190,6 +221,8 @@ def _review_ok(builder_assignment_id: str, diff_hash: str) -> tuple[bool, str, s
     if (not delivery["found"] or delivery["run_status"] != "completed"
             or delivery["verdict"] != row["verdict"]):
         return False, row["review_id"], "dommen matcher ikke reviewerens afsluttende leverance"
+    if source is not None:
+        source.append(_review_source(conn, row["reviewer_assignment_id"], delivery))
     return True, row["review_id"], ""
 
 
@@ -246,17 +279,20 @@ def decide_integration(*, approval_id: str, mandate_id: str, test_argv: list[str
                        paths=bad[:10])
     if ai.g.resolve_commit(wt["repo_path"], args["target_ref"]) != args["target_commit"]:
         return _refuse("HEAD_MOVED", "target-ref er flyttet siden anmodningen — anmod igen")
-    rev_ok, review_id, rev_why = _review_ok(r["assignment_id"], now["diff_sha256"])
+    source: list[str] = []
+    rev_ok, review_id, rev_why = _review_ok(r["assignment_id"], now["diff_sha256"], source=source)
     if not rev_ok:
         return _refuse("REVIEW_MISSING_OR_NEGATIVE", rev_why)
     t_ok, t_info = _run_tests(list(test_argv or []), wt["path"])
     if not t_ok:
         return _refuse("TESTS_NOT_GREEN", t_info)
+    pin = f"source={source[0]} " if source and source[0] else ""
     evidence = (f"mandate={mandate_id} review={review_id} diff={now['diff_sha256'][:12]} "
-                f"tests[{t_info}] repo={repo}")
+                f"{pin}tests[{t_info}] repo={repo}")
     try:
         decided = appr.decide_by_policy(approval_id=approval_id, digest=r["args_digest"],
-                                        policy=f"standing-integration:{mandate_id}", evidence=evidence)
+                                        policy=f"standing-integration:{mandate_id}", evidence=evidence,
+                                        review_id=review_id)
     except ContractError as exc:  # policy-afvisning returneres til kalderen
         return _refuse(exc.code, exc.detail)
     result = ai.execute_approved(decided)

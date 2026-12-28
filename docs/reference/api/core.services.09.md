@@ -2,6 +2,28 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/chat_session_context.py`
+_Session context readers and compact markers._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `recent_chat_session_messages` | `(session_id, *, limit=…)` | — | [src](../../../core/services/chat_session_context.py#L5) |
+| function | `chat_session_messages_since_last_compact` | `(session_id, *, max_total=…)` | Hent ALT efter seneste compact_marker (eller hele session hvis ingen). | [src](../../../core/services/chat_session_context.py#L44) |
+| function | `recent_chat_session_messages_by_user_turns` | `(session_id, *, user_turns=…, max_total=…)` | Hent de seneste N *user-turns* og alt der hører til dem. | [src](../../../core/services/chat_session_context.py#L113) |
+| function | `_ensure_compact_marker_git_sha_column` | `()` | Add git_sha column to chat_messages if it doesn't exist (idempotent migration). | [src](../../../core/services/chat_session_context.py#L196) |
+| function | `store_compact_marker` | `(session_id, summary_text, git_sha=…)` | Store a compact marker for the session. Returns the marker message_id. | [src](../../../core/services/chat_session_context.py#L208) |
+| function | `get_compact_marker_with_sha` | `(session_id)` | Return (summary, git_sha) of the most recent compact marker, or (None, None). | [src](../../../core/services/chat_session_context.py#L285) |
+| function | `get_compact_marker` | `(session_id)` | Return the most recent compact marker summary for the session, or None. | [src](../../../core/services/chat_session_context.py#L309) |
+| function | `recent_chat_tool_messages` | `(session_id, *, limit=…)` | — | [src](../../../core/services/chat_session_context.py#L327) |
+
+## `core/services/chat_session_deletion.py`
+_Chat-session deletion and scoped attachment cleanup._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_ryd_kontinuitet` | `(session_id)` | Ryd kontinuitetstabellen for den slettede session. | [src](../../../core/services/chat_session_deletion.py#L9) |
+| function | `delete_chat_session` | `(session_id)` | — | [src](../../../core/services/chat_session_deletion.py#L25) |
+
 ## `core/services/chat_session_listing.py`
 _Scoped chat-session listing and search._
 
@@ -659,24 +681,4 @@ _Claim Scanner — output gate for the Lying Engine (Layer 2)._
 | function | `detect_fabricated_work_claims` | `(text, tool_call_names)` | Returnér liste af work-claims uden matching tool-evidens. | [src](../../../core/services/claim_scanner.py#L710) |
 | function | `detect_shadow_claims` | `(text, tool_call_names)` | Shadow-mode måling: fakta-påstande (nye kategorier) uden tool-evidens | [src](../../../core/services/claim_scanner.py#L782) |
 | function | `format_fabrication_warning` | `(claims)` | Byg system-besked til injektion ved næste turn. Tom hvis ingen claims. | [src](../../../core/services/claim_scanner.py#L809) |
-
-## `core/services/clarification_classifier.py`
-_Clarification classifier — score user-message ambiguity._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `score_message` | `(message)` | — | [src](../../../core/services/clarification_classifier.py#L39) |
-| function | `clarification_prompt_section` | `(message)` | — | [src](../../../core/services/clarification_classifier.py#L78) |
-| function | `_exec_classify_clarification` | `(args)` | — | [src](../../../core/services/clarification_classifier.py#L91) |
-| function | `build_clarification_classifier_surface` | `()` | Mission Control surface — does not call the classifier (would need a | [src](../../../core/services/clarification_classifier.py#L116) |
-| function | `_emit_classifier_event` | `(verdict, score)` | — | [src](../../../core/services/clarification_classifier.py#L128) |
-
-## `core/services/cli_stream.py`
-_Fælles proces-stream for CLI-ruterne — linjer mens de ankommer, ikke bagefter._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `session_id_from_line` | `(provider, line)` | Native session-identitet fra ÉN linje af CLI'ens strøm, eller ``""``. | [src](../../../core/services/cli_stream.py#L51) |
-| function | `_poll` | `(proc)` | Processens returnkode hvis den er afsluttet, ellers ``None``. | [src](../../../core/services/cli_stream.py#L92) |
-| function | `stream_process` | `(proc, *, provider=…, on_line=…, on_session=…, timeout_s=…, cancelled=…, poll_s=…)` | Læs ``proc`` linje for linje og returnér hele dens output. | [src](../../../core/services/cli_stream.py#L110) |
 

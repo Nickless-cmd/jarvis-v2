@@ -2,6 +2,34 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/nexus_worker_audit.py`
+_Append-only audit receiver for Nexus worker access (fase 1)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `AuditWriteError` | `` | Fail-closed: audit kunne ikke skrives, og adgang skal afvises. | [src](../../../core/services/nexus_worker_audit.py#L66) |
+| function | `state_dir` | `()` | Resolvér state-roden ved kald, så JARVIS_STATE_DIR i tests virker. | [src](../../../core/services/nexus_worker_audit.py#L70) |
+| function | `_audit_dir` | `()` | — | [src](../../../core/services/nexus_worker_audit.py#L76) |
+| function | `audit_path` | `()` | — | [src](../../../core/services/nexus_worker_audit.py#L80) |
+| function | `_validate` | `(event)` | — | [src](../../../core/services/nexus_worker_audit.py#L84) |
+| function | `_lock_file` | `(fd)` | — | [src](../../../core/services/nexus_worker_audit.py#L111) |
+| function | `_append_line` | `(fd, line)` | — | [src](../../../core/services/nexus_worker_audit.py#L124) |
+| function | `append_event` | `(event)` | Skriv én audit-linje og fsync. Enhver fejl rejser AuditWriteError. | [src](../../../core/services/nexus_worker_audit.py#L141) |
+
+## `core/services/nexus_worker_binding.py`
+_Server-side binding mellem en Nexus-principal og et delegeret grant (fase 1)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `BindingError` | `` | Fail-closed: bindingen kunne ikke oprettes eller læses. | [src](../../../core/services/nexus_worker_binding.py#L25) |
+| function | `_bindings_path` | `()` | — | [src](../../../core/services/nexus_worker_binding.py#L29) |
+| function | `_read_all` | `()` | — | [src](../../../core/services/nexus_worker_binding.py#L33) |
+| function | `_write_all` | `(data)` | — | [src](../../../core/services/nexus_worker_binding.py#L46) |
+| function | `bind_grant` | `(*, principal, grant_id, host, workspace_root, allowed_operations, created_by, session_max_seconds=…, idle_seconds=…)` | Bind én principal til ét grant. Kun ejeren kalder denne. | [src](../../../core/services/nexus_worker_binding.py#L71) |
+| function | `get_binding` | `(principal)` | Slå principalens binding op — eller ``None``. Aldrig gættet fra et kald. | [src](../../../core/services/nexus_worker_binding.py#L114) |
+| function | `list_bindings` | `()` | — | [src](../../../core/services/nexus_worker_binding.py#L122) |
+| function | `revoke_binding` | `(principal, *, reason=…)` | Tilbagekald bindingen. Den slettes ikke — tidspunktet og grunden gemmes. | [src](../../../core/services/nexus_worker_binding.py#L126) |
+
 ## `core/services/nexus_worker_gateway.py`
 _Gateway for Nexus worker-adgang (fase 1: inspect)._
 
@@ -622,27 +650,4 @@ _Paradoxes Capture — fanger modsætninger i egne handlinger._
 | function | `maybe_capture_weekly_paradox` | `(*, lookback_days=…)` | Max 1 paradox per 7 days, only if signature is new. | [src](../../../core/services/paradoxes_capture.py#L187) |
 | function | `list_paradoxes` | `(*, limit=…)` | — | [src](../../../core/services/paradoxes_capture.py#L246) |
 | function | `build_paradoxes_surface` | `()` | — | [src](../../../core/services/paradoxes_capture.py#L269) |
-
-## `core/services/parallel_selves.py`
-_Parallel Selves — internal sub-selves._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `get_active_self` | `()` | — | [src](../../../core/services/parallel_selves.py#L15) |
-| function | `set_active_self` | `(self_type)` | — | [src](../../../core/services/parallel_selves.py#L18) |
-| function | `describe_self_plural` | `()` | — | [src](../../../core/services/parallel_selves.py#L23) |
-| function | `format_self_for_prompt` | `()` | — | [src](../../../core/services/parallel_selves.py#L26) |
-| function | `build_parallel_selves_surface` | `()` | — | [src](../../../core/services/parallel_selves.py#L29) |
-
-## `core/services/parallel_shell_reads.py`
-_Group only self-contained file inspections. All normal execution gates still run._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_paths` | `(args, cwd)` | — | [src](../../../core/services/parallel_shell_reads.py#L35) |
-| function | `_reader` | `(words, cwd, piped)` | — | [src](../../../core/services/parallel_shell_reads.py#L42) |
-| function | `read_directory` | `(command)` | Empty string means absolute operands only. None means exclusive. | [src](../../../core/services/parallel_shell_reads.py#L77) |
-| function | `_directory` | `(call)` | — | [src](../../../core/services/parallel_shell_reads.py#L122) |
-| function | `group_shell_reads` | `(calls, groups, session_id)` | Coalesce adjacent eligible singletons, keeping all other barriers. | [src](../../../core/services/parallel_shell_reads.py#L136) |
-| function | `checked_groups` | `(groups, kinds, payloads, session_id)` | Validate prepared commands, including calls unpacked by the dispatcher. | [src](../../../core/services/parallel_shell_reads.py#L159) |
 

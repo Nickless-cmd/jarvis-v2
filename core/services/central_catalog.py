@@ -306,6 +306,8 @@ CATALOG: tuple[NerveSpec, ...] = (
               "core/services/central_route.py:route (unified router; provider_history query-surface)"),
     NerveSpec("provider_rate_limited", "stream", GateClass.COGNITIVE, "inline", "instrument",
               "core/services/visible_model.py — VISIBLE-lane 429 (copilot VisibleModelRateLimited + deepseek/glm openai-compat); FIRST-pass var blind"),
+    NerveSpec("turn_spans", "stream", GateClass.COGNITIVE, "inline", "instrument",
+              "core/services/turn_spans.py:finish — ydre timing-spans pr. modelforsøg (Continuity-v1 §9); residual + manglende spans rapporteres"),
     NerveSpec("provider_error", "stream", GateClass.COGNITIVE, "inline", "instrument",
               "core/services/visible_model.py — VISIBLE-lane provider-fejl (4xx/timeout), _stream_openai_compatible_model"),
     NerveSpec("scheduled_task_fire", "loop", GateClass.COGNITIVE, "daemon", "instrument",

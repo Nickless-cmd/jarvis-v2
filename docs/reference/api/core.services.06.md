@@ -8,16 +8,16 @@ _Fit-pass-katalog (§13.2): det maskinlæsbare resultat af kortlægningen af hve
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | class | `NerveSpec` | `` | — | [src](../../../core/services/central_catalog.py#L16) |
-| function | `nerve_location` | `(name)` | Fil:linje for en nerve (til cross-cluster korrelation: hvilke filer relaterer til et run). | [src](../../../core/services/central_catalog.py#L483) |
-| function | `nerve_cluster` | `(name)` | — | [src](../../../core/services/central_catalog.py#L488) |
-| function | `nerve_klass` | `(name)` | Katalog-klasse for en nerve, eller None hvis nerven ikke er kortlagt. | [src](../../../core/services/central_catalog.py#L492) |
-| function | `is_security_nerve` | `(name)` | True hvis nerven er katalog-klassificeret SECURITY (§11.3: må ALDRIG decentraliseres). | [src](../../../core/services/central_catalog.py#L501) |
-| function | `cluster_rank` | `(cluster)` | Lavere = højere prioritet. Ukendt cluster → bagest (lavest prioritet). | [src](../../../core/services/central_catalog.py#L509) |
-| function | `clusters` | `()` | — | [src](../../../core/services/central_catalog.py#L517) |
-| function | `is_security_cluster` | `(cluster)` | True hvis clusteret har mindst én SECURITY-nerve (→ kan ikke slås fra). | [src](../../../core/services/central_catalog.py#L527) |
-| function | `security_clusters` | `()` | — | [src](../../../core/services/central_catalog.py#L532) |
-| function | `by_cluster` | `(cluster)` | — | [src](../../../core/services/central_catalog.py#L536) |
-| function | `validate` | `()` | Returnér liste af problemer (tom = grøn). | [src](../../../core/services/central_catalog.py#L540) |
+| function | `nerve_location` | `(name)` | Fil:linje for en nerve (til cross-cluster korrelation: hvilke filer relaterer til et run). | [src](../../../core/services/central_catalog.py#L485) |
+| function | `nerve_cluster` | `(name)` | — | [src](../../../core/services/central_catalog.py#L490) |
+| function | `nerve_klass` | `(name)` | Katalog-klasse for en nerve, eller None hvis nerven ikke er kortlagt. | [src](../../../core/services/central_catalog.py#L494) |
+| function | `is_security_nerve` | `(name)` | True hvis nerven er katalog-klassificeret SECURITY (§11.3: må ALDRIG decentraliseres). | [src](../../../core/services/central_catalog.py#L503) |
+| function | `cluster_rank` | `(cluster)` | Lavere = højere prioritet. Ukendt cluster → bagest (lavest prioritet). | [src](../../../core/services/central_catalog.py#L511) |
+| function | `clusters` | `()` | — | [src](../../../core/services/central_catalog.py#L519) |
+| function | `is_security_cluster` | `(cluster)` | True hvis clusteret har mindst én SECURITY-nerve (→ kan ikke slås fra). | [src](../../../core/services/central_catalog.py#L529) |
+| function | `security_clusters` | `()` | — | [src](../../../core/services/central_catalog.py#L534) |
+| function | `by_cluster` | `(cluster)` | — | [src](../../../core/services/central_catalog.py#L538) |
+| function | `validate` | `()` | Returnér liste af problemer (tom = grøn). | [src](../../../core/services/central_catalog.py#L542) |
 
 ## `core/services/central_causal_quality.py`
 _core/services/central_causal_quality.py_

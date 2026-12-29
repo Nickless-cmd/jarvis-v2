@@ -96,14 +96,15 @@ def test_session_wakeup_surfaces_notable_events(monkeypatch):
         ),
     )
 
-    digest = wakeup.wakeup_digest("sess-3")
+    manifest = wakeup.prepare_wakeup("sess-3")
+    digest = manifest.text
 
     assert digest is not None
     assert "runtime.error" in digest
     assert "approval.pending" in digest
-    # Forberedelse kvitterer ikke: først et observeret svar rykker mærket.
+    # Forberedelse kvitterer ikke: først et gyldigt afsluttet forsøg rykker mærket.
     assert seen == []
-    assert wakeup.confirm_delivery("sess-3") == 13
+    assert wakeup.confirm_delivery(manifest) == 13
     assert seen == [13]
 
 

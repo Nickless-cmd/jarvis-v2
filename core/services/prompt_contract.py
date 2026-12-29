@@ -255,6 +255,10 @@ class PromptAssembly:
     # the system prompt and the current user message — NOT as flat text in system.
     transcript_messages: list[dict[str, str]] | None = None
     section_audit: dict | None = None  # measurement only; never rendered
+    # Continuity-v1 §5: hvad den afsendte tekst bærer af wake-up-hændelser.
+    # Følger assemblyen (også ved turn-cache-hit); kvitteres først når forsøget
+    # der bruger netop denne assembly afsluttes gyldigt.
+    continuity_manifest: object | None = None
 
 
 @dataclass(slots=True)
@@ -1542,9 +1546,11 @@ def _build_visible_chat_prompt_assembly_impl(
     # time_pin so only time_pin itself (which already varies per minute by
     # design) lands after it. See assembly tail near line 1660.
     _wakeup_digest_text: str | None = None
+    _wakeup_manifest = None
     try:
-        from core.services.session_wakeup import wakeup_digest
-        _wakeup_digest_text = wakeup_digest(session_id)
+        from core.services.session_wakeup import prepare_wakeup
+        _wakeup_manifest = prepare_wakeup(session_id)
+        _wakeup_digest_text = _wakeup_manifest.text if _wakeup_manifest else None
     except Exception:
         pass
 
@@ -3674,6 +3680,12 @@ def _build_visible_chat_prompt_assembly_impl(
 
     from core.services.prompt_section_accounting import final_parts
     final_parts(parts)
+    # «Included» (spec §5.1): kun hvad den endelige tekst faktisk indeholder efter
+    # budgettering og trunkering, må senere kvitteres.
+    if _wakeup_manifest is not None:
+        _wakeup_manifest = _wakeup_manifest.with_inclusion(
+            _wakeup_manifest.text is None or _wakeup_manifest.text in _assembled_text
+        )
     return PromptAssembly(
         mode="visible_chat",
         text=_assembled_text,
@@ -3683,6 +3695,7 @@ def _build_visible_chat_prompt_assembly_impl(
         excluded_files=excluded_files,
         attention_trace=attention_trace_obj.summary(),
         transcript_messages=structured_transcript or None,
+        continuity_manifest=_wakeup_manifest,
     )
 
 

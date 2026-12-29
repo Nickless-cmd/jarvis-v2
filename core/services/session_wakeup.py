@@ -14,15 +14,25 @@ a system observation so I can react proactively.
 Per-session ``last_seen_event_id`` is persisted via state_store so the
 digest doesn't repeat events across restarts.
 
-Continuity-v1 §5: forberedelse og levering er to ting. ``wakeup_digest``
-bygger teksten uden sideeffekter; ``confirm_delivery`` rykker mærket, når et
-svar er observeret på den request der bar teksten.
+Continuity-v1 §5: forberedelse og levering er to ting.
+
+- ``prepare_wakeup`` bygger et ``WakeupManifest`` uden sideeffekt. Manifestet
+  følger den assembly der bærer teksten, og er bundet til session, scope,
+  ejer, workspace og rolle.
+- ``confirm_delivery`` kaldes med netop det manifest, når modelforsøget der
+  bar teksten er afsluttet gyldigt. Først da rykker mærket — aldrig ved
+  promptbygning, preview, prewarm eller cache-hit, og aldrig hen over hændelser
+  der ikke er gjort rede for.
 """
 from __future__ import annotations
 
 import logging
 import threading
-from collections import Counter
+import uuid
+from collections import Counter, OrderedDict
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
+from hashlib import sha256
 from typing import Any
 
 from core.runtime.state_store import load_json, save_json
@@ -31,10 +41,14 @@ logger = logging.getLogger(__name__)
 
 _STATE_KEY = "session_wakeup_marks"
 _DELIVERED_KEY = "session_wakeup_delivered"
+_DELIVERY_LOG_KEY = "session_wakeup_deliveries"
 _MAX_DIGEST_EVENTS = 5
 _LOOKBACK_LIMIT = 200  # how many recent events to scan per turn
 _FIRST_TURN_LIMIT = 30
 _MAX_DELIVERED_IDS = 500  # hul-hukommelse pr. session; ældre ids rykker ud med mærket
+_MAX_DELIVERY_LOG = 100
+_MAX_LOGGED_EVENT_IDS = 50
+_MAX_CONFIRMED_REMEMBERED = 256
 
 # Event kinds worth surfacing to the visible model. Everything else is
 # either too noisy (circadian/heartbeat ticks, tool.invoked spam) or
@@ -63,11 +77,34 @@ _NOTABLE_KINDS = (
     "surprise.detected",
 )
 
-# Den senest forberedte digest pr. session, til den bekræftes eller kasseres.
-# Bevidst kun i hukommelsen: en nedlagt arbejder har ikke leveret noget, så
-# intet kvitteres, og næste forberedelse afleder det hele på ny fra mærket.
-_PENDING: dict[str, dict[str, Any]] = {}
+# Manifester der allerede er kvitteret, så et genbrugt manifest (turn-cache,
+# opfølgningsrunder) ikke kvitterer to gange. Kun hukommelse: efter en
+# genstart er mærket i state_store den sandhed der gælder.
+_CONFIRMED: OrderedDict[str, None] = OrderedDict()
 _LOCK = threading.Lock()
+
+
+@dataclass(frozen=True, slots=True)
+class WakeupManifest:
+    """Hvad ÉN forberedelse dækker, bundet til den kontekst den blev bygget i."""
+
+    manifest_id: str
+    session_id: str
+    binding: tuple[str, str, str, str]  # (scope, ejer, workspace, rolle)
+    text: str | None
+    last_id: int
+    scanned_to: int
+    covered: frozenset[int] = field(default_factory=frozenset)
+    included: bool = True
+
+    def with_inclusion(self, included: bool) -> "WakeupManifest":
+        """Den endelige request indeholdt teksten (eller ej) efter budgettering.
+
+        Er en tekst ikke med, er intet leveret: ``covered`` tømmes, så kun
+        stille hændelser kan kvitteres."""
+        if included:
+            return replace(self, included=True)
+        return replace(self, included=False, covered=frozenset())
 
 
 def _is_notable(kind: str) -> bool:
@@ -85,6 +122,38 @@ def _is_notable(kind: str) -> bool:
 
 def _event_id(ev: dict[str, Any]) -> int:
     return int(ev.get("id", 0) or 0)
+
+
+def current_binding() -> tuple[str, str, str, str]:
+    """(scope, ejer, workspace, rolle) i den aktuelle kontekst.
+
+    Samme felter som turn-cachens nøgle. En manglende værdi bliver en tom
+    streng og sammenlignes ens begge steder: en tabt kontekst kan ikke bruges
+    til at kvittere for en andens manifest, men blokerer heller ikke en sti der
+    aldrig havde en ejer (CLI, tests)."""
+    def _safe(fetch) -> str:
+        try:
+            return str(fetch() or "").strip()
+        except Exception:  # ukendt kontekst → tom værdi, ens på begge sider af sammenligningen
+            return ""
+
+    def _scope() -> str:
+        from core.tools.tool_scoping import current_tool_scope
+        return current_tool_scope()
+
+    def _user() -> str:
+        from core.identity.workspace_context import current_user_id
+        return current_user_id()
+
+    def _workspace() -> str:
+        from core.identity.workspace_context import current_workspace_name
+        return current_workspace_name()
+
+    def _role() -> str:
+        from core.identity.workspace_context import current_role
+        return current_role()
+
+    return (_safe(_scope), _safe(_user), _safe(_workspace), _safe(_role))
 
 
 def _load_marks() -> dict[str, int]:
@@ -165,15 +234,12 @@ def _fetch_since(last_id: int) -> list[dict[str, Any]]:
     return sorted(recent, key=_event_id)
 
 
-def wakeup_digest(session_id: str | None) -> str | None:
-    """Return a short digest of notable events since this session last saw,
-    or None if nothing notable.
+def prepare_wakeup(session_id: str | None) -> WakeupManifest | None:
+    """Byg digesten og dens manifest. Ingen sideeffekt på mærket.
 
-    Forberedelsen har INGEN sideeffekter på mærket: en prompt der bygges og
-    kasseres (prewarm, afvist request, nedlagt tur) må ikke æde næste anledning
-    til at fortælle om hændelsen. Hvad digesten dækker, huskes i ``_PENDING``
-    til ``confirm_delivery`` kalder.
-    """
+    None kun når der hverken er noget at fortælle eller stille hændelser at
+    kvittere forbi. Et manifest uden tekst er gyldigt: det lader mærket rykke
+    forbi støj, når et svar er observeret."""
     sid = str(session_id or "_default")
     last_id = last_seen_event_id(sid)
     try:
@@ -188,14 +254,17 @@ def wakeup_digest(session_id: str | None) -> str | None:
         if _is_notable(str(e.get("kind", ""))) and _event_id(e) not in delivered
     ]
     scanned_to = max((_event_id(e) for e in events), default=last_id)
+    base = {
+        "manifest_id": uuid.uuid4().hex[:16],
+        "session_id": sid,
+        "binding": current_binding(),
+        "last_id": last_id,
+        "scanned_to": scanned_to,
+    }
 
     if not notable:
-        with _LOCK:
-            if scanned_to > last_id or delivered:
-                # Stille hændelser kan kvitteres sammen med næste observerede svar.
-                _PENDING[sid] = {"scanned_to": scanned_to, "covered": set(), "last_id": last_id}
-            else:
-                _PENDING.pop(sid, None)
+        if scanned_to > last_id or delivered:
+            return WakeupManifest(text=None, **base)
         return None
 
     # Newest first. 2026-06-22 (Jarvis' review): collapse repeated identical
@@ -217,52 +286,102 @@ def wakeup_digest(session_id: str | None) -> str | None:
             line = f"{line} (×{kind_counts[k]})"
         bullets.append(line)
 
-    covered = {_event_id(e) for e in notable if str(e.get("kind", "")) in shown_kinds}
+    covered = frozenset(
+        _event_id(e) for e in notable if str(e.get("kind", "")) in shown_kinds
+    )
     omitted_kinds = len(kind_counts) - len(shown_kinds)
-    with _LOCK:
-        _PENDING[sid] = {"scanned_to": scanned_to, "covered": covered, "last_id": last_id}
-
     header = (
         "Siden vi sidst snakkede er disse hændelser sket i baggrunden "
         "(nævn dem kun hvis relevant for nu):"
     )
     if omitted_kinds > 0:
         bullets.append(f"- (+{omitted_kinds} flere hændelsesarter afventer til næste tur)")
-    return header + "\n" + "\n".join(bullets)
+    return WakeupManifest(text=header + "\n" + "\n".join(bullets), covered=covered, **base)
 
 
-def confirm_delivery(session_id: str | None) -> int | None:
-    """Kvittér for den senest forberedte digest, efter et svar er observeret.
+def wakeup_digest(session_id: str | None) -> str | None:
+    """Digest-teksten alene. Ren forberedelse — kvitterer aldrig."""
+    manifest = prepare_wakeup(session_id)
+    return manifest.text if manifest else None
 
-    Rykker kun mærket gennem hændelser der er gjort rede for: stille hændelser
-    og de notable hændelser digesten dækkede. Udeladte notable hændelser
-    holder mærket tilbage; leverede hændelser BAG hullet huskes, så næste
-    digest viser det udeladte frem for at gentage det leverede. Returnerer
-    mærket efter kvitteringen, eller None hvis intet afventede (idempotent).
+
+def _record_delivery(
+    manifest: WakeupManifest, *, position: int, attempt_id: str, run_id: str, round_key: str,
+) -> None:
+    """Afgrænset leveringslog (spec §4, «Delivery record»). Kun id'er og
+    pseudonym for ejeren — aldrig tekst eller indhold."""
+    scope, user, workspace, role = manifest.binding
+    entry = {
+        "manifest_id": manifest.manifest_id,
+        "session_id": manifest.session_id,
+        "scope": scope,
+        "owner": sha256(user.encode()).hexdigest()[:8] if user else "",
+        "workspace": workspace,
+        "role": role,
+        "run_id": run_id,
+        "round": round_key,
+        "attempt_id": attempt_id,
+        "event_ids": sorted(manifest.covered)[-_MAX_LOGGED_EVENT_IDS:],
+        "position": position,
+        "stage": "response_complete",
+        "at": datetime.now(UTC).isoformat(),
+    }
+    raw = load_json(_DELIVERY_LOG_KEY, [])
+    log = list(raw) if isinstance(raw, list) else []
+    log.append(entry)
+    save_json(_DELIVERY_LOG_KEY, log[-_MAX_DELIVERY_LOG:])
+
+
+def confirm_delivery(
+    manifest: WakeupManifest | None,
+    *,
+    attempt_id: str = "",
+    run_id: str = "",
+    round_key: str = "",
+) -> int | None:
+    """Kvittér for netop dette manifest, når modelforsøget der bar det er
+    afsluttet gyldigt. Returnerer mærket efter kvitteringen, ellers None.
+
+    None betyder at intet blev kvitteret: intet manifest, allerede kvitteret,
+    binding der ikke matcher den aktuelle kontekst, eller en eventbus der ikke
+    kunne læses. Mærket rykker kun gennem hændelser der er gjort rede for
+    (stille hændelser og det digesten dækkede); udeladte notable hændelser
+    holder det tilbage, mens leverede hændelser bag hullet huskes.
     """
-    sid = str(session_id or "_default")
+    if manifest is None:
+        return None
     with _LOCK:
-        pending = _PENDING.pop(sid, None)
-    if pending is None:
+        if manifest.manifest_id in _CONFIRMED:
+            return None
+    if current_binding() != manifest.binding:
+        logger.debug("session_wakeup: confirm afvist, bindingen matcher ikke konteksten")
         return None
 
-    last_id = max(last_seen_event_id(sid), int(pending["last_id"]))
+    sid = manifest.session_id
+    last_id = max(last_seen_event_id(sid), manifest.last_id)
     try:
         events = _fetch_since(last_id)
     except Exception as exc:
         logger.debug("session_wakeup: eventbus fetch failed on confirm: %s", exc)
         return None
 
-    delivered = _load_delivered(sid) | set(pending["covered"])
+    delivered = _load_delivered(sid) | set(manifest.covered)
     position = last_id
     for e in events:
         eid = _event_id(e)
-        if eid > int(pending["scanned_to"]):
-            break  # opstod efter forberedelsen: ikke gjort rede for
+        # Hul-reglen dækker også hændelser der opstod EFTER forberedelsen: en sen
+        # notable hændelse er hverken dækket eller leveret og stopper derfor mærket.
         if _is_notable(str(e.get("kind", ""))) and eid not in delivered:
             break  # hul: forbliver ventende
         position = eid
     if position > last_id:
         mark_seen(sid, position)
     _save_delivered(sid, {i for i in delivered if i > position})
+    _record_delivery(
+        manifest, position=position, attempt_id=attempt_id, run_id=run_id, round_key=round_key,
+    )
+    with _LOCK:
+        _CONFIRMED[manifest.manifest_id] = None
+        while len(_CONFIRMED) > _MAX_CONFIRMED_REMEMBERED:
+            _CONFIRMED.popitem(last=False)
     return position

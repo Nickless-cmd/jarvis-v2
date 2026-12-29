@@ -350,22 +350,61 @@ def stream_visible_model(
     controller=None,
     thinking_mode: str = "think",
 ) -> Iterator[VisibleModelDelta | VisibleModelStreamDone]:
-    """Fælles søm for alle udbydere. Kvitterer for wake-up-digesten ved det
-    første observerede svar-event (Continuity-v1 §5): en prompt der blev
-    bygget men aldrig fik svar, har ikke leveret noget."""
-    confirmed = False
-    for item in _stream_visible_model_routed(
-        message=message, provider=provider, model=model, session_id=session_id,
-        controller=controller, thinking_mode=thinking_mode,
-    ):
-        if not confirmed:
-            confirmed = True
-            try:
-                from core.services.session_wakeup import confirm_delivery
-                confirm_delivery(session_id)
-            except Exception:
-                logger.debug("wake-up delivery confirm failed", exc_info=True)
-        yield item
+    """Fælles søm for alle udbydere (Continuity-v1 §5 + §9).
+
+    Måler forsøget udefra og kvitterer for wake-up-manifestet, men KUN ved
+    gyldig afslutning (``VisibleModelStreamDone``). Et første delta lukker ikke
+    en leverance: en stream der brydes midtvejs, afbrydes eller fejler lader
+    hændelserne stå til næste forsøg."""
+    from core.services import turn_spans
+
+    attempt, token = turn_spans.begin()
+    outcome = "abandoned"
+    try:
+        for item in _stream_visible_model_routed(
+            message=message, provider=provider, model=model, session_id=session_id,
+            controller=controller, thinking_mode=thinking_mode,
+        ):
+            turn_spans.note_event(
+                attempt, has_text=isinstance(item, VisibleModelDelta) and bool(item.delta),
+            )
+            if isinstance(item, VisibleModelStreamDone):
+                outcome = "done"
+                _confirm_wakeup_for_attempt(attempt, item, session_id)
+            yield item
+    except VisibleModelStreamCancelled:
+        outcome = "cancelled"
+        raise
+    except Exception:
+        outcome = "error"
+        raise
+    finally:
+        turn_spans.finish(attempt, outcome=outcome, session_id=session_id)
+        turn_spans.release(token)
+
+
+def _confirm_wakeup_for_attempt(attempt, done: VisibleModelStreamDone, session_id: str | None) -> None:
+    """Kvittér for det manifest forsøgets assembly bar. En svar der blev afkortet
+    (``length``) tæller ikke som gyldig afslutning: en gentaget digest koster
+    intet, en tabt hændelse koster det hele."""
+    manifest = attempt.manifest
+    if manifest is None:
+        return
+    if str(getattr(done.result, "finish_reason", "") or "") == "length":
+        return
+    try:
+        from core.services.inference_identity import current_identity
+        from core.services.run_autonomy_context import current_round_key, current_run_id
+        from core.services.session_wakeup import confirm_delivery
+
+        confirm_delivery(
+            manifest,
+            attempt_id=current_identity().get("attempt_id", ""),
+            run_id=current_run_id() or "",
+            round_key=current_round_key() or "",
+        )
+    except Exception:  # kvittering er bogføring; den må ikke vælte et gyldigt svar
+        logger.warning("wake-up delivery confirm failed", exc_info=True)
 
 
 def _stream_visible_model_routed(
@@ -865,21 +904,31 @@ def _build_visible_prompt_assembly(
     caller_phase: str = "initial",
 ):
     """Return the full PromptAssembly (including structured transcript)."""
+    from core.services import turn_spans
+
     member_uid = _member_context_user_id()
-    if member_uid:
-        from core.services.visible_member_prompt import build_member_prompt
-        return build_member_prompt(user_id=member_uid, session_id=session_id or "",
-                                   user_message=user_message)
-    return build_visible_chat_prompt_assembly(
-        provider=provider,
-        model=model,
-        user_message=user_message,
-        session_id=session_id,
-        runtime_self_report_context={
-            "visible_execution_readiness": visible_execution_readiness(),
-        },
-        caller_phase=caller_phase,
-    )
+    with turn_spans.build_span():
+        if member_uid:
+            from core.services.visible_member_prompt import build_member_prompt
+            assembly = build_member_prompt(user_id=member_uid, session_id=session_id or "",
+                                           user_message=user_message)
+        else:
+            assembly = build_visible_chat_prompt_assembly(
+                provider=provider,
+                model=model,
+                user_message=user_message,
+                session_id=session_id,
+                runtime_self_report_context={
+                    "visible_execution_readiness": visible_execution_readiness(),
+                },
+                caller_phase=caller_phase,
+            )
+    attempt = turn_spans.current()
+    if attempt is not None:
+        # Forsøget bærer netop den assemblys manifest — også ved et turn-cache-hit,
+        # hvor teksten er genbrugt og dens manifest følger med.
+        attempt.manifest = getattr(assembly, "continuity_manifest", None)
+    return assembly
 
 
 # ── Bottom re-exports (boy-scout split, 2026-07-07) ─────────────────────────

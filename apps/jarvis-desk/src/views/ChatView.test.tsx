@@ -5,6 +5,8 @@ import { render, screen, act, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ChatView } from './ChatView'
 import { SessionProvider } from '../contexts/SessionContext'
+import { appGate } from '../lib/appGate'
+import { useSettings } from '../hooks/useSettings'
 import { useSessions } from '../hooks/useSessions'
 import { PIN_INTERVAL_MS } from '../lib/useChatScroll'
 import { StreamProvider } from '../contexts/StreamContext'
@@ -175,26 +177,34 @@ describe('ChatView integration', () => {
     }
   })
 
-  it('shows optimistic user msg + streamed assistant text', async () => {
-    const { container } = render(
-      <SettingsProvider initialConfig={cfg}>
-        <SessionProvider config={cfg}>
-          <StreamProvider config={cfg}>
-            <PermissionProvider>
-              <PanelProvider defaultWidth={400}>
-                <ChatView sessionId="s1" />
-              </PanelProvider>
-            </PermissionProvider>
-          </StreamProvider>
-        </SessionProvider>
-      </SettingsProvider>,
+  function mountChat() {
+    handlersRef.current = null
+    return render(<SettingsProvider initialConfig={cfg}><ReadyChat /></SettingsProvider>)
+  }
+
+  function ReadyChat() {
+    // Match App. An owner identity arriving mid-keystroke switches draft
+    // persistence on and restores the saved draft over the first characters.
+    const { authStatus, auth } = useSettings()
+    if (appGate(authStatus, auth) !== 'app') return null
+    return (
+      <SessionProvider config={cfg}>
+        <StreamProvider config={cfg}>
+          <PermissionProvider>
+            <PanelProvider defaultWidth={400}>
+              <ChatView sessionId="s1" />
+            </PanelProvider>
+          </PermissionProvider>
+        </StreamProvider>
+      </SessionProvider>
     )
-    await userEvent.type(screen.getByRole('textbox'), 'hej{Enter}')
-    // 17/10-2026: `getByText` er SYNKRON — den venter ikke på at den optimistiske
-    // besked er flushet. Under CI-load fejlede den derfor tilfældigt
-    // («Unable to find an element with the text: hej», run 39026252819).
-    // `findByText` venter og gentager; påstanden er den samme, kun ventetiden er ny.
-    expect(await screen.findByText('hej', {}, { timeout: 15000 })).toBeInTheDocument()
+  }
+
+  async function startAnswer() {
+    const { container } = mountChat()
+    await userEvent.type(await screen.findByRole('textbox'), 'hej{Enter}')
+    expect(await screen.findByText('hej')).toBeInTheDocument()
+    expect(handlersRef.current).not.toBeNull()
     act(() => {
       handlersRef.current?.onRunId('r1')
       handlersRef.current?.onEvent({ type: 'message_start', message: { id: 'r1', model: 'm', provider: 'p', lane: 'l', session_id: 's1', usage: { input_tokens: 0, output_tokens: 0 } } })
@@ -203,9 +213,25 @@ describe('ChatView integration', () => {
       handlersRef.current?.onEvent({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'svar' } })
     })
     expect(await screen.findByText('svar')).toBeInTheDocument()
+    return container
+  }
+
+  it('venter på identiteten før man kan skrive, også når whoami er forsinket', async () => {
+    let release!: (user: api.WhoAmI) => void
+    vi.mocked(api.whoami).mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+    mountChat()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    await act(async () => { release({ user_id: 'u', display_name: 'Bjørn', role: 'owner' }) })
+    await userEvent.type(await screen.findByRole('textbox'), 'hej{Enter}')
+    expect(await screen.findByText('hej')).toBeInTheDocument()
+  })
+
+  it('shows optimistic user msg + streamed assistant text', async () => {
+    const container = await startAnswer()
     act(() => { handlersRef.current?.onEvent({ type: 'message_stop' }) })
-    await act(() => new Promise<void>((r) => setTimeout(r, 120)))
-    expect(container.querySelector('.msg-block[data-just-completed]')).toHaveTextContent('svar')
+    await waitFor(() => {
+      expect(container.querySelector('.msg-block[data-just-completed]')).toHaveTextContent('svar')
+    })
   })
 
   it('tegner den levende tur INDE i transskriptets raekker, ikke som et sideloebende barn', async () => {
@@ -215,29 +241,7 @@ describe('ChatView integration', () => {
     // historikkens array, mens den persisterede står inde i det — to slots i
     // Reacts børneliste giver unmount+mount uanset nøgle. Testen her vagter
     // netop placeringen og wrapperen, ikke teksten.
-    const { container } = render(
-      <SettingsProvider initialConfig={cfg}>
-        <SessionProvider config={cfg}>
-          <StreamProvider config={cfg}>
-            <PermissionProvider>
-              <PanelProvider defaultWidth={400}>
-                <ChatView sessionId="s1" />
-              </PanelProvider>
-            </PermissionProvider>
-          </StreamProvider>
-        </SessionProvider>
-      </SettingsProvider>,
-    )
-    await userEvent.type(screen.getByRole('textbox'), 'hej{Enter}')
-    expect(await screen.findByText('hej', {}, { timeout: 15000 })).toBeInTheDocument()
-    act(() => {
-      handlersRef.current?.onRunId('r1')
-      handlersRef.current?.onEvent({ type: 'message_start', message: { id: 'r1', model: 'm', provider: 'p', lane: 'l', session_id: 's1', usage: { input_tokens: 0, output_tokens: 0 } } })
-      handlersRef.current?.onEvent({ type: 'system_event', kind: 'final_answer_start', payload: { run_id: 'r1' } })
-      handlersRef.current?.onEvent({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
-      handlersRef.current?.onEvent({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'svar' } })
-    })
-    expect(await screen.findByText('svar')).toBeInTheDocument()
+    const container = await startAnswer()
     const levende = container.querySelector('.transcript .msg-block[data-rail-id="a-r1"]')
     expect(levende).not.toBeNull()
     expect(levende).toHaveTextContent('svar')
@@ -263,25 +267,13 @@ describe('ChatView integration', () => {
     // Reproen her er deterministisk: DOM'en faar teksten, React-state goer
     // ikke. Det er praecis det vindue racen aabner. Paastanden er den samme
     // som i den flaky test — kun vejen derhen er uden timing.
-    render(
-      <SettingsProvider initialConfig={cfg}>
-        <SessionProvider config={cfg}>
-          <StreamProvider config={cfg}>
-            <PermissionProvider>
-              <PanelProvider defaultWidth={400}>
-                <ChatView sessionId="s1" />
-              </PanelProvider>
-            </PermissionProvider>
-          </StreamProvider>
-        </SessionProvider>
-      </SettingsProvider>,
-    )
-    const ta = screen.getByRole('textbox') as HTMLTextAreaElement
+    mountChat()
+    const ta = await screen.findByRole('textbox') as HTMLTextAreaElement
     // Bevidst UDEN `fireEvent.change`: teksten staar i feltet, men React-state
     // er stadig tom — det er state-efterslaebet, ikke en test-genvej.
     ta.value = 'hej'
     fireEvent.keyDown(ta, { key: 'Enter' })
-    expect(await screen.findByText('hej', {}, { timeout: 15000 })).toBeInTheDocument()
+    expect(await screen.findByText('hej')).toBeInTheDocument()
   })
 
   it('viser hele den resterende pacing-tekst ved message_stop uden final_answer_start', async () => {

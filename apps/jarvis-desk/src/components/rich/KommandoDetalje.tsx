@@ -65,15 +65,30 @@ export function kommandoUdfald(b: Kald, streaming: boolean) {
   return { aktiv, failed, status, exit, afkortet, ud }
 }
 
+// Ved live SSE ligger argumenterne ofte kun i input_json_delta, også
+// efter resultatet. Brug kun komplette objekter og kendte felter på roden.
+export function bashInput(b: Kald) {
+  let input = b.input
+  if (b.partialJson && !Object.keys(input).length) {
+    try {
+      const parsed: unknown = JSON.parse(b.partialJson)
+      if (objekt(parsed)) input = parsed
+    } catch { /* Afvent resten af argumenterne. */ }
+  }
+  return { command: tekst(input.command) || tekst(input.cmd), description: tekst(input.description) }
+}
+
 export function KommandoDetalje({ b, streaming }: { b: Kald; streaming: boolean }) {
   const script = b.name === 'run_code' || b.name === 'operator_run_code'
+  // En allerede åbnet fold må vise første komplette tekstfelt undervejs.
+  // Rundelinjen ovenfor kræver hele objektet og bevis for udførelse.
   const partial = !script && streaming && !b.result && !Object.keys(b.input).length
     ? /^\s*\{\s*"command"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(b.partialJson ?? '')?.[1] : undefined
   let preview = ''
   if (partial) {
     try { preview = tekst(JSON.parse(partial)) } catch { preview = '' }
   }
-  const command = script ? tekst(b.input.code) : tekst(b.input.command) || tekst(b.input.cmd) || preview
+  const command = script ? tekst(b.input.code) : bashInput(b).command || preview
   const { aktiv, failed, status, exit, afkortet, ud } = kommandoUdfald(b, streaming)
   const output = aktiv ? b.liveOutput ?? '' : ud
   return <TerminalVisning {...{command, output, aktiv, failed, status, exit}} name={b.name}

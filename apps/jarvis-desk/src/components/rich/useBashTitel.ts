@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react'
 import type { ContentBlock } from '../../lib/sseProtocol'
-import { visKommando } from './KommandoDetalje'
+import { egenBeskrivelse } from '../../lib/toolRound'
+import { bashInput, kommandoUdfald, visKommando } from './KommandoDetalje'
 import { bashHandling } from './KaldFold'
 import { titelTegn } from './titelTegn'
 
 type Kald = Extract<ContentBlock, { type: 'tool_use' }>
-type Trin = { id: string; aktiv: boolean; kommando: string }
+type Trin = { id: string; aktiv: boolean; kommando: string; beskrivelse?: string }
 type Position = { runde: string; vist: Set<string>; id?: string; kommando?: boolean }
 
 export function kortKommando(raw: string, plads: number) {
@@ -16,13 +17,26 @@ export function kortKommando(raw: string, plads: number) {
   return tegn.slice(0, plads - hale - 1).join('') + '…' + tegn.slice(-hale).join('')
 }
 
-// Kun observerede underkald. En kommandotekst dokumenterer ikke ekstra trin.
+// Kun observerede kald. En kommandotekst dokumenterer ikke ekstra trin.
 // Hold aldrig et tidligere program i live efter afslutning eller overdragelse.
 function observerede(kald: Kald[], runde: string) {
   const trin: Trin[] = []
   for (const b of kald) {
-    if (b.roundKey !== runde || !['run_code', 'operator_run_code'].includes(b.name)
-        || b.status !== 'running' || b.roundComplete) continue
+    if (b.roundKey !== runde || !b.id || b.registeredPresentation || b.anomali || b.roundComplete) continue
+    if (b.name === 'bash' || b.name === 'operator_bash') {
+      // working_step annoncerer allerede før godkendelse. Vent på output
+      // bundet til kald og run, eller et faktisk resultat for stille kald.
+      if (b.status === 'error') return null
+      const aktiv = b.status === 'running' && b.result == null && (b.liveOutputSeq ?? 0) > 0
+      if (!aktiv && (b.status !== 'done' || b.result == null)) continue
+      if (!aktiv && kommandoUdfald(b, false).failed) return null
+      const input = bashInput(b)
+      if (!input.command.trim()) continue
+      trin.push({ id: JSON.stringify([b.id]), aktiv, kommando: input.command,
+        beskrivelse: egenBeskrivelse(b.name, input) })
+      continue
+    }
+    if (!['run_code', 'operator_run_code'].includes(b.name) || b.status !== 'running') continue
     for (const c of b.ptcChildren ?? []) {
       if (c.status === 'error' || c.failureReason || (c.exitCode != null && c.exitCode !== 0)) return null
       if (c.tool !== 'bash' || !c.commandPreview?.trim() || !c.id) {
@@ -30,7 +44,8 @@ function observerede(kald: Kald[], runde: string) {
         continue
       }
       if (c.status === 'running' || c.status === 'done') {
-        trin.push({ id: JSON.stringify([b.id, c.id]), aktiv: c.status === 'running', kommando: c.commandPreview })
+        trin.push({ id: JSON.stringify([b.id, c.id]), aktiv: c.status === 'running', kommando: c.commandPreview,
+          beskrivelse: egenBeskrivelse(b.name, b.input, b.partialJson) })
       }
     }
   }
@@ -64,9 +79,12 @@ export function useBashTitel(kald: Kald[], aktiv: boolean, plads: number, forkla
     })
   }, [runde, id])
   if (!valgt) return
-  const tekst = kortKommando(valgt.kommando, plads)
+  const hel = visKommando(valgt.kommando).trim()
+  const handling = bashHandling(hel)
+  const beskrivelse = visKommando(valgt.beskrivelse || (kald.length === 1 ? forklaring : ''))
   return {
-    tekst: kommando ? tekst : bashHandling(visKommando(valgt.kommando).trim()) || visKommando(forklaring) || 'Bash-kommando',
+    tekst: kommando ? kortKommando(valgt.kommando, plads)
+      : handling || beskrivelse || 'Bash-kommando',
     kommando,
     videre: vist.has(valgt.id) ? undefined : videre,
   }

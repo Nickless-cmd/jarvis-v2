@@ -2,9 +2,9 @@ import { useId, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronRight, Code2, Terminal } from 'lucide-react'
 import type { ContentBlock, PtcChild } from '../../lib/sseProtocol'
 import { ptcTrinTekst } from '../../lib/rundeTrin'
-import { subjectFromInput, egenBeskrivelse } from '../../lib/toolRound'
+import { egenBeskrivelse } from '../../lib/toolRound'
 import { useFoldPosition } from './useFoldPosition'
-import { KommandoDetalje, UnderkaldDetalje, visKommando, kommandoUdfald } from './KommandoDetalje'
+import { bashInput, KommandoDetalje, UnderkaldDetalje, visKommando, kommandoUdfald } from './KommandoDetalje'
 import './kaldFold.css'
 
 type Kald = Extract<ContentBlock, { type: 'tool_use' }>
@@ -57,10 +57,11 @@ export function bashHandling(command: string) {
 export function TerminalKald({ b, streaming }: { b: Kald; streaming: boolean }) {
   const program = b.name === 'run_code' || b.name === 'operator_run_code'
   const { aktiv, failed, status } = kommandoUdfald(b, streaming)
-  const description = egenBeskrivelse(b.name, b.input, b.partialJson)
-  const command = b.input.command ?? b.input.cmd
-  const label = description || (!program && typeof command === 'string' ? visKommando(command).replace(/\s+/g, ' ') : '') || (!program && streaming && !b.input.command
-    ? subjectFromInput({}, b.partialJson).split(/\s+/)[0] : '')
+  const input = program ? undefined : bashInput(b)
+  const description = egenBeskrivelse(b.name, input ?? b.input, program ? b.partialJson : undefined)
+  const firstWord = input && streaming && !input.command && !Object.keys(b.input).length
+    ? /^\s*\{\s*"command"\s*:\s*"([\w./-]+)\s/.exec(b.partialJson ?? '')?.[1] : ''
+  const label = description || (input && visKommando(input.command).replace(/\s+/g, ' ')) || firstWord
   return <>
     <KaldFold direct={!program} program={program ? b.name : undefined} title={visKommando(label || (program ? '' : 'Bash'))}
       running={aktiv} error={failed} status={status || 'Færdig'}>

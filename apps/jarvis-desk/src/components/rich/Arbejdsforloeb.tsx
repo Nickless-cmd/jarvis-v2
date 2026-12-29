@@ -18,6 +18,7 @@ import { describeTool, egenBeskrivelse as toolDescription, erInterntVaerktoejsna
 import { arbejdsTrin, trinMeta } from '../../lib/rundeTrin'
 import { isMeaningfulStatus } from '../../lib/chatFlowModel'
 import { diffFraResultat, diffStat } from '../../lib/diffStat'
+import { visKommando } from './KommandoDetalje'
 import { useBashTitel } from './useBashTitel'
 import { TerminalKald } from './KaldFold'
 import { postFor, kropFor } from './raekkeKroppe'
@@ -428,8 +429,10 @@ const aktivRunde = aktivSidste && !codeClosing
     ? toolDescription(batch.name, batch.input, batch.partialJson) : ''
   // Et generisk underkald som »Kører kommando« skal ikke skjule scriptets handling.
   const childAction = childStep && isMeaningfulStatus(childStep) && !internt(childStep) ? childStep : ''
-  const kandidat = childAction || batchDescription || (levendeStep && isMeaningfulStatus(levendeStep) && !internt(levendeStep) ? levendeStep
+  const beskrivKald = childAction || batchDescription || (levendeStep && isMeaningfulStatus(levendeStep) && !internt(levendeStep) ? levendeStep
     : koerer && seneste ? describeTool(seneste.name, seneste.input, true, seneste.partialJson, seneste.result, seneste.status, seneste.effectClass) : '')
+  const direkte = seneste?.name === 'bash' || seneste?.name === 'operator_bash'
+  const kandidat = direkte ? visKommando(beskrivKald) : beskrivKald
   if (beskrivelseAktiv && kandidat) staaendeTitel.current = kandidat
   // En linje der præsenteres aktivt mens runtime allerede er videre (kaldet er færdigt, intet step er kommet) og aldrig har haft en titel, fortæller stadig hvad den
   // præsenterer: kaldets egen beskrivelse i nutid — ikke «Tænker». Et tidligere step står fast og vinder over denne reserve.
@@ -440,12 +443,13 @@ const aktivRunde = aktivSidste && !codeClosing
   // Ved flere scripts må ét af dem ikke komme til at beskrive hele runden.
   const handling = !beskrivelseAktiv && vaerktoejer.length === 1 && seneste
     ? toolDescription(seneste.name, seneste.input, seneste.partialJson) : ''
-  const beskrivelse = beskrivelseAktiv
+  const rundetekst = beskrivelseAktiv
     ? (kandidat || staaendeTitel.current || egenBeskrivelse)
     // En forladt linje bærer modellens etiket for strækningen (Jarvis' egen linje eller den lokale qwen, dømt af serverens værn), og først når den ikke
     // er landet endnu, den mekaniske. 2/12-2026: 0.6.474 lod den mekaniske overtage helt; Bjørn: «beskrivelsen for den efterladte runde skal ikke være
     // mekanisk». `etiketFor` tager den SENESTE rundes etiket i strækningen, og den foregående hvis den endnu ikke er landet.
     : (etiket && !internt(etiket) ? etiket : (handling && !internt(handling) ? handling : mekanisk) || (!vaerktoejer.length && tankeSekunder >= 1 ? `Tænkte i ${formatTid(tankeSekunder)}` : ''))
+  const beskrivelse = direkte ? visKommando(rundetekst) : rundetekst
   // ── Arbejdstrinnene (Bjørn 15/11-2026) ──────────────────────────────────
   // Den AKTIVE runde viser processen, den AFSLUTTEDE viser resultatet.
   // Trinnene udledes af rundens egne `tool_use`-blokke (`lib/rundeTrin.ts`),

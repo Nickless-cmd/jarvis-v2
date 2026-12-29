@@ -140,6 +140,31 @@ def test_range_excludes_commits_already_on_remote_main(git_repo: Path) -> None:
     assert feature in commits
 
 
+def test_range_keeps_commits_when_to_ref_is_on_default_branch(
+    git_repo: Path,
+) -> None:
+    """Ved push til default-grenen er hele rækken ny for fjernen.
+
+    Målt 29/12-2026: efter #69 pegede origin/main på den nye tip, og
+    udelukkelsen af «alt på origin/main» gjorde at range-regningen valgte 0 af
+    7 commits — vagten var blind. Når to_ref selv ligger på default-grenen, er
+    kun historikken op til from_ref fritaget.
+    """
+    baseline = _git(git_repo, "rev-parse", "HEAD").stdout.strip()
+    _git(git_repo, "update-ref", "refs/remotes/origin/main", baseline)
+    _git(git_repo, "symbolic-ref", "refs/remotes/origin/HEAD",
+         "refs/remotes/origin/main")
+    _git(git_repo, "checkout", "-qb", "feature", baseline)
+    feature = _commit_attributed(git_repo, "task-feature", "feature\n")
+    # Feature er landet på main — origin/main peger nu på to_ref (CI kører
+    # efter pushet). Hele rækken er ny for fjernen og skal valideres.
+    _git(git_repo, "update-ref", "refs/remotes/origin/main", feature)
+
+    commits = commits_in_enforced_range(git_repo, baseline, baseline, feature)
+
+    assert feature in commits
+
+
 def test_range_fails_when_baseline_is_not_ancestor(git_repo: Path) -> None:
     baseline = _git(git_repo, "rev-parse", "HEAD").stdout.strip()
     _git(git_repo, "checkout", "-qb", "other")

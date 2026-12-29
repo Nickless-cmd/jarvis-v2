@@ -16,6 +16,17 @@ export class BrowserControl {
   private pending = new Set<Promise<unknown>>()
   private draining?: Promise<void>
 
+  private setInput?: (user: boolean) => void
+
+  bindInput(setInput: (user: boolean) => void) {
+    setInput(this.state.mode === 'user')
+    this.setInput = setInput
+  }
+
+  requireUser(version: string) {
+    if (this.draining || this.state.mode !== 'user' || version !== this.state.version) throw paused()
+  }
+
   blocks(tool: string) {
     return browserAccess(tool) && (this.state.mode !== 'agent' || !!this.draining)
   }
@@ -28,11 +39,12 @@ export class BrowserControl {
       // Reject admission before yielding. Wait for the handler itself, even
       // when the outer bridge stopped waiting due to its response deadline.
       this.draining = Promise.allSettled([...this.pending]).then(() => {
+        this.setInput?.(true)
         this.state = { mode: 'user', version: randomUUID() }
-        this.draining = undefined
-      })
+      }).finally(() => { this.draining = undefined })
       await this.draining
     } else if (action === 'release' && this.state.mode === 'user') {
+      this.setInput?.(false)
       this.state = { mode: 'agent', version: randomUUID() }
     } else throw paused()
     return { ...this.state }

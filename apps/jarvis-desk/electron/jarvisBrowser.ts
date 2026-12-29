@@ -131,18 +131,69 @@ function sikrHook(): void {
   }
 }
 
-function anvendBounds(): void {
-  const f = faner.find((x) => x.id === aktivId)
-  if (!f) return
-  f.view.setBounds(synlig ? rect : { x: 0, y: 0, width: 0, height: 0 })
+// A plain Electron View lets physical pointer events pass through. Keep one
+// transparent, empty input target above the active page while Jarvis drives.
+// It never loads a URL or receives page data. Agent input targets the page
+// directly. Do not copy the page into a preview or replace the active tab.
+let inputLag: WebContentsView | undefined
+let brugerInput = false
+const skjult = { x: 0, y: 0, width: 0, height: 0 }
+
+function fjernInputLag(): void {
+  if (!inputLag) return
+  const lag = inputLag
+  inputLag = undefined
+  if (vaert && !vaert.isDestroyed()) vaert.contentView.removeChildView(lag)
+  if (!lag.webContents.isDestroyed()) lag.webContents.close()
 }
 
-function sikrVaert(win: BrowserWindow): void {
-  vaert = win
+function anvendBounds(): void {
+  const aktiv = faner.find(x => x.id === aktivId)
+  const vis = synlig && !!aktiv && rect.width > 0 && rect.height > 0
+  if (!faner.length) fjernInputLag()
+  if (vis && !brugerInput && vaert) {
+    if (!inputLag) {
+      inputLag = new WebContentsView({
+        webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true },
+      })
+      inputLag.setBackgroundColor('#00000000')
+      inputLag.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    }
+    const root = vaert.contentView
+    if (root.children.at(-1) !== inputLag) root.addChildView(inputLag)
+    inputLag.setBounds(rect)
+  } else inputLag?.setBounds(skjult)
+
+  for (const f of faner) {
+    f.view.setBounds(vis && f === aktiv ? rect : skjult)
+  }
+}
+
+export function saetBrugerInput(enabled: boolean): void {
+  if (brugerInput === enabled) return
+  brugerInput = enabled
+  try {
+    anvendBounds()
+    if (!enabled && synlig && vaert && !vaert.isDestroyed()) vaert.webContents.focus()
+  } catch (error) {
+    brugerInput = !enabled
+    anvendBounds()
+    throw error
+  }
 }
 
 export function saetVaert(win: BrowserWindow): void {
-  sikrVaert(win)
+  vaert = win
+  win.once('closed', () => {
+    if (win !== vaert) return
+    vaert = null
+    synlig = false
+    fjernInputLag()
+    for (const f of faner.splice(0)) {
+      if (!f.view.webContents.isDestroyed()) f.view.webContents.close()
+    }
+    aktivId = 0
+  })
 }
 
 /** Opret en fane. Første kald bliver den aktive. */
@@ -158,6 +209,9 @@ export function aabnFane(url: string): Faneblad {
       sandbox: true,
     },
   })
+  view.webContents.on('before-input-event', event => {
+    if (!brugerInput || !synlig || id !== aktivId) event.preventDefault()
+  })
   const id = naesteId++
   vaert.contentView.addChildView(view)
   faner.push({ id, view })
@@ -169,7 +223,7 @@ export function aabnFane(url: string): Faneblad {
     else { void shell.openExternal(ny) }
     return { action: 'deny' }
   })
-  void view.webContents.loadURL(tydUrl(url))
+  void view.webContents.loadURL(tydUrl(url)).catch(() => { /* Chromium displays the navigation error */ })
   anvendBounds()
   return { id, url, titel: '', aktiv: true, kanTilbage: false, kanFrem: false, henter: true }
 }
@@ -204,7 +258,7 @@ export function tydUrl(raa: string): string {
 export function naviger(url: string, id = aktivId): void {
   const f = faner.find((x) => x.id === id)
   if (!f) throw new Error(`ukendt fane ${id}`)
-  void f.view.webContents.loadURL(tydUrl(url))
+  void f.view.webContents.loadURL(tydUrl(url)).catch(() => { /* Stop or subsequent navigation cancels a load */ })
 }
 
 /** Electron 33 flyttede historikken til `navigationHistory`; de gamle
@@ -298,12 +352,8 @@ export function luk(id: number): void {
 
 export function vaelg(id: number): void {
   if (!faner.some((x) => x.id === id)) return
-  // Kun den aktive har bounds; resten parkeres i nul, så de ikke tegner oven
-  // i hinanden. Electron har ingen z-orden vi kan stole på her.
   aktivId = id
-  for (const f of faner) {
-    f.view.setBounds(f.id === id && synlig ? rect : { x: 0, y: 0, width: 0, height: 0 })
-  }
+  anvendBounds()
 }
 
 export function saetRect(r: { x: number; y: number; width: number; height: number }): void {

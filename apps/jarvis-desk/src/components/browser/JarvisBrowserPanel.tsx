@@ -21,6 +21,7 @@ interface Fane {
 }
 
 interface Bro {
+  onControl?: (fn: (state: BrowserControl) => void) => () => void
   control?: (action?: ControlAction, version?: string) => Promise<BrowserControl>
   saetRect: (r: { x: number; y: number; width: number; height: number }) => Promise<boolean>
   saetSynlig: (v: boolean) => Promise<boolean>
@@ -123,12 +124,15 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
     setControl(null)
     setPending(null)
     setUnavailable(false)
+    const unsubscribe = aaben && nativeControl ? elektronBro()?.onControl?.(state => {
+      if (generation.current === current) setControl(state)
+    }) : undefined
     if (aaben && nativeControl) {
       void nativeControl().then(state => {
         if (generation.current === current) setControl(state)
       }).catch(() => { if (generation.current === current) setUnavailable(true) })
     }
-    return () => { generation.current = current + 1 }
+    return () => { unsubscribe?.(); generation.current = current + 1 }
   }, [aaben, nativeControl, cfg, retry])
 
   useEffect(() => {

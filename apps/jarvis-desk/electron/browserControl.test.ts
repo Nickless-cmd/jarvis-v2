@@ -41,3 +41,31 @@ describe('Desk browser handoff', () => {
     expect(await gate.run('operator_glob', () => 42)).toBe(42)
   })
 })
+
+it('accepts renderer commands only with the current human control version', async () => {
+  const gate = new BrowserControl()
+  const transitions: boolean[] = []
+  gate.bindInput(value => transitions.push(value))
+  const agent = await gate.change()
+  expect(() => gate.requireUser(agent.version)).toThrow('browser_paused')
+  const human = await gate.change('take', agent.version)
+  gate.requireUser(human.version)
+  expect(() => gate.requireUser(agent.version)).toThrow('browser_paused')
+  const back = await gate.change('release', human.version)
+  expect(() => gate.requireUser(human.version)).toThrow('browser_paused')
+  const next = await gate.change('take', back.version)
+  expect(() => gate.requireUser(human.version)).toThrow('browser_paused')
+  gate.requireUser(next.version)
+  expect(transitions).toEqual([false, true, false, true])
+})
+
+it('keeps automation paused if the native input layer cannot be restored', async () => {
+  const gate = new BrowserControl()
+  let broken = false
+  gate.bindInput(user => { if (!user && broken) throw new Error('native failure') })
+  const held = await gate.change('take', (await gate.change()).version)
+  broken = true
+  await expect(gate.change('release', held.version)).rejects.toThrow('native failure')
+  expect(await gate.change()).toEqual(held)
+  await expect(gate.run('jarvis_browser_screenshot', vi.fn())).rejects.toThrow('browser_paused')
+})

@@ -1,4 +1,4 @@
-import { browserControl, type ControlAction } from './browserControl'
+import { registerBrowserIpc } from './browserIpc'
 /**
  * jarvis-desk — Electron main process.
  *
@@ -457,21 +457,7 @@ ipcMain.handle('vindue:erMaksimeret', () => mainWindow?.isMaximized() ?? false)
 // Rendereren melder rektanglet for sin pladsholder; main sætter bounds efter
 // det. To lag der hver især regnede målet ud ville skride fra hinanden ved
 // første ændring af panelbredden.
-ipcMain.handle('browser:control', (event, action?: ControlAction, version?: string) => {
-  if (!mainWindow || event.sender !== mainWindow.webContents ||
-      event.senderFrame !== mainWindow.webContents.mainFrame) throw new Error('wrong_window')
-  return browserControl.change(action, version)
-})
-ipcMain.handle('browser:rect', (_e, r) => { jb.saetRect(r); return true })
-ipcMain.handle('browser:synlig', (_e, v: boolean) => { jb.saetSynlig(v); return true })
-ipcMain.handle('browser:faner', () => jb.fanebladeliste())
-ipcMain.handle('browser:vaelg', (_e, id: number) => { jb.vaelg(id); return true })
-ipcMain.handle('browser:luk', (_e, id: number) => { jb.luk(id); return true })
-ipcMain.handle('browser:aabn', (_e, url: string) => jb.aabnFane(String(url)))
-ipcMain.handle('browser:naviger', (_e, url: string) => { jb.naviger(String(url)); return true })
-ipcMain.handle('browser:tilbage', () => { jb.tilbage(); return true })
-ipcMain.handle('browser:frem', () => { jb.frem(); return true })
-ipcMain.handle('browser:genindlaes', () => { jb.genindlaes(); return true })
+registerBrowserIpc(() => mainWindow)
 
 // ── Dev-server-liste fra <repo-rod>/.claude/launch.json ─────────────────
 // Rendereren har ingen disk-adgang, og `.claude/` er gitignored uden for `public/`.

@@ -218,15 +218,27 @@ export function AttachmentBlock({ block, onImageSelect, imageClassName }: {
       .finally(() => setHenter(false))
   }
 
-  const aabnIJarvisBrowser = () => {
+  const aabnIJarvisBrowser = async () => {
     if (!config || !kanAabnes) return
     const url = absolutApiUrl(config, adresse)
     const bro = (window as unknown as {
-      jarvisDesk?: { browser?: { aabn?: (u: string) => unknown } }
+      jarvisDesk?: { browser?: {
+        aabn?: (u: string) => unknown
+        control?: (action?: 'take', version?: string) => Promise<{ mode: string; version: string }>
+      } }
     }).jarvisDesk?.browser
     if (!url || !bro?.aabn) { setFejl(true); return }
     setFejl(false)
-    void bro.aabn(url)
+    setHenter(true)
+    try {
+      if (bro.control) {
+        const state = await bro.control()
+        const held = state.mode === 'agent' ? await bro.control('take', state.version) : state
+        if (held.mode !== 'user') { setFejl(true); return }
+      }
+      await bro.aabn(url)
+    } catch { setFejl(true) }
+    finally { setHenter(false) }
   }
 
   const aabnIEgenBrowser = () => {
@@ -284,7 +296,7 @@ export function AttachmentBlock({ block, onImageSelect, imageClassName }: {
         ) : null}
         {kanAabnes && kanAabneIJarvisBrowser ? (
           <button type="button" onClick={aabnIJarvisBrowser} disabled={henter}
-                  title="Åbn i Jarvis' browser" aria-label="Åbn i Jarvis' browser">
+                  title="Overtag og åbn i Jarvis' browser" aria-description="Sætter Jarvis på pause, til du giver styringen tilbage" aria-label="Åbn i Jarvis' browser">
             <AppWindow size={14} />
           </button>
         ) : null}

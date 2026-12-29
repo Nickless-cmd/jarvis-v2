@@ -7,7 +7,7 @@
  * der gav 401 ville være værre end ingen.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 
 const { hentSigneretFilLink, fetchBlobWithAuth, downloadBlob } = vi.hoisted(() => ({
   hentSigneretFilLink: vi.fn(),
@@ -69,13 +69,13 @@ describe('en udgivet fil', () => {
     expect(screen.getByText('18,4 kB')).toBeTruthy()
   })
 
-  it('sender den ABSOLUTTE adresse til Jarvis browser', () => {
+  it('sender den ABSOLUTTE adresse til Jarvis browser', async () => {
     // Relativt ville webvisningen slå op mod sig selv. Det var præcis den
     // fejl der gjorde udgivne filer uåbnelige.
     const aabn = vi.fn()
     ;(window as unknown as Record<string, unknown>).jarvisDesk = { browser: { aabn } }
     render(<AttachmentBlock block={UDGIVET} />)
-    screen.getByLabelText("Åbn i Jarvis' browser").click()
+    await act(async () => screen.getByLabelText("Åbn i Jarvis' browser").click())
     expect(aabn).toHaveBeenCalledWith('https://api.srvlab.dk/files/oktober-tal.xlsx')
   })
 
@@ -125,4 +125,35 @@ describe('en vedhæftning', () => {
     expect(screen.queryByLabelText('Åbn i din egen browser')).toBeNull()
     expect(screen.getByLabelText('Hent upload.pdf')).toBeTruthy()
   })
+})
+
+it('venter på browserens overdragelse før en udgivet fil åbnes og lader brugeren beholde styringen', async () => {
+  const aabn = vi.fn()
+  const control = vi.fn()
+    .mockResolvedValueOnce({ mode: 'agent', version: 'a' })
+    .mockResolvedValueOnce({ mode: 'user', version: 'b' })
+  vi.stubGlobal('jarvisDesk', { browser: { control, aabn } })
+  try {
+    render(<AttachmentBlock block={UDGIVET} />)
+    await act(async () => {
+      screen.getByLabelText("Åbn i Jarvis' browser").click()
+      expect(aabn).not.toHaveBeenCalled()
+    })
+    await waitFor(() => expect(aabn).toHaveBeenCalledTimes(1))
+    expect(control.mock.calls).toEqual([[], ['take', 'a']])
+  } finally { vi.unstubAllGlobals() }
+})
+
+it('åbner ingen fil efter afvist overdragelse', async () => {
+  const aabn = vi.fn()
+  const control = vi.fn()
+    .mockResolvedValueOnce({ mode: 'agent', version: 'old' })
+    .mockRejectedValueOnce(new Error('browser_paused'))
+  vi.stubGlobal('jarvisDesk', { browser: { control, aabn } })
+  try {
+    render(<AttachmentBlock block={UDGIVET} />)
+    await act(async () => screen.getByLabelText("Åbn i Jarvis' browser").click())
+    await screen.findByText('kunne ikke hentes')
+    expect(aabn).not.toHaveBeenCalled()
+  } finally { vi.unstubAllGlobals() }
 })

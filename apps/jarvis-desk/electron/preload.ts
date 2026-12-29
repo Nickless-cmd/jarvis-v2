@@ -31,6 +31,7 @@ export interface JarvisDeskBridge {
   /** Jarvis' egen browser i panelet. Rendereren melder sit rektangel; main
    *  ejer visningen. Se electron/jarvisBrowser.ts. */
   browser: {
+    onControl: (fn: (state: ControlState) => void) => () => void
     control: (action?: ControlAction, version?: string) => Promise<ControlState>
     saetRect: (r: { x: number; y: number; width: number; height: number }) => Promise<boolean>
     saetSynlig: (v: boolean) => Promise<boolean>
@@ -183,23 +184,33 @@ export interface JarvisDeskBridge {
   }>
 }
 
+let browserVersion: string | undefined
 const bridge: JarvisDeskBridge = {
   config: {
     get: () => ipcRenderer.invoke('config:get'),
     set: (cfg) => ipcRenderer.invoke('config:set', cfg),
   },
   browser: {
-    control: (action, version) => ipcRenderer.invoke('browser:control', action, version),
+    onControl: fn => {
+      const listener = (_event: Electron.IpcRendererEvent, state: ControlState) => fn(state)
+      ipcRenderer.on('browser:changed', listener)
+      return () => { ipcRenderer.removeListener('browser:changed', listener) }
+    },
+    control: async (action, version) => {
+      const state: ControlState = await ipcRenderer.invoke('browser:control', action, version)
+      browserVersion = state.mode === 'user' ? state.version : undefined
+      return state
+    },
     saetRect: (r) => ipcRenderer.invoke('browser:rect', r),
     saetSynlig: (v) => ipcRenderer.invoke('browser:synlig', v),
     faner: () => ipcRenderer.invoke('browser:faner'),
-    vaelg: (id) => ipcRenderer.invoke('browser:vaelg', id),
-    luk: (id) => ipcRenderer.invoke('browser:luk', id),
-    aabn: (url) => ipcRenderer.invoke('browser:aabn', url),
-    naviger: (url) => ipcRenderer.invoke('browser:naviger', url),
-    tilbage: () => ipcRenderer.invoke('browser:tilbage'),
-    frem: () => ipcRenderer.invoke('browser:frem'),
-    genindlaes: () => ipcRenderer.invoke('browser:genindlaes'),
+    vaelg: (id) => ipcRenderer.invoke('browser:vaelg', browserVersion, id),
+    luk: (id) => ipcRenderer.invoke('browser:luk', browserVersion, id),
+    aabn: (url) => ipcRenderer.invoke('browser:aabn', browserVersion, url),
+    naviger: (url) => ipcRenderer.invoke('browser:naviger', browserVersion, url),
+    tilbage: () => ipcRenderer.invoke('browser:tilbage', browserVersion),
+    frem: () => ipcRenderer.invoke('browser:frem', browserVersion),
+    genindlaes: () => ipcRenderer.invoke('browser:genindlaes', browserVersion),
   },
   launch: {
     laes: () => ipcRenderer.invoke('launch:laes'),

@@ -2,6 +2,52 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/visible_model_types.py`
+_Value/result classes and typed exceptions for the visible model lane._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `VisibleModelResult` | `` | — | [src](../../../core/services/visible_model_types.py#L22) |
+| class | `VisibleModelDelta` | `` | — | [src](../../../core/services/visible_model_types.py#L69) |
+| class | `VisibleModelReasoningDelta` | `` | Én tanke-bid fra en thinking-model, UNDER første pas. | [src](../../../core/services/visible_model_types.py#L74) |
+| class | `VisibleModelStreamDone` | `` | — | [src](../../../core/services/visible_model_types.py#L88) |
+| class | `VisibleModelToolCalls` | `` | — | [src](../../../core/services/visible_model_types.py#L93) |
+| class | `VisibleModelStreamCancelled` | `` | — | [src](../../../core/services/visible_model_types.py#L97) |
+| class | `VisibleModelRateLimited` | `` | Visible-lanens provider er rate-limited (429) eller returnerede en | [src](../../../core/services/visible_model_types.py#L101) |
+| method | `VisibleModelRateLimited.__init__` | `(self, *args, provider=…, model=…)` | — | [src](../../../core/services/visible_model_types.py#L108) |
+
+## `core/services/visible_outcome_blocks.py`
+_Helpers for assembling persisted visible-turn blocks._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `sanitize_text_blocks` | `(blocks, *, run_id)` | Validate text across block boundaries before persisting structured content. | [src](../../../core/services/visible_outcome_blocks.py#L9) |
+| function | `_indsaet_ved_deres_vaerktoej` | `(blocks, filer)` | Sæt hver udgiven fil på sin plads — to slags filer, to pladser. | [src](../../../core/services/visible_outcome_blocks.py#L36) |
+| function | `_indsat_ved_anker` | `(blocks, filer)` | Indsæt hver mediefil lige efter sit eget værktøj (`tool_use_id`). | [src](../../../core/services/visible_outcome_blocks.py#L74) |
+| function | `_monter_paa_plads` | `(blocks, filer)` | Montér hver flade dér hvor forfatteren satte dens markør. | [src](../../../core/services/visible_outcome_blocks.py#L103) |
+| function | `_with_thinking_block` | `(blocks, run, reasoning)` | Sæt turens tænkning FORREST i blok-arrayet, hvis der blev tænkt. | [src](../../../core/services/visible_outcome_blocks.py#L193) |
+| function | `_med_tabt_optakt` | `(tekst, blokke)` | Giv `content` den optakt som blokkene har, men teksten mangler. | [src](../../../core/services/visible_outcome_blocks.py#L242) |
+| function | `_ws` | `(s)` | Samme normalisering som klienternes `assistantNorm`. | [src](../../../core/services/visible_outcome_blocks.py#L299) |
+| function | `_er_kun_reaktion` | `(run, tekst)` | Er turens tekst blot det emoji turen selv satte som reaktion? | [src](../../../core/services/visible_outcome_blocks.py#L305) |
+
+## `core/services/visible_outcome_persist.py`
+_Durable visible-run start and outcome projections._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_lifecycle_only` | `(run, member)` | A disabled member preview must not erase the autonomous run's lifecycle. | [src](../../../core/services/visible_outcome_persist.py#L7) |
+| function | `persist_visible_run_start` | `(run)` | Skriv en ``running``-række i ``visible_runs`` i det øjeblik runnet starter. | [src](../../../core/services/visible_outcome_persist.py#L16) |
+| function | `_persist_visible_run_outcome` | `(run, *, status, finished_at, text_preview=…, error=…, no_model_call=…)` | — | [src](../../../core/services/visible_outcome_persist.py#L74) |
+
+## `core/services/visible_outcome_text.py`
+_Small text helpers shared by visible-run outcome persistence._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `preview_text` | `(text, limit=…)` | — | [src](../../../core/services/visible_outcome_text.py#L5) |
+| function | `mark_mid_word_truncation` | `(text)` | Mark a likely sentence cut off in the middle of its final word. | [src](../../../core/services/visible_outcome_text.py#L12) |
+| function | `origin_of_session` | `(session_id)` | «auto-dream-20260902» → «dream»; empty for ordinary chats. | [src](../../../core/services/visible_outcome_text.py#L27) |
+
 ## `core/services/visible_post_tool_synthesis.py`
 _Stream the existing tool-free final synthesis without buffering its deltas._
 
@@ -443,42 +489,4 @@ _Read-only publication, liveness and tempo projections for SSE._
 | function | `_run_still_active` | `(run_id)` | True hvis dette run stadig kører server-side. Fail-safe: antag AKTIVT ved fejl, | [src](../../../core/services/visible_sse_observations.py#L90) |
 | function | `_laes_tempo` | `(run_id, output_tokens)` | TTFT og tok/s for dette run. Tomt dict ved enhver fejl. | [src](../../../core/services/visible_sse_observations.py#L120) |
 | function | `_parse_legacy_sse` | `(chunk)` | Parse en legacy SSE event-blok til (event_name, payload_dict). | [src](../../../core/services/visible_sse_observations.py#L154) |
-
-## `core/services/visible_stream_gate.py`
-_In-process real-time gate: is a VISIBLE turn actively assembling/streaming right now?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `visible_streaming` | `()` | True hvis mindst én synlig tur i øjeblikket assembler/streamer i denne proces. | [src](../../../core/services/visible_stream_gate.py#L27) |
-| function | `enter_visible_stream` | `()` | — | [src](../../../core/services/visible_stream_gate.py#L38) |
-| function | `exit_visible_stream` | `()` | — | [src](../../../core/services/visible_stream_gate.py#L44) |
-| function | `visible_stream` | `()` | Context manager: markér at en synlig tur er aktiv i dens levetid. Self-safe — | [src](../../../core/services/visible_stream_gate.py#L52) |
-
-## `core/services/visible_stream_gate_wrapper.py`
-_Livscyklus-gate omkring en synlig async stream._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `verified_stream_run` | `(stream, *, session_id, principal)` | Recover only the native producer's server-owned run. | [src](../../../core/services/visible_stream_gate_wrapper.py#L11) |
-| function | `gate_visible_stream` | `(inner_stream)` | Hold visible-stream-gaten fra første iteration til generatorens exit. | [src](../../../core/services/visible_stream_gate_wrapper.py#L42) |
-
-## `core/services/visible_surface_gate.py`
-_Adapters binding a visible turn's surface gate to its stream payloads._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `bind_surface_gate` | `(run, turn, gate)` | Return the feed, round-flush and release-field functions for one turn. | [src](../../../core/services/visible_surface_gate.py#L5) |
-
-## `core/services/visible_svar_dublet_taeller.py`
-_Observatør: hvor ofte en besked bærer nær-identisk gentaget tekst._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_i_dag` | `()` | — | [src](../../../core/services/visible_svar_dublet_taeller.py#L93) |
-| function | `_tael_i_dag` | `()` | — | [src](../../../core/services/visible_svar_dublet_taeller.py#L97) |
-| function | `_rotér_hvis_stor` | `()` | — | [src](../../../core/services/visible_svar_dublet_taeller.py#L132) |
-| function | `run_id_fra` | `(round_key)` | Udled run-id fra en round_key som ``visible-<run>:round:<n>``. | [src](../../../core/services/visible_svar_dublet_taeller.py#L149) |
-| function | `find_gentagne` | `(blokke)` | Indekser for de tekstblokke der indgår i en nær-identisk gentagelse. | [src](../../../core/services/visible_svar_dublet_taeller.py#L161) |
-| function | `noter` | `(*, round_key, blokke)` | Skriv én linje når beskeden bærer nær-identisk gentaget tekst. | [src](../../../core/services/visible_svar_dublet_taeller.py#L188) |
-| function | `taelling` | `(dage=…)` | Aggregér de seneste ``dage``: berørte beskeder pr. dag og fordelingen. | [src](../../../core/services/visible_svar_dublet_taeller.py#L233) |
 

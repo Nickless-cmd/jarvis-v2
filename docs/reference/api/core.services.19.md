@@ -2,6 +2,34 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/heartbeat_daemon_pool.py`
+_Reusable daemon threads for bounded heartbeat ticks._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_daemon_pool_worker` | `(task_q)` | Koer opgaver fra egen koe indtil TTL udloeber uden nyt arbejde. | [src](../../../core/services/heartbeat_daemon_pool.py#L33) |
+| function | `_daemon_pool_dispatch` | `(runner, box)` | Giv opgaven til en ledig daemon-traad — eller foes en frisk. | [src](../../../core/services/heartbeat_daemon_pool.py#L66) |
+| function | `_daemon_pool_release` | `(t, q)` | Laeg traaden tilbage i puljen, saa naeste kald kan genbruge den. | [src](../../../core/services/heartbeat_daemon_pool.py#L96) |
+
+## `core/services/heartbeat_daemon_ticks.py`
+_Jarvis' indre daemoner — ét tik, uanset om han har travlt._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_forloebet_sekunder` | `()` | Sekunder siden forrige tik — maalt, ikke antaget. | [src](../../../core/services/heartbeat_daemon_ticks.py#L66) |
+| function | `tik_indre_daemoner` | `()` | Tik alle indre daemoner én gang. Kaster aldrig. | [src](../../../core/services/heartbeat_daemon_ticks.py#L100) |
+| function | `_tik_for_bruger` | `(arbejdsrum, bruger_id)` | Tik de arbejdsrums-bundne daemoner for ÉN bruger. | [src](../../../core/services/heartbeat_daemon_ticks.py#L433) |
+
+## `core/services/heartbeat_delivery.py`
+_Heartbeat-levering: de to veje et hjerteslag naar webchatten ad._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_recent_ping_history` | `(*, limit=…)` | Slaa op i `heartbeat_runtime` ved kaldetid — en modul-import ville vaere | [src](../../../core/services/heartbeat_delivery.py#L39) |
+| function | `_owner_chat_session_id` | `(*, prefer_pinned)` | Vælg kun en session med ejerens kanoniske oprettelsesstempel. | [src](../../../core/services/heartbeat_delivery.py#L54) |
+| function | `_deliver_heartbeat_proposal` | `(*, policy, tick_id, summary, proposed_action)` | — | [src](../../../core/services/heartbeat_delivery.py#L105) |
+| function | `_deliver_heartbeat_ping_directly` | `(*, policy, tick_id, ping_text, summary)` | Deliver an LLM-authored ping straight to webchat. | [src](../../../core/services/heartbeat_delivery.py#L291) |
+
 ## `core/services/heartbeat_loop_runtime.py`
 _Heartbeat consumers of the bounded loop-runtime attention surface._
 
@@ -611,47 +639,4 @@ _Recurring, tool-free owner inbox review. The ledger schedules retries only._
 | function | `run_once` | `()` | — | [src](../../../core/services/inbox_idle_review.py#L221) |
 | function | `_run` | `()` | — | [src](../../../core/services/inbox_idle_review.py#L230) |
 | function | `schedule` | `()` | Don't queue work behind an existing check or block the wake poller. | [src](../../../core/services/inbox_idle_review.py#L241) |
-
-## `core/services/inbox_idle_waker.py`
-_One automatic user-turn boundary: verified exact-home inbox admissions._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_wakeup_records` | `()` | Fyrede, sprangte vækninger — nøglet på `wakeup_id`. | [src](../../../core/services/inbox_idle_waker.py#L25) |
-| function | `_er_moden` | `(post, *, vaekninger)` | Er en dispatchbar post MODEN — melder kilden selv at den er klar? | [src](../../../core/services/inbox_idle_waker.py#L42) |
-| function | `_task_id_fra_kilde` | `(kilde_id)` | Udtræk opgave-id'et fra en recurring-posts `kilde_id`. | [src](../../../core/services/inbox_idle_waker.py#L101) |
-| function | `kandidater` | `(bruger_id)` | Åbne, gatende poster for brugeren — dem der må starte et run. | [src](../../../core/services/inbox_idle_waker.py#L112) |
-| function | `_noget_koerer` | `()` | Kører der et run lige nu? Sensorfejl blokerer konservativt en vækning. | [src](../../../core/services/inbox_idle_waker.py#L192) |
-| function | `_session_er_aktiv` | `(session_id)` | Tjek den konkrete målsamtale, ikke kun ejerens aktuelle standardsession. | [src](../../../core/services/inbox_idle_waker.py#L210) |
-| function | `_alder_minutter` | `(post, *, nu=…)` | Hvor længe posten har været AKTUEL — ikke hvor længe rækken har eksisteret. | [src](../../../core/services/inbox_idle_waker.py#L242) |
-| function | `_peer_vaek_session` | `()` | Den faste fælles samtale — oprettet idempotent, så der ALTID er en modtager. | [src](../../../core/services/inbox_idle_waker.py#L295) |
-| function | `_maal_session` | `(post)` | Only the verified persisted home. No resolver may substitute a session. | [src](../../../core/services/inbox_idle_waker.py#L313) |
-| function | `_kilde_maa_vaekke_chat` | `(post)` | — | [src](../../../core/services/inbox_idle_waker.py#L322) |
-| function | `_exact_terminal_outcome` | `(run_id, callback_outcome)` | The autonomous wrapper can say completed for a cancelled visible run. | [src](../../../core/services/inbox_idle_waker.py#L328) |
-| function | `_start_run` | `(tekst, *, session_id, user_id, task_id=…, permission_session=…, origin=…, max_tool_calls=…, max_seconds=…, tool_scope=…, kilde_id=…, kildetype=…, ekstra_kilde_ids=…, afregn=…, admission_claim=…)` | Start only a durable claimed occurrence in its verified home. | [src](../../../core/services/inbox_idle_waker.py#L352) |
-| function | `_direktiv` | `(post)` | — | [src](../../../core/services/inbox_idle_waker.py#L544) |
-| function | `_dispatch_tekst` | `(post)` | Run-direktivet for posten. | [src](../../../core/services/inbox_idle_waker.py#L561) |
-| function | `_publicer_vaekning_startet` | `(post, kilde_id)` | Udgiv `self_wakeup.dispatched` NÅR runnet er startet — ikke før. | [src](../../../core/services/inbox_idle_waker.py#L610) |
-| function | `_reconcile_sources` | `(bruger_id)` | — | [src](../../../core/services/inbox_idle_waker.py#L644) |
-| function | `_poll_nexus` | `(owner=…)` | Poll the shared Nexus intake once, even before any owner has a bound item. | [src](../../../core/services/inbox_idle_waker.py#L670) |
-| function | `vaek_alle_ejere` | `()` | Væk åbne, bundne poster for ALLE ejere — ikke kun standard-workspacet. | [src](../../../core/services/inbox_idle_waker.py#L692) |
-| function | `vaek_paa_aabne_poster` | `(*, bruger_id, _nexus_checked=…, _budget=…)` | Admit exact-home occurrences independently; unknown occupancy queues. | [src](../../../core/services/inbox_idle_waker.py#L734) |
-
-## `core/services/inbox_importance.py`
-_Shared importance and delivery policy for Jarvis' inbox surfaces._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `normalize_importance` | `(value, *, default=…)` | — | [src](../../../core/services/inbox_importance.py#L11) |
-| function | `is_round_worthy` | `(value)` | — | [src](../../../core/services/inbox_importance.py#L16) |
-| function | `prompt_order` | `(item)` | Unseen always wins, then importance, then durable creation order. | [src](../../../core/services/inbox_importance.py#L20) |
-
-## `core/services/inbox_legacy_repair.py`
-_Idempotent repair of open inbox rows that predate owner-binding (binding_version=0)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_journal_sources` | `(owner)` | kilde_id -> (kind, source_id, occurrence) fra durable wake-journal. | [src](../../../core/services/inbox_legacy_repair.py#L31) |
-| function | `_set_reason` | `(row_id, reason)` | — | [src](../../../core/services/inbox_legacy_repair.py#L51) |
-| function | `repair_legacy_unbound` | `(*, owner, dry_run=…)` | Bind det der kan bindes; markér resten. Idempotent (bundne rækker springes over). | [src](../../../core/services/inbox_legacy_repair.py#L62) |
 

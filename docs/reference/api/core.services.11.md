@@ -153,6 +153,31 @@ _Continuity Kernel — state capsule + live update + graded wake-up._
 | function | `build_wake_up_block` | `(capsule=…, *, mode=…)` | Build the wake-up block for prompt injection. | [src](../../../core/services/continuity.py#L594) |
 | function | `live_update_after_turn` | `(*, mood=…, attention=…, relation=…, somatic=…, goals=…, recent_activity=…, session_id=…)` | Call this after every visible turn to persist the state capsule. | [src](../../../core/services/continuity.py#L773) |
 
+## `core/services/continuity_detail.py`
+_Continuity-v1 inkrement 4: pagineret detaljevisning («scoped read operation», spec §8.1)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_audience_hash` | `(audience)` | — | [src](../../../core/services/continuity_detail.py#L47) |
+| function | `_encode` | `(payload)` | — | [src](../../../core/services/continuity_detail.py#L52) |
+| function | `_decode` | `(cursor)` | — | [src](../../../core/services/continuity_detail.py#L56) |
+| function | `_result` | `(status, **extra)` | — | [src](../../../core/services/continuity_detail.py#L66) |
+| function | `_overlaps` | `(row, spec, interval, now)` | — | [src](../../../core/services/continuity_detail.py#L71) |
+| function | `_shape` | `(row, spec, fields)` | — | [src](../../../core/services/continuity_detail.py#L78) |
+| function | `read_detail` | `(store, partition, audience, *, detail_ref, section, now, interval=…, fields=…, page_size=…, cursor=…)` | — | [src](../../../core/services/continuity_detail.py#L86) |
+
+## `core/services/continuity_handoff.py`
+_Continuity-v1 inkrement 4: hvad modellen modtager (spec §8) — den provider-egnede projektion._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Projection` | `` | — | [src](../../../core/services/continuity_handoff.py#L39) |
+| function | `classify_question` | `(message)` | — | [src](../../../core/services/continuity_handoff.py#L47) |
+| function | `estimate_tokens` | `(text)` | — | [src](../../../core/services/continuity_handoff.py#L51) |
+| function | `render_block` | `(projection)` | — | [src](../../../core/services/continuity_handoff.py#L55) |
+| function | `_in_window` | `(iso, start)` | — | [src](../../../core/services/continuity_handoff.py#L60) |
+| function | `build_projection` | `(view, *, kind, now)` | Projektion af en autoriseret visning, eller None når der ingen aktuel tilstand er (aldrig | [src](../../../core/services/continuity_handoff.py#L64) |
+
 ## `core/services/continuity_ingest.py`
 _Continuity-v1 inkrement 2: indtagelse, kilde-register og degraderet tilstand._
 
@@ -261,6 +286,14 @@ _Continuity-v1 inkrement 2: rene datatyper for lokal kontinuitet._
 | class | `Audience` | `` | — | [src](../../../core/services/continuity_records.py#L160) |
 | method | `Audience.__post_init__` | `(self)` | — | [src](../../../core/services/continuity_records.py#L166) |
 
+## `core/services/continuity_shadow.py`
+_Continuity-v1 inkrement 4: skygge-sammenligning af det gamle og det nye udvalg (spec §11)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_ms` | `(started)` | — | [src](../../../core/services/continuity_shadow.py#L31) |
+| function | `shadow_compare` | `(store, partition, audience, *, session_id, message, now)` | — | [src](../../../core/services/continuity_shadow.py#L35) |
+
 ## `core/services/continuity_store.py`
 _Continuity-v1 inkrement 2: SQLite-lageret for lokal kontinuitet._
 
@@ -337,10 +370,10 @@ _Continuity-v1 inkrement 3: lukkede danske sætninger af en autoriseret visning.
 | function | `status_clause` | `(view, *, provider_status, now)` | Guard: et nyligt runtime-signal OG aktuelt udbyderbevis. Ellers intet. | [src](../../../core/services/continuity_voice.py#L108) |
 | function | `change_clauses` | `(view, *, label)` | Guard: en matchet åbning og genoprettelse for samme emne med pålidelige tidsstempler. | [src](../../../core/services/continuity_voice.py#L124) |
 | function | `obligation_clauses` | `(view, *, label, now)` | En åben forpligtelse nævnes. En OVERVÅGNING lover «jeg følger stadig» KUN med frisk dækning | [src](../../../core/services/continuity_voice.py#L148) |
-| function | `_safe_reason` | `(reason)` | — | [src](../../../core/services/continuity_voice.py#L181) |
-| function | `uncertainty_clauses` | `(view, *, label)` | Guard: et UDTRYKKELIGT dækningshul. En årsag nævnes kun hvis den er en kendt kategori; | [src](../../../core/services/continuity_voice.py#L185) |
-| function | `pending_clause` | `(view)` | Ingen publiceret eller en forældet tilstand: svar IKKE ud fra den gamle. | [src](../../../core/services/continuity_voice.py#L215) |
-| function | `unknown_clause` | `(*, available_actions)` | Tilbyd KUN handlinger der faktisk findes for denne bruger. | [src](../../../core/services/continuity_voice.py#L223) |
+| function | `safe_reason` | `(reason)` | Kun en kendt årsagskategori gengives; alt andet er «declared». Gælder også det der sendes til | [src](../../../core/services/continuity_voice.py#L181) |
+| function | `uncertainty_clauses` | `(view, *, label)` | Guard: et UDTRYKKELIGT dækningshul. En årsag nævnes kun hvis den er en kendt kategori; | [src](../../../core/services/continuity_voice.py#L187) |
+| function | `pending_clause` | `(view)` | Ingen publiceret eller en forældet tilstand: svar IKKE ud fra den gamle. | [src](../../../core/services/continuity_voice.py#L217) |
+| function | `unknown_clause` | `(*, available_actions)` | Tilbyd KUN handlinger der faktisk findes for denne bruger. | [src](../../../core/services/continuity_voice.py#L225) |
 
 ## `core/services/contract_evolution.py`
 _Contract Evolution — Jarvis proposes changes to his own identity._
@@ -636,66 +669,4 @@ _Cowork dispatch — runtime→app instruktioner (spec §18.5)._
 |---|---|---|---|---|
 | function | `build_app_instruction` | `(*, action, target_user, channel=…, payload=…, requester=…)` | Byg en struktureret app-instruktion. Rejser ValueError ved ugyldig action | [src](../../../core/services/cowork_dispatch.py#L17) |
 | function | `dispatch_to_app` | `(*, action, target_user, channel=…, payload=…, requester=…)` | Byg + signalér en app-instruktion via eventbus. Appen udfører den lokalt. | [src](../../../core/services/cowork_dispatch.py#L38) |
-
-## `core/services/cowork_feed.py`
-_Cowork-feed: normaliserer items fra eksisterende kilder til én rolle-scopet_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_initiative_items` | `()` | Afventende initiativ-forslag fra initiative_queue. | [src](../../../core/services/cowork_feed.py#L13) |
-| function | `_capability_items` | `()` | Afventende capability-/tool-godkendelses-requests (Mission Control surface). | [src](../../../core/services/cowork_feed.py#L23) |
-| function | `_norm_initiative` | `(raw)` | — | [src](../../../core/services/cowork_feed.py#L34) |
-| function | `_norm_capability` | `(raw)` | — | [src](../../../core/services/cowork_feed.py#L45) |
-| function | `_proposal_items` | `()` | Afventende autonomy-proposals (prop-xxxxxx): commits, planer, prompt- | [src](../../../core/services/cowork_feed.py#L63) |
-| function | `_norm_proposal` | `(raw)` | — | [src](../../../core/services/cowork_feed.py#L73) |
-| function | `build_queue` | `(*, user_id, is_owner)` | Saml + normalisér + rolle-scope den fulde godkendelses-kø. | [src](../../../core/services/cowork_feed.py#L86) |
-| function | `_all_plans` | `()` | Alle planer fra plan_proposals (normaliseret med trin-progress). | [src](../../../core/services/cowork_feed.py#L99) |
-| function | `list_plans` | `(*, user_id, is_owner)` | — | [src](../../../core/services/cowork_feed.py#L121) |
-| function | `list_active_agents` | `(*, limit=…)` | Aktive dispatch-agenter til cowork command center (§19.5). Læser | [src](../../../core/services/cowork_feed.py#L134) |
-| function | `_all_todos` | `()` | Alle todos på tværs af sessioner (agent_todos er session-keyed). | [src](../../../core/services/cowork_feed.py#L157) |
-| function | `list_todos_feed` | `(*, user_id, is_owner)` | Todos til cowork. Owner ser alle; member får [] (todos er ikke user- | [src](../../../core/services/cowork_feed.py#L178) |
-| function | `_raw_channels` | `()` | Konfigurerede kanaler (online = konfigureret/aktiv). Live connection-state | [src](../../../core/services/cowork_feed.py#L186) |
-| function | `channel_status` | `()` | — | [src](../../../core/services/cowork_feed.py#L205) |
-
-## `core/services/creative_drift_daemon.py`
-_Creative drift daemon — generates spontaneous, unexpected ideas unrelated to current tasks._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `tick_creative_drift_daemon` | `(fragments, *, skip_event_gate=…)` | Maybe generate a spontaneous associative idea. | [src](../../../core/services/creative_drift_daemon.py#L41) |
-| function | `get_latest_drift` | `()` | — | [src](../../../core/services/creative_drift_daemon.py#L94) |
-| function | `build_creative_drift_surface` | `()` | — | [src](../../../core/services/creative_drift_daemon.py#L98) |
-| function | `_gather_concrete_anchor` | `()` | Returns (anchor_text, anchor_kind) — a single concrete thing to drift | [src](../../../core/services/creative_drift_daemon.py#L112) |
-| function | `_generate_drift_idea` | `(fragments)` | — | [src](../../../core/services/creative_drift_daemon.py#L146) |
-| function | `_store_drift` | `(idea, now)` | — | [src](../../../core/services/creative_drift_daemon.py#L205) |
-
-## `core/services/creative_impulse_daemon.py`
-_Creative Impulse — unasked-for creations._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_storage_path` | `()` | — | [src](../../../core/services/creative_impulse_daemon.py#L36) |
-| function | `_creative_dir` | `()` | — | [src](../../../core/services/creative_impulse_daemon.py#L40) |
-| function | `_load` | `()` | — | [src](../../../core/services/creative_impulse_daemon.py#L44) |
-| function | `_save` | `(data)` | — | [src](../../../core/services/creative_impulse_daemon.py#L62) |
-| function | `_dream_residue` | `()` | — | [src](../../../core/services/creative_impulse_daemon.py#L79) |
-| function | `_current_signals` | `()` | — | [src](../../../core/services/creative_impulse_daemon.py#L93) |
-| function | `_tokens_from` | `(text)` | — | [src](../../../core/services/creative_impulse_daemon.py#L117) |
-| function | `_compose_poem` | `(tokens, signals)` | Structural poem — not LLM. 4 lines composed from available tokens. | [src](../../../core/services/creative_impulse_daemon.py#L123) |
-| function | `_compose_essay_fragment` | `(residue, signals)` | A few sentences woven from residue phrases. | [src](../../../core/services/creative_impulse_daemon.py#L138) |
-| function | `_compose_concept` | `(tokens)` | A naming game — combine 2 tokens into a concept. | [src](../../../core/services/creative_impulse_daemon.py#L153) |
-| function | `_compose_snippet` | `(tokens)` | A tiny Python-like pseudo snippet from tokens. | [src](../../../core/services/creative_impulse_daemon.py#L162) |
-| function | `_compose` | `(form)` | — | [src](../../../core/services/creative_impulse_daemon.py#L175) |
-| function | `_compute_next_due` | `(now)` | — | [src](../../../core/services/creative_impulse_daemon.py#L196) |
-| function | `_write_creation` | `(creation)` | — | [src](../../../core/services/creative_impulse_daemon.py#L201) |
-| function | `create_now` | `()` | Force a creation (bypasses scheduling). | [src](../../../core/services/creative_impulse_daemon.py#L230) |
-| function | `tick` | `(_seconds=…)` | — | [src](../../../core/services/creative_impulse_daemon.py#L264) |
-| function | `list_creations` | `(*, limit=…)` | — | [src](../../../core/services/creative_impulse_daemon.py#L284) |
-| function | `build_creative_impulse_surface` | `()` | — | [src](../../../core/services/creative_impulse_daemon.py#L289) |
-| function | `_surface_summary` | `(creations, next_due)` | — | [src](../../../core/services/creative_impulse_daemon.py#L315) |
-| function | `build_creative_impulse_prompt_section` | `()` | — | [src](../../../core/services/creative_impulse_daemon.py#L322) |
-| function | `_seed_confidence` | `(creation)` | Score a creation as a 'seed worth showing' — higher = better. | [src](../../../core/services/creative_impulse_daemon.py#L342) |
-| function | `_select_best_unsurfaced` | `()` | Find the highest-confidence creation that hasn't been surfaced. | [src](../../../core/services/creative_impulse_daemon.py#L378) |
-| function | `surface_daily_seed` | `()` | Pick the best unsurfaced creation and mark it as surfaced. | [src](../../../core/services/creative_impulse_daemon.py#L392) |
-| function | `build_creative_seed_section` | `()` | Build a prompt-awareness section if there's an unsurfaced seed waiting. | [src](../../../core/services/creative_impulse_daemon.py#L428) |
 

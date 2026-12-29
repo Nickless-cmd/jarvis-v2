@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13293/24062 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13299/24084 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,10 +28,10 @@ Generated from source. 13293/24062 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9112 | 16584 | 54% |
+| `core.services` | 9116 | 16601 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
-| `core.services.prompt_sections` | 168 | 259 | 64% |
+| `core.services.prompt_sections` | 170 | 264 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 38 | 64 | 59% |
 | `core.skills` | 0 | 0 | 0% |
@@ -47,7 +47,7 @@ Generated from source. 13293/24062 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3332)
+## Undocumented public functions (3339)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L241)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -1268,6 +1268,10 @@ Generated from source. 13293/24062 functions/methods documented (55%). The list 
 - `core/services/contextual_resolution.py` :: `contextual_resolution_enabled` (L183)
 - `core/services/contextual_resolution.py` :: `set_contextual_resolution_enabled` (L187)
 - `core/services/contextual_resolution_continuity.py` :: `ensure_tables` (L98)
+- `core/services/continuity_detail.py` :: `read_detail` (L86)
+- `core/services/continuity_handoff.py` :: `classify_question` (L47)
+- `core/services/continuity_handoff.py` :: `estimate_tokens` (L51)
+- `core/services/continuity_handoff.py` :: `render_block` (L55)
 - `core/services/continuity_ingest.py` :: `Ingestor.ingest` (L138)
 - `core/services/continuity_ingest.py` :: `Ingestor.lost_count` (L116)
 - `core/services/continuity_ingest.py` :: `Ingestor.pending_count` (L112)
@@ -1282,6 +1286,7 @@ Generated from source. 13293/24062 functions/methods documented (55%). The list 
 - `core/services/continuity_records.py` :: `Observation.obs_id` (L97)
 - `core/services/continuity_records.py` :: `make_owner_scope` (L46)
 - `core/services/continuity_records.py` :: `utc_iso` (L42)
+- `core/services/continuity_shadow.py` :: `shadow_compare` (L35)
 - `core/services/continuity_store.py` :: `ContinuityStore.add_observation` (L155)
 - `core/services/continuity_store.py` :: `ContinuityStore.bump_privacy_generation` (L431)
 - `core/services/continuity_store.py` :: `ContinuityStore.current_revision` (L297)
@@ -2075,13 +2080,14 @@ Generated from source. 13293/24062 functions/methods documented (55%). The list 
 - `core/services/prompt_capture_store.py` :: `encoded` (L26)
 - `core/services/prompt_capture_store.py` :: `write_record` (L85)
 - `core/services/prompt_chat_slim.py` :: `current_mode` (L16)
-- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3831)
-- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3702)
-- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3968)
+- `core/services/prompt_continuity_tail.py` :: `append_continuity_tail` (L42)
+- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3821)
+- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3692)
+- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3958)
 - `core/services/prompt_contract.py` :: `build_runtime_inner_visible_prompt_bridge_surface` (L174)
 - `core/services/prompt_contract.py` :: `build_runtime_memory_selection_surface` (L122)
 - `core/services/prompt_contract.py` :: `build_runtime_relevance_decision_surface` (L149)
-- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4892)
+- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4882)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_from_inputs` (L229)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_runtime_surface` (L473)
 - `core/services/prompt_future_resolution.py` :: `resolve_future` (L10)
@@ -2109,6 +2115,7 @@ Generated from source. 13293/24062 functions/methods documented (55%). The list 
 - `core/services/prompt_section_impact.py` :: `remember_prompt_sections` (L75)
 - `core/services/prompt_section_stale_cache.py` :: `clear` (L109)
 - `core/services/prompt_sections/chat_capability.py` :: `chat_capability_facts` (L55)
+- `core/services/prompt_sections/continuity_handoff.py` :: `is_enabled` (L30)
 - `core/services/prompt_sections/cross_session_arc.py` :: `invalidate_cache` (L192)
 - `core/services/prompt_sections/dead_skills.py` :: `dead_skills_section` (L23)
 - `core/services/prompt_sections/heartbeat_budget.py` :: `append_heartbeat_budget_sections` (L11)

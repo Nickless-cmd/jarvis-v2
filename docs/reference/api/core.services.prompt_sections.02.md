@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/prompt_sections/tail_procedural.py`
+_Procedurelle sektioner i den dynamiske hale (udskilt fra ``prompt_contract.py`` 25/12-2026, Boy Scout-reglen)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `add_procedural_tail_sections` | `(tail_add, sec_err)` | — | [src](../../../core/services/prompt_sections/tail_procedural.py#L12) |
+
 ## `core/services/prompt_sections/tail_section_builders.py`
 _Smaa, selvstaendige sektionsbyggere til promptens dynamiske hale._
 

@@ -153,6 +153,16 @@ _FLAGS: Dict[str, Dict[str, Any]] = {
         "default": False,
         "writer": _write_kv("central_self_prompt_enabled"),
     },
+    "continuity_handoff": {
+        # Continuity-v1 inkrement 4: kontinuitets-blokken i den dynamiske hale af den synlige prompt.
+        # Ændrer hvad en ekstern udbyder modtager (kun delte fakta), derfor «dangerous».
+        "label": "Continuity handoff",
+        "kind": "bool",
+        "dangerous": True,
+        "kv_key": "continuity_handoff_enabled",
+        "default": False,
+        "writer": _write_kv("continuity_handoff_enabled"),
+    },
     "generative_autonomy": {
         "label": "Generative autonomy",
         "kind": "bool",

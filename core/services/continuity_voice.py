@@ -178,7 +178,9 @@ def obligation_clauses(view: dict[str, Any], *, label: Label, now: datetime) -> 
 
 # ── usikkerhed ──────────────────────────────────────────────────────────────
 
-def _safe_reason(reason: str) -> str:
+def safe_reason(reason: str) -> str:
+    """Kun en kendt årsagskategori gengives; alt andet er «declared». Gælder også det der sendes til
+    en ekstern udbyder: fri tekst fra en kilde forlader aldrig maskinen."""
     return reason if reason in _KNOWN_REASONS else "declared"
 
 
@@ -190,7 +192,7 @@ def uncertainty_clauses(view: dict[str, Any], *, label: Label) -> list[Clause]:
         if gap.get("state") == "backfilled":
             continue
         source = clean(label(clean(gap["source"])))
-        reason = _safe_reason(str(gap.get("reason") or ""))
+        reason = safe_reason(str(gap.get("reason") or ""))
         cause = _KNOWN_REASONS.get(reason)
         suffix = f" ({cause})" if cause else ""
         last_good = view.get("last_good", {}).get(gap["source"])

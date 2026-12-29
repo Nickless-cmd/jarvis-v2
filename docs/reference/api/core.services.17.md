@@ -2,6 +2,232 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/flade_late_followup.py`
+_Conservative atomic persistence for a scoped late render failure._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_projected_facts` | `(scope, wanted, producer_run)` | Find one exact, scoped persisted fence; no caller-provided facts. | [src](../../../core/services/flade_late_followup.py#L26) |
+| function | `deliver` | `(authorization, scope, connection, ticket)` | Commit once or reject; caller must arrange an authorized visible delivery. | [src](../../../core/services/flade_late_followup.py#L102) |
+
+## `core/services/flade_late_positive.py`
+_Sen POSITIV render-kvittering efter runtime-terminal (Q, 24/12-2026)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `record` | `(authorization, scope, connection, ticket, outcome)` | ``accepted`` | ``duplicate`` | ``rejected``. Fejler altid lukket. | [src](../../../core/services/flade_late_positive.py#L34) |
+
+## `core/services/flade_late_tickets.py`
+_Bounded durable evidence for an offered surface after a normal terminal._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `AuthorityStamp` | `` | — | [src](../../../core/services/flade_late_tickets.py#L26) |
+| function | `_connect` | `()` | — | [src](../../../core/services/flade_late_tickets.py#L31) |
+| function | `initialize` | `()` | Install the bounded store and automatic session/account deletion hooks. | [src](../../../core/services/flade_late_tickets.py#L36) |
+| function | `_nonce_hash` | `(value)` | — | [src](../../../core/services/flade_late_tickets.py#L86) |
+| function | `surface_tag` | `(scope, surface_hash, *, producer_run=…)` | Domain-separated scoped MAC; auth-secret rotation invalidates old tags. | [src](../../../core/services/flade_late_tickets.py#L92) |
+| function | `capture_generation` | `(scope)` | Capture the currently active canonical owner and session generation. | [src](../../../core/services/flade_late_tickets.py#L108) |
+| function | `issue` | `(scope, connection, ticket, surface_hash, *, producer_run=…, expected_generation=…)` | Record an existing trusted offer; capacity or uncertainty fails closed. | [src](../../../core/services/flade_late_tickets.py#L126) |
+| function | `finish` | `(scope, connection, *, terminal)` | Commit evidence only after normal delivery; disconnect drops it. | [src](../../../core/services/flade_late_tickets.py#L171) |
+| function | `lookup_evidence_locked` | `(conn, scope, connection, ticket, *, now)` | Read exact terminal evidence; acceptance must hold a write lock. | [src](../../../core/services/flade_late_tickets.py#L201) |
+| function | `active_offer_authorized_locked` | `(conn, scope, connection, ticket, *, now)` | Revalidate the issued offer and its captured session authority under lock. | [src](../../../core/services/flade_late_tickets.py#L225) |
+| function | `lookup_locked` | `(conn, scope, connection, ticket, *, now)` | — | [src](../../../core/services/flade_late_tickets.py#L247) |
+| function | `_prune_locked` | `(conn, now)` | — | [src](../../../core/services/flade_late_tickets.py#L252) |
+| function | `prune_expired` | `()` | Remove expired records; safe before first initialization. | [src](../../../core/services/flade_late_tickets.py#L261) |
+| function | `mark_active_failure` | `(scope, surfaces)` | Skriv `failure_context` (via='aktiv') paa tickets for flader hvis render_failed blev observeret i den AKTIVE tur og forblev uafklaret. | [src](../../../core/services/flade_late_tickets.py#L270) |
+
+## `core/services/flade_layout.py`
+_Optional box layout contract shared by the existing guard and native renderer._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `layout_error` | `(data)` | — | [src](../../../core/services/flade_layout.py#L2) |
+| function | `strict_descendants` | `(data, depth, diagnose)` | Explicit layouts must not hide rejected descendants inside legacy containers. | [src](../../../core/services/flade_layout.py#L21) |
+
+## `core/services/flade_llm_probe.py`
+_Live LLM-probe for acceptscenarie 82 (adoption negative controls)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_post` | `(model, user, base=…)` | — | [src](../../../core/services/flade_llm_probe.py#L52) |
+| function | `_parse` | `(txt)` | — | [src](../../../core/services/flade_llm_probe.py#L64) |
+| function | `klassificer` | `(model, holdout=…, batch=…, call=…)` | Returnerer ({id: svar}, antal_modelkald). Modellen ser kun id + tekst. | [src](../../../core/services/flade_llm_probe.py#L78) |
+| function | `_int` | `(v)` | — | [src](../../../core/services/flade_llm_probe.py#L95) |
+| function | `maal` | `(svar, holdout=…)` | Score direkte + pipeline. Manglende svar tæller som fejl (ikke udeladt). | [src](../../../core/services/flade_llm_probe.py#L102) |
+
+## `core/services/flade_log_reader.py`
+_Read the current and previous bounded JSONL telemetry files._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `log_lines` | `(path, *, on_error=…, on_absent=…)` | Read a stable pair of file identities, retrying concurrent rotations. | [src](../../../core/services/flade_log_reader.py#L13) |
+
+## `core/services/flade_map.py`
+_Validate declared provider geometry without contacting an external service._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `route_data_error` | `(data)` | — | [src](../../../core/services/flade_map.py#L5) |
+
+## `core/services/flade_media.py`
+_Bounded learning media validation on the existing native surface path._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `consent_gated_map_source` | `(src)` | — | [src](../../../core/services/flade_media.py#L5) |
+| function | `validate_flashcard` | `(data)` | — | [src](../../../core/services/flade_media.py#L17) |
+
+## `core/services/flade_negativ_kontrol.py`
+_Negativ kontrol og holdout for flade-valget (acceptscenarie 82, 18/12-2026)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Prompt` | `` | — | [src](../../../core/services/flade_negativ_kontrol.py#L27) |
+| function | `_p` | `(id_, klasse, tekst, opgave, antal, akser, ja)` | — | [src](../../../core/services/flade_negativ_kontrol.py#L37) |
+| function | `produktions_valg` | `(p)` | Samme beslutningsvej som ``vaelg_flade``: kommer der en flade/et værktøj? | [src](../../../core/services/flade_negativ_kontrol.py#L117) |
+| function | `evaluer` | `(valg=…, holdout=…)` | Mål selektionspræcision og unødvendige visuelle svar. Ingen adoptionstal. | [src](../../../core/services/flade_negativ_kontrol.py#L131) |
+
+## `core/services/flade_projektion.py`
+_Read-only operatør-/headless-projektion af flade-telemetrien._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_sikkert` | `(navn, fn, *args)` | — | [src](../../../core/services/flade_projektion.py#L14) |
+| function | `projektion` | `(dage=…)` | — | [src](../../../core/services/flade_projektion.py#L21) |
+
+## `core/services/flade_release_trace.py`
+_Første brudte invariant i release-kæden — målt LIVE pr. delta og pr. run (24/12-2026)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_selvsikker` | `(fallback)` | Måling i streamens varme sti må aldrig kunne vælte et svar: enhver undtagelse bliver ``fallback``. | [src](../../../core/services/flade_release_trace.py#L36) |
+| function | `kandidat` | `(kilde, payload)` | Er dette delta en mulig flade-leverance? (fence-markør eller gate-metadata). | [src](../../../core/services/flade_release_trace.py#L51) |
+| function | `foerste_brudte` | `(*, flag, kilde, payload, marker_clean, emitted, bind_grund, mapped)` | Navnet på den første brudte invariant i kæden for ét kandidat-delta (se modulets docstring). Ren funktion; kaster aldrig. | [src](../../../core/services/flade_release_trace.py#L57) |
+| function | `noter_kandidat` | `(*, run, producer_run=…, stadie, delta, **detalje)` | Journal + Centralen (samme observe-kanal som `flade_ack_stream._note_render_ack`). Self-safe. | [src](../../../core/services/flade_release_trace.py#L80) |
+| function | `taell_delta` | `(run)` | Delta-indeks pr. run (1-baseret). Kaldes for HVERT tekst-delta, så indekset kan sammenholdes med kandidat-deltaer. | [src](../../../core/services/flade_release_trace.py#L97) |
+| function | `afslut` | `(run)` | Opsummering ved run-slut: kandidater, om en release blev udsendt, og den første brudte invariant. Kun for runs med kandidater. | [src](../../../core/services/flade_release_trace.py#L105) |
+| function | `_observe` | `(run, event, grund, **detalje)` | — | [src](../../../core/services/flade_release_trace.py#L117) |
+| function | `noter_gate_ud` | `(run, text, surfaces, degradations)` | Hvad gaten FAKTISK afgav for et tekststykke (kun når stykket bærer markøren eller gaten afgav noget): ``surfaces``/``degradations`` pr. kald. | [src](../../../core/services/flade_release_trace.py#L129) |
+| function | `noter_fjernet` | `(run, sted, *, pending_foer, pending_efter, dele, uaendret, detalje=…)` | Et nedstrøms lag fjernede ``flade_release`` fra et delta (proveniens kan ikke bevares). ``sted`` = lifecycle | wire. | [src](../../../core/services/flade_release_trace.py#L139) |
+
+## `core/services/flade_render_ack_state.py`
+_Bounded, process-local state for the default-off client render pilot._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_read_flag` | `()` | — | [src](../../../core/services/flade_render_ack_state.py#L22) |
+| function | `enabled` | `()` | Offer ACK only when login can issue the generation claim ACK requires. | [src](../../../core/services/flade_render_ack_state.py#L31) |
+| function | `_identifier` | `(value)` | — | [src](../../../core/services/flade_render_ack_state.py#L45) |
+| function | `canonical_principal` | `(raw)` | Kanonisk ``users.user_id`` for et eksternt identitetstoken (fx Discord-id). | [src](../../../core/services/flade_render_ack_state.py#L51) |
+| class | `RunScope` | `` | — | [src](../../../core/services/flade_render_ack_state.py#L72) |
+| method | `RunScope.__post_init__` | `(self)` | — | [src](../../../core/services/flade_render_ack_state.py#L78) |
+| class | `Ticket` | `` | — | [src](../../../core/services/flade_render_ack_state.py#L84) |
+| class | `CapacityExceeded` | `` | A per-run memory bound would be exceeded. | [src](../../../core/services/flade_render_ack_state.py#L90) |
+| class | `RenderAckRun` | `` | Run-owned evidence; closing a run permanently rejects further reports. | [src](../../../core/services/flade_render_ack_state.py#L94) |
+| method | `RenderAckRun.__init__` | `(self, scope, *, enabled, clock=…, max_surfaces=…, max_connections=…)` | — | [src](../../../core/services/flade_render_ack_state.py#L101) |
+| method | `RenderAckRun.create_surface` | `(self)` | — | [src](../../../core/services/flade_render_ack_state.py#L116) |
+| method | `RenderAckRun.bind_surface` | `(self, surface_id, revision)` | Bind a server-verified release, never an id from a client report. | [src](../../../core/services/flade_render_ack_state.py#L126) |
+| method | `RenderAckRun.revise` | `(self, surface_id)` | — | [src](../../../core/services/flade_render_ack_state.py#L144) |
+| method | `RenderAckRun.offer` | `(self, surface_id, connection_id, *, deadline_seconds)` | — | [src](../../../core/services/flade_render_ack_state.py#L153) |
+| method | `RenderAckRun._find` | `(self, scope, connection_id, ticket)` | — | [src](../../../core/services/flade_render_ack_state.py#L176) |
+| method | `RenderAckRun.record` | `(self, scope, connection_id, ticket, outcome, *, defer_failure=…, before_publish=…)` | — | [src](../../../core/services/flade_render_ack_state.py#L191) |
+| method | `RenderAckRun.status` | `(self, scope, connection_id, ticket)` | Return closed for an authenticated ticket once terminal; no reopening. | [src](../../../core/services/flade_render_ack_state.py#L218) |
+| method | `RenderAckRun.failed_offer` | `(self, scope, connection_id, surface_ids)` | Read explicit failure evidence WITHOUT consuming it. | [src](../../../core/services/flade_render_ack_state.py#L230) |
+| method | `RenderAckRun.confirmed_offer` | `(self, scope, connection_id, surface_ids)` | Read explicit positive render evidence WITHOUT consuming anything. | [src](../../../core/services/flade_render_ack_state.py#L252) |
+| method | `RenderAckRun.observed_outcomes` | `(self, scope, connection_id, surface_ids)` | Per-flade udfald uden at forbruge noget. Kun eksplicit klient-evidens. | [src](../../../core/services/flade_render_ack_state.py#L272) |
+| method | `RenderAckRun.failed_surface` | `(self, scope, connection_id, surface_ids)` | Evidence only for a live connection and producer-owned identities. | [src](../../../core/services/flade_render_ack_state.py#L288) |
+| method | `RenderAckRun.close` | `(self)` | — | [src](../../../core/services/flade_render_ack_state.py#L293) |
+| method | `RenderAckRun.disconnect` | `(self, connection_id)` | Revoke a known connection without allowing its identity to be reused. | [src](../../../core/services/flade_render_ack_state.py#L297) |
+
+## `core/services/flade_render_login.py`
+_Opt one account generation into render ACK on its next verified Google login._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `selection` | `()` | Read fresh, strict selection. Missing or invalid data disables the pilot. | [src](../../../core/services/flade_render_login.py#L17) |
+| function | `same_account` | `(uid, external)` | An external workspace identity needs both directions, without a cache. | [src](../../../core/services/flade_render_login.py#L45) |
+| function | `google_subject` | `(email, linked, role)` | Only the verified Google callback can request a new generation claim. | [src](../../../core/services/flade_render_login.py#L52) |
+| function | `verified_render_account` | `(claims)` | Revalidate a reserved, render-only claim after normal bearer verification. | [src](../../../core/services/flade_render_login.py#L76) |
+| function | `render_generation` | `(claims, principal)` | Only for ACK handlers. All ordinary token consumers keep the original sub. | [src](../../../core/services/flade_render_login.py#L111) |
+| function | `request_matches` | `(request, uid, bound_user)` | Keep the original request/workspace equality and reject legacy offers. | [src](../../../core/services/flade_render_login.py#L119) |
+
+## `core/services/flade_repair.py`
+_Bounded flade-repair for Chat Mode (side-41673c3b7e)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_tabel_flade` | `(text)` | — | [src](../../../core/services/flade_repair.py#L34) |
+| function | `_stats_flade` | `(text)` | — | [src](../../../core/services/flade_repair.py#L60) |
+| function | `reparer_flade` | `(text, *, scope=…)` | Returnér ``text`` + højst én flade-blok, ellers ``text`` uændret. | [src](../../../core/services/flade_repair.py#L75) |
+
+## `core/services/flade_revision.py`
+_G5 lag 1: durable flade-revisioner._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `RevisionFejl` | `` | Ugyldig revision — afvises før den når disken. | [src](../../../core/services/flade_revision.py#L72) |
+| class | `RevisionKonflikt` | `` | Klientens forventede grundlag er ikke længere det nyeste. | [src](../../../core/services/flade_revision.py#L76) |
+| class | `RevisionUtilgaengelig` | `` | The authoritative history could not be safely read or written. | [src](../../../core/services/flade_revision.py#L85) |
+| class | `FladeRevision` | `` | Én nummereret tilstand af en flade, med sin oprindelse. | [src](../../../core/services/flade_revision.py#L90) |
+| method | `FladeRevision.til_json` | `(self)` | — | [src](../../../core/services/flade_revision.py#L107) |
+| method | `FladeRevision.fra_json` | `(cls, flade_id, typ, raa)` | — | [src](../../../core/services/flade_revision.py#L122) |
+| function | `flade_identitet` | `(typ, binds, *, session_id, besked_id, instans=…)` | Stabil, host-genereret identitet for én konkret flade-instans. | [src](../../../core/services/flade_revision.py#L140) |
+| function | `_valider_state` | `(state)` | — | [src](../../../core/services/flade_revision.py#L192) |
+| function | `_valider_spec` | `(spec)` | Et helt flade-snapshot, eller ``None`` når formen ikke er ændret. | [src](../../../core/services/flade_revision.py#L226) |
+| function | `_historik` | `(post)` | Reject damaged nested history rather than silently deleting or hiding it. | [src](../../../core/services/flade_revision.py#L265) |
+| function | `_alle` | `(flade_id, *, owner, workspace)` | — | [src](../../../core/services/flade_revision.py#L287) |
+| function | `gem_revision` | `(typ, state, *, owner, workspace, mandate, session_id, besked_id, instans=…, expected_base_revision=…, spec=…)` | Gem en ny revision af fladens state. Returnerer den gemte revision. | [src](../../../core/services/flade_revision.py#L309) |
+| function | `hent_seneste` | `(flade_id, *, owner, workspace)` | Nyeste revision for denne ejer/workspace, eller ``None``. | [src](../../../core/services/flade_revision.py#L410) |
+| function | `hent_revision` | `(flade_id, revision, *, owner, workspace)` | En bestemt revision — historikken kan læses tilbage, ikke kun seneste. | [src](../../../core/services/flade_revision.py#L418) |
+| function | `liste_revisioner` | `(flade_id, *, owner, workspace, limit=…)` | Revisioner nyeste først, højst ``limit``. | [src](../../../core/services/flade_revision.py#L428) |
+
+## `core/services/flade_revision_authority.py`
+_Revision scope pilot: verify the current principal and assistant source._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `enabled` | `()` | — | [src](../../../core/services/flade_revision_authority.py#L12) |
+| function | `require_source` | `(session_id, message_id, workspace, owner)` | Require current verified principal, stamped session and assistant message. | [src](../../../core/services/flade_revision_authority.py#L28) |
+
+## `core/services/flade_revision_db.py`
+_Pilot revisions tied to a persisted assistant surface and live DB authority._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_unavailable` | `()` | — | [src](../../../core/services/flade_revision_db.py#L20) |
+| function | `_source` | `(conn, session_id, message_id, owner, workspace)` | — | [src](../../../core/services/flade_revision_db.py#L26) |
+| function | `_surface` | `(source, session_id, typ, instans)` | — | [src](../../../core/services/flade_revision_db.py#L39) |
+| function | `_schema` | `(conn)` | — | [src](../../../core/services/flade_revision_db.py#L80) |
+| function | `_authorized` | `(owner, workspace, session_id, message_id, typ, instans)` | — | [src](../../../core/services/flade_revision_db.py#L96) |
+| function | `_history` | `(conn, scope, digest, key, typ)` | — | [src](../../../core/services/flade_revision_db.py#L132) |
+| function | `read` | `(typ, flade_id, *, owner, workspace, session_id, message_id, instans)` | — | [src](../../../core/services/flade_revision_db.py#L162) |
+| function | `save` | `(typ, flade_id, state, *, owner, workspace, session_id, message_id, instans, expected_base_revision, spec)` | — | [src](../../../core/services/flade_revision_db.py#L172) |
+
+## `core/services/flade_runde_repair.py`
+_Ét afgrænset reparationskald for flader degraderet i den agentiske gren._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_vaelg` | `(poster)` | De poster der har en hel blok og kan være i ét kald uden at blive klippet. | [src](../../../core/services/flade_runde_repair.py#L32) |
+| function | `_flade_data` | `(blok)` | Parse one fenced surface without normalising or inventing values. | [src](../../../core/services/flade_runde_repair.py#L46) |
+| function | `_bevarer_data` | `(original, rettet)` | Accept only structural repair; every original path and value stays put. | [src](../../../core/services/flade_runde_repair.py#L59) |
+| function | `_deterministisk_reparation` | `(blok, run_id)` | Add only an unambiguous missing discriminator; never synthesize data. | [src](../../../core/services/flade_runde_repair.py#L82) |
+| function | `_certificér` | `(tekst, originaler, run_id)` | Fresh fail-closed validation plus exact source-data conservation. | [src](../../../core/services/flade_runde_repair.py#L103) |
+| function | `_indsaet` | `(tekst, bindinger, erstatninger, blok_id=…)` | Sæt hver reparation ind på den markør dens ``surface_id`` er bundet til. | [src](../../../core/services/flade_runde_repair.py#L118) |
+| function | `_bundne` | `(bindinger)` | — | [src](../../../core/services/flade_runde_repair.py#L153) |
+| function | `reparer_degraderede` | `(run, *, turn, controller, base_messages, provider, model)` | Reparér turens degraderede flader på stedet. Yielder SSE-frames; fail-open. | [src](../../../core/services/flade_runde_repair.py#L157) |
+
+## `core/services/flade_semantic_fallback.py`
+_Conservative, bounded textual projection of selected native surfaces._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_unique_object` | `(pairs)` | — | [src](../../../core/services/flade_semantic_fallback.py#L13) |
+| function | `_text` | `(value, *, optional=…, limit=…)` | — | [src](../../../core/services/flade_semantic_fallback.py#L22) |
+| function | `semantic_fallback` | `(fence, *, _depth=…)` | Return exact facts from a small recognized surface, else an empty string. | [src](../../../core/services/flade_semantic_fallback.py#L35) |
+| function | `fence_meta` | `(fence)` | Fladens type og (hvis sikker) titel til metadata — aldrig til visning af indhold. Tom dict ved enhver tvivl (samme parser som ``semantic_fallback``). | [src](../../../core/services/flade_semantic_fallback.py#L325) |
+
 ## `core/services/flade_sene_kvitteringer.py`
 _Sene klient-kvitteringer som kontekst for EFTERFØLGENDE ture (Q, 24/12-2026)._
 
@@ -282,250 +508,4 @@ _Governed per-gate enforce-kill-switch for PRE-eksekverings-gates._
 |---|---|---|---|---|
 | function | `is_enforced` | `(nerve, klass)` | True hvis gatens håndhævelse er aktiv. | [src](../../../core/services/gate_enforcement.py#L32) |
 | function | `note_suppressed_block` | `(nerve, cluster, reason, *, detected_text=…, trigger_pattern=…, source_file=…, source_line=…, session_id=…, run_id=…)` | En gate ville have blokeret, men håndhævelsen er governed-OFF → registrér det som | [src](../../../core/services/gate_enforcement.py#L47) |
-
-## `core/services/gate_eval.py`
-_Gate-eval & paritets-harness (unified-gate Task 0.2)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_as_verdict` | `(name, raw)` | Normalisér en gate-returværdi til Verdict (genbruger kernens parser). | [src](../../../core/services/gate_eval.py#L35) |
-| function | `_replay_marked` | `(turns, gate_fn, *, name=…)` | Kør gate_fn over hver turns `ctx`. Returnér verdicts + ét fejl-flag pr. turn. | [src](../../../core/services/gate_eval.py#L40) |
-| function | `replay` | `(turns, gate_fn, *, name=…)` | Kør gate_fn over hver turns `ctx` og returnér normaliserede verdicts. | [src](../../../core/services/gate_eval.py#L60) |
-| function | `parity` | `(turns, old_fn, new_fn)` | Sammenlign to gate-implementeringer pr. turn. Grøn paritet = nul mismatches | [src](../../../core/services/gate_eval.py#L65) |
-| function | `score` | `(turns, gate_fn, *, label_key=…)` | Mål en gates beslutning mod ground-truth-labels pr. turn. | [src](../../../core/services/gate_eval.py#L88) |
-| function | `load_fixtures` | `(path)` | Læs et jsonl-fixturset (én turn pr. linje). Tomme/kommenterede linjer ignoreres. | [src](../../../core/services/gate_eval.py#L120) |
-
-## `core/services/gate_execution.py`
-_Execution-cluster gate 🔒 — én graderet SECURITY-gate for ALLE tool-eksekverings-_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_red` | `(nerve, reason, classification)` | — | [src](../../../core/services/gate_execution.py#L46) |
-| function | `_yellow` | `(nerve, classification)` | — | [src](../../../core/services/gate_execution.py#L51) |
-| function | `_green` | `(nerve, classification)` | — | [src](../../../core/services/gate_execution.py#L56) |
-| function | `_rapporter_fail_open` | `(nerve, hvad, exc)` | En SECURITY-gate der fejler ÅBENT må aldrig gøre det tavst. | [src](../../../core/services/gate_execution.py#L62) |
-| function | `_spor_run_id` | `()` | Hvilken koersel fyrede gaten. Self-safe: et manglende spor maa aldrig | [src](../../../core/services/gate_execution.py#L95) |
-| function | `_spor_session_id` | `()` | — | [src](../../../core/services/gate_execution.py#L102) |
-| function | `execution_gate` | `(ctx)` | Én SECURITY-gate, dispatch på ctx['action']. Returnér ét graderet Verdict. | [src](../../../core/services/gate_execution.py#L108) |
-| class | `ExecCheck` | `` | — | [src](../../../core/services/gate_execution.py#L229) |
-| function | `_to_check` | `(v)` | — | [src](../../../core/services/gate_execution.py#L236) |
-| function | `_decide` | `(nerve, ctx)` | Route gennem Den Intelligente Central (SECURITY). Defense-in-depth: hvis central- | [src](../../../core/services/gate_execution.py#L252) |
-| function | `check_command` | `(command, session_id=…, *, blocked_only=…)` | — | [src](../../../core/services/gate_execution.py#L298) |
-| function | `check_file` | `(path, session_id=…, *, kind=…, blocked_only=…, require_read_on_approval=…)` | — | [src](../../../core/services/gate_execution.py#L305) |
-| function | `check_workspace_trust` | `(tool_name)` | — | [src](../../../core/services/gate_execution.py#L314) |
-| function | `check_operator` | `(path, session_id=…, *, file_exists=…)` | — | [src](../../../core/services/gate_execution.py#L319) |
-| function | `check_upload` | `(path, *, block_on_unavailable=…)` | Malware-scan en uploadet fil GENNEM Centralen (SECURITY). .allowed=False ⇔ infected/ | [src](../../../core/services/gate_execution.py#L326) |
-| function | `_gate_repeat_key` | `(gate, subject)` | — | [src](../../../core/services/gate_execution.py#L360) |
-| function | `gate_observation` | `(check, *, gate, subject, remedy=…, status=…)` | Byg et IN-LOOP tool-resultat ud af en gate-dom — brugbart nok til selvkorrektion. | [src](../../../core/services/gate_execution.py#L366) |
-| function | `reset_gate_repeat_counts` | `()` | Nulstil gentagelses-tællere (tests + sessionsskift). | [src](../../../core/services/gate_execution.py#L443) |
-
-## `core/services/gate_kernel.py`
-_GateKernel — central orchestrator for alle gates (spec 2026-06-21)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `Decision` | `` | — | [src](../../../core/services/gate_kernel.py#L24) |
-| class | `GateClass` | `` | — | [src](../../../core/services/gate_kernel.py#L31) |
-| class | `Verdict` | `` | — | [src](../../../core/services/gate_kernel.py#L40) |
-| method | `Verdict.is_blocking` | `(self)` | — | [src](../../../core/services/gate_kernel.py#L59) |
-| function | `worst` | `(verdicts)` | Aggregeret beslutning efter præcedens RED>YELLOW>GREEN>SKIP. | [src](../../../core/services/gate_kernel.py#L63) |
-| class | `_Gate` | `` | — | [src](../../../core/services/gate_kernel.py#L71) |
-| function | `_source_loc` | `(fn)` | Gatens egen registrerings-placering (fil + firstlineno) via inspect. Self-safe: | [src](../../../core/services/gate_kernel.py#L82) |
-| class | `GateKernel` | `` | — | [src](../../../core/services/gate_kernel.py#L103) |
-| method | `GateKernel.__init__` | `(self, *, flag_reader=…, emit=…)` | — | [src](../../../core/services/gate_kernel.py#L104) |
-| method | `GateKernel.register` | `(self, name, phase, fn, *, klass=…, timeout_ms=…, flag_key=…)` | — | [src](../../../core/services/gate_kernel.py#L112) |
-| method | `GateKernel.gates_for` | `(self, phase)` | — | [src](../../../core/services/gate_kernel.py#L120) |
-| method | `GateKernel._fail_verdict` | `(self, g, reason)` | — | [src](../../../core/services/gate_kernel.py#L124) |
-| method | `GateKernel._run_one` | `(self, g, ctx)` | — | [src](../../../core/services/gate_kernel.py#L130) |
-| method | `GateKernel.run_phase` | `(self, phase, ctx)` | Kør alle gates i en fase isoleret; emit ÉT event; returnér verdicts. | [src](../../../core/services/gate_kernel.py#L173) |
-| function | `_normalize` | `(g, raw)` | Tillad gates at returnere en færdig Verdict, et dict, eller None (=GREEN). | [src](../../../core/services/gate_kernel.py#L204) |
-| function | `_default_flag_reader` | `(flag_key)` | Returnér True/False hvis flag'et er EKSPLICIT sat i shared_cache, ellers None | [src](../../../core/services/gate_kernel.py#L223) |
-| function | `_default_emit` | `(kind, payload)` | — | [src](../../../core/services/gate_kernel.py#L238) |
-| function | `kernel` | `()` | — | [src](../../../core/services/gate_kernel.py#L250) |
-
-## `core/services/gate_loop.py`
-_Loop-cluster gate — agentisk loop-kontrol, GRADERET._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `loop_gate` | `(ctx)` | ctx: {round, max_rounds, consecutive_empty, max_empty, consecutive_tool_only, | [src](../../../core/services/gate_loop.py#L25) |
-
-## `core/services/gate_memory.py`
-_Memory-cluster gate — promotion til identitets-filer, GRADERET._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_candidate_text` | `(candidate)` | — | [src](../../../core/services/gate_memory.py#L25) |
-| function | `memory_promotion_gate` | `(ctx)` | ctx: {candidate, kind: 'user_md'|'memory_md'}. Returnér ét GRADERET Verdict. | [src](../../../core/services/gate_memory.py#L32) |
-
-## `core/services/gate_mutation.py`
-_Mutation-cluster gate 🔒 — én graderet SECURITY-gate + ÉN kanonisk kilde for de_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_hits` | `(target, blocklist)` | — | [src](../../../core/services/gate_mutation.py#L60) |
-| function | `mutation_gate` | `(ctx)` | Én SECURITY-gate, dispatch på ctx['kind']: 'module' | 'prompt' | 'record'. | [src](../../../core/services/gate_mutation.py#L66) |
-| class | `MutCheck` | `` | — | [src](../../../core/services/gate_mutation.py#L128) |
-| function | `_decide` | `(nerve, ctx)` | Route gennem Den Intelligente Central (SECURITY, fail-CLOSED). Defense-in-depth: | [src](../../../core/services/gate_mutation.py#L133) |
-| function | `check_module` | `(target)` | auto_improvement_proposer._is_safe_target — True ⇔ sikkert at foreslå. | [src](../../../core/services/gate_mutation.py#L147) |
-| function | `check_prompt_target` | `(name)` | prompt_mutation_loop._check_target — allowed + besked (kald-stedet raiser). | [src](../../../core/services/gate_mutation.py#L152) |
-| function | `check_record` | `(target_path)` | identity_mutation_log.record_mutation — allowed + blok-grund. | [src](../../../core/services/gate_mutation.py#L158) |
-
-## `core/services/gate_override.py`
-_Per-kald gate-override — Jarvis' eksplicitte, loggede tilsidesættelse af en gate._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `_Armed` | `` | Én armeret one-shot. Forbruges ved første kald der matcher nøglen. | [src](../../../core/services/gate_override.py#L69) |
-| function | `_expire_locked` | `(now)` | Fjern udløbne armeringer. Kaldes KUN med ``_LOCK`` taget. Returnerer antal fjernet. | [src](../../../core/services/gate_override.py#L80) |
-| function | `_note_key_miss` | `(tool_name, feeling, armed_keys)` | En armering findes for samme værktøj men en ANDEN feeling. | [src](../../../core/services/gate_override.py#L88) |
-| function | `arm_override` | `(event_id, reason, *, nerve=…, ttl_seconds=…)` | Armér ÉN one-shot for den hændelse ``event_id`` peger på. | [src](../../../core/services/gate_override.py#L107) |
-| function | `consume_override` | `(tool_name, feeling)` | Forbrug en armeret one-shot for (tool_name, feeling). | [src](../../../core/services/gate_override.py#L202) |
-| function | `_notify_owner` | `(tool_name, feeling, reason, event_id)` | Fortæl Bjørn at en gate blev overstyret. Kører i en daemon-tråd — en HTTP-request | [src](../../../core/services/gate_override.py#L260) |
-| function | `override_state` | `()` | Observabilitet: hvad er armeret lige nu, og hvad er udløbet? Read-only, kaster aldrig. | [src](../../../core/services/gate_override.py#L281) |
-| function | `_reset_for_tests` | `()` | Ryd al armeret tilstand. Kun til tests — den rigtige reset er en genstart. | [src](../../../core/services/gate_override.py#L308) |
-
-## `core/services/gate_pattern_learning.py`
-_Gate-mønster-læring — vane-bryder oven på gate-substratet (2026-07-13)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_ensure_hydrated` | `()` | Genindlæs den durable snapshot ÉN gang ved første brug (ikke ved import → tests offline-rene). | [src](../../../core/services/gate_pattern_learning.py#L40) |
-| function | `_normalize_detected` | `(text)` | Normalisér den detekterede substring til en vane-FORM: lowercase, whitespace-kollaps, | [src](../../../core/services/gate_pattern_learning.py#L56) |
-| function | `record_gate_pattern` | `(pattern, detected_text, *, session_id=…, now=…)` | Registrér én gate-fyring for (pattern, detected_text). Self-safe — kaster ALDRIG. | [src](../../../core/services/gate_pattern_learning.py#L67) |
-| function | `repeated_patterns` | `(threshold=…, now=…)` | Overflade vane-kandidaterne: mønstre med count ≥ threshold indenfor alders-vinduet. | [src](../../../core/services/gate_pattern_learning.py#L121) |
-| function | `_evict_oldest_locked` | `()` | Drop den ældste (mindst nyligt sete) nøgle. Kaldes under _LOCK. | [src](../../../core/services/gate_pattern_learning.py#L140) |
-| function | `_emit_repeat_nudge` | `(pattern, sample, count, *, n_sessions)` | Nudge-substratet: fortæl Centralen at et gate-mønster er blevet en VANE. Self-safe. | [src](../../../core/services/gate_pattern_learning.py#L149) |
-| function | `_persist_best_effort` | `(force=…)` | Bedste-indsats durabel snapshot til runtime_state (overlever genstart). Fire-and-forget, | [src](../../../core/services/gate_pattern_learning.py#L167) |
-| function | `hydrate` | `()` | Genindlæs durabel snapshot fra runtime_state ind i in-memory-store. Kaldes eksplicit | [src](../../../core/services/gate_pattern_learning.py#L195) |
-| function | `_reset` | `()` | Test-hook: ryd in-memory-store + durabel snapshot + hydrate-flag (ren slate, så | [src](../../../core/services/gate_pattern_learning.py#L227) |
-
-## `core/services/gate_privacy.py`
-_Privacy-cluster gate 🔒 — cross-user-deling, GRADERET + fail-CLOSED._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `privacy_gate` | `(ctx)` | ctx: {text, current_user_id}. Returnér ét SECURITY-Verdict for cross-user-deling. | [src](../../../core/services/gate_privacy.py#L26) |
-
-## `core/services/gate_proactivity.py`
-_Proactivity-cluster gate — verifikations-disciplin, GRADERET (R2 blød / R2.5 hård)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `proactivity_gate` | `(ctx)` | ctx: {reasoning_tier}. Returnér ét GRADERET Verdict for verifikations-disciplin. | [src](../../../core/services/gate_proactivity.py#L26) |
-
-## `core/services/gate_review.py`
-_Review-cluster gate — selv-review-vurdering, GRADERET._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `review_gate` | `(ctx)` | ctx: {review} hvor review har risk_level (low/med/high) + score. | [src](../../../core/services/gate_review.py#L23) |
-
-## `core/services/gate_shadow.py`
-_Track 2 — SHADOW-kørsel af de sovende post_output-gates._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_is_enforced` | `(nerve)` | True hvis gaten er graduated til enforce (i _ENFORCED) OG ikke kill-switchet fra. | [src](../../../core/services/gate_shadow.py#L61) |
-| function | `_enforce_verdict` | `(nerve, cluster, klass, verdict)` | Håndhæv en enforced gates ikke-grønne verdict = gør det SYNLIGT som central-incident. | [src](../../../core/services/gate_shadow.py#L72) |
-| function | `POST_OUTPUT_GATES_CLUSTERS` | `()` | (nerve, cluster) i kald-rækkefølge — til test/introspektion. | [src](../../../core/services/gate_shadow.py#L99) |
-| function | `_shadow_enabled` | `()` | True medmindre gate_kernel.shadow er EKSPLICIT slået fra. Fail-open til ON | [src](../../../core/services/gate_shadow.py#L104) |
-| function | `_resolve` | `(mod_path, fn_attr)` | — | [src](../../../core/services/gate_shadow.py#L114) |
-| function | `run_post_output_shadow` | `(ctx)` | Kør de 5 sovende gates i SKYGGE via central().decide. | [src](../../../core/services/gate_shadow.py#L119) |
-
-## `core/services/gate_skill.py`
-_Skill-Safety-cluster gate 🔒 — graderet SECURITY-gate for skill-indholds-scanning_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `skill_gate` | `(ctx)` | Scan skill-indhold via skill_scanner; returnér graderet Verdict. | [src](../../../core/services/gate_skill.py#L29) |
-| class | `SkillScanVerdict` | `` | ScanResult-lignende facade så call-sites er near-drop-in. | [src](../../../core/services/gate_skill.py#L48) |
-| method | `SkillScanVerdict.as_dict` | `(self)` | — | [src](../../../core/services/gate_skill.py#L55) |
-| function | `_decide` | `(ctx)` | Route gennem Centralen (SECURITY, fail-CLOSED). Central-katastrofe → kør gaten | [src](../../../core/services/gate_skill.py#L59) |
-| function | `check_skill_scan` | `(content)` | Scan skill-indhold gennem Centralen. Returnér ScanResult-lignende facade. | [src](../../../core/services/gate_skill.py#L74) |
-
-## `core/services/gate_truth.py`
-_Unified TruthGate (cluster B). Smelter Truth-klyngens tre homogene Verdict-gates_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `truth_gate` | `(ctx)` | Kør de tre Truth-checks på samme ctx og kombinér til ét Verdict. | [src](../../../core/services/gate_truth.py#L17) |
-| function | `register_truth_nerve` | `(central)` | Registrér den unified TruthGate som post_output-nerve i Centralen. | [src](../../../core/services/gate_truth.py#L33) |
-
-## `core/services/gate_verdict_ledger.py`
-_Gate-verdict-ledger — in-memory akkumulator + batchet flush til persistent tabel._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `record` | `(nerve, cluster, decision, reason=…)` | Akkumulér ét verdict in-memory. Billig, låst, kaster ALDRIG. | [src](../../../core/services/gate_verdict_ledger.py#L27) |
-| function | `_drain` | `()` | Snapshot + nulstil akkumulatoren under lås. Returnerer delta-liste til UPSERT. | [src](../../../core/services/gate_verdict_ledger.py#L53) |
-| function | `_requeue` | `(deltas)` | Læg ubekræftede deltas TILBAGE i akkumulatoren (merge-forward), så en fejlet flush | [src](../../../core/services/gate_verdict_ledger.py#L67) |
-| function | `flush` | `()` | Skriv akkumulerede deltas til den persistente tabel. Returnerer antal rækker rørt. | [src](../../../core/services/gate_verdict_ledger.py#L100) |
-| function | `summary` | `()` | Aggregeret verdict-fordeling pr. nerve fra den persistente tabel (survives restart). | [src](../../../core/services/gate_verdict_ledger.py#L125) |
-
-## `core/services/ghost_networks.py`
-_Ghost Networks — spor af mønstre der holdt op med at være aktive._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_kernen` | `(navn)` | Skaer kildens praefiks fra: «Private inner note: X» -> «X». | [src](../../../core/services/ghost_networks.py#L70) |
-| function | `_load` | `()` | — | [src](../../../core/services/ghost_networks.py#L82) |
-| function | `_save` | `(spoegelser)` | — | [src](../../../core/services/ghost_networks.py#L92) |
-| function | `_henfald` | `(doede_ved)` | Alderen som henfald. Var 0.0 og blev aldrig opdateret. | [src](../../../core/services/ghost_networks.py#L96) |
-| function | `archive_dead_nodes` | `(node_ids, slags=…, doede_ved=…)` | Arkiver doede moenstre. Giver antallet der var nye. | [src](../../../core/services/ghost_networks.py#L106) |
-| function | `_med_henfald` | `()` | Spoegelserne med deres AKTUELLE henfald — beregnet, ikke gemt. | [src](../../../core/services/ghost_networks.py#L129) |
-| function | `tick` | `(_seconds=…)` | Hjerteslags-krog: saml de moenstre der er doet siden sidst. | [src](../../../core/services/ghost_networks.py#L135) |
-| function | `describe_ghost_network` | `()` | Det MINDST falmede spoegelse — ikke det aeldste. | [src](../../../core/services/ghost_networks.py#L162) |
-| function | `format_ghost_for_prompt` | `()` | — | [src](../../../core/services/ghost_networks.py#L175) |
-| function | `reset_ghost_networks` | `()` | — | [src](../../../core/services/ghost_networks.py#L180) |
-| function | `build_ghost_networks_surface` | `()` | — | [src](../../../core/services/ghost_networks.py#L184) |
-
-## `core/services/git_actions.py`
-_Rolle-aware git-eksekvering for code mode._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_git_container` | `(repo, *a, timeout=…)` | — | [src](../../../core/services/git_actions.py#L38) |
-| function | `_human_attribution` | `()` | — | [src](../../../core/services/git_actions.py#L42) |
-| function | `_commit_container` | `(repo, message)` | — | [src](../../../core/services/git_actions.py#L53) |
-| function | `commit_all_container` | `(repo, message)` | — | [src](../../../core/services/git_actions.py#L61) |
-| function | `_agent_attribution` | `()` | Jarvis' egen attribution: actor=jarvis, origin=interactive. | [src](../../../core/services/git_actions.py#L77) |
-| function | `_uddrag` | `(blob, graense=…)` | Behold HALEN af en fejlbesked: aarsagen staar sidst, ikke foerst. | [src](../../../core/services/git_actions.py#L97) |
-| function | `_dirty_paths_preview` | `(root, limit=…)` | List up to ``limit`` currently dirty paths in ``root`` for error context. | [src](../../../core/services/git_actions.py#L117) |
-| function | `commit_paths_as_jarvis` | `(repo, message, paths=…, *, session_touched_paths=…)` | Commit uden shell — eksplicitte stier hele vejen, aldrig implicit ``git add -A``. | [src](../../../core/services/git_actions.py#L140) |
-| function | `_operator_exec` | `(name, args)` | — | [src](../../../core/services/git_actions.py#L290) |
-| function | `_ws_git` | `(root, uid, gitargs, timeout=…)` | Kør `git -C <root> <gitargs>` på brugerens bro. Returnér (rc, stdout, stderr). | [src](../../../core/services/git_actions.py#L295) |
-| function | `_ws_attributed_commit` | `(root, uid, message, *, timeout=…)` | — | [src](../../../core/services/git_actions.py#L305) |
-| function | `commit_all_workstation` | `(root, uid, message)` | — | [src](../../../core/services/git_actions.py#L335) |
-| function | `commit_all` | `(target, container_repo, uid, message)` | — | [src](../../../core/services/git_actions.py#L353) |
-| function | `parse_owner_repo` | `(remote_url)` | — | [src](../../../core/services/git_actions.py#L365) |
-| function | `_ws_git_raw` | `(root, uid, cmd, timeout=…)` | Kør vilkårlig kommando i `root` på brugerens bro (til gh). | [src](../../../core/services/git_actions.py#L376) |
-| function | `create_pr` | `(target, container_repo, uid, title, body)` | Commit → branch hvis på default → push → PR (API, ellers gh-fallback). | [src](../../../core/services/git_actions.py#L386) |
-| function | `_create_pr_gh` | `(ws, root, uid, base, branch, title, body)` | — | [src](../../../core/services/git_actions.py#L426) |
-| function | `_split_gh` | `(args)` | — | [src](../../../core/services/git_actions.py#L440) |
-
-## `core/services/git_workspace_actions.py`
-_Git-handlinger for code-mode's workspace-vaelgere._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_koer_lokalt` | `(root, args)` | — | [src](../../../core/services/git_workspace_actions.py#L34) |
-| function | `_koer_over_bro` | `(root, args, uid)` | — | [src](../../../core/services/git_workspace_actions.py#L52) |
-| function | `_koer` | `(kind, root, args, uid)` | Koer git og faa ét output pr. argument-liste. False = kunne ikke. | [src](../../../core/services/git_workspace_actions.py#L72) |
-| function | `_rens` | `(navne)` | Git-linjer → rene navne. Fjerner markoerer, HEAD-pilen og dubletter. | [src](../../../core/services/git_workspace_actions.py#L81) |
-| function | `list_branches` | `(*, kind, root, uid=…)` | Alle branches plus den aktuelle. Tomt resultat = ikke et repo. | [src](../../../core/services/git_workspace_actions.py#L94) |
-| function | `checkout_branch` | `(*, kind, root, navn, opret=…, uid=…)` | Skift til en branch, eller opret og skift til en ny. | [src](../../../core/services/git_workspace_actions.py#L122) |
-| function | `create_worktree` | `(*, kind, root, navn, sti=…, uid=…)` | Opret en ny lokal worktree med sin egen branch. | [src](../../../core/services/git_workspace_actions.py#L150) |
-
-## `core/services/github_connector.py`
-_GitHub-connector — API-klient + tool-handlers (v1: issues + PRs)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_headers` | `(token)` | — | [src](../../../core/services/github_connector.py#L53) |
-| function | `_get` | `(user_id, path, params=…)` | — | [src](../../../core/services/github_connector.py#L61) |
-| function | `list_issues` | `(user_id, repo, *, state=…)` | Issues i `repo` (owner/name). state: open|closed|all. | [src](../../../core/services/github_connector.py#L77) |
-| function | `list_prs` | `(user_id, repo, *, state=…)` | Pull requests i `repo` (owner/name). state: open|closed|all. | [src](../../../core/services/github_connector.py#L92) |
-| function | `_post` | `(user_id, path, payload)` | — | [src](../../../core/services/github_connector.py#L107) |
-| function | `create_pr` | `(user_id, repo, *, head, base, title, body=…)` | Opret PR i `repo` (owner/name). head/base = branch-navne. | [src](../../../core/services/github_connector.py#L123) |
 

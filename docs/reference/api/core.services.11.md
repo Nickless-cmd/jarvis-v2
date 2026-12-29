@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/content_blocks.py`
+_Rene content-blok-funktioner: tekst-projektion + serve-on-read rekonstruktion._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `content_blocks_to_text` | `(blocks)` | Flad en content-blok-array til markdown-tekst-projektionen. KUN text-blokke | [src](../../../core/services/content_blocks.py#L17) |
+| function | `reconstruct_blocks_from_legacy` | `(role, content, *, load_result)` | Serve-on-read: byg blok-array for en GAMMEL besked (uden content_json). | [src](../../../core/services/content_blocks.py#L24) |
+
 ## `core/services/context_proveniens.py`
 _Kontekst-proveniens: hvad var FAKTISK i den prompt der blev bygget._
 
@@ -153,6 +161,60 @@ _Continuity Kernel — state capsule + live update + graded wake-up._
 | function | `build_wake_up_block` | `(capsule=…, *, mode=…)` | Build the wake-up block for prompt injection. | [src](../../../core/services/continuity.py#L594) |
 | function | `live_update_after_turn` | `(*, mood=…, attention=…, relation=…, somatic=…, goals=…, recent_activity=…, session_id=…)` | Call this after every visible turn to persist the state capsule. | [src](../../../core/services/continuity.py#L773) |
 
+## `core/services/continuity_detail.py`
+_Continuity-v1 inkrement 4: pagineret detaljevisning («scoped read operation», spec §8.1)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_audience_hash` | `(audience)` | — | [src](../../../core/services/continuity_detail.py#L47) |
+| function | `_encode` | `(payload)` | — | [src](../../../core/services/continuity_detail.py#L52) |
+| function | `_decode` | `(cursor)` | — | [src](../../../core/services/continuity_detail.py#L56) |
+| function | `_result` | `(status, **extra)` | — | [src](../../../core/services/continuity_detail.py#L66) |
+| function | `_overlaps` | `(row, spec, interval, now)` | — | [src](../../../core/services/continuity_detail.py#L71) |
+| function | `_shape` | `(row, spec, fields)` | — | [src](../../../core/services/continuity_detail.py#L78) |
+| function | `read_detail` | `(store, partition, audience, *, detail_ref, section, now, interval=…, fields=…, page_size=…, cursor=…)` | — | [src](../../../core/services/continuity_detail.py#L86) |
+
+## `core/services/continuity_handoff.py`
+_Continuity-v1 inkrement 4: hvad modellen modtager (spec §8) — den provider-egnede projektion._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Projection` | `` | — | [src](../../../core/services/continuity_handoff.py#L39) |
+| function | `classify_question` | `(message)` | — | [src](../../../core/services/continuity_handoff.py#L47) |
+| function | `estimate_tokens` | `(text)` | — | [src](../../../core/services/continuity_handoff.py#L51) |
+| function | `render_block` | `(projection)` | — | [src](../../../core/services/continuity_handoff.py#L55) |
+| function | `_in_window` | `(iso, start)` | — | [src](../../../core/services/continuity_handoff.py#L60) |
+| function | `build_projection` | `(view, *, kind, now)` | Projektion af en autoriseret visning, eller None når der ingen aktuel tilstand er (aldrig | [src](../../../core/services/continuity_handoff.py#L64) |
+
+## `core/services/continuity_ingest.py`
+_Continuity-v1 inkrement 2: indtagelse, kilde-register og degraderet tilstand._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `SourceSpec` | `` | En tilmeldt kilde. Scope og TILLADELSE er tildelt her, aldrig af kilden selv. | [src](../../../core/services/continuity_ingest.py#L45) |
+| method | `SourceSpec.__post_init__` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L57) |
+| method | `SourceSpec.effective_scope` | `(self)` | Scope'et observationerne får: ``shared:provider`` kun med en udtrykkelig tilladelse. | [src](../../../core/services/continuity_ingest.py#L64) |
+| class | `SourceRegistry` | `` | — | [src](../../../core/services/continuity_ingest.py#L69) |
+| method | `SourceRegistry.__init__` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L70) |
+| method | `SourceRegistry.register` | `(self, spec)` | — | [src](../../../core/services/continuity_ingest.py#L73) |
+| method | `SourceRegistry.get` | `(self, name)` | — | [src](../../../core/services/continuity_ingest.py#L76) |
+| method | `SourceRegistry.expected_intervals` | `(self)` | Forventet tid mellem målinger pr. kilde (kun de kilder der har et interval); bruges til at opdage huller. | [src](../../../core/services/continuity_ingest.py#L79) |
+| function | `default_registry` | `(*, provider_ok=…)` | Standardkilderne er delt LOKALT men IKKE tilladt til en ekstern udbyder. Ejeren tilmelder en kilde | [src](../../../core/services/continuity_ingest.py#L104) |
+| function | `bus_event_to_raw` | `(event)` | Map en eventbus-hændelse til en rå observation, eller None for det vi ikke kender. | [src](../../../core/services/continuity_ingest.py#L115) |
+| class | `Ingestor` | `` | — | [src](../../../core/services/continuity_ingest.py#L149) |
+| method | `Ingestor.__init__` | `(self, store, registry, *, clock, queue_limit=…, switches=…)` | — | [src](../../../core/services/continuity_ingest.py#L150) |
+| method | `Ingestor.pending_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L171) |
+| method | `Ingestor.lost_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L175) |
+| method | `Ingestor._build` | `(self, raw, spec)` | — | [src](../../../core/services/continuity_ingest.py#L179) |
+| method | `Ingestor.ingest` | `(self, raw)` | — | [src](../../../core/services/continuity_ingest.py#L197) |
+| method | `Ingestor._commit` | `(self, obs)` | — | [src](../../../core/services/continuity_ingest.py#L211) |
+| method | `Ingestor._switch_source` | `(self, name, on, by)` | — | [src](../../../core/services/continuity_ingest.py#L228) |
+| method | `Ingestor.disable_source` | `(self, name, *, by)` | Sluk én kilde. Ejeren eller en vagt må; hullet bliver eksplicit i dækningen. | [src](../../../core/services/continuity_ingest.py#L247) |
+| method | `Ingestor.enable_source` | `(self, name, *, by)` | Tænd én kilde igen. KUN ejeren selv; hullet lukkes af genaktiveringen. | [src](../../../core/services/continuity_ingest.py#L251) |
+| method | `Ingestor._enqueue` | `(self, obs)` | — | [src](../../../core/services/continuity_ingest.py#L255) |
+| method | `Ingestor.drain` | `(self)` | Tøm køen i rækkefølge, og skriv derefter de tabte intervaller. Returnerer antal bekræftede. | [src](../../../core/services/continuity_ingest.py#L266) |
+| method | `Ingestor.catch_up` | `(self, bus, *, limit=…, since=…)` | Genlæs eventbussen fra den sidst indtagne position. Idempotent via dedupe-nøglen. | [src](../../../core/services/continuity_ingest.py#L293) |
+
 ## `core/services/continuity_kernel.py`
 _Bounded Continuity Kernel — existence feel between ticks._
 
@@ -171,6 +233,247 @@ _Bounded Continuity Kernel — existence feel between ticks._
 | function | `reset_continuity_state` | `()` | Reset continuity state (for testing). | [src](../../../core/services/continuity_kernel.py#L159) |
 | function | `format_continuity_for_prompt` | `()` | Format continuity info for heartbeat prompt injection. | [src](../../../core/services/continuity_kernel.py#L170) |
 | function | `build_continuity_kernel_surface` | `()` | Build MC surface for continuity kernel. | [src](../../../core/services/continuity_kernel.py#L179) |
+
+## `core/services/continuity_local.py`
+_Continuity-v1 inkrement 3: lokal, skrivebeskyttet forespørgsel («read-only owner queries»)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `LocalVoice` | `` | — | [src](../../../core/services/continuity_local.py#L35) |
+| method | `LocalVoice.__init__` | `(self, store, vocabulary, *, clock, partition=…, switches=…)` | — | [src](../../../core/services/continuity_local.py#L36) |
+| method | `LocalVoice.visible_subjects` | `(self, audience)` | Emner publikummet selv kan se: de eneste et alias må knyttes til. | [src](../../../core/services/continuity_local.py#L46) |
+| method | `LocalVoice.answer` | `(self, audience, kind, *, provider_status=…, available_actions=…)` | — | [src](../../../core/services/continuity_local.py#L54) |
+
+## `core/services/continuity_notices.py`
+_Continuity-v1 inkrement 3: opt-in-notifikationer som uafhængige kontakter._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `SetResult` | `` | — | [src](../../../core/services/continuity_notices.py#L50) |
+| class | `Decision` | `` | — | [src](../../../core/services/continuity_notices.py#L56) |
+| class | `Notices` | `` | — | [src](../../../core/services/continuity_notices.py#L61) |
+| method | `Notices.__init__` | `(self, store, *, clock, switches=…)` | — | [src](../../../core/services/continuity_notices.py#L62) |
+| method | `Notices._now` | `(self)` | — | [src](../../../core/services/continuity_notices.py#L72) |
+| method | `Notices.set_enabled` | `(self, owner_id, category, enabled, *, by)` | — | [src](../../../core/services/continuity_notices.py#L75) |
+| method | `Notices.decide` | `(self, owner_id, category, key, *, urgency)` | Må denne meddelelse sendes NU? Registrerer afsendelsen, så nedkølingen kan holde. | [src](../../../core/services/continuity_notices.py#L89) |
+
+## `core/services/continuity_overview.py`
+_Continuity-v1 inkrement 5: Centralens oversigt som DATA (spec §9)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `percentile` | `(values, p)` | Nearest-rank. Tom liste er umålt (None), ikke 0. | [src](../../../core/services/continuity_overview.py#L27) |
+| function | `summarize_spans` | `(reports)` | Hvad brugte tiden: pr. span p50/p95, den største, restandelen, og hvad der IKKE blev målt. | [src](../../../core/services/continuity_overview.py#L36) |
+| function | `_age_s` | `(now, stamp)` | — | [src](../../../core/services/continuity_overview.py#L62) |
+| function | `centralen_overview` | `(store, switches, audience, *, ingestor=…, now, partition=…, turn_reports=…, runtime=…)` | — | [src](../../../core/services/continuity_overview.py#L66) |
+
+## `core/services/continuity_probes.py`
+_Continuity-v1 inkrement 5: periodiske målinger der ikke kommer som bus-events._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `read_heartbeat_plan` | `()` | Schedulerens plan (enabled, kill_switch, interval_minutes), eller None hvis den ikke kan læses. | [src](../../../core/services/continuity_probes.py#L38) |
+| function | `heartbeat_expected_interval_s` | `(plan)` | Forventet tid mellem AFSLUTTEDE ticks, eller None når der med vilje ikke forventes noget (pause/kill switch). | [src](../../../core/services/continuity_probes.py#L46) |
+| function | `read_presence_snapshots` | `()` | Rå tilstedeværelses-snapshots fra begge processer. Mangler/udløbet/fejl er ``None`` (cachen kaster aldrig). | [src](../../../core/services/continuity_probes.py#L63) |
+| class | `BridgePresenceProbe` | `` | — | [src](../../../core/services/continuity_probes.py#L70) |
+| method | `BridgePresenceProbe.__init__` | `(self, reader=…, *, clock)` | — | [src](../../../core/services/continuity_probes.py#L71) |
+| method | `BridgePresenceProbe.sample` | `(self)` | En rå observation hvis mindst én forbindelse har et FRISKT eget livstegn, ellers None. Kaster aldrig. | [src](../../../core/services/continuity_probes.py#L76) |
+| method | `BridgePresenceProbe._number_within` | `(value, now, max_age_s)` | Et rigtigt tal (ikke bool/tekst) hvis alder er mellem -MAX_FUTURE_S og max_age_s. | [src](../../../core/services/continuity_probes.py#L119) |
+| function | `_short_hash` | `(text)` | — | [src](../../../core/services/continuity_probes.py#L126) |
+
+## `core/services/continuity_projector.py`
+_Continuity-v1 inkrement 2: deterministisk projektion af observationer til tilstand._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `register_episode_family` | `(family, *, opens, closes)` | Tilmeld en ny hændelsesfamilie. Kræver et navn, mindst én åbner og én lukker, uden overlap. | [src](../../../core/services/continuity_projector.py#L54) |
+| function | `_sort_key` | `(obs)` | — | [src](../../../core/services/continuity_projector.py#L80) |
+| function | `is_time_uncertain` | `(obs, now)` | Ur i fremtiden, før 2020 eller markeret af indtagelsen: tiden kan ikke bruges til varigheder. | [src](../../../core/services/continuity_projector.py#L87) |
+| function | `_episode_role` | `(kind)` | (familie, «open»/«close») for en REGISTRERET familie; ellers None (neutral). | [src](../../../core/services/continuity_projector.py#L97) |
+| function | `_generation` | `(obs)` | Forbindelsens generation hvis hændelsen bærer en læselig; ellers None (så den behandles uden generation). | [src](../../../core/services/continuity_projector.py#L110) |
+| function | `_episode_id` | `(subject, first_obs_id)` | — | [src](../../../core/services/continuity_projector.py#L116) |
+| function | `build_episodes` | `(ordered, now)` | Episoder pr. (familie, emne, scope) i forekomstrækkefølge. | [src](../../../core/services/continuity_projector.py#L122) |
+| function | `build_coverage` | `(ordered, now, expected_intervals)` | Intervaller der IKKE er observeret, plus sidste gode observation pr. kilde. | [src](../../../core/services/continuity_projector.py#L178) |
+| function | `build_obligations` | `(ordered)` | Åbne forpligtelser forbliver åbne indtil en GYLDIG lukning med evidens. | [src](../../../core/services/continuity_projector.py#L281) |
+| function | `build_optional_groups` | `(ordered)` | — | [src](../../../core/services/continuity_projector.py#L322) |
+| function | `rank_attention` | `(items, now)` | Klasse, så deadline (tidligst først, ingen sidst), så relevans, så alder (ældst først). | [src](../../../core/services/continuity_projector.py#L335) |
+| function | `_attention_items` | `(episodes, obligations, active_subjects)` | — | [src](../../../core/services/continuity_projector.py#L354) |
+| function | `compute_values` | `(observations, *, now, active_subjects=…, expected_intervals=…)` | — | [src](../../../core/services/continuity_projector.py#L379) |
+| function | `_collect_evidence` | `(values)` | — | [src](../../../core/services/continuity_projector.py#L405) |
+| class | `Projector` | `` | — | [src](../../../core/services/continuity_projector.py#L413) |
+| method | `Projector.__init__` | `(self, store, *, clock, partition, active_subjects=…, expected_intervals=…)` | — | [src](../../../core/services/continuity_projector.py#L414) |
+| method | `Projector.compute` | `(self)` | Tilstand udledt af ALLE observationer lige nu. Ingen publicering (task 5). | [src](../../../core/services/continuity_projector.py#L435) |
+| method | `Projector.now_iso` | `(self)` | — | [src](../../../core/services/continuity_projector.py#L443) |
+| method | `Projector.replay_values` | `(self)` | Tilstand genopbygget fra observationerne alene, uden at røre revisioner eller lease. | [src](../../../core/services/continuity_projector.py#L446) |
+| method | `Projector.refresh` | `(self, *, holder, ttl_s=…)` | Beregn og publicér ÉN revision under leasen. None = intet publiceret (se last_outcome). | [src](../../../core/services/continuity_projector.py#L454) |
+
+## `core/services/continuity_records.py`
+_Continuity-v1 inkrement 2: rene datatyper for lokal kontinuitet._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `parse_utc` | `(value)` | ISO-8601 med eksplicit zone → aware UTC. ValueError ellers. | [src](../../../core/services/continuity_records.py#L29) |
+| function | `utc_iso` | `(moment)` | — | [src](../../../core/services/continuity_records.py#L43) |
+| function | `_clean_id` | `(value)` | — | [src](../../../core/services/continuity_records.py#L47) |
+| function | `make_owner_scope` | `(owner_id, workspace, mode)` | Et privat scope binder til ejer, workspace OG mode (spec §7): samme ejer ser ikke privat | [src](../../../core/services/continuity_records.py#L52) |
+| function | `parse_scope` | `(scope)` | ('', 'shared') og ('', 'shared:provider') for fælles; ('<ejer>@<workspace>', mode) for privat; | [src](../../../core/services/continuity_records.py#L64) |
+| class | `Observation` | `` | — | [src](../../../core/services/continuity_records.py#L82) |
+| method | `Observation.__post_init__` | `(self)` | — | [src](../../../core/services/continuity_records.py#L97) |
+| method | `Observation.obs_id` | `(self)` | — | [src](../../../core/services/continuity_records.py#L111) |
+| class | `Episode` | `` | — | [src](../../../core/services/continuity_records.py#L117) |
+| class | `CoverageInterval` | `` | — | [src](../../../core/services/continuity_records.py#L133) |
+| method | `CoverageInterval.__post_init__` | `(self)` | — | [src](../../../core/services/continuity_records.py#L142) |
+| class | `Obligation` | `` | — | [src](../../../core/services/continuity_records.py#L148) |
+| class | `Revision` | `` | — | [src](../../../core/services/continuity_records.py#L159) |
+| class | `Audience` | `` | — | [src](../../../core/services/continuity_records.py#L174) |
+| method | `Audience.__post_init__` | `(self)` | — | [src](../../../core/services/continuity_records.py#L180) |
+
+## `core/services/continuity_runtime.py`
+_Continuity-v1 inkrement 5: Ingestor og Projector koblet på driften._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ContinuityRuntime` | `` | — | [src](../../../core/services/continuity_runtime.py#L38) |
+| method | `ContinuityRuntime.__init__` | `(self, store, bus, *, clock, batch=…, refresh_every=…, interval_s=…, probes=…, probe_every_s=…, heartbeat_plan=…)` | — | [src](../../../core/services/continuity_runtime.py#L39) |
+| method | `ContinuityRuntime._apply_heartbeat_plan` | `(self)` | Heartbeats frist er schedulerens EGEN plan, læst på ny hvert tick (så en ændring slår igennem). | [src](../../../core/services/continuity_runtime.py#L66) |
+| method | `ContinuityRuntime._run_probes` | `(self)` | Kør probene når der er gået et interval siden sidst. En probe der kaster, taber kun sin egen måling. | [src](../../../core/services/continuity_runtime.py#L82) |
+| method | `ContinuityRuntime.tick` | `(self)` | Ét tick, og bagefter ét hjerteslag så Centralen kan se at jobbet lever (uanset udfaldet). | [src](../../../core/services/continuity_runtime.py#L99) |
+| method | `ContinuityRuntime._tick` | `(self)` | — | [src](../../../core/services/continuity_runtime.py#L113) |
+| class | `_Run` | `` | Ét kørende job: dets tråd OG dets eget stop-event. Hvert job har sit eget, så et gammelt jobs stop aldrig kan ryddes | [src](../../../core/services/continuity_runtime.py#L137) |
+| function | `_build` | `()` | — | [src](../../../core/services/continuity_runtime.py#L149) |
+| function | `_loop` | `(job, interval_s, stop)` | — | [src](../../../core/services/continuity_runtime.py#L158) |
+| function | `start_continuity_runtime` | `(*, interval_s=…)` | Start jobbet. False hvis et job allerede kører ELLER et gammelt job stadig er i gang med at stoppe (efter en stop-timeout | [src](../../../core/services/continuity_runtime.py#L164) |
+| function | `stop_continuity_runtime` | `(timeout_s=…)` | Bed jobbet stoppe og vent højst ``timeout_s``. Sand hvis det er konstateret stoppet (eller aldrig kørte). | [src](../../../core/services/continuity_runtime.py#L181) |
+
+## `core/services/continuity_runtime_status.py`
+_Continuity-v1 inkrement 5: delt statusflade for baggrundsjobbet._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `RuntimeStatus` | `` | — | [src](../../../core/services/continuity_runtime_status.py#L35) |
+| method | `RuntimeStatus.__init__` | `(self, store, *, clock, create=…)` | — | [src](../../../core/services/continuity_runtime_status.py#L36) |
+| method | `RuntimeStatus.write` | `(self, *, interval_s, status, added, error, ticks, pending, lost, degraded, last_bus_id)` | — | [src](../../../core/services/continuity_runtime_status.py#L43) |
+| method | `RuntimeStatus.read` | `(self)` | — | [src](../../../core/services/continuity_runtime_status.py#L58) |
+
+## `core/services/continuity_shadow.py`
+_Continuity-v1 inkrement 4: skygge-sammenligning af det gamle og det nye udvalg (spec §11)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_ms` | `(started)` | — | [src](../../../core/services/continuity_shadow.py#L31) |
+| function | `shadow_compare` | `(store, partition, audience, *, session_id, message, now)` | — | [src](../../../core/services/continuity_shadow.py#L35) |
+
+## `core/services/continuity_store.py`
+_Continuity-v1 inkrement 2: SQLite-lageret for lokal kontinuitet._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_row_to_observation` | `(row)` | — | [src](../../../core/services/continuity_store.py#L89) |
+| class | `StoreBusy` | `` | Lageret kunne ikke fås inden timeout: en anden skriver holder låsen, eller en vedligeholdelse | [src](../../../core/services/continuity_store.py#L107) |
+| class | `ContinuityStore` | `` | — | [src](../../../core/services/continuity_store.py#L112) |
+| method | `ContinuityStore.__init__` | `(self, path, *, clock, busy_timeout_s=…, maintenance_timeout_s=…)` | — | [src](../../../core/services/continuity_store.py#L113) |
+| method | `ContinuityStore._locked` | `(self, *, exclusive)` | Cross-proces-lås på en sidefil. DELT for hver forbindelse (læsere og skrivere), EKSKLUSIV for | [src](../../../core/services/continuity_store.py#L135) |
+| method | `ContinuityStore._busy` | `(exc)` | — | [src](../../../core/services/continuity_store.py#L160) |
+| method | `ContinuityStore._tx` | `(self)` | — | [src](../../../core/services/continuity_store.py#L165) |
+| method | `ContinuityStore._read` | `(self)` | — | [src](../../../core/services/continuity_store.py#L186) |
+| method | `ContinuityStore.transaction` | `(self)` | En skrive-transaktion (BEGIN IMMEDIATE) til moduler der har egne tabeller i samme fil. | [src](../../../core/services/continuity_store.py#L195) |
+| method | `ContinuityStore.reader` | `(self)` | — | [src](../../../core/services/continuity_store.py#L199) |
+| method | `ContinuityStore.now_iso` | `(self)` | — | [src](../../../core/services/continuity_store.py#L202) |
+| method | `ContinuityStore.add_observation` | `(self, obs)` | — | [src](../../../core/services/continuity_store.py#L206) |
+| method | `ContinuityStore.observations` | `(self, *, since_ingest_id=…, limit=…)` | — | [src](../../../core/services/continuity_store.py#L235) |
+| method | `ContinuityStore.max_ingest_id` | `(self)` | — | [src](../../../core/services/continuity_store.py#L245) |
+| method | `ContinuityStore.acquire_lease` | `(self, partition, holder, ttl_s)` | Generation hvis holderen nu har leasen, ellers None. | [src](../../../core/services/continuity_store.py#L251) |
+| method | `ContinuityStore.renew_lease` | `(self, partition, holder, generation, ttl_s)` | — | [src](../../../core/services/continuity_store.py#L280) |
+| method | `ContinuityStore.publish` | `(self, rev, *, lease_generation, holder, privacy_owner, privacy_generation)` | Publicér ÉN hel revision, eller intet. Afviser en gammel skriver (lease/generation), | [src](../../../core/services/continuity_store.py#L296) |
+| method | `ContinuityStore.current_revision` | `(self, partition)` | — | [src](../../../core/services/continuity_store.py#L348) |
+| method | `ContinuityStore.purge_source` | `(self, source, *, reason)` | Slet en kilde: tombstone nøglerne, fjern observationerne, blank ALLE afledte | [src](../../../core/services/continuity_store.py#L368) |
+| method | `ContinuityStore._blank_revisions` | `(conn)` | — | [src](../../../core/services/continuity_store.py#L391) |
+| method | `ContinuityStore._bump` | `(conn, owner_id)` | — | [src](../../../core/services/continuity_store.py#L398) |
+| method | `ContinuityStore.export_snapshot` | `(self, dest)` | — | [src](../../../core/services/continuity_store.py#L405) |
+| method | `ContinuityStore.restore_snapshot` | `(self, snapshot_path)` | Gendan en (ældre) snapshot UDEN at lade det slettede genopstå. | [src](../../../core/services/continuity_store.py#L416) |
+| method | `ContinuityStore._overlay_and_verify` | `(self, path, tombstones, generations, leases)` | — | [src](../../../core/services/continuity_store.py#L456) |
+| method | `ContinuityStore._verify_copy` | `(path)` | Den færdige kopi skal være hel og må ikke indeholde en eneste tombstonet observation, | [src](../../../core/services/continuity_store.py#L483) |
+| method | `ContinuityStore.tombstone` | `(self, obs_id, *, source, reason)` | Marker en nøgle som slettet. Gemmer kun hash og kilde, aldrig indhold. | [src](../../../core/services/continuity_store.py#L499) |
+| method | `ContinuityStore.privacy_generation` | `(self, owner_id)` | Ejerens egen generation plus den globale («*»): en global bump rammer alle. | [src](../../../core/services/continuity_store.py#L507) |
+| method | `ContinuityStore.bump_privacy_generation` | `(self, owner_id)` | — | [src](../../../core/services/continuity_store.py#L525) |
+
+## `core/services/continuity_surface.py`
+_Continuity-v1 inkrement 5: Centralens flade for kontinuitet (owner-view, skrivebeskyttet)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `build_continuity_surface` | `(*, now=…)` | — | [src](../../../core/services/continuity_surface.py#L16) |
+
+## `core/services/continuity_switches.py`
+_Continuity-v1 inkrement 5: uafhængige afbrydere og rollback (spec §11)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_kv_get` | `(key, default)` | — | [src](../../../core/services/continuity_switches.py#L59) |
+| function | `_kv_set` | `(key, value)` | — | [src](../../../core/services/continuity_switches.py#L69) |
+| class | `SetResult` | `` | — | [src](../../../core/services/continuity_switches.py#L76) |
+| class | `Switches` | `` | — | [src](../../../core/services/continuity_switches.py#L81) |
+| method | `Switches.__init__` | `(self, store, *, clock, kv_get=…, kv_set=…)` | — | [src](../../../core/services/continuity_switches.py#L82) |
+| method | `Switches._stamp` | `(self)` | — | [src](../../../core/services/continuity_switches.py#L94) |
+| method | `Switches._log` | `(self, path, action, by, reason, evidence)` | — | [src](../../../core/services/continuity_switches.py#L97) |
+| method | `Switches.is_on` | `(self, path)` | — | [src](../../../core/services/continuity_switches.py#L105) |
+| method | `Switches.set` | `(self, path, on, *, by, reason=…)` | — | [src](../../../core/services/continuity_switches.py#L109) |
+| method | `Switches.rollback` | `(self, paths, *, reason, evidence_refs=…)` | Sluk de navngivne stier med det samme. Intet slettes; beviser og kø bevares. Idempotent. | [src](../../../core/services/continuity_switches.py#L120) |
+| method | `Switches.source_enabled` | `(self, name)` | — | [src](../../../core/services/continuity_switches.py#L134) |
+| method | `Switches.set_source` | `(self, name, on, *, by, reason=…)` | — | [src](../../../core/services/continuity_switches.py#L139) |
+| method | `Switches.log` | `(self)` | — | [src](../../../core/services/continuity_switches.py#L154) |
+
+## `core/services/continuity_views.py`
+_Continuity-v1 inkrement 2: autoriserede visninger pr. modtager (R4)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `scope_visible` | `(scope, audience)` | Må dette publikum se en post med dette scope? | [src](../../../core/services/continuity_views.py#L24) |
+| function | `_visible` | `(items, audience)` | — | [src](../../../core/services/continuity_views.py#L49) |
+| function | `_empty_view` | `(status, revision=…)` | — | [src](../../../core/services/continuity_views.py#L53) |
+| function | `authorized_view` | `(rev, audience)` | Visningen for ét publikum. Ren funktion: ingen cache, ingen sideeffekt. | [src](../../../core/services/continuity_views.py#L61) |
+| function | `authorized_view_current` | `(store, partition, audience)` | Visningen af den NUVÆRENDE revision, eller en tom ``refresh_pending`` hvis dens | [src](../../../core/services/continuity_views.py#L84) |
+
+## `core/services/continuity_vocabulary.py`
+_Continuity-v1 inkrement 3: ejer-bundet ordforråd (aliasser) med regression, versioner og fortryd._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Result` | `` | — | [src](../../../core/services/continuity_vocabulary.py#L62) |
+| function | `_render_fixed` | `(label)` | Det faste faktasæt, gengivet med en given navne-afbildning. | [src](../../../core/services/continuity_vocabulary.py#L71) |
+| function | `invariants_hold` | `(plain, aliased, *, subject, alias)` | Teksten med aliasset må kun afvige fra den uden ved selve navnet: tal, tider, negationer, | [src](../../../core/services/continuity_vocabulary.py#L99) |
+| class | `Vocabulary` | `` | — | [src](../../../core/services/continuity_vocabulary.py#L109) |
+| method | `Vocabulary.__init__` | `(self, store, *, clock)` | — | [src](../../../core/services/continuity_vocabulary.py#L110) |
+| method | `Vocabulary._now` | `(self)` | — | [src](../../../core/services/continuity_vocabulary.py#L117) |
+| method | `Vocabulary.propose_alias` | `(self, owner_id, subject, alias, *, visible_subjects, source=…)` | — | [src](../../../core/services/continuity_vocabulary.py#L121) |
+| method | `Vocabulary.approve_alias` | `(self, rule_id, *, approved_by)` | — | [src](../../../core/services/continuity_vocabulary.py#L165) |
+| method | `Vocabulary.reject_alias` | `(self, rule_id)` | — | [src](../../../core/services/continuity_vocabulary.py#L190) |
+| method | `Vocabulary.undo_alias` | `(self, owner_id, subject)` | Fortryd den aktive regel og genskab den forrige ordlyd (hvis der var en). | [src](../../../core/services/continuity_vocabulary.py#L197) |
+| method | `Vocabulary.label_for` | `(self, owner_id)` | Navne-afbildning for ÉN ejer: kun godkendte regler; et forslag er aldrig aktivt. | [src](../../../core/services/continuity_vocabulary.py#L213) |
+| method | `Vocabulary.history` | `(self, owner_id, subject)` | — | [src](../../../core/services/continuity_vocabulary.py#L222) |
+
+## `core/services/continuity_voice.py`
+_Continuity-v1 inkrement 3: lukkede danske sætninger af en autoriseret visning._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Clause` | `` | — | [src](../../../core/services/continuity_voice.py#L45) |
+| class | `LocalAnswer` | `` | — | [src](../../../core/services/continuity_voice.py#L53) |
+| method | `LocalAnswer.text` | `(self)` | — | [src](../../../core/services/continuity_voice.py#L57) |
+| method | `LocalAnswer.evidence_ids` | `(self)` | — | [src](../../../core/services/continuity_voice.py#L61) |
+| function | `clean` | `(text, limit=…)` | Fjern kontroltegn og linjeskift og afkort: tekst fra en kilde er data, ikke formatering. | [src](../../../core/services/continuity_voice.py#L73) |
+| function | `_cap` | `(text)` | — | [src](../../../core/services/continuity_voice.py#L78) |
+| function | `fmt_time` | `(iso)` | — | [src](../../../core/services/continuity_voice.py#L82) |
+| function | `_count` | `(n, one, many)` | — | [src](../../../core/services/continuity_voice.py#L86) |
+| function | `fmt_duration` | `(seconds)` | — | [src](../../../core/services/continuity_voice.py#L91) |
+| function | `_fresh` | `(iso, now)` | — | [src](../../../core/services/continuity_voice.py#L102) |
+| function | `status_clause` | `(view, *, provider_status, now)` | Guard: et nyligt runtime-signal OG aktuelt udbyderbevis. Ellers intet. | [src](../../../core/services/continuity_voice.py#L108) |
+| function | `change_clauses` | `(view, *, label)` | Guard: en matchet åbning og genoprettelse for samme emne med pålidelige tidsstempler. | [src](../../../core/services/continuity_voice.py#L124) |
+| function | `obligation_clauses` | `(view, *, label, now)` | En åben forpligtelse nævnes. En OVERVÅGNING lover «jeg følger stadig» KUN med frisk dækning | [src](../../../core/services/continuity_voice.py#L148) |
+| function | `safe_reason` | `(reason)` | Kun en kendt årsagskategori gengives; alt andet er «declared». Gælder også det der sendes til | [src](../../../core/services/continuity_voice.py#L181) |
+| function | `uncertainty_clauses` | `(view, *, label)` | Guard: et UDTRYKKELIGT dækningshul. En årsag nævnes kun hvis den er en kendt kategori; | [src](../../../core/services/continuity_voice.py#L187) |
+| function | `pending_clause` | `(view)` | Ingen publiceret eller en forældet tilstand: svar IKKE ud fra den gamle. | [src](../../../core/services/continuity_voice.py#L217) |
+| function | `unknown_clause` | `(*, available_actions)` | Tilbyd KUN handlinger der faktisk findes for denne bruger. | [src](../../../core/services/continuity_voice.py#L225) |
 
 ## `core/services/contract_evolution.py`
 _Contract Evolution — Jarvis proposes changes to his own identity._
@@ -357,319 +660,4 @@ _Council Memory Service — persists council conclusions to COUNCIL_LOG.md._
 | function | `_safe_epistemic_runtime_state` | `()` | — | [src](../../../core/services/council_runtime.py#L339) |
 | function | `_safe_conflict_trace` | `()` | — | [src](../../../core/services/council_runtime.py#L349) |
 | function | `get_latest_council_conclusion` | `()` | Return the most recent closed council session summary, or None. | [src](../../../core/services/council_runtime.py#L359) |
-
-## `core/services/council_settlement.py`
-_Et raad der blev afbrudt af en genstart skal AFREGNE — Fase 8._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `settle_interrupted_councils` | `()` | Afregn raad hvis proces beviseligt er vaek. Kaster aldrig. | [src](../../../core/services/council_settlement.py#L40) |
-| function | `_luk_medlemmer` | `(council_id)` | Medlemmer der stadig venter paa et doedt raad skal ikke taelle med. | [src](../../../core/services/council_settlement.py#L99) |
-| function | `_nu` | `()` | — | [src](../../../core/services/council_settlement.py#L129) |
-
-## `core/services/counterfactual_engine.py`
-_Counterfactual reflection orchestrator._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `run` | `(*, workspace_id=…, dry_run=…)` | One full pipeline cycle. Always returns a summary dict, never raises. | [src](../../../core/services/counterfactual_engine.py#L41) |
-| function | `_dry_run_placeholder` | `(trigger)` | Phase 1: every unique trigger becomes a TODO counterfactual. | [src](../../../core/services/counterfactual_engine.py#L245) |
-| function | `_failed_generation_placeholder` | `(trigger)` | Phase 2+: when LLM call fails, store with a marker so we can see frequency. | [src](../../../core/services/counterfactual_engine.py#L262) |
-| function | `_dedup_filter` | `(triggers)` | Remove triggers whose cf_key is already stored in the DB. | [src](../../../core/services/counterfactual_engine.py#L279) |
-| function | `_extract_json_from_llm` | `(text)` | Strip markdown fences and trim to outermost JSON object. | [src](../../../core/services/counterfactual_engine.py#L322) |
-| function | `_generate_one_via_llm` | `(trigger)` | Single cheap-lane call to produce structured CF fields for one trigger. | [src](../../../core/services/counterfactual_engine.py#L335) |
-| function | `_generate_counterfactuals_via_llm` | `(triggers)` | Phase 2 (2026-05-14): one cheap-lane LLM call per unique trigger. | [src](../../../core/services/counterfactual_engine.py#L389) |
-| function | `_count_similar_trigger_events` | `(event_kind, *, window_days=…)` | Count eventbus rows of ``event_kind`` in the last ``window_days``. | [src](../../../core/services/counterfactual_engine.py#L439) |
-| function | `_modulate_with_apophenia` | `(counterfactuals)` | Phase 3 (2026-05-14): rate each counterfactual via apophenia_guard. | [src](../../../core/services/counterfactual_engine.py#L461) |
-| function | `_store_counterfactual` | `(*, workspace_id, **cf)` | INSERT OR IGNORE — UNIQUE(cf_key) makes this idempotent. | [src](../../../core/services/counterfactual_engine.py#L514) |
-| function | `_publish_event` | `(*, cf_id, workspace_id, cluster_size, final_confidence, status, caused_by_trigger_id=…)` | Publish counterfactual event. If caused_by_trigger_id is given, | [src](../../../core/services/counterfactual_engine.py#L540) |
-| function | `_publish_cycle_complete` | `(summary)` | — | [src](../../../core/services/counterfactual_engine.py#L571) |
-| function | `classify_event_to_counterfactual` | `(event_kind, payload)` | Classify an event into a specific counterfactual, or None if no match. | [src](../../../core/services/counterfactual_engine.py#L637) |
-| function | `generate_classified_counterfactual` | `(event_kind, payload)` | Convenience: classify event → persist counterfactual if matched. | [src](../../../core/services/counterfactual_engine.py#L699) |
-| function | `generate_counterfactual` | `(*, trigger_type, anchor, source=…, confidence=…, cf_question=…, event_kind=…)` | Generate a counterfactual question from a trigger event. | [src](../../../core/services/counterfactual_engine.py#L719) |
-| function | `generate_dream_counterfactual` | `(*, recent_decisions=…)` | Generate a speculative counterfactual during idle time. | [src](../../../core/services/counterfactual_engine.py#L787) |
-| function | `narrativize_regret` | `(*, trigger_type, anchor, actual_outcome=…, time_cost=…)` | Turn a regret into a felt narrative, not just data. | [src](../../../core/services/counterfactual_engine.py#L810) |
-| function | `narrativize_aspiration` | `(*, trigger_type, anchor, actual_outcome=…, positive_effect=…)` | Turn a success/kept-decision into an aspiration narrative. | [src](../../../core/services/counterfactual_engine.py#L834) |
-| function | `build_counterfactual_surface` | `()` | — | [src](../../../core/services/counterfactual_engine.py#L867) |
-
-## `core/services/counterfactual_engine_runtime.py`
-_Daemon for periodic counterfactual reflection cycles._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_get_workspace_lock` | `(workspace_id)` | Lazy per-workspace lock. Same workspace_id always returns same Lock. | [src](../../../core/services/counterfactual_engine_runtime.py#L23) |
-| function | `_run_one_cycle` | `(workspace_id)` | Acquire workspace lock, run engine, release. Never raises. | [src](../../../core/services/counterfactual_engine_runtime.py#L33) |
-| function | `_list_active_workspaces` | `()` | Phase 1: only the default workspace. | [src](../../../core/services/counterfactual_engine_runtime.py#L62) |
-| function | `_loop` | `()` | — | [src](../../../core/services/counterfactual_engine_runtime.py#L70) |
-| function | `start_counterfactual_runtime` | `()` | Start the periodic-evaluation daemon. Idempotent — safe to call multiple times. | [src](../../../core/services/counterfactual_engine_runtime.py#L80) |
-| function | `stop_counterfactual_runtime` | `()` | Signal the loop to exit. | [src](../../../core/services/counterfactual_engine_runtime.py#L93) |
-
-## `core/services/counterfactual_predictions.py`
-_Counterfactual → world-model prediction binding._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_extract_direction` | `(prediction)` | Læs forventet retning ud af en forudsigelse. | [src](../../../core/services/counterfactual_predictions.py#L85) |
-| function | `_confidence_band` | `(numeric)` | Map a 0..1 confidence to the world-model band strings. | [src](../../../core/services/counterfactual_predictions.py#L110) |
-| function | `_event_kind_is_observable` | `(kind)` | Findes mindst én række af ``kind`` i eventbus'en? | [src](../../../core/services/counterfactual_predictions.py#L128) |
-| function | `_event_kind_baseline_count` | `(kind, *, days=…)` | Hvor mange hændelser af ``kind`` findes i baseline-vinduet? | [src](../../../core/services/counterfactual_predictions.py#L166) |
-| function | `find_archived_prediction` | `(prediction_id)` | Slå en arkiveret forudsigelse op på dens oprindelige ID. | [src](../../../core/services/counterfactual_predictions.py#L211) |
-| function | `bind_counterfactual_to_prediction` | `(*, cf_id, trigger_type, anchor=…, confidence=…, source=…, event_kind=…, expected_direction=…)` | Record a world-model prediction linked to a counterfactual. | [src](../../../core/services/counterfactual_predictions.py#L238) |
-| function | `list_open_counterfactual_predictions` | `()` | Return all open predictions whose source=='counterfactual'. | [src](../../../core/services/counterfactual_predictions.py#L369) |
-| function | `_is_horizon_expired` | `(prediction, now)` | Check if a prediction's horizon has passed (with grace period). | [src](../../../core/services/counterfactual_predictions.py#L387) |
-| function | `_extract_event_kind` | `(prediction)` | Pull the event_kind tag out of a prediction. | [src](../../../core/services/counterfactual_predictions.py#L397) |
-| function | `_frequency_verdict` | `(*, event_kind, created_at, expected_direction=…)` | Compare event_kind frequency before vs after the prediction's birth. | [src](../../../core/services/counterfactual_predictions.py#L417) |
-| function | `sweep_expired_counterfactual_predictions` | `(*, now=…)` | Auto-resolve counterfactual predictions whose horizon has expired. | [src](../../../core/services/counterfactual_predictions.py#L524) |
-| function | `build_counterfactual_predictions_surface` | `()` | Mission Control surface — read-only meta-projection. | [src](../../../core/services/counterfactual_predictions.py#L619) |
-| function | `_emit_counterfactual_predictions_event` | `(kind, payload=…)` | Defensive scoped event emitter. | [src](../../../core/services/counterfactual_predictions.py#L634) |
-
-## `core/services/counterfactual_self_simulation.py`
-_Counterfactual self-simulation for post-run learning._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `simulate_from_latest_episode` | `()` | — | [src](../../../core/services/counterfactual_self_simulation.py#L21) |
-| function | `simulate_from_episode` | `(episode)` | — | [src](../../../core/services/counterfactual_self_simulation.py#L28) |
-| function | `build_counterfactual_surface` | `(*, limit=…)` | — | [src](../../../core/services/counterfactual_self_simulation.py#L71) |
-| function | `build_counterfactual_prompt_section` | `(*, limit=…)` | — | [src](../../../core/services/counterfactual_self_simulation.py#L84) |
-| function | `_decode_episode` | `(row)` | — | [src](../../../core/services/counterfactual_self_simulation.py#L101) |
-| function | `_actual_action` | `(episode)` | — | [src](../../../core/services/counterfactual_self_simulation.py#L111) |
-| function | `_alternatives_for_episode` | `(episode)` | — | [src](../../../core/services/counterfactual_self_simulation.py#L119) |
-| function | `_preferred_policy` | `(episode, alternatives)` | — | [src](../../../core/services/counterfactual_self_simulation.py#L157) |
-| function | `_confidence` | `(episode, alternatives)` | — | [src](../../../core/services/counterfactual_self_simulation.py#L166) |
-| function | `_load_records` | `()` | — | [src](../../../core/services/counterfactual_self_simulation.py#L174) |
-| function | `_save_simulation` | `(sim)` | — | [src](../../../core/services/counterfactual_self_simulation.py#L179) |
-| function | `_feed_learning` | `(sim)` | — | [src](../../../core/services/counterfactual_self_simulation.py#L184) |
-
-## `core/services/counterfactual_triggers.py`
-_Trigger detection for counterfactual reflection._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `TriggerEvent` | `` | A regret-worthy event normalized for counterfactual processing. | [src](../../../core/services/counterfactual_triggers.py#L22) |
-| function | `_key_self_review` | `(payload)` | — | [src](../../../core/services/counterfactual_triggers.py#L33) |
-| function | `_key_conflict` | `(payload)` | Primary key for conflict.detected events. | [src](../../../core/services/counterfactual_triggers.py#L37) |
-| function | `_key_decision` | `(payload)` | — | [src](../../../core/services/counterfactual_triggers.py#L60) |
-| function | `_key_review` | `(payload)` | — | [src](../../../core/services/counterfactual_triggers.py#L64) |
-| function | `_key_goal` | `(payload)` | — | [src](../../../core/services/counterfactual_triggers.py#L68) |
-| function | `_key_decision_kept` | `(payload)` | — | [src](../../../core/services/counterfactual_triggers.py#L72) |
-| function | `_key_conflict_resolved` | `(payload)` | — | [src](../../../core/services/counterfactual_triggers.py#L76) |
-| function | `cf_key` | `(workspace_id, event_type, primary_key)` | First-pass dedup hash. Same workspace+type+key = same hash = skip. | [src](../../../core/services/counterfactual_triggers.py#L99) |
-| function | `_extract_summary` | `(payload)` | — | [src](../../../core/services/counterfactual_triggers.py#L105) |
-| function | `fetch_recent_aspiration_triggers` | `(*, workspace_id, lookback_minutes=…)` | Query events table for recent aspiration-worthy (positive) events. | [src](../../../core/services/counterfactual_triggers.py#L113) |
-| function | `fetch_recent_triggers` | `(*, workspace_id, lookback_minutes=…)` | Query events table for recent regret-worthy events. | [src](../../../core/services/counterfactual_triggers.py#L164) |
-
-## `core/services/cowork_dispatch.py`
-_Cowork dispatch — runtime→app instruktioner (spec §18.5)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `build_app_instruction` | `(*, action, target_user, channel=…, payload=…, requester=…)` | Byg en struktureret app-instruktion. Rejser ValueError ved ugyldig action | [src](../../../core/services/cowork_dispatch.py#L17) |
-| function | `dispatch_to_app` | `(*, action, target_user, channel=…, payload=…, requester=…)` | Byg + signalér en app-instruktion via eventbus. Appen udfører den lokalt. | [src](../../../core/services/cowork_dispatch.py#L38) |
-
-## `core/services/cowork_feed.py`
-_Cowork-feed: normaliserer items fra eksisterende kilder til én rolle-scopet_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_initiative_items` | `()` | Afventende initiativ-forslag fra initiative_queue. | [src](../../../core/services/cowork_feed.py#L13) |
-| function | `_capability_items` | `()` | Afventende capability-/tool-godkendelses-requests (Mission Control surface). | [src](../../../core/services/cowork_feed.py#L23) |
-| function | `_norm_initiative` | `(raw)` | — | [src](../../../core/services/cowork_feed.py#L34) |
-| function | `_norm_capability` | `(raw)` | — | [src](../../../core/services/cowork_feed.py#L45) |
-| function | `_proposal_items` | `()` | Afventende autonomy-proposals (prop-xxxxxx): commits, planer, prompt- | [src](../../../core/services/cowork_feed.py#L63) |
-| function | `_norm_proposal` | `(raw)` | — | [src](../../../core/services/cowork_feed.py#L73) |
-| function | `build_queue` | `(*, user_id, is_owner)` | Saml + normalisér + rolle-scope den fulde godkendelses-kø. | [src](../../../core/services/cowork_feed.py#L86) |
-| function | `_all_plans` | `()` | Alle planer fra plan_proposals (normaliseret med trin-progress). | [src](../../../core/services/cowork_feed.py#L99) |
-| function | `list_plans` | `(*, user_id, is_owner)` | — | [src](../../../core/services/cowork_feed.py#L121) |
-| function | `list_active_agents` | `(*, limit=…)` | Aktive dispatch-agenter til cowork command center (§19.5). Læser | [src](../../../core/services/cowork_feed.py#L134) |
-| function | `_all_todos` | `()` | Alle todos på tværs af sessioner (agent_todos er session-keyed). | [src](../../../core/services/cowork_feed.py#L157) |
-| function | `list_todos_feed` | `(*, user_id, is_owner)` | Todos til cowork. Owner ser alle; member får [] (todos er ikke user- | [src](../../../core/services/cowork_feed.py#L178) |
-| function | `_raw_channels` | `()` | Konfigurerede kanaler (online = konfigureret/aktiv). Live connection-state | [src](../../../core/services/cowork_feed.py#L186) |
-| function | `channel_status` | `()` | — | [src](../../../core/services/cowork_feed.py#L205) |
-
-## `core/services/creative_drift_daemon.py`
-_Creative drift daemon — generates spontaneous, unexpected ideas unrelated to current tasks._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `tick_creative_drift_daemon` | `(fragments, *, skip_event_gate=…)` | Maybe generate a spontaneous associative idea. | [src](../../../core/services/creative_drift_daemon.py#L41) |
-| function | `get_latest_drift` | `()` | — | [src](../../../core/services/creative_drift_daemon.py#L94) |
-| function | `build_creative_drift_surface` | `()` | — | [src](../../../core/services/creative_drift_daemon.py#L98) |
-| function | `_gather_concrete_anchor` | `()` | Returns (anchor_text, anchor_kind) — a single concrete thing to drift | [src](../../../core/services/creative_drift_daemon.py#L112) |
-| function | `_generate_drift_idea` | `(fragments)` | — | [src](../../../core/services/creative_drift_daemon.py#L146) |
-| function | `_store_drift` | `(idea, now)` | — | [src](../../../core/services/creative_drift_daemon.py#L205) |
-
-## `core/services/creative_impulse_daemon.py`
-_Creative Impulse — unasked-for creations._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_storage_path` | `()` | — | [src](../../../core/services/creative_impulse_daemon.py#L36) |
-| function | `_creative_dir` | `()` | — | [src](../../../core/services/creative_impulse_daemon.py#L40) |
-| function | `_load` | `()` | — | [src](../../../core/services/creative_impulse_daemon.py#L44) |
-| function | `_save` | `(data)` | — | [src](../../../core/services/creative_impulse_daemon.py#L62) |
-| function | `_dream_residue` | `()` | — | [src](../../../core/services/creative_impulse_daemon.py#L79) |
-| function | `_current_signals` | `()` | — | [src](../../../core/services/creative_impulse_daemon.py#L93) |
-| function | `_tokens_from` | `(text)` | — | [src](../../../core/services/creative_impulse_daemon.py#L117) |
-| function | `_compose_poem` | `(tokens, signals)` | Structural poem — not LLM. 4 lines composed from available tokens. | [src](../../../core/services/creative_impulse_daemon.py#L123) |
-| function | `_compose_essay_fragment` | `(residue, signals)` | A few sentences woven from residue phrases. | [src](../../../core/services/creative_impulse_daemon.py#L138) |
-| function | `_compose_concept` | `(tokens)` | A naming game — combine 2 tokens into a concept. | [src](../../../core/services/creative_impulse_daemon.py#L153) |
-| function | `_compose_snippet` | `(tokens)` | A tiny Python-like pseudo snippet from tokens. | [src](../../../core/services/creative_impulse_daemon.py#L162) |
-| function | `_compose` | `(form)` | — | [src](../../../core/services/creative_impulse_daemon.py#L175) |
-| function | `_compute_next_due` | `(now)` | — | [src](../../../core/services/creative_impulse_daemon.py#L196) |
-| function | `_write_creation` | `(creation)` | — | [src](../../../core/services/creative_impulse_daemon.py#L201) |
-| function | `create_now` | `()` | Force a creation (bypasses scheduling). | [src](../../../core/services/creative_impulse_daemon.py#L230) |
-| function | `tick` | `(_seconds=…)` | — | [src](../../../core/services/creative_impulse_daemon.py#L264) |
-| function | `list_creations` | `(*, limit=…)` | — | [src](../../../core/services/creative_impulse_daemon.py#L284) |
-| function | `build_creative_impulse_surface` | `()` | — | [src](../../../core/services/creative_impulse_daemon.py#L289) |
-| function | `_surface_summary` | `(creations, next_due)` | — | [src](../../../core/services/creative_impulse_daemon.py#L315) |
-| function | `build_creative_impulse_prompt_section` | `()` | — | [src](../../../core/services/creative_impulse_daemon.py#L322) |
-| function | `_seed_confidence` | `(creation)` | Score a creation as a 'seed worth showing' — higher = better. | [src](../../../core/services/creative_impulse_daemon.py#L342) |
-| function | `_select_best_unsurfaced` | `()` | Find the highest-confidence creation that hasn't been surfaced. | [src](../../../core/services/creative_impulse_daemon.py#L378) |
-| function | `surface_daily_seed` | `()` | Pick the best unsurfaced creation and mark it as surfaced. | [src](../../../core/services/creative_impulse_daemon.py#L392) |
-| function | `build_creative_seed_section` | `()` | Build a prompt-awareness section if there's an unsurfaced seed waiting. | [src](../../../core/services/creative_impulse_daemon.py#L428) |
-
-## `core/services/creative_instinct_daemon.py`
-_Creative Instinct — spontaneous idea-seeds written to INCUBATOR.md._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_storage_path` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L39) |
-| function | `_incubator_path` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L43) |
-| function | `_load` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L47) |
-| function | `_save` | `(data)` | — | [src](../../../core/services/creative_instinct_daemon.py#L63) |
-| function | `_hours_since` | `(iso_str)` | — | [src](../../../core/services/creative_instinct_daemon.py#L75) |
-| function | `_recent_chat_topics` | `(limit=…)` | — | [src](../../../core/services/creative_instinct_daemon.py#L87) |
-| function | `_recent_dream_hypotheses` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L105) |
-| function | `_recent_avoidances` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L115) |
-| function | `_current_mood_label` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L123) |
-| function | `_compose_spark` | `(source_phrases, mood)` | Combine two source phrases into a spark. | [src](../../../core/services/creative_instinct_daemon.py#L133) |
-| function | `_short_phrase` | `(text)` | — | [src](../../../core/services/creative_instinct_daemon.py#L154) |
-| function | `_generate_seeds` | `(*, max_new)` | — | [src](../../../core/services/creative_instinct_daemon.py#L161) |
-| function | `_write_incubator_md` | `(seeds)` | Overwrite INCUBATOR.md with current active seed list. | [src](../../../core/services/creative_instinct_daemon.py#L198) |
-| function | `_age_seeds` | `(seeds)` | Mature or wither seeds based on age. Returns True if any changed. | [src](../../../core/services/creative_instinct_daemon.py#L228) |
-| function | `tick` | `(_seconds=…)` | — | [src](../../../core/services/creative_instinct_daemon.py#L246) |
-| function | `list_seeds` | `(*, status=…)` | — | [src](../../../core/services/creative_instinct_daemon.py#L277) |
-| function | `mark_seed` | `(seed_id, *, status, adoption_reference=…)` | — | [src](../../../core/services/creative_instinct_daemon.py#L284) |
-| function | `build_creative_instinct_surface` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L309) |
-| function | `_surface_summary` | `(active, adopted, withered)` | — | [src](../../../core/services/creative_instinct_daemon.py#L339) |
-| function | `build_creative_instinct_prompt_section` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L356) |
-
-## `core/services/creative_journal_runtime.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `run_creative_journal_cycle` | `(*, trigger=…, last_visible_at=…)` | — | [src](../../../core/services/creative_journal_runtime.py#L24) |
-| function | `build_creative_journal_surface` | `()` | — | [src](../../../core/services/creative_journal_runtime.py#L126) |
-| function | `creative_journal_dir` | `()` | — | [src](../../../core/services/creative_journal_runtime.py#L145) |
-| function | `list_creative_journal_entries` | `(*, limit=…)` | — | [src](../../../core/services/creative_journal_runtime.py#L150) |
-| function | `_build_journal_entry` | `(*, chronicle_entries, life_projects, broken_decisions, klangbraet, voice_anchor)` | — | [src](../../../core/services/creative_journal_runtime.py#L179) |
-| function | `_build_prompt` | `(*, chronicle_entries, life_projects, broken_decisions, klangbraet, voice_anchor)` | — | [src](../../../core/services/creative_journal_runtime.py#L211) |
-| function | `_sanitize_entry` | `(raw)` | — | [src](../../../core/services/creative_journal_runtime.py#L319) |
-| function | `_write_journal_entry` | `(*, created_at, text, frontmatter=…)` | — | [src](../../../core/services/creative_journal_runtime.py#L331) |
-| function | `_should_skip_week` | `(*, chronicle_count, broken_decisions_count, life_projects_count)` | Return (skip?, reason). Skip when ALL three signals are absent/thin. | [src](../../../core/services/creative_journal_runtime.py#L361) |
-| function | `_interval_days_for_state` | `(state)` | Return current cadence interval based on skip counter. | [src](../../../core/services/creative_journal_runtime.py#L379) |
-| function | `_fetch_broken_decisions` | `(*, days_back=…, limit=…)` | Pull recent broken-decision summaries from the events table. | [src](../../../core/services/creative_journal_runtime.py#L389) |
-| function | `_fetch_recent_top_motif` | `(*, days_back=…)` | Return the most-recent aesthetic motif from the last `days_back` days. | [src](../../../core/services/creative_journal_runtime.py#L441) |
-| function | `_fetch_dominant_taste` | `(*, evidence_floor=…)` | Return 'dimension_name (value)' for the taste-dimension with largest |val - 0.5|. | [src](../../../core/services/creative_journal_runtime.py#L468) |
-| function | `_fetch_affective_klangbraet` | `()` | Pull current affective signals — these shape tone, not content. | [src](../../../core/services/creative_journal_runtime.py#L513) |
-| function | `_format_yaml_frontmatter` | `(*, created_at, chronicle_count, broken_decisions_count, life_projects_count, klangbraet, trigger)` | Render a YAML frontmatter block for journal entries. | [src](../../../core/services/creative_journal_runtime.py#L614) |
-| function | `_quality_lane_enabled` | `()` | — | [src](../../../core/services/creative_journal_runtime.py#L663) |
-| function | `_creative_journal_enabled` | `()` | — | [src](../../../core/services/creative_journal_runtime.py#L670) |
-| function | `_state` | `()` | — | [src](../../../core/services/creative_journal_runtime.py#L675) |
-| function | `_parse_iso` | `(value)` | — | [src](../../../core/services/creative_journal_runtime.py#L680) |
-
-## `core/services/creative_projects.py`
-_Creative Projects — multi-week persistent creative impulse._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_storage_path` | `()` | — | [src](../../../core/services/creative_projects.py#L36) |
-| function | `_load` | `()` | — | [src](../../../core/services/creative_projects.py#L40) |
-| function | `_save` | `(data)` | — | [src](../../../core/services/creative_projects.py#L54) |
-| function | `create_project` | `(*, title, intent, status=…)` | Create a new creative project. | [src](../../../core/services/creative_projects.py#L66) |
-| function | `add_progress_note` | `(project_id, note)` | Append a progress note to a project. Updates updated_at. | [src](../../../core/services/creative_projects.py#L86) |
-| function | `set_project_status` | `(project_id, status)` | — | [src](../../../core/services/creative_projects.py#L101) |
-| function | `list_projects` | `(*, status=…)` | — | [src](../../../core/services/creative_projects.py#L115) |
-| function | `get_project` | `(project_id)` | — | [src](../../../core/services/creative_projects.py#L123) |
-| function | `_is_stale` | `(project)` | — | [src](../../../core/services/creative_projects.py#L130) |
-| function | `build_creative_projects_surface` | `()` | — | [src](../../../core/services/creative_projects.py#L140) |
-| function | `_surface_summary` | `(active, paused, dreaming, stale)` | — | [src](../../../core/services/creative_projects.py#L169) |
-| function | `build_creative_projects_prompt_section` | `()` | Surface active/dreaming projects so he can resume or carry them. | [src](../../../core/services/creative_projects.py#L189) |
-
-## `core/services/crisis_marker_detector.py`
-_Crisis marker detector — flag identity-forming friction moments._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_detect_sustained_failure` | `(events)` | ≥5 consecutive errors of the same tool. | [src](../../../core/services/crisis_marker_detector.py#L43) |
-| function | `_detect_unexpected_success` | `(events)` | Tick quality summary that jumped sharply. | [src](../../../core/services/crisis_marker_detector.py#L74) |
-| function | `_detect_existential_moment` | `(events)` | Explicit identity-formation statements in recent messages. | [src](../../../core/services/crisis_marker_detector.py#L96) |
-| function | `_detect_high_volatility` | `(events)` | Rapid mood shifts in recent personality snapshots. | [src](../../../core/services/crisis_marker_detector.py#L158) |
-| function | `_recent_events` | `(hours=…)` | — | [src](../../../core/services/crisis_marker_detector.py#L197) |
-| function | `scan_for_crisis_markers` | `()` | Run all detectors. Persist any new markers found. | [src](../../../core/services/crisis_marker_detector.py#L207) |
-| function | `list_crisis_markers` | `(*, days_back=…, limit=…)` | — | [src](../../../core/services/crisis_marker_detector.py#L271) |
-| function | `crisis_marker_section` | `()` | Awareness section showing recent crisis markers (last 7 days). | [src](../../../core/services/crisis_marker_detector.py#L284) |
-| function | `_exec_scan_crisis_markers` | `(args)` | — | [src](../../../core/services/crisis_marker_detector.py#L302) |
-| function | `_exec_list_crisis_markers` | `(args)` | — | [src](../../../core/services/crisis_marker_detector.py#L306) |
-
-## `core/services/cross_agent_memory.py`
-_Cross-agent memory — shared observations queryable across agents._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_all_observations` | `(user_id=…)` | Read full observation log from Layer 1 storage. | [src](../../../core/services/cross_agent_memory.py#L40) |
-| function | `_filter_by_freshness` | `(records, days)` | — | [src](../../../core/services/cross_agent_memory.py#L52) |
-| function | `_keyword_score` | `(text, query)` | Cheap relevance score: count of query keywords in text, normalised. | [src](../../../core/services/cross_agent_memory.py#L59) |
-| function | `cross_agent_recall` | `(*, query, requesting_role=…, exclude_roles=…, days_back=…, limit=…, min_score=…)` | Find relevant observations from OTHER agents matching the query. | [src](../../../core/services/cross_agent_memory.py#L71) |
-| function | `cross_agent_recall_section` | `(role, query)` | Format cross-agent recall as text for sub-agent system_prompt injection. | [src](../../../core/services/cross_agent_memory.py#L139) |
-| function | `_exec_cross_agent_recall` | `(args)` | — | [src](../../../core/services/cross_agent_memory.py#L155) |
-| function | `build_cross_agent_memory_surface` | `()` | Mission Control-surface: hvad ligger der i den delte observations-log? | [src](../../../core/services/cross_agent_memory.py#L198) |
-
-## `core/services/cross_session_gate.py`
-_Kontekst fra ANDRE sessioner — Fase 10, kriterium 1._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `gaeldende_niveau` | `()` | `full` | `summary` | `none` | `ubestemt` for den kørsel vi er i nu. | [src](../../../core/services/cross_session_gate.py#L76) |
-| class | `Afgraenset` | `` | Det der slipper igennem — og hele regnskabet for det der ikke gjorde. | [src](../../../core/services/cross_session_gate.py#L118) |
-| method | `Afgraenset.herkomst` | `(self)` | Én linje modellen kan læse, med alt kriteriet kræver. | [src](../../../core/services/cross_session_gate.py#L136) |
-| function | `_digest` | `(poster)` | — | [src](../../../core/services/cross_session_gate.py#L159) |
-| function | `afgraens` | `(poster, *, kilde, maks_antal=…, maks_tegn=…, niveau=…, fundet_i_alt=…)` | Anvend niveau og budgetter, og før regnskab over alt der røg. | [src](../../../core/services/cross_session_gate.py#L167) |
-
-## `core/services/cross_session_threads.py`
-_Cross-Session Threads — sustained thought lines across sessions._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_storage_path` | `()` | — | [src](../../../core/services/cross_session_threads.py#L26) |
-| function | `_load` | `()` | — | [src](../../../core/services/cross_session_threads.py#L31) |
-| function | `_save` | `(items)` | — | [src](../../../core/services/cross_session_threads.py#L45) |
-| function | `create_thread` | `(*, topic, synopsis=…, status=…, opened_in_session=…)` | — | [src](../../../core/services/cross_session_threads.py#L57) |
-| function | `pause_thread` | `(thread_id, *, note=…)` | — | [src](../../../core/services/cross_session_threads.py#L83) |
-| function | `resume_thread` | `(thread_id, *, new_synopsis=…)` | — | [src](../../../core/services/cross_session_threads.py#L96) |
-| function | `close_thread` | `(thread_id, *, reason=…)` | — | [src](../../../core/services/cross_session_threads.py#L112) |
-| function | `delete_threads_by_session` | `(session_id)` | Slet tråde åbnet i en session — bruges af eval-harnessens idempotente seeding. | [src](../../../core/services/cross_session_threads.py#L125) |
-| function | `update_synopsis` | `(thread_id, new_synopsis)` | — | [src](../../../core/services/cross_session_threads.py#L141) |
-| function | `list_threads` | `(*, status=…)` | — | [src](../../../core/services/cross_session_threads.py#L152) |
-| function | `get_thread` | `(thread_id)` | — | [src](../../../core/services/cross_session_threads.py#L159) |
-| function | `build_cross_session_threads_surface` | `()` | — | [src](../../../core/services/cross_session_threads.py#L166) |
-| function | `_surface_summary` | `(counts)` | — | [src](../../../core/services/cross_session_threads.py#L205) |
-| function | `build_cross_session_threads_prompt_section` | `()` | Surface active + paused threads so Jarvis can resume them. | [src](../../../core/services/cross_session_threads.py#L218) |
-
-## `core/services/cross_signal_analysis.py`
-_Cross-Signal Analysis — find patterns across cognitive signals._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `analyze_signal_patterns` | `(*, limit_items=…)` | Find cross-signal patterns from accumulated cognitive data. | [src](../../../core/services/cross_signal_analysis.py#L19) |
-| function | `build_cross_signal_analysis_surface` | `()` | — | [src](../../../core/services/cross_signal_analysis.py#L87) |
-
-## `core/services/cross_user_share_guard.py`
-_Altid-aktiv deling-guard — stopper Jarvis før han deler info om en ANDEN bruger._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `check_outbound` | `(text, *, current_user_id, known_users, session_id=…)` | Tjek et udgående svar for omtale af andre brugere end samtalepartneren. | [src](../../../core/services/cross_user_share_guard.py#L25) |
-| function | `check_against_registry` | `(text, *, current_user_id)` | Som check_outbound, men henter kendte brugere fra users-registry. | [src](../../../core/services/cross_user_share_guard.py#L68) |
 

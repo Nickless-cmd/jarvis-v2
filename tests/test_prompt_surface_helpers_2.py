@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 from types import SimpleNamespace
 
 
@@ -82,7 +83,11 @@ def test_session_wakeup_surfaces_notable_events(monkeypatch):
         },
     ]
     seen: list[int] = []
+    _state: dict = {}
 
+    monkeypatch.setattr(wakeup, "load_json", lambda key, default: _state.get(key, default))
+    monkeypatch.setattr(wakeup, "save_json_strict", lambda key, value: _state.__setitem__(key, value))
+    monkeypatch.setattr(wakeup, "med_laas", lambda name: contextlib.nullcontext())
     monkeypatch.setattr(wakeup, "last_seen_event_id", lambda session_id: 10)
     monkeypatch.setattr(wakeup, "mark_seen", lambda session_id, event_id: seen.append(event_id))
     monkeypatch.setattr(
@@ -93,11 +98,15 @@ def test_session_wakeup_surfaces_notable_events(monkeypatch):
         ),
     )
 
-    digest = wakeup.wakeup_digest("sess-3")
+    manifest = wakeup.prepare_wakeup("sess-3")
+    digest = manifest.text
 
     assert digest is not None
     assert "runtime.error" in digest
     assert "approval.pending" in digest
+    # Forberedelse kvitterer ikke: først et gyldigt afsluttet forsøg rykker mærket.
+    assert seen == []
+    assert wakeup.confirm_delivery(manifest) == 13
     assert seen == [13]
 
 

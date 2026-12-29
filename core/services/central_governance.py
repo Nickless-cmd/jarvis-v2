@@ -153,6 +153,35 @@ _FLAGS: Dict[str, Dict[str, Any]] = {
         "default": False,
         "writer": _write_kv("central_self_prompt_enabled"),
     },
+    "continuity_handoff": {
+        # Continuity-v1 inkrement 4: kontinuitets-blokken i den dynamiske hale af den synlige prompt.
+        # Ændrer hvad en ekstern udbyder modtager (kun delte fakta), derfor «dangerous».
+        "label": "Continuity handoff",
+        "kind": "bool",
+        "dangerous": True,
+        "kv_key": "continuity_handoff_enabled",
+        "default": False,
+        "writer": _write_kv("continuity_handoff_enabled"),
+    },
+    "continuity_local_voice": {
+        # Continuity-v1 inkrement 5: lokale svar uden en model. Nyt, derfor FRA som standard.
+        "label": "Continuity local voice",
+        "kind": "bool",
+        "dangerous": False,
+        "kv_key": "continuity_local_voice_enabled",
+        "default": False,
+        "writer": _write_kv("continuity_local_voice_enabled"),
+    },
+    "continuity_notices": {
+        # Hovedkontakten for valgfrie kontinuitets-meddelelser (rollback-kontakt). Tænder intet alene:
+        # hver ejers kategorier er FRA som standard, og en alarm kan aldrig mutes.
+        "label": "Continuity notices (master)",
+        "kind": "bool",
+        "dangerous": False,
+        "kv_key": "continuity_notices_enabled",
+        "default": True,
+        "writer": _write_kv("continuity_notices_enabled"),
+    },
     "generative_autonomy": {
         "label": "Generative autonomy",
         "kind": "bool",

@@ -23,6 +23,8 @@ import hmac
 import json
 import logging
 import os
+import threading
+import time
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
@@ -31,6 +33,15 @@ logger = logging.getLogger(__name__)
 logger.setLevel(logging.DEBUG)  # DIAGNOSTIC: enable bridge debug logging
 
 _DEFAULT_TIMEOUT_S = 30.0
+
+
+#: Klientens eget livstegn (Desk svarer pong på serverens ping og sender selv ping hvert 25. sekund).
+_LIVENESS_TYPES = frozenset({"pong", "ping"})
+
+
+def _now() -> float:
+    """Vægurstid i sekunder. Et eget punkt, så livstegn kan prøves uden at vente."""
+    return time.time()
 
 # ── Cross-process dispatch (runtime-proces → api-proces) ────────────────
 #
@@ -171,6 +182,12 @@ class BridgeConnection:
     platform: str = ""
     capabilities: list[str] = field(default_factory=list)
     ws: Any = None  # FastAPI WebSocket, or a fake in tests
+    # Klientens SENESTE EGET livstegn (registrering, pong eller ping), vægurstid. At serveren kunne SENDE en ping
+    # beviser kun at serveren lever; først klientens svar beviser at forbindelsen gør (Continuity-v1).
+    alive_at: float = 0.0
+    # Forbindelsens generation, sat af registret: monoton på tværs af processer og genstarter (bridge_state_events), så en
+    # ny proces' første forbindelse aldrig ligner en ældre end en gammel proces' sidste.
+    generation: int = 0
     # Pending entries: correlation_id → (future, owning_loop). The
     # owning_loop is needed because dispatch() may run from a worker
     # thread with its own event loop, while deliver_result() runs on
@@ -180,6 +197,18 @@ class BridgeConnection:
     # replied correctly. See test_dispatch_cross_loop_safe.
     _pending: dict[str, PendingBridgeCall] = field(default_factory=dict)
     _send_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+    def note_message(self, mtype: object) -> bool:
+        """Er en indkommen besked klientens eget livstegn? Kun pong og ping er det: et værktøjsresultat eller en
+        ukendt besked beviser ikke at forbindelsen svarer. Returnerer om den talte."""
+        if mtype in _LIVENESS_TYPES:
+            self.note_alive()
+            return True
+        return False
+
+    def note_alive(self, now: float | None = None) -> None:
+        """Registrér et livstegn FRA klienten (pong, ping eller registreringen selv)."""
+        self.alive_at = _now() if now is None else float(now)
 
     async def send_raw(self, data: dict, *, timeout_s: float = 10.0) -> None:
         """Send raw JSON over WS with lock and timeout.
@@ -423,6 +452,15 @@ class BridgeRegistry:
         # Nøglen er den KANONISKE bro-nøgle (`bridge_identity.bro_noegle`): L og K er samme ejer. `conn.user_id` forbliver det rå registrerede id.
         self._by_user: dict[str, dict[str, BridgeConnection]] = {}
         self._seq = 0
+        # (ejer, klient) → generationen der FORSVANDT. Det registret selv har set; ingen historik = ingen «recovered».
+        self._offline: dict[tuple[str, str], int] = {}
+        # Beskytter ALLE ændringer af _by_user/_offline/_seq på tværs af tråde og event-loops. Aldrig holdt over en
+        # ventende operation (annullering, bus, cache): kun de rene dict-ændringer og køens put_nowait.
+        self._lock = threading.Lock()
+        # Presence: én skriver ad gangen (se _publish_presence). Egen lille lås, aldrig holdt under cache-I/O.
+        self._pub_lock = threading.Lock()
+        self._pub_pending = False
+        self._pub_running = False
 
     @staticmethod
     def _k(user_id: str) -> str:
@@ -437,25 +475,51 @@ class BridgeRegistry:
     def _client_key(conn: BridgeConnection) -> str:
         return str(conn.client_id or conn.client or "unknown")
 
+    @staticmethod
+    def _generation_base() -> int:
+        """Procesens generations-grundtal. HENTES UDEN FOR LÅSEN: første kald kan røre disken (identitetsfilen)."""
+        try:
+            from core.services import bridge_state_events
+
+            return bridge_state_events.generation_base()
+        except Exception:  # identiteten kan ikke hentes: urbaseret grundtal, aldrig et nedbrud i en registrering
+            logger.warning("jarvisx_bridge: generations-grundtallet kunne ikke hentes", exc_info=True)
+            return int(time.time()) * 1_000_000
+
     def register(self, conn: BridgeConnection) -> None:
-        klienter = self._by_user.setdefault(self._k(conn.user_id), {})
+        nøgle_k = self._k(conn.user_id)
         noegle = self._client_key(conn)
-        existing = klienter.get(noegle)
-        if existing is not None and existing is not conn:
-            # Samme klient der genforbinder: riv den gamle socket ned.
-            # En ANDEN klient (telefon vs computer) roeres ikke.
-            existing.cancel_all_pending(reason="bridge_replaced")
-            logger.info(
-                "jarvisx_bridge: replacing existing bridge user=%s client=%s",
-                conn.user_id, noegle,
-            )
-        self._seq += 1
-        conn.reg_seq = self._seq
-        klienter[noegle] = conn
+        base = self._generation_base()
+        # Identitet, ændring af registret, generation og offline-mærke afgøres ATOMISK under låsen (Codex' review af
+        # 1b3e1ac16): ellers kan en anden tråd registrere samme klient mellem en gammel oprydnings identitetstjek og dens
+        # sletning, og den gamle sletter så den nye. Annullering, logning og presence sker UDEN for låsen.
+        with self._lock:
+            klienter = self._by_user.setdefault(nøgle_k, {})
+            existing = klienter.get(noegle)
+            replaced = existing if existing is not None and existing is not conn else None
+            self._seq += 1
+            conn.reg_seq = self._seq
+            conn.generation = self._generation_for(base, conn.reg_seq)
+            conn.note_alive()  # registreringen er selv en besked FRA klienten: et livstegn
+            klienter[noegle] = conn
+            gone = self._offline.pop((nøgle_k, noegle), None)
+            # I låsen, så rækkefølgen af offline/recovered/online er den registret afgjorde (køen holder den).
+            if gone is not None:
+                self._emit_state(lambda ev: ev.publish_recovered(
+                    user_key=nøgle_k, client_key=noegle, generation=conn.generation, previous_generation=gone))
+            elif replaced is None:
+                # Ingen kendt historik og ingen forbindelse at erstatte: «set forbundet». Lukker en episode en TIDLIGERE
+                # proces efterlod åben (samme stabile emne); uden en åben episode gør den intet.
+                self._emit_state(lambda ev: ev.publish_online(
+                    user_key=nøgle_k, client_key=noegle, generation=conn.generation))
+            andre = [k for k in klienter if k != noegle]
+        if replaced is not None:
+            # Samme klient der genforbinder: riv den gamle sockets ventende kald ned. En ANDEN klient røres ikke.
+            replaced.cancel_all_pending(reason="bridge_replaced")
+            logger.info("jarvisx_bridge: replacing existing bridge user=%s client=%s", conn.user_id, noegle)
         logger.info(
             "jarvisx_bridge: registered user=%s client=%s capabilities=%d andre=%s",
-            conn.user_id, noegle, len(conn.capabilities),
-            [k for k in klienter if k != noegle],
+            conn.user_id, noegle, len(conn.capabilities), andre,
         )
         self._publish_presence()
 
@@ -463,35 +527,53 @@ class BridgeRegistry:
         """Remove ONLY if the registered bridge for this client IS this conn.
         (Prevents tearing down a newer bridge when an older WS cleans up.)"""
         nøgle_k = self._k(conn.user_id)
-        klienter = self._by_user.get(nøgle_k) or {}
         noegle = self._client_key(conn)
-        if klienter.get(noegle) is conn:
-            conn.cancel_all_pending()
+        if not self._remove_if_current(nøgle_k, noegle, conn, "disconnected"):
+            return
+        conn.cancel_all_pending()
+        logger.info("jarvisx_bridge: unregistered user=%s client=%s", conn.user_id, noegle)
+        self._publish_presence()
+
+    def _remove_if_current(self, nøgle_k: str, noegle: str, conn: "BridgeConnection", reason: str) -> bool:
+        """Fjern ``conn`` HVIS den stadig er den aktuelle, og afgør offline i samme atomare trin. Sandt hvis den blev fjernet.
+
+        Identitetstjek, sletning, offline-mærke og hændelsens plads i køen hører sammen: en ældre generations oprydning, der
+        kommer for sent, finder en anden forbindelse (eller ingen) og ændrer intet."""
+        with self._lock:
+            klienter = self._by_user.get(nøgle_k) or {}
+            if klienter.get(noegle) is not conn:
+                return False
             del klienter[noegle]
             if not klienter:
                 self._by_user.pop(nøgle_k, None)
-            logger.info(
-                "jarvisx_bridge: unregistered user=%s client=%s", conn.user_id, noegle,
-            )
-            self._publish_presence()
+            self._offline[(nøgle_k, noegle)] = conn.generation
+            self._emit_state(lambda ev: ev.publish_offline(
+                user_key=nøgle_k, client_key=noegle, generation=conn.generation, reason=reason))
+            return True
+
+    @staticmethod
+    def _emit_state(call: Callable[[Any], None]) -> None:
+        """Læg et tilstandsskift i køen. Observation: en fejl her må aldrig hindre en registrering eller afregistrering."""
+        try:
+            from core.services import bridge_state_events
+
+            call(bridge_state_events)
+        except Exception:
+            logger.warning("jarvisx_bridge: tilstandsskift kunne ikke lægges i køen", exc_info=True)
 
     def _evict_if_current(self, user_id: str, conn: "BridgeConnection", *, reason: str) -> None:
         """Fjern en stale/død bro fra registret HVIS den stadig er den aktuelle for
         user_id (samme guard som unregister — riv ikke en nyere bro ned). Kaldes når
         et send afslører en lukket WS, så næste dispatch ikke rammer den samme zombie."""
         nøgle_k = self._k(user_id)
-        klienter = self._by_user.get(nøgle_k) or {}
         noegle = self._client_key(conn)
-        if klienter.get(noegle) is conn:
-            conn.cancel_all_pending(reason=reason)
-            del klienter[noegle]
-            if not klienter:
-                self._by_user.pop(nøgle_k, None)
-            logger.warning(
-                "jarvisx_bridge: evicted stale bridge user=%s client=%s reason=%s",
-                user_id, noegle, reason,
-            )
-            self._publish_presence()
+        if not self._remove_if_current(nøgle_k, noegle, conn, f"evicted:{reason}"):
+            return
+        conn.cancel_all_pending(reason=reason)
+        logger.warning(
+            "jarvisx_bridge: evicted stale bridge user=%s client=%s reason=%s", user_id, noegle, reason,
+        )
+        self._publish_presence()
 
     @staticmethod
     def _norm_version(version: str | None) -> str:
@@ -502,33 +584,79 @@ class BridgeRegistry:
         v = str(version or "").strip()
         return "unknown" if v in ("", "0.0.0") else v
 
+    @staticmethod
+    def _generation_for(base: int, reg_seq: int) -> int:
+        from core.services import bridge_state_events
+
+        return bridge_state_events.generation_for(base, reg_seq)
+
+    def _snapshot(self) -> dict[str, dict[str, BridgeConnection]]:
+        """Et øjebliksbillede af registret taget under låsen: presence og diagnose må ikke iterere over en dict som en anden
+        tråd samtidig ændrer («dictionary changed size during iteration»)."""
+        with self._lock:
+            return {uid: dict(klienter) for uid, klienter in self._by_user.items() if klienter}
+
+    def _presence_payload(self) -> dict[str, dict[str, Any]]:
+        """Presence-snapshottet bygget af registrets tilstand LIGE NU (øjebliksbillede under låsen, resten uden)."""
+        return {
+            uid: {
+                # Bagudkompatibel form: DEN foretrukne bro staar oeverst, saa
+                # laesere der kun kender {client, platform, ...} virker uaendret.
+                "client": (foretrukken := self._foretrukken(klienter)).client,
+                "platform": foretrukken.platform,
+                "version": self._norm_version(foretrukken.version),
+                "capabilities": list(foretrukken.capabilities),
+                # Nyt: alle forbundne klienter, saa diagnosen kan se at BAADE
+                # computer og telefon er der — og hvem der kan hvad.
+                "clients": {
+                    k: {
+                        "client": c.client, "platform": c.platform,
+                        "version": self._norm_version(c.version), "capabilities": list(c.capabilities),
+                        # Livstegn og generation pr. forbindelse (Continuity-v1): læseren kan ikke tage en
+                        # genlæst snapshot for et nyt livstegn, og en ældre generation kan ikke gøre sig gældende.
+                        "alive_at": c.alive_at, "generation": c.generation,
+                    }
+                    for k, c in klienter.items()
+                },
+            }
+            for uid, klienter in self._snapshot().items()
+        }
+
     def _publish_presence(self) -> None:
-        """Publicér dette registrys bro'er til shared_cache, så DEN ANDEN proces (og
-        diagnosen) kan se hvilke user_id'er har en levende bro og hvor. Self-safe."""
+        """Publicér dette registrys bro'er til shared_cache, så DEN ANDEN proces (og diagnosen) kan se hvilke user_id'er
+        har en levende bro og hvor. Self-safe.
+
+        ÉN skriver ad gangen med et FRISKT øjebliksbillede for hver skrivning (Codex' fund efter c2ed20ee1): før kunne to
+        tråde tage hvert sit snapshot og skrive dem i vilkårlig rækkefølge, så en gammel TOM skrivning overskrev en
+        nyere forbindelse og ``process_for_user`` svarede None. Nu sætter et kald kun «der er en ændring»; er en skriver
+        allerede i gang, samler DEN ændringen op med et nyt snapshot lige før næste skrivning, og kalderen vender straks
+        tilbage. Cache-I/O sker aldrig under registrets lås. Prisen er at en ændring kan vente på en skrivning der er i
+        gang (cachen har en busy-timeout; den er afgrænset)."""
+        with self._pub_lock:
+            self._pub_pending = True
+            if self._pub_running:
+                return
+            self._pub_running = True
+        released = False
         try:
             from core.services import bridge_presence
-            bridge_presence.publish({
-                uid: {
-                    # Bagudkompatibel form: DEN foretrukne bro staar oeverst, saa
-                    # laesere der kun kender {client, platform, ...} virker uaendret.
-                    "client": (foretrukken := self._foretrukken(klienter)).client,
-                    "platform": foretrukken.platform,
-                    "version": self._norm_version(foretrukken.version),
-                    "capabilities": list(foretrukken.capabilities),
-                    # Nyt: alle forbundne klienter, saa diagnosen kan se at BAADE
-                    # computer og telefon er der — og hvem der kan hvad.
-                    "clients": {
-                        k: {
-                            "client": c.client, "platform": c.platform,
-                            "version": self._norm_version(c.version), "capabilities": list(c.capabilities),
-                        }
-                        for k, c in klienter.items()
-                    },
-                }
-                for uid, klienter in self._by_user.items() if klienter
-            })
-        except Exception:  # pragma: no cover - presence er blødt
-            pass
+
+            while True:
+                with self._pub_lock:
+                    if not self._pub_pending:
+                        self._pub_running = False   # afgjort under samme lås som «pending»: ingen tabt ændring
+                        released = True
+                        return
+                    self._pub_pending = False
+                bridge_presence.publish(self._presence_payload())
+        except Exception:  # pragma: no cover - presence er blødt: en fejl her må aldrig vælte en registrering
+            logger.warning("jarvisx_bridge: presence kunne ikke publiceres", exc_info=True)
+        finally:
+            # Kun hvis vi IKKE allerede gav skriveren fra os ovenfor: ellers kunne vi nulstille en ny skrivers flag og lade
+            # to skrivere køre samtidig. Slap en fejl ud midt i en ændring, tager næste kald den op.
+            if not released:
+                with self._pub_lock:
+                    self._pub_running = False
 
     def _diagnose_no_bridge(
         self, user_id: str, *, stage: str, tool: str | None = None,
@@ -542,7 +670,7 @@ class BridgeRegistry:
             presence = bridge_presence.all_presence()
         except Exception:
             presence = {}
-        local = [uid for uid, k in self._by_user.items() if k]
+        local = list(self._snapshot())
         token = bool(internal_dispatch_token())
 
         # ── «DER ER EN BRO, DEN KAN BARE IKKE DET HER» (8/10-2026) ──────────
@@ -677,14 +805,16 @@ class BridgeRegistry:
 
     def list_user_ids(self) -> list[str]:
         """user_id'er med en aktiv bro (til bro_broker / override-switch)."""
-        return [uid for uid, k in self._by_user.items() if k]
+        return list(self._snapshot())
 
     def clear(self) -> None:
         """Test helper — drop all registrations."""
-        for klienter in self._by_user.values():
-            for conn in klienter.values():
-                conn.cancel_all_pending(reason="registry_cleared")
-        self._by_user.clear()
+        with self._lock:
+            droppet = [conn for klienter in self._by_user.values() for conn in klienter.values()]
+            self._by_user.clear()
+            self._offline.clear()  # hvad der var offline hører til de registreringer der netop blev droppet
+        for conn in droppet:
+            conn.cancel_all_pending(reason="registry_cleared")
 
     async def dispatch(
         self,

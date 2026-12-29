@@ -1420,6 +1420,7 @@ export function ChatScreen({
           onClose={closeTopRoute}
           root={ws.root}
           onOpenSession={(sid) => { closeTopRoute(); handleSelectSession(sid) }}
+          sessionId={sessions.activeId ?? undefined}
         />
       </Modal>
 

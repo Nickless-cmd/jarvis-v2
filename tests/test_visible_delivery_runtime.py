@@ -1039,8 +1039,8 @@ async def test_native_reference_cannot_bind_raw_tool_result_under_projection(run
     from core.services import tool_client_projection, tool_result_binding_store
     monkeypatch.setattr(tool_client_projection, '_enabled', lambda: projection_on)
     run_id = 'visible-' + {'first_pass':'a', 'followup':'b', 'terminal':'c'}[path] * 32
-    secret = 'NESTED_REFERENCE_SENTINEL'
-    tool_result_binding_store.registrer(run_id, 'tool', {'nested': {'internal': secret}})
+    sentinel = 'NESTED_REFERENCE_SENTINEL'
+    tool_result_binding_store.registrer(run_id, 'tool', {'nested': {'internal': sentinel}})
     surface = '```jarvis-ui\n{"type":"callout","title":"T","body":"{ref:tool.nested.internal}"}\n```'
     def first_pass(**kw):
         if path == 'first_pass':
@@ -1065,10 +1065,10 @@ async def test_native_reference_cannot_bind_raw_tool_result_under_projection(run
               run_id=run_id, session_id=run.session_id)]
     visible = ''.join(d['delta']['text'] for k, d in frames if k == 'content_block_delta'
                       and d['delta']['type'] == 'text_delta')
-    assert (secret in visible) is (not projection_on)
-    assert runtime and ((secret in repr(runtime)) is (not projection_on))
+    assert (sentinel in visible) is (not projection_on)
+    assert runtime and ((sentinel in repr(runtime)) is (not projection_on))
     # The model/tool store keeps its raw result; this is only an audience boundary.
-    assert tool_result_binding_store.hent(run_id, 'tool')['nested']['internal'] == secret
+    assert tool_result_binding_store.hent(run_id, 'tool')['nested']['internal'] == sentinel
 
 
 @pytest.mark.asyncio
@@ -1152,6 +1152,8 @@ def test_registered_card_real_chat_stream_and_history(runtime, isolated_runtime,
     monkeypatch.setattr(keyring_store, 'read_existing_headless_user_key', lambda owner, **kw: (owner.encode() + b'x' * 32)[:32])
     db_core.set_runtime_state_value('chat_crypto_v2_write_pilot', True)
     db_core.set_runtime_state_value('tool_client_projection_pilot', True)
+    # The model copy and the client projection are governed independently.
+    db_core.set_runtime_state_value('routine_classified_source_pilot', True)
     db_core.set_runtime_state_value('routine_card_pilot', True)
     db_core.set_runtime_state_value('routine_pause_approval_pilot', True)
     monkeypatch.setattr(side_tasks, 'list_open', lambda: [
@@ -1173,7 +1175,6 @@ def test_registered_card_real_chat_stream_and_history(runtime, isolated_runtime,
     if tool == 'list_my_routines' and tool_scope == 'chat':
         from core.services import visible_followup_results
         monkeypatch.setattr(keyring_store, '_keyring', lambda: None)
-        db_core.set_runtime_state_value('routine_classified_source_pilot', True)
         original_conversion = visible_followup_results.to_followup_results
         def observe_conversion(*args, **kwargs):
             converted = original_conversion(*args, **kwargs)
@@ -1238,11 +1239,15 @@ def test_registered_card_real_chat_stream_and_history(runtime, isolated_runtime,
         foreign_history = client.get(f'/chat/sessions/{sid}', headers=other_headers)
         # OFF retains the documented global-owner behavior; this is not P0 isolation.
         db_core.set_runtime_state_value('tool_client_projection_pilot', False)
+        still_restricted = client.get(f'/chat/sessions/{sid}', headers=other_headers)
+        assert still_restricted.status_code in (403, 404)
+        db_core.set_runtime_state_value('routine_classified_source_pilot', False)
         legacy_owner = client.get(f'/chat/sessions/{sid}', headers=other_headers)
         assert legacy_owner.status_code == 200
         assert 'presentation_contract' not in legacy_owner.json()
         assert history.json()['presentation_contract'] == 'registered_cards_v1'
         db_core.set_runtime_state_value('tool_client_projection_pilot', True)
+        db_core.set_runtime_state_value('routine_classified_source_pilot', True)
         cached = client.get(f'/chat/sessions/{sid}', headers=headers)
         assert cached.status_code == 200 and cached.text == history.text
         read_key = keyring_store.read_existing_headless_user_key
@@ -1307,8 +1312,8 @@ def _canonical_test_token(*, user_id, **kwargs):
 @pytest.mark.parametrize('marker', ['```', '~~~', '````'])
 @pytest.mark.parametrize('prefix', ['', '> '])
 async def test_native_html_is_never_streamed_or_persisted(runtime, monkeypatch, path, marker, prefix):
-    secret = 'NATIVE_HTML_PRIVATE_SENTINEL'
-    surface = prefix + marker + 'jarvis-ui\n' + prefix + json.dumps({'type':'box', 'children':[{'type':'html', 'html':'<script>navigate()</script>' + secret}]}) + '\n' + prefix + marker
+    sentinel = 'NATIVE_HTML_PRIVATE_SENTINEL'
+    surface = prefix + marker + 'jarvis-ui\n' + prefix + json.dumps({'type':'box', 'children':[{'type':'html', 'html':'<script>navigate()</script>' + sentinel}]}) + '\n' + prefix + marker
     def parts(value):
         n = len(value) // 2
         return (value[:n], value[n:])
@@ -1333,6 +1338,6 @@ async def test_native_html_is_never_streamed_or_persisted(runtime, monkeypatch, 
     run = vr.VisibleRun(run_id='visible-' + 'f' * 32, session_id='html-test', lane='primary',
                         provider='deepseek', model='visible-model', user_message='task')
     frames = [f async for f in translate_to_v2(vr._stream_visible_run(run), run_id=run.run_id, session_id=run.session_id)]
-    assert secret not in ''.join(frames)
-    assert secret not in repr(runtime)
+    assert sentinel not in ''.join(frames)
+    assert sentinel not in repr(runtime)
     assert sum(parse(f)[0] == 'message_stop' for f in frames) == 1

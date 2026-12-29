@@ -16,6 +16,30 @@ if str(REPO_ROOT) not in sys.path:
 
 from core.services.commit_attribution import validate_commit_message
 
+# 29/12-2026: GitHubs standardmerge producerer mergecommits uden de seks
+# attribution-trailers. Disse tre er allerede merget til main, og historikken
+# omskrives ikke. Listen er derfor en navngiven, historisk undtagelse for
+# netop disse commits, ikke en generel merge-undtagelse: en ny mergecommit
+# uden trailere skal stadig fejle, saa fremtidige merges skal ske med en
+# metode, der producerer trailers (lokal traileret merge eller squash med
+# trailers), ikke GitHubs standardmerge.
+HISTORICAL_GITHUB_MERGE_EXCEPTIONS: dict[str, str] = {
+    # PR #63, merget 28/12-2026
+    "a34f8f9dd177cf7578ae3b42051def7106827aa8": (
+        "Merge pull request #63 from "
+        "Nickless-cmd/muse/companion-fase1-navigation-outbox"
+    ),
+    # PR #64, merget 28/12-2026
+    "fdeb38ec8da20ef61131a15379ad3369d4ae43cd": (
+        "Merge pull request #64 from "
+        "Nickless-cmd/muse/companion-fase1-push-aabn"
+    ),
+    # PR #68, merget 29/12-2026
+    "6a7e00f7daa90b6e3790e2a44223b45002b39980": (
+        "Merge pull request #68 from Nickless-cmd/finch/fase2-familie-deling"
+    ),
+}
+
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
@@ -73,13 +97,23 @@ def validate_range(
 
     failures: dict[str, tuple[str, ...]] = {}
     for commit in commits:
-        shown = _git(Path(repo), "show", "-s", "--format=%B", commit)
+        shown = _git(
+            Path(repo), "show", "-s", "--format=%P%x00%B", commit
+        )
         if shown.returncode != 0:
             failures[commit] = (
                 (shown.stderr or shown.stdout or "cannot read commit").strip(),
             )
             continue
-        errors = validate_commit_message(shown.stdout)
+        parents, _, message = shown.stdout.partition("\x00")
+        expected_subject = HISTORICAL_GITHUB_MERGE_EXCEPTIONS.get(commit)
+        if (
+            expected_subject is not None
+            and len(parents.split()) == 2
+            and message.splitlines()[:1] == [expected_subject]
+        ):
+            continue
+        errors = validate_commit_message(message)
         if errors:
             failures[commit] = errors
     return failures

@@ -49,6 +49,20 @@ class VisibleModelResult:
     # Tom streng betyder «udbyderen sagde det ikke» — altsaa uvidenhed, ikke
     # «ingen model». Kalderen skal kunne skelne.
     observed_model: str = ""
+    # Providerens EGET terminale udfald, adskilt fra ``finish_reason``: den sidste må
+    # adapteren omskrive til UI («stop» efter en mislykket fortsættelse). Tom = ikke observeret.
+    provider_finish_reason: str = ""
+    # True KUN når adapteren selv så providerens terminale markør (done, en ren
+    # finish_reason, response.completed). En stream der blot sluttede, en afkortet
+    # tekst eller et lokalt reservesvar er ikke en gyldig afslutning. Adaptere der
+    # ikke kan bevise det lader feltet stå False: en gentaget wake-up-digest koster
+    # intet, et tabt mærke gør (Continuity-v1 §5, R3).
+    completion_confirmed: bool = False
+
+
+#: Providerens egne finish_reason-værdier der betyder «svaret er afsluttet».
+#: ``length`` og tom er bevidst IKKE med.
+CLEAN_PROVIDER_FINISH_REASONS = frozenset({"stop", "tool_calls", "function_call", "end_turn"})
 
 
 @dataclass(slots=True)

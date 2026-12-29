@@ -26,8 +26,8 @@ _(no top-level classes or functions)_
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | class | `CommandSpec` | `` | — | [src](../../../apps/central_cli/central_cli/commands.py#L7) |
-| function | `_cost_command` | `(args)` | WS3: `jc cost` → GET /central/cost (owner-gated cost-aggregat). | [src](../../../apps/central_cli/central_cli/commands.py#L78) |
-| function | `resolve_command` | `(verb, args)` | Map (verb, args) → CommandSpec. Writes markeres write=True (til confirm-guard). | [src](../../../apps/central_cli/central_cli/commands.py#L113) |
+| function | `_cost_command` | `(args)` | WS3: `jc cost` → GET /central/cost (owner-gated cost-aggregat). | [src](../../../apps/central_cli/central_cli/commands.py#L79) |
+| function | `resolve_command` | `(verb, args)` | Map (verb, args) → CommandSpec. Writes markeres write=True (til confirm-guard). | [src](../../../apps/central_cli/central_cli/commands.py#L114) |
 
 ## `apps/central_cli/central_cli/config.py`
 
@@ -236,6 +236,9 @@ _Central HUD palette, status-maps and the ``_esc`` markup guard._
 |---|---|---|---|---|
 | function | `render_status` | `(data)` | — | [src](../../../apps/central_cli/central_cli/renderer.py#L13) |
 | function | `render_generic` | `(data)` | — | [src](../../../apps/central_cli/central_cli/renderer.py#L27) |
+| function | `_fmt_age` | `(seconds)` | — | [src](../../../apps/central_cli/central_cli/renderer.py#L31) |
+| function | `render_continuity` | `(data)` | Continuity-v1: kilder med alder, huller, løfter, udeladt, levering og tid. Umålt vises som «umålt». | [src](../../../apps/central_cli/central_cli/renderer.py#L41) |
+| function | `render_for` | `(verb, data)` | Vælg renderer pr. kommando; alt ukendt falder tilbage til den generiske. | [src](../../../apps/central_cli/central_cli/renderer.py#L91) |
 
 ## `apps/central_cli/central_cli/script_runner.py`
 
@@ -255,5 +258,5 @@ _Central HUD palette, status-maps and the ``_esc`` markup guard._
 | method | `CentralApp._poll_feed` | `(self)` | — | [src](../../../apps/central_cli/central_cli/tui.py#L38) |
 | method | `CentralApp.on_input_submitted` | `(self, event)` | — | [src](../../../apps/central_cli/central_cli/tui.py#L52) |
 | method | `CentralApp._run_command` | `(self, line)` | — | [src](../../../apps/central_cli/central_cli/tui.py#L56) |
-| function | `run_tui` | `(ns)` | — | [src](../../../apps/central_cli/central_cli/tui.py#L74) |
+| function | `run_tui` | `(ns)` | — | [src](../../../apps/central_cli/central_cli/tui.py#L73) |
 

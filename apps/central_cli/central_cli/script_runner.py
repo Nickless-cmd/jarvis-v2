@@ -16,14 +16,14 @@ def execute(client, *, verb: str, args: list[str], as_json: bool) -> tuple[str, 
             data = client.get_json(spec.path)
         else:
             data = client.post_json(spec.path, spec.body or {})
-    except CentralError as exc:
+    except CentralError as exc:  # fejlen vises til brugeren med kategori og exit 1, den sluges ikke
         return (f"fejl ({exc.category}): {exc}", 1)
     if as_json:
         return (json.dumps(data, indent=2, ensure_ascii=False, default=str), 0)
     from rich.console import Console
-    from central_cli.renderer import render_status, render_generic
+    from central_cli.renderer import render_for
     con = Console(record=True)
-    con.print(render_status(data) if verb in ("status", "realtime") and isinstance(data, dict) else render_generic(data))
+    con.print(render_for(verb, data))
     return (con.export_text(), 0)
 
 

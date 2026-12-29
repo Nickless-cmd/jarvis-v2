@@ -2,16 +2,18 @@ import { useEffect, useState } from 'react'
 import type { ApiConfig } from '../../lib/api'
 import { CategoryPage, CategorySection } from './CategoryPage'
 import { JarvisMind } from './JarvisMind'
+import { Kontinuitet } from './Kontinuitet'
 import { MatrixKarakterer } from './MatrixKarakterer'
 import { CentralBadge } from '../shell/CentralBadge'
 import { HooksSection } from '../settings/HooksSection'
 import { PromptManifest } from './missioncontrol/PromptManifest'
 import { SystemOverview } from './SystemOverview'
 
-type Section = 'overview' | 'central' | 'jarvisMind' | 'toolHooks' | 'matrixKarakterer' | 'promptManifest'
+type Section = 'overview' | 'central' | 'kontinuitet' | 'jarvisMind' | 'toolHooks' | 'matrixKarakterer' | 'promptManifest'
 const sections: { id: Section; label: string; description: string }[] = [
   { id: 'overview', label: 'Overblik', description: 'Vælg et område for at se dets tilstand.' },
   { id: 'central', label: 'Central', description: 'Centralens tilstand.' },
+  { id: 'kontinuitet', label: 'Kontinuitet', description: 'Kontinuitet mellem samtaler: kilder, huller, løfter og jobbet.' },
   { id: 'jarvisMind', label: 'Jarvis Mind', description: 'Jarvis’ indre og de eksisterende områder.' },
   { id: 'toolHooks', label: 'Tool-hooks og sandbox', description: 'Regler, dækning og hændelser.' },
   { id: 'matrixKarakterer', label: 'Matrix-karakterer', description: 'Funktion, seneste kørsel og udfald.' },
@@ -34,6 +36,7 @@ export function SystemStatus({ config, isOwner, initialSection }: { config?: Api
           <div className="system-status-overview">{sections.slice(1).map(s => <button key={s.id} type="button" onClick={() => setSection(s.id)}><strong>{s.label}</strong><span>{s.description}</span></button>)}</div>
         </> : <CategorySection id={selected.id} title={selected.label} description={selected.description}>
           {section === 'central' && <CentralBadge config={config} isOwner={isOwner} />}
+          {section === 'kontinuitet' && <Kontinuitet config={config} />}
           {section === 'jarvisMind' && <JarvisMind config={config} advanced={advanced} />}
           {section === 'toolHooks' && <HooksSection config={config} mode="observe" />}
           {section === 'matrixKarakterer' && <MatrixKarakterer config={config} />}

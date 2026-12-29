@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13304/24045 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13404/24269 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,9 +8,9 @@ Generated from source. 13304/24045 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 70 | 88 | 79% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 845 | 1234 | 68% |
+| `apps.api.jarvis_api.routes` | 846 | 1236 | 68% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
-| `apps.central_cli.central_cli` | 70 | 172 | 40% |
+| `apps.central_cli.central_cli` | 72 | 175 | 41% |
 | `apps.desktop` | 6 | 7 | 85% |
 | `apps.jarvis-desk.src.harness` | 0 | 6 | 0% |
 | `apps.nexus_sandbox` | 5 | 6 | 83% |
@@ -28,10 +28,10 @@ Generated from source. 13304/24045 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1135 | 1977 | 57% |
-| `core.services` | 9096 | 16513 | 55% |
+| `core.services` | 9191 | 16727 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
-| `core.services.prompt_sections` | 170 | 261 | 65% |
+| `core.services.prompt_sections` | 172 | 266 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 38 | 64 | 59% |
 | `core.skills` | 0 | 0 | 0% |
@@ -47,7 +47,7 @@ Generated from source. 13304/24045 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3310)
+## Undocumented public functions (3362)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L242)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -248,7 +248,7 @@ Generated from source. 13304/24045 functions/methods documented (55%). The list 
 - `apps/central_cli/central_cli/tui.py` :: `CentralApp.compose` (L27)
 - `apps/central_cli/central_cli/tui.py` :: `CentralApp.on_input_submitted` (L52)
 - `apps/central_cli/central_cli/tui.py` :: `CentralApp.on_mount` (L34)
-- `apps/central_cli/central_cli/tui.py` :: `run_tui` (L74)
+- `apps/central_cli/central_cli/tui.py` :: `run_tui` (L73)
 - `apps/jarvis-desk/src/harness/verify-sene-runder-code.py` :: `check` (L22)
 - `apps/jarvis-desk/src/harness/verify-sene-runder-code.py` :: `step` (L25)
 - `apps/jarvis-desk/src/harness/verify-sene-runder-code.py` :: `stop` (L26)
@@ -1068,6 +1068,10 @@ Generated from source. 13304/24045 functions/methods documented (55%). The list 
 - `core/services/bounded_mutation_intent_runtime.py` :: `build_bounded_mutation_intent_surface` (L25)
 - `core/services/bounded_repo_tools_runtime.py` :: `build_bounded_repo_tool_execution_surface` (L14)
 - `core/services/bounded_workspace_write_runtime.py` :: `build_bounded_workspace_write_execution_surface` (L7)
+- `core/services/bridge_state_events.py` :: `publish_offline` (L103)
+- `core/services/bridge_state_events.py` :: `publish_online` (L116)
+- `core/services/bridge_state_events.py` :: `publish_recovered` (L109)
+- `core/services/bridge_state_events.py` :: `subject_for` (L86)
 - `core/services/cache_maintenance_daemon.py` :: `build_cache_maintenance_surface` (L299)
 - `core/services/cache_maintenance_daemon.py` :: `get_cache_maintenance_stats` (L292)
 - `core/services/calm_anchor.py` :: `build_calm_anchor_surface` (L215)
@@ -1095,10 +1099,10 @@ Generated from source. 13304/24045 functions/methods documented (55%). The list 
 - `core/services/central_body_mood_feel.py` :: `get_embodied_reading` (L236)
 - `core/services/central_body_mood_feel.py` :: `get_mood_reading` (L240)
 - `core/services/central_body_mood_feel.py` :: `get_proprioception_reading` (L232)
-- `core/services/central_catalog.py` :: `by_cluster` (L536)
-- `core/services/central_catalog.py` :: `clusters` (L517)
-- `core/services/central_catalog.py` :: `nerve_cluster` (L488)
-- `core/services/central_catalog.py` :: `security_clusters` (L532)
+- `core/services/central_catalog.py` :: `by_cluster` (L538)
+- `core/services/central_catalog.py` :: `clusters` (L519)
+- `core/services/central_catalog.py` :: `nerve_cluster` (L490)
+- `core/services/central_catalog.py` :: `security_clusters` (L534)
 - `core/services/central_core.py` :: `Central.register` (L271)
 - `core/services/central_core.py` :: `central` (L281)
 - `core/services/central_exile.py` :: `list_exchanges` (L122)
@@ -1276,6 +1280,49 @@ Generated from source. 13304/24045 functions/methods documented (55%). The list 
 - `core/services/contextual_resolution.py` :: `contextual_resolution_enabled` (L195)
 - `core/services/contextual_resolution.py` :: `set_contextual_resolution_enabled` (L199)
 - `core/services/contextual_resolution_continuity.py` :: `ensure_tables` (L98)
+- `core/services/continuity_detail.py` :: `read_detail` (L86)
+- `core/services/continuity_handoff.py` :: `classify_question` (L47)
+- `core/services/continuity_handoff.py` :: `estimate_tokens` (L51)
+- `core/services/continuity_handoff.py` :: `render_block` (L55)
+- `core/services/continuity_ingest.py` :: `Ingestor.ingest` (L197)
+- `core/services/continuity_ingest.py` :: `Ingestor.lost_count` (L175)
+- `core/services/continuity_ingest.py` :: `Ingestor.pending_count` (L171)
+- `core/services/continuity_ingest.py` :: `SourceRegistry.get` (L76)
+- `core/services/continuity_ingest.py` :: `SourceRegistry.register` (L73)
+- `core/services/continuity_local.py` :: `LocalVoice.answer` (L54)
+- `core/services/continuity_notices.py` :: `Notices.set_enabled` (L75)
+- `core/services/continuity_overview.py` :: `centralen_overview` (L66)
+- `core/services/continuity_projector.py` :: `Projector.now_iso` (L463)
+- `core/services/continuity_projector.py` :: `build_optional_groups` (L342)
+- `core/services/continuity_projector.py` :: `compute_values` (L399)
+- `core/services/continuity_records.py` :: `Observation.obs_id` (L111)
+- `core/services/continuity_records.py` :: `utc_iso` (L43)
+- `core/services/continuity_runtime_status.py` :: `RuntimeStatus.read` (L58)
+- `core/services/continuity_runtime_status.py` :: `RuntimeStatus.write` (L43)
+- `core/services/continuity_shadow.py` :: `shadow_compare` (L35)
+- `core/services/continuity_store.py` :: `ContinuityStore.add_observation` (L207)
+- `core/services/continuity_store.py` :: `ContinuityStore.bump_privacy_generation` (L549)
+- `core/services/continuity_store.py` :: `ContinuityStore.current_revision` (L372)
+- `core/services/continuity_store.py` :: `ContinuityStore.export_snapshot` (L429)
+- `core/services/continuity_store.py` :: `ContinuityStore.max_ingest_id` (L269)
+- `core/services/continuity_store.py` :: `ContinuityStore.now_iso` (L203)
+- `core/services/continuity_store.py` :: `ContinuityStore.observations` (L236)
+- `core/services/continuity_store.py` :: `ContinuityStore.reader` (L200)
+- `core/services/continuity_store.py` :: `ContinuityStore.renew_lease` (L304)
+- `core/services/continuity_surface.py` :: `build_continuity_surface` (L16)
+- `core/services/continuity_switches.py` :: `Switches.is_on` (L105)
+- `core/services/continuity_switches.py` :: `Switches.log` (L154)
+- `core/services/continuity_switches.py` :: `Switches.set` (L109)
+- `core/services/continuity_switches.py` :: `Switches.set_source` (L139)
+- `core/services/continuity_switches.py` :: `Switches.source_enabled` (L134)
+- `core/services/continuity_vocabulary.py` :: `Vocabulary.approve_alias` (L165)
+- `core/services/continuity_vocabulary.py` :: `Vocabulary.history` (L222)
+- `core/services/continuity_vocabulary.py` :: `Vocabulary.propose_alias` (L121)
+- `core/services/continuity_vocabulary.py` :: `Vocabulary.reject_alias` (L190)
+- `core/services/continuity_voice.py` :: `LocalAnswer.evidence_ids` (L61)
+- `core/services/continuity_voice.py` :: `LocalAnswer.text` (L57)
+- `core/services/continuity_voice.py` :: `fmt_duration` (L91)
+- `core/services/continuity_voice.py` :: `fmt_time` (L82)
 - `core/services/contract_evolution.py` :: `build_contract_evolution_surface` (L148)
 - `core/services/conversation_lookback.py` :: `should_look_back` (L419)
 - `core/services/conversation_rhythm.py` :: `build_conversation_rhythm_surface` (L74)
@@ -1664,9 +1711,9 @@ Generated from source. 13304/24045 functions/methods documented (55%). The list 
 - `core/services/jarvis_brain.py` :: `connect_index` (L400)
 - `core/services/jarvis_brain.py` :: `index_db_path` (L330)
 - `core/services/jarvis_brain_daemon.py` :: `is_theme_consolidation_paused` (L368)
-- `core/services/jarvisx_bridge.py` :: `BridgeConnection.deliver_output` (L291)
-- `core/services/jarvisx_bridge.py` :: `BridgeConnection.register_pending` (L278)
-- `core/services/jarvisx_bridge.py` :: `BridgeRegistry.register` (L440)
+- `core/services/jarvisx_bridge.py` :: `BridgeConnection.deliver_output` (L320)
+- `core/services/jarvisx_bridge.py` :: `BridgeConnection.register_pending` (L307)
+- `core/services/jarvisx_bridge.py` :: `BridgeRegistry.register` (L489)
 - `core/services/jobs_engine.py` :: `build_jobs_engine_surface` (L558)
 - `core/services/jobs_engine.py` :: `list_jobs` (L551)
 - `core/services/key_backend_provenance.py` :: `create_headless_key` (L73)
@@ -2056,13 +2103,14 @@ Generated from source. 13304/24045 functions/methods documented (55%). The list 
 - `core/services/prompt_capture_store.py` :: `encoded` (L26)
 - `core/services/prompt_capture_store.py` :: `write_record` (L85)
 - `core/services/prompt_chat_slim.py` :: `current_mode` (L16)
-- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3800)
-- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3671)
-- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3937)
+- `core/services/prompt_continuity_tail.py` :: `append_continuity_tail` (L42)
+- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3803)
+- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3674)
+- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3940)
 - `core/services/prompt_contract.py` :: `build_runtime_inner_visible_prompt_bridge_surface` (L174)
 - `core/services/prompt_contract.py` :: `build_runtime_memory_selection_surface` (L122)
 - `core/services/prompt_contract.py` :: `build_runtime_relevance_decision_surface` (L149)
-- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4861)
+- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4864)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_from_inputs` (L229)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_runtime_surface` (L473)
 - `core/services/prompt_future_resolution.py` :: `resolve_future` (L10)
@@ -2090,6 +2138,7 @@ Generated from source. 13304/24045 functions/methods documented (55%). The list 
 - `core/services/prompt_section_impact.py` :: `remember_prompt_sections` (L75)
 - `core/services/prompt_section_stale_cache.py` :: `clear` (L109)
 - `core/services/prompt_sections/chat_capability.py` :: `chat_capability_facts` (L55)
+- `core/services/prompt_sections/continuity_handoff.py` :: `is_enabled` (L30)
 - `core/services/prompt_sections/cross_session_arc.py` :: `invalidate_cache` (L192)
 - `core/services/prompt_sections/dead_skills.py` :: `dead_skills_section` (L23)
 - `core/services/prompt_sections/heartbeat_budget.py` :: `append_heartbeat_budget_sections` (L11)
@@ -2571,8 +2620,8 @@ Generated from source. 13304/24045 functions/methods documented (55%). The list 
 - `core/services/session_tool_pin.py` :: `build_session_tool_pin_surface` (L333)
 - `core/services/session_tool_pin.py` :: `clear` (L159)
 - `core/services/session_view.py` :: `saet_visning` (L58)
-- `core/services/session_wakeup.py` :: `last_seen_event_id` (L88)
-- `core/services/session_wakeup.py` :: `mark_seen` (L92)
+- `core/services/session_wakeup.py` :: `last_seen_event_id` (L218)
+- `core/services/session_wakeup.py` :: `mark_seen` (L222)
 - `core/services/settlement_shadow.py` :: `taellere` (L60)
 - `core/services/shadow_ledger_writer.py` :: `taellere` (L51)
 - `core/services/shadow_scan_daemon.py` :: `build_shadow_scan_surface` (L273)
@@ -2786,6 +2835,10 @@ Generated from source. 13304/24045 functions/methods documented (55%). The list 
 - `core/services/trading/grid_bot.py` :: `GridState.to_dict` (L74)
 - `core/services/truth_gate_v2.py` :: `classify_severity` (L218)
 - `core/services/turn_changelog.py` :: `build_turn_changelog` (L67)
+- `core/services/turn_spans.py` :: `begin` (L55)
+- `core/services/turn_spans.py` :: `current` (L67)
+- `core/services/turn_spans.py` :: `note_event` (L90)
+- `core/services/turn_spans.py` :: `release` (L60)
 - `core/services/turn_tail_timing.py` :: `start` (L47)
 - `core/services/turn_trace.py` :: `active` (L36)
 - `core/services/ui_catalog_version.py` :: `mode_for_request` (L49)
@@ -2831,11 +2884,10 @@ Generated from source. 13304/24045 functions/methods documented (55%). The list 
 - `core/services/visible_followup_request.py` :: `build_request` (L6)
 - `core/services/visible_followup_results.py` :: `to_followup_results` (L56)
 - `core/services/visible_member_prompt.py` :: `build_member_prompt` (L66)
-- `core/services/visible_model.py` :: `available_ollama_models_for_visible_target` (L421)
+- `core/services/visible_model.py` :: `available_ollama_models_for_visible_target` (L498)
 - `core/services/visible_model.py` :: `available_provider_models` (L177)
 - `core/services/visible_model.py` :: `execute_visible_model` (L278)
-- `core/services/visible_model.py` :: `stream_visible_model` (L344)
-- `core/services/visible_model_adapters.py` :: `visible_execution_readiness` (L717)
+- `core/services/visible_model_adapters.py` :: `visible_execution_readiness` (L730)
 - `core/services/visible_model_prompt.py` :: `visible_capability_continuity_summary` (L295)
 - `core/services/visible_model_prompt.py` :: `visible_continuity_summary` (L336)
 - `core/services/visible_model_prompt.py` :: `visible_session_continuity_summary` (L327)

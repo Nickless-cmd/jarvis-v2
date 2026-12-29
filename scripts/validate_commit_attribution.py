@@ -7,6 +7,7 @@ import argparse
 import os
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
 
@@ -14,7 +15,50 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from core.services.commit_attribution import validate_commit_message
+from core.services.commit_attribution import (  # noqa: E402
+    CommitAttribution,
+    validate_commit_message,
+    validate_trailers,
+)
+
+
+@dataclass(frozen=True)
+class MergeCorrection:
+    """Reviewed metadata for one immutable, already published merge."""
+    parents: str
+    fields: CommitAttribution
+    evidence: str
+
+
+# Owner-approved interactive merges. The four manual IDs identify the
+# retrospective registrations, not runtime executions. PR 43 supplied its IDs.
+MERGE_CORRECTIONS = {
+    "085778ab159e076d09ffe84ba4c07bc806d0f12e": MergeCorrection(
+        "eac7ce549e3eaeaa01d88c8367efe3cbb076fef8 7b09febdfb9da338485f7363f0a1dad843a5d087",
+        CommitAttribution("muse", "agent", "muse-pr43-merge-20261226", "muse-main-20261226", "interactive", "bjorn"),
+        "PR 43 / original merge body and approval dated 2026-12-26 21:27 CET",
+    ),
+    "473f6a1a50cdf0af3d11e70fc020077c357d3079": MergeCorrection(
+        "500d4510cb839e476ef14acf48847c50b59f8dd0 87cb3017aaad5bf41a106c40c0f3c3ae90bf2cbf",
+        CommitAttribution("muse", "agent", "manual-20261229T141625Z-a6db2c06", "none", "interactive", "bjorn"),
+        "PR 58 / nxm_a5549b94b44c40af8cbe",
+    ),
+    "a34f8f9dd177cf7578ae3b42051def7106827aa8": MergeCorrection(
+        "ac8afec462e1315de30b32bf4f5f6d0f6da14d95 63a7bcad7c733d526a7e59972615c376cfa57874",
+        CommitAttribution("muse", "agent", "manual-20261229T141625Z-12f72907", "none", "interactive", "bjorn"),
+        "PR 63 / nxm_9ec235516cda4cf7ae61",
+    ),
+    "fdeb38ec8da20ef61131a15379ad3369d4ae43cd": MergeCorrection(
+        "c54e6676953727bc0c28e00aec496100e2ada15b daef5de0b03d2ad933b5d32f928b54c36edd911f",
+        CommitAttribution("muse", "agent", "manual-20261229T141625Z-bb2b3577", "none", "interactive", "bjorn"),
+        "PR 64 / nxm_3a201e1af6b84a4eae14",
+    ),
+    "6a7e00f7daa90b6e3790e2a44223b45002b39980": MergeCorrection(
+        "732d7fd5b184bb3599bbbca518ce99d2a24bf142 8fa69f0a1b492711c8b5d6ff14c119cc6a414df2",
+        CommitAttribution("jarvis", "agent", "manual-20261229T141625Z-751a4ea0", "none", "interactive", "bjorn"),
+        "PR 68 / nxm_1e315352c36c46c09412 and nxm_7e974ad837e74e038f7a",
+    ),
+}
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -73,13 +117,20 @@ def validate_range(
 
     failures: dict[str, tuple[str, ...]] = {}
     for commit in commits:
-        shown = _git(Path(repo), "show", "-s", "--format=%B", commit)
+        shown = _git(Path(repo), "--no-replace-objects", "show", "-s", "--format=%B", commit)
         if shown.returncode != 0:
             failures[commit] = (
                 (shown.stderr or shown.stdout or "cannot read commit").strip(),
             )
             continue
         errors = validate_commit_message(shown.stdout)
+        correction = MERGE_CORRECTIONS.get(commit)
+        if errors and correction and correction.evidence.strip():
+            parents = _git(Path(repo), "--no-replace-objects", "show", "-s", "--format=%P", commit)
+            if parents.returncode == 0 and parents.stdout.strip() == correction.parents:
+                errors = validate_trailers(correction.fields.as_trailers())
+                if not errors:
+                    print(f"commit attribution: retrospective record {commit} ({correction.evidence})")
         if errors:
             failures[commit] = errors
     return failures

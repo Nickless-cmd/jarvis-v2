@@ -314,9 +314,9 @@ _CLI for creating a Git commit with canonical actor attribution._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_parser` | `()` | — | [src](../../../scripts/commit_with_attribution.py#L22) |
-| function | `_laes_besked` | `(args)` | Beskeden, uanset hvilken vej den kom ind. | [src](../../../scripts/commit_with_attribution.py#L50) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/commit_with_attribution.py#L58) |
+| function | `_parser` | `()` | — | [src](../../../scripts/commit_with_attribution.py#L24) |
+| function | `_laes_besked` | `(args)` | Beskeden, uanset hvilken vej den kom ind. | [src](../../../scripts/commit_with_attribution.py#L54) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/commit_with_attribution.py#L62) |
 
 ## `scripts/cutoff_detector.py`
 _Detektor for ture der ender uden assistent-svar ("tavse cutoffs")._

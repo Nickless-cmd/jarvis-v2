@@ -237,14 +237,15 @@ _Validate commit attribution for commit-msg and pre-push hooks._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_git` | `(repo, *args)` | — | [src](../../../scripts/validate_commit_attribution.py#L20) |
-| function | `validate_message_file` | `(path)` | Validate one COMMIT_EDITMSG-style file. | [src](../../../scripts/validate_commit_attribution.py#L29) |
-| function | `_rev_list` | `(repo, revision)` | — | [src](../../../scripts/validate_commit_attribution.py#L39) |
-| function | `commits_in_enforced_range` | `(repo, baseline, from_ref, to_ref)` | Return pushed commits that are also newer than the activation baseline. | [src](../../../scripts/validate_commit_attribution.py#L47) |
-| function | `validate_range` | `(repo, commits)` | Return validation failures keyed by commit hash. | [src](../../../scripts/validate_commit_attribution.py#L68) |
-| function | `_print_failures` | `(failures)` | — | [src](../../../scripts/validate_commit_attribution.py#L88) |
-| function | `_pre_push` | `(repo)` | — | [src](../../../scripts/validate_commit_attribution.py#L95) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/validate_commit_attribution.py#L122) |
+| class | `MergeCorrection` | `` | Reviewed metadata for one immutable, already published merge. | [src](../../../scripts/validate_commit_attribution.py#L26) |
+| function | `_git` | `(repo, *args)` | — | [src](../../../scripts/validate_commit_attribution.py#L64) |
+| function | `validate_message_file` | `(path)` | Validate one COMMIT_EDITMSG-style file. | [src](../../../scripts/validate_commit_attribution.py#L73) |
+| function | `_rev_list` | `(repo, revision)` | — | [src](../../../scripts/validate_commit_attribution.py#L83) |
+| function | `commits_in_enforced_range` | `(repo, baseline, from_ref, to_ref)` | Return pushed commits that are also newer than the activation baseline. | [src](../../../scripts/validate_commit_attribution.py#L91) |
+| function | `validate_range` | `(repo, commits)` | Return validation failures keyed by commit hash. | [src](../../../scripts/validate_commit_attribution.py#L112) |
+| function | `_print_failures` | `(failures)` | — | [src](../../../scripts/validate_commit_attribution.py#L139) |
+| function | `_pre_push` | `(repo)` | — | [src](../../../scripts/validate_commit_attribution.py#L146) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/validate_commit_attribution.py#L173) |
 
 ## `scripts/verify_capability_reconciliation.py`
 _commit-msg-vagt: en ændret tool-kontrakt skal vurderes mod promptlaget._

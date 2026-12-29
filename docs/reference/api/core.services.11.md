@@ -206,17 +206,17 @@ _Continuity-v1 inkrement 2: deterministisk projektion af observationer til tilst
 | function | `build_episodes` | `(ordered, now)` | Episoder pr. (emne, scope) i forekomstrækkefølge. | [src](../../../core/services/continuity_projector.py#L97) |
 | function | `build_coverage` | `(ordered, now, expected_intervals)` | Intervaller der IKKE er observeret, plus sidste gode observation pr. kilde. | [src](../../../core/services/continuity_projector.py#L144) |
 | function | `build_obligations` | `(ordered)` | Åbne forpligtelser forbliver åbne indtil en GYLDIG lukning med evidens. | [src](../../../core/services/continuity_projector.py#L247) |
-| function | `build_optional_groups` | `(ordered)` | — | [src](../../../core/services/continuity_projector.py#L287) |
-| function | `rank_attention` | `(items, now)` | Klasse, så deadline (tidligst først, ingen sidst), så relevans, så alder (ældst først). | [src](../../../core/services/continuity_projector.py#L300) |
-| function | `_attention_items` | `(episodes, obligations, active_subjects)` | — | [src](../../../core/services/continuity_projector.py#L319) |
-| function | `compute_values` | `(observations, *, now, active_subjects=…, expected_intervals=…)` | — | [src](../../../core/services/continuity_projector.py#L344) |
-| function | `_collect_evidence` | `(values)` | — | [src](../../../core/services/continuity_projector.py#L370) |
-| class | `Projector` | `` | — | [src](../../../core/services/continuity_projector.py#L378) |
-| method | `Projector.__init__` | `(self, store, *, clock, partition, active_subjects=…, expected_intervals=…)` | — | [src](../../../core/services/continuity_projector.py#L379) |
-| method | `Projector.compute` | `(self)` | Tilstand udledt af ALLE observationer lige nu. Ingen publicering (task 5). | [src](../../../core/services/continuity_projector.py#L400) |
-| method | `Projector.now_iso` | `(self)` | — | [src](../../../core/services/continuity_projector.py#L408) |
-| method | `Projector.replay_values` | `(self)` | Tilstand genopbygget fra observationerne alene, uden at røre revisioner eller lease. | [src](../../../core/services/continuity_projector.py#L411) |
-| method | `Projector.refresh` | `(self, *, holder, ttl_s=…)` | Beregn og publicér ÉN revision under leasen. None = intet publiceret (se last_outcome). | [src](../../../core/services/continuity_projector.py#L419) |
+| function | `build_optional_groups` | `(ordered)` | — | [src](../../../core/services/continuity_projector.py#L288) |
+| function | `rank_attention` | `(items, now)` | Klasse, så deadline (tidligst først, ingen sidst), så relevans, så alder (ældst først). | [src](../../../core/services/continuity_projector.py#L301) |
+| function | `_attention_items` | `(episodes, obligations, active_subjects)` | — | [src](../../../core/services/continuity_projector.py#L320) |
+| function | `compute_values` | `(observations, *, now, active_subjects=…, expected_intervals=…)` | — | [src](../../../core/services/continuity_projector.py#L345) |
+| function | `_collect_evidence` | `(values)` | — | [src](../../../core/services/continuity_projector.py#L371) |
+| class | `Projector` | `` | — | [src](../../../core/services/continuity_projector.py#L379) |
+| method | `Projector.__init__` | `(self, store, *, clock, partition, active_subjects=…, expected_intervals=…)` | — | [src](../../../core/services/continuity_projector.py#L380) |
+| method | `Projector.compute` | `(self)` | Tilstand udledt af ALLE observationer lige nu. Ingen publicering (task 5). | [src](../../../core/services/continuity_projector.py#L401) |
+| method | `Projector.now_iso` | `(self)` | — | [src](../../../core/services/continuity_projector.py#L409) |
+| method | `Projector.replay_values` | `(self)` | Tilstand genopbygget fra observationerne alene, uden at røre revisioner eller lease. | [src](../../../core/services/continuity_projector.py#L412) |
+| method | `Projector.refresh` | `(self, *, holder, ttl_s=…)` | Beregn og publicér ÉN revision under leasen. None = intet publiceret (se last_outcome). | [src](../../../core/services/continuity_projector.py#L420) |
 
 ## `core/services/continuity_records.py`
 _Continuity-v1 inkrement 2: rene datatyper for lokal kontinuitet._
@@ -274,7 +274,29 @@ _Continuity-v1 inkrement 2: autoriserede visninger pr. modtager (R4)._
 | function | `_visible` | `(items, audience)` | — | [src](../../../core/services/continuity_views.py#L36) |
 | function | `_empty_view` | `(status, revision=…)` | — | [src](../../../core/services/continuity_views.py#L40) |
 | function | `authorized_view` | `(rev, audience)` | Visningen for ét publikum. Ren funktion: ingen cache, ingen sideeffekt. | [src](../../../core/services/continuity_views.py#L48) |
-| function | `authorized_view_current` | `(store, partition, audience)` | Visningen af den NUVÆRENDE revision, eller en tom ``refresh_pending`` hvis dens | [src](../../../core/services/continuity_views.py#L70) |
+| function | `authorized_view_current` | `(store, partition, audience)` | Visningen af den NUVÆRENDE revision, eller en tom ``refresh_pending`` hvis dens | [src](../../../core/services/continuity_views.py#L71) |
+
+## `core/services/continuity_voice.py`
+_Continuity-v1 inkrement 3: lukkede danske sætninger af en autoriseret visning._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Clause` | `` | — | [src](../../../core/services/continuity_voice.py#L45) |
+| class | `LocalAnswer` | `` | — | [src](../../../core/services/continuity_voice.py#L53) |
+| method | `LocalAnswer.text` | `(self)` | — | [src](../../../core/services/continuity_voice.py#L57) |
+| method | `LocalAnswer.evidence_ids` | `(self)` | — | [src](../../../core/services/continuity_voice.py#L61) |
+| function | `clean` | `(text, limit=…)` | Fjern kontroltegn og linjeskift og afkort: tekst fra en kilde er data, ikke formatering. | [src](../../../core/services/continuity_voice.py#L73) |
+| function | `_cap` | `(text)` | — | [src](../../../core/services/continuity_voice.py#L78) |
+| function | `fmt_time` | `(iso)` | — | [src](../../../core/services/continuity_voice.py#L82) |
+| function | `_count` | `(n, one, many)` | — | [src](../../../core/services/continuity_voice.py#L86) |
+| function | `fmt_duration` | `(seconds)` | — | [src](../../../core/services/continuity_voice.py#L91) |
+| function | `_fresh` | `(iso, now)` | — | [src](../../../core/services/continuity_voice.py#L102) |
+| function | `status_clause` | `(view, *, provider_status, now)` | Guard: et nyligt runtime-signal OG aktuelt udbyderbevis. Ellers intet. | [src](../../../core/services/continuity_voice.py#L108) |
+| function | `change_clauses` | `(view, *, label)` | Guard: en matchet åbning og genoprettelse for samme emne med pålidelige tidsstempler. | [src](../../../core/services/continuity_voice.py#L124) |
+| function | `obligation_clauses` | `(view, *, label, now)` | En åben forpligtelse nævnes. En OVERVÅGNING lover «jeg følger stadig» KUN med frisk dækning | [src](../../../core/services/continuity_voice.py#L148) |
+| function | `_safe_reason` | `(reason)` | — | [src](../../../core/services/continuity_voice.py#L181) |
+| function | `uncertainty_clauses` | `(view, *, label)` | Guard: et UDTRYKKELIGT dækningshul. En årsag nævnes kun hvis den er en kendt kategori; | [src](../../../core/services/continuity_voice.py#L185) |
+| function | `unknown_clause` | `(*, available_actions)` | Tilbyd KUN handlinger der faktisk findes for denne bruger. | [src](../../../core/services/continuity_voice.py#L215) |
 
 ## `core/services/contract_evolution.py`
 _Contract Evolution — Jarvis proposes changes to his own identity._
@@ -700,20 +722,4 @@ _Creative Projects — multi-week persistent creative impulse._
 | function | `build_creative_projects_surface` | `()` | — | [src](../../../core/services/creative_projects.py#L140) |
 | function | `_surface_summary` | `(active, paused, dreaming, stale)` | — | [src](../../../core/services/creative_projects.py#L169) |
 | function | `build_creative_projects_prompt_section` | `()` | Surface active/dreaming projects so he can resume or carry them. | [src](../../../core/services/creative_projects.py#L189) |
-
-## `core/services/crisis_marker_detector.py`
-_Crisis marker detector — flag identity-forming friction moments._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_detect_sustained_failure` | `(events)` | ≥5 consecutive errors of the same tool. | [src](../../../core/services/crisis_marker_detector.py#L43) |
-| function | `_detect_unexpected_success` | `(events)` | Tick quality summary that jumped sharply. | [src](../../../core/services/crisis_marker_detector.py#L74) |
-| function | `_detect_existential_moment` | `(events)` | Explicit identity-formation statements in recent messages. | [src](../../../core/services/crisis_marker_detector.py#L96) |
-| function | `_detect_high_volatility` | `(events)` | Rapid mood shifts in recent personality snapshots. | [src](../../../core/services/crisis_marker_detector.py#L158) |
-| function | `_recent_events` | `(hours=…)` | — | [src](../../../core/services/crisis_marker_detector.py#L197) |
-| function | `scan_for_crisis_markers` | `()` | Run all detectors. Persist any new markers found. | [src](../../../core/services/crisis_marker_detector.py#L207) |
-| function | `list_crisis_markers` | `(*, days_back=…, limit=…)` | — | [src](../../../core/services/crisis_marker_detector.py#L271) |
-| function | `crisis_marker_section` | `()` | Awareness section showing recent crisis markers (last 7 days). | [src](../../../core/services/crisis_marker_detector.py#L284) |
-| function | `_exec_scan_crisis_markers` | `(args)` | — | [src](../../../core/services/crisis_marker_detector.py#L302) |
-| function | `_exec_list_crisis_markers` | `(args)` | — | [src](../../../core/services/crisis_marker_detector.py#L306) |
 

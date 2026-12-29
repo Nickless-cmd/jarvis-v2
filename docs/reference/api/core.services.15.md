@@ -2,6 +2,27 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/emergent_signal_tracking.py`
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `EmergentSignal` | `` | — | [src](../../../core/services/emergent_signal_tracking.py#L16) |
+| function | `run_emergent_signal_daemon` | `(*, trigger=…, last_visible_at=…)` | Produce a small bounded set of grounded candidate emergent signals. | [src](../../../core/services/emergent_signal_tracking.py#L48) |
+| function | `build_runtime_emergent_signal_surface` | `(*, limit=…)` | — | [src](../../../core/services/emergent_signal_tracking.py#L185) |
+| function | `get_emergent_signal_daemon_state` | `()` | — | [src](../../../core/services/emergent_signal_tracking.py#L228) |
+| function | `_extract_grounded_candidates` | `(*, now)` | — | [src](../../../core/services/emergent_signal_tracking.py#L237) |
+| function | `_ordered_signals` | `(limit)` | — | [src](../../../core/services/emergent_signal_tracking.py#L332) |
+| function | `_serialize_signal` | `(signal, *, now)` | — | [src](../../../core/services/emergent_signal_tracking.py#L345) |
+| function | `_event_payload` | `(signal, *, trigger)` | — | [src](../../../core/services/emergent_signal_tracking.py#L352) |
+| function | `_expiry_state` | `(signal, *, now)` | — | [src](../../../core/services/emergent_signal_tracking.py#L366) |
+| function | `_signal_key` | `(family, *anchors)` | — | [src](../../../core/services/emergent_signal_tracking.py#L378) |
+| function | `_slug` | `(value)` | — | [src](../../../core/services/emergent_signal_tracking.py#L384) |
+| function | `_current_label` | `(surface)` | — | [src](../../../core/services/emergent_signal_tracking.py#L390) |
+| function | `_safe_surface` | `(module_name, fn_name)` | — | [src](../../../core/services/emergent_signal_tracking.py#L401) |
+| function | `_safe_daemon_state` | `(module_name, fn_name)` | — | [src](../../../core/services/emergent_signal_tracking.py#L410) |
+| function | `_inner_voice_recent` | `(state, *, now)` | — | [src](../../../core/services/emergent_signal_tracking.py#L419) |
+| function | `_parse_dt` | `(value)` | — | [src](../../../core/services/emergent_signal_tracking.py#L432) |
+
 ## `core/services/emitted_prefix.py`
 _Hvad nåede FAKTISK ud til klienten, før turen blev afbrudt?_
 
@@ -678,37 +699,4 @@ _Tjek explore-agentens påstande mod virkeligheden._
 | function | `_naermeste_traef` | `(linjer, nr, kandidater)` | (afstand, kerne) for det træf der ligger tættest på `nr`, eller None. | [src](../../../core/services/explore_claim_check.py#L316) |
 | function | `_bogfoer_traef` | `(ud, fejl, *, sti, nr, kerne, afstand)` | Et træf tæller som belæg; ligger det for langt væk, er det en fejl. | [src](../../../core/services/explore_claim_check.py#L330) |
 | function | `tjek_paastande` | `(svar, *, rod=…, findes_fn=…, linje_fn=…)` | Slå svarets efterprøvelige påstande op. Kaster aldrig. | [src](../../../core/services/explore_claim_check.py#L341) |
-
-## `core/services/external_agent_pool.py`
-_External Agent Pool — fase 1: ekstern delegering med mandat-loft og lineage._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `PoolError` | `` | En afvisning. ``code`` bliver til gatewayens fejlkode. | [src](../../../core/services/external_agent_pool.py#L85) |
-| method | `PoolError.__init__` | `(self, code, message)` | — | [src](../../../core/services/external_agent_pool.py#L88) |
-| function | `_principal` | `(mandate, capability)` | Den verificerede principal — eller en afvisning. Aldrig fra et argument. | [src](../../../core/services/external_agent_pool.py#L94) |
-| function | `principal_ceiling` | `(mandate)` | — | [src](../../../core/services/external_agent_pool.py#L114) |
-| function | `enforce_mandate_ceiling` | `(principal_mandate, agent_mandate)` | Agentens mandat maa ALDRIG overstige principalens autoritet. Raiser ``PoolError``. | [src](../../../core/services/external_agent_pool.py#L120) |
-| function | `_pool_cap_usd` | `()` | Puljens eget dagsloft i USD. Kastes en fejl her, fejler kalderen lukket. | [src](../../../core/services/external_agent_pool.py#L151) |
-| function | `_pool_spend_today` | `()` | Puljens EGEN bogfoerte cost_usd i dag — maalt i ``agent_runs``, ikke i husets ledger. | [src](../../../core/services/external_agent_pool.py#L160) |
-| function | `house_budget_state` | `()` | Puljens ressourcemyndighed: eget dagsforbrug mod eget loft. | [src](../../../core/services/external_agent_pool.py#L179) |
-| function | `_slots` | `()` | — | [src](../../../core/services/external_agent_pool.py#L220) |
-| function | `_principal_active` | `(pid)` | — | [src](../../../core/services/external_agent_pool.py#L242) |
-| function | `_day_ago` | `()` | — | [src](../../../core/services/external_agent_pool.py#L250) |
-| function | `capacity` | `(mandate, params=…)` | Ledig/optaget og budget-tilstand — det en principal har brug for at se. | [src](../../../core/services/external_agent_pool.py#L254) |
-| function | `roles` | `(mandate, params=…)` | Agentroller, om DU kan delegere til dem, og om der er plads nu. | [src](../../../core/services/external_agent_pool.py#L281) |
-| function | `_session` | `(pid)` | — | [src](../../../core/services/external_agent_pool.py#L309) |
-| function | `_agent_mandate` | `(pid, delegation_id, side_effect, budget, expected, role)` | — | [src](../../../core/services/external_agent_pool.py#L313) |
-| function | `_dispatch` | `(**kw)` | Sømmen til motoren. Én funktion, så den kan udskiftes i test uden en worker. | [src](../../../core/services/external_agent_pool.py#L329) |
-| function | `_interrupt` | `(**kw)` | — | [src](../../../core/services/external_agent_pool.py#L336) |
-| function | `delegate` | `(mandate, params)` | — | [src](../../../core/services/external_agent_pool.py#L343) |
-| function | `_own` | `(pid, delegation_id)` | Principalens EGEN delegation. En andens og en ukendt giver SAMME svar. | [src](../../../core/services/external_agent_pool.py#L425) |
-| function | `_view` | `(d)` | — | [src](../../../core/services/external_agent_pool.py#L436) |
-| function | `refresh` | `(d)` | Saml motorens tilstand ind i delegationen; ved terminal: fastfroes resultat + lineage. | [src](../../../core/services/external_agent_pool.py#L447) |
-| function | `_settle_lineage` | `(d, run, outcome, f)` | — | [src](../../../core/services/external_agent_pool.py#L485) |
-| function | `list_runs` | `(mandate, params)` | — | [src](../../../core/services/external_agent_pool.py#L510) |
-| function | `get_run` | `(mandate, params, *, with_result=…)` | — | [src](../../../core/services/external_agent_pool.py#L520) |
-| function | `get_lineage` | `(mandate, params)` | — | [src](../../../core/services/external_agent_pool.py#L531) |
-| function | `resolve_ref` | `(mandate, params)` | Slå en ``pool-run:<id>``-reference op — den man har skrevet i en kommentar, review eller besked. | [src](../../../core/services/external_agent_pool.py#L538) |
-| function | `cancel` | `(mandate, params)` | Annullér EGEN kørsel. En andens afvises — som om den ikke fandtes. | [src](../../../core/services/external_agent_pool.py#L546) |
 

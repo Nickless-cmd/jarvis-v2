@@ -39,7 +39,7 @@ def _visible(items: list[dict[str, Any]], audience: Audience) -> list[dict[str, 
 
 def _empty_view(status: str, revision: int | None = None) -> dict[str, Any]:
     return {
-        "status": status, "revision": revision, "episodes": [], "unknown_intervals": [],
+        "status": status, "revision": revision, "effective_at": "", "episodes": [], "unknown_intervals": [],
         "obligations": [], "attention": [], "last_good": {}, "omitted_optional_groups": 0,
         "uncertain_ordering": [], "detail_ref": "",
     }
@@ -51,6 +51,7 @@ def authorized_view(rev: Revision, audience: Audience) -> dict[str, Any]:
     visible_groups = _visible(values.get("optional_groups", []), audience)
     view = _empty_view("ok", rev.revision)
     view.update({
+        "effective_at": rev.effective_at,
         "episodes": _visible(values.get("episodes", []), audience),
         "unknown_intervals": _visible(values.get("unknown_intervals", []), audience),
         "obligations": _visible(values.get("obligations", []), audience),

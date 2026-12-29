@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13279/24028 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13285/24042 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13279/24028 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9098 | 16550 | 54% |
+| `core.services` | 9104 | 16564 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 13279/24028 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3321)
+## Undocumented public functions (3325)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L241)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -1274,9 +1274,9 @@ Generated from source. 13279/24028 functions/methods documented (55%). The list 
 - `core/services/continuity_ingest.py` :: `SourceRegistry.get` (L53)
 - `core/services/continuity_ingest.py` :: `SourceRegistry.register` (L50)
 - `core/services/continuity_ingest.py` :: `default_registry` (L67)
-- `core/services/continuity_projector.py` :: `Projector.now_iso` (L408)
-- `core/services/continuity_projector.py` :: `build_optional_groups` (L287)
-- `core/services/continuity_projector.py` :: `compute_values` (L344)
+- `core/services/continuity_projector.py` :: `Projector.now_iso` (L409)
+- `core/services/continuity_projector.py` :: `build_optional_groups` (L288)
+- `core/services/continuity_projector.py` :: `compute_values` (L345)
 - `core/services/continuity_records.py` :: `Observation.obs_id` (L97)
 - `core/services/continuity_records.py` :: `make_owner_scope` (L46)
 - `core/services/continuity_records.py` :: `utc_iso` (L42)
@@ -1289,6 +1289,10 @@ Generated from source. 13279/24028 functions/methods documented (55%). The list 
 - `core/services/continuity_store.py` :: `ContinuityStore.observations` (L177)
 - `core/services/continuity_store.py` :: `ContinuityStore.renew_lease` (L222)
 - `core/services/continuity_views.py` :: `scope_visible` (L24)
+- `core/services/continuity_voice.py` :: `LocalAnswer.evidence_ids` (L61)
+- `core/services/continuity_voice.py` :: `LocalAnswer.text` (L57)
+- `core/services/continuity_voice.py` :: `fmt_duration` (L91)
+- `core/services/continuity_voice.py` :: `fmt_time` (L82)
 - `core/services/contract_evolution.py` :: `build_contract_evolution_surface` (L148)
 - `core/services/conversation_lookback.py` :: `should_look_back` (L419)
 - `core/services/conversation_rhythm.py` :: `build_conversation_rhythm_surface` (L74)

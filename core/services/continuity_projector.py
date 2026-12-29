@@ -260,6 +260,7 @@ def build_obligations(
                 "obligation_id": oid, "scope": obs.scope, "type": kind,
                 "originating_request": str(obs.fields.get("request") or ""),
                 "responsible": str(obs.fields.get("responsible") or ""),
+                "source": str(obs.fields.get("source") or obs.source),
                 "due_at": obs.fields.get("due_at"), "opened_at": obs.occurred_at,
                 "facets": {"execution": "open", **({"review": "pending"} if kind == "review" else {})},
                 "state": "open", "completion_evidence": [], "evidence_ids": [obs.obs_id],

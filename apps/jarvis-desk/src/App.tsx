@@ -126,7 +126,7 @@ export function App() {
   )
 
   if (!settings) return __WEB_BUILD__ ? <PwaUpdateHost /> : null
-  if (!isConfigured) return <><SetupScreen onSave={(cfg) => void update(cfg)} />{__WEB_BUILD__ && <PwaUpdateHost />}</>
+  if (!isConfigured) return <><SetupScreen appId={settings.appId} onSave={(cfg) => void update(cfg)} />{__WEB_BUILD__ && <PwaUpdateHost />}</>
   // Beslutningen om der FINDES en identity træffes ét sted — se lib/appGate.ts.
   // Den lå før her, udledt af `authStatus`, og det kastede i Electron: der er
   // `authStatus` `undefined`, så ingen af de to daværende grene matchede, og

@@ -114,7 +114,7 @@ export function followRun(
       if (resp.status === 204) { finish('idle'); return }
       if (resp.status === 404 || resp.status === 410) { finish('reconcile'); return }
       if (resp.status === 401 || resp.status === 403) {
-        if (resp.status === 401) reportUnauthorized()
+        if (resp.status === 401) reportUnauthorized(config)
         finish('error')
         return
       }

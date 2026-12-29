@@ -1,5 +1,6 @@
 """Drive the actual visible runtime, provider seam, phase projection and v2 relay."""
 import json
+from uuid import uuid4
 
 import pytest
 
@@ -131,13 +132,7 @@ async def test_declared_closing_answer_is_confirmed_without_a_second_model_call(
     await _check_declared_delivery(runtime, monkeypatch, with_tools, provider)
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize('provider', ['deepseek', 'ollama'])
-async def test_declared_answer_rejects_late_tool(runtime, monkeypatch, provider):
-    await _check_declared_delivery(runtime, monkeypatch, True, provider, early=True)
-
-
-async def _check_declared_delivery(runtime, monkeypatch, with_tools, provider, *, hook_stop=False, early=False):
+async def _check_declared_delivery(runtime, monkeypatch, with_tools, provider, *, hook_stop=False):
     calls = []
     first_pass_costs = []
     monkeypatch.setattr('core.services.visible_run_cost.bogfoer_koerslens_omkostning',
@@ -154,7 +149,7 @@ async def _check_declared_delivery(runtime, monkeypatch, with_tools, provider, *
             return {'action': 'allow'}
         monkeypatch.setattr('core.services.lifecycle_hooks.fire_async', fire)
     # Stop-hooken må kun fortsætte før den første svarmarkør.
-    first = 'Looking.' if with_tools and not early else 'Looking.\n[[jarvis:answer]]Partial A.'
+    first = 'Looking.' if with_tools else 'Looking.\n[[jarvis:answer]]Partial A.'
 
     def first_pass(**kw):
         yield VisibleModelDelta(first)
@@ -203,7 +198,7 @@ async def _check_declared_delivery(runtime, monkeypatch, with_tools, provider, *
     assert [kw for kw in calls if kw['round_index'] == 903] == []
     expected_rounds = 0
     if with_tools:
-        expected_rounds = 1 if early else 2 + int(hook_stop)
+        expected_rounds = 2 + int(hook_stop)
     assert [call['round_index'] for call in calls] == list(range(expected_rounds))
     if hook_stop:
         assert hook_calls == [{'session_id': run.session_id, 'rounds': 2, 'text': 'Check pending.'}]
@@ -226,16 +221,10 @@ async def _check_declared_delivery(runtime, monkeypatch, with_tools, provider, *
 
     if with_tools:
         assert any(b.get('phase') == 'commentary' and 'Findings are ready.' in b.get('text', '') for b in blocks)
-        assert [b['id'] for b in blocks if b['type'] == 'tool_use'] == (['a'] if early else ['a', 'b'])
-        results = [b['tool_use_id'] for b in blocks if b['type'] == 'tool_result']
-        if early:
-            assert trace['agentic_loop_terminated_reason'] == 'answer-declared-tool-call'
-            assert 'More findings.' not in text
-            assert results == ['a']
-        else:
-            assert results == ['a', 'b']
-            assert text.index('Findings are ready.') < text.index(closing)
-    if hook_stop or early:
+        assert [b['id'] for b in blocks if b['type'] == 'tool_use'] == ['a', 'b']
+        assert [b['tool_use_id'] for b in blocks if b['type'] == 'tool_result'] == ['a', 'b']
+        assert text.index('Findings are ready.') < text.index(closing)
+    if hook_stop:
         return
     # Optional export is consumed by the Chromium audit; it does not invent phases.
     import os
@@ -1388,3 +1377,120 @@ async def test_nested_html_never_persists_unpacked(runtime, monkeypatch, path, m
             assert value.count(sentinel) == 1
             assert sentinel in document and er_vores_pakning(document)
     assert sum(parse(f)[0] == 'message_stop' for f in frames) == 1
+
+
+def _call(cid, name, arguments):
+    return {'id': cid, 'type': 'function', 'function': {'name': name, 'arguments': arguments}}
+
+
+async def _run_rounds(monkeypatch, first, followups, *, message='giv mig lidt en status for dag', run_id='r-decl'):
+    """Drive (text, calls) rounds through the real loop, lifecycle gate and v2 relay."""
+    asked, executed = [], []
+    def execute(calls, **kw):
+        executed.extend(call['id'] for call in calls)
+        return [{'tool_name': call['function']['name'], 'tool_call_id': call['id'], 'status': 'completed',
+                 'arguments': {}, 'result_text': 'file contents', 'result': {'ok': True}} for call in calls]
+    monkeypatch.setattr('core.services.simple_tool_executor._execute_simple_tool_calls', execute)
+    def first_pass(**kw):
+        text, calls = first
+        yield VisibleModelDelta(text)
+        if calls:
+            yield VisibleModelToolCalls(calls)
+        yield VisibleModelStreamDone(VisibleModelResult(text, 10, 5, 0))
+    def followup(**kw):
+        if kw['round_index'] == 903:
+            yield FollowupDelta('Runtime delivery.')
+            yield FollowupDone('Runtime delivery.')
+            return
+        asked.append(kw)
+        text, calls = followups[min(len(asked), len(followups)) - 1]
+        yield FollowupDelta(text)
+        if calls:
+            yield FollowupToolCalls(calls)
+        yield FollowupDone(text)
+    monkeypatch.setattr(vr, 'stream_visible_model', first_pass)
+    monkeypatch.setattr(vf, 'stream_visible_followup', followup)
+    monkeypatch.setattr('core.services.visible_delivery_adapters.stream_openai_delivery', followup)
+    run_id = f'{run_id}-{uuid4().hex}'
+    run = vr.VisibleRun(run_id=run_id, session_id='s-' + run_id, lane='primary',
+                        provider='deepseek', model='visible-model', user_message=message)
+    frames = [parse(frame) async for frame in translate_to_v2(
+        vr._stream_visible_run(run), run_id=run.run_id, session_id=run.session_id)]
+    text = ''.join(data['delta']['text'] for kind, data in frames
+                   if kind == 'content_block_delta' and data['delta']['type'] == 'text_delta')
+    trace = vr.get_last_visible_execution_trace()
+    starts = [d for k, d in frames if k == 'system_event' and d['kind'] == 'final_answer_start']
+    _run_rounds.frames = [data for _, data in frames]
+    return text, executed, asked, trace, starts
+
+
+M = '[[jarvis:answer]]'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('opening', [
+    'Lad mig hive dagens log frem — jeg kigger i dagbogen.',   # 29/12, run a54a96df
+    'Her kommer din status.',                                  # markør uden løftesprog
+])
+async def test_a_proposed_call_wins_over_the_declaration(runtime, monkeypatch, opening):
+    text, executed, asked, trace, starts = await _run_rounds(
+        monkeypatch, (M + '\n' + opening, [_call('a', 'read_file', '{"path":"a"}')]), [
+            ('Lad mig se resten af dagens dagbog og side-opgaverne, så status bliver komplet.',
+             [_call('b', 'read_file', '{"path":"y"}')]),
+            (M + 'Dagen i dag: tre ting er landet.', []),
+        ])
+    assert executed == ['a', 'b'] and len(asked) == 2
+    assert trace.get('agentic_loop_terminated_reason') != 'answer-declared-tool-call'
+    assert text.count('Dagen i dag') == 1 and len(starts) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_declared_empty_promise_reaches_the_hollow_guard(runtime, monkeypatch):
+    monkeypatch.setattr('core.services.hollow_promise_guard.hollow_promise_guard_enabled', lambda: True)
+    text, executed, asked, trace, starts = await _run_rounds(
+        monkeypatch, ('', [_call('a', 'read_file', '{"path":"a"}')]), [
+            (M + 'Status er næsten klar. Nu henter jeg resten.', []),
+            ('', [_call('b', 'read_file', '{"path":"y"}')]),
+            ('Alt er læst: tre ting er landet.', []),
+        ])
+    assert executed == ['a', 'b'] and len(asked) == 3
+    assert 'tre ting er landet' in text and len(starts) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('answer', [
+    'Lad mig se. Svaret er tre.', 'Jeg har læst filen. Svaret er tre.', 'Lad mig forklare: svaret er tre.',
+])
+async def test_a_short_declared_answer_is_not_reopened(runtime, monkeypatch, answer):
+    monkeypatch.setattr('core.services.hollow_promise_guard.hollow_promise_guard_enabled', lambda: True)
+    text, executed, asked, trace, starts = await _run_rounds(
+        monkeypatch, ('', [_call('a', 'read_file', '{"path":"a"}')]), [(M + answer, [])])
+    assert executed == ['a'] and len(asked) == 1
+    assert text.count(answer) == 1 and len(starts) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_closing_call_after_the_answer_runs_without_another_answer_round(runtime, monkeypatch):
+    text, executed, asked, trace, starts = await _run_rounds(
+        monkeypatch, ('', [_call('a', 'read_file', '{"path":"a"}')]), [
+            (M + 'Svaret er tre.', [_call('s', 'suggest_next_task', '{"title":"x"}')]),
+            (M + 'Svaret er tre.', []),
+        ])
+    assert executed == ['a', 's'] and len(asked) == 1
+    assert text.count('Svaret er tre.') == 1 and 'Runtime delivery.' not in text and len(starts) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('second', [
+    (M + 'Svaret er tre.', [_call('c', 'read_file', '{"path":"z"}')]),      # samme svar igen
+    ('Jeg samler op.', [_call('c', 'read_file', '{"path":"y"}')]),          # samme kald igen
+])
+async def test_a_repeating_turn_is_still_stopped(runtime, monkeypatch, second):
+    """22/12: markør + kald, og derefter det samme igen og igen."""
+    text, executed, asked, trace, starts = await _run_rounds(
+        monkeypatch, ('', [_call('a', 'read_file', '{"path":"a"}')]), [
+            (M + 'Svaret er tre.', [_call('b', 'read_file', '{"path":"y"}')]), second,
+        ])
+    assert executed == ['a', 'b'] and len(asked) == 2
+    assert trace['agentic_loop_terminated_reason'] == 'answer-declared-tool-call'
+    assert len(starts) == 1

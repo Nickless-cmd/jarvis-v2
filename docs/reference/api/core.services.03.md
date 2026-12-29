@@ -137,15 +137,16 @@ _A conservative veto for answer markers attached to work announcements._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `declaration_intent` | `(text, *, final=…)` | Return work/answer/pending; only explicit work openings are vetoed. | [src](../../../core/services/answer_declaration.py#L26) |
-| class | `AnswerDeclarationStream` | `` | Validate before emitting a boundary, independently of delta chunking. | [src](../../../core/services/answer_declaration.py#L39) |
-| method | `AnswerDeclarationStream.__init__` | `(self)` | — | [src](../../../core/services/answer_declaration.py#L42) |
-| method | `AnswerDeclarationStream._resolve` | `(self, *, final=…)` | — | [src](../../../core/services/answer_declaration.py#L48) |
-| method | `AnswerDeclarationStream._consume` | `(self, parts)` | — | [src](../../../core/services/answer_declaration.py#L63) |
-| method | `AnswerDeclarationStream.feed` | `(self, text)` | Pass ordinary text through; inspect only the opening after a marker. | [src](../../../core/services/answer_declaration.py#L78) |
-| method | `AnswerDeclarationStream.flush` | `(self)` | Release an incomplete candidate at a round or stream boundary. | [src](../../../core/services/answer_declaration.py#L82) |
-| method | `AnswerDeclarationStream.reset_round` | `(self)` | Reset lexical line/fence state, retaining the accepted turn boundary. | [src](../../../core/services/answer_declaration.py#L86) |
-| function | `declares_answer` | `(text)` | True når teksten bærer en accepteret svardeklaration. | [src](../../../core/services/answer_declaration.py#L93) |
+| function | `_let_me_intent` | `(prefix, final)` | Judge a «lad mig/let me» opening; None when the text is something else. | [src](../../../core/services/answer_declaration.py#L44) |
+| function | `declaration_intent` | `(text, *, final=…)` | Return work/answer/pending; only explicit work openings are vetoed. | [src](../../../core/services/answer_declaration.py#L79) |
+| class | `AnswerDeclarationStream` | `` | Validate before emitting a boundary, independently of delta chunking. | [src](../../../core/services/answer_declaration.py#L95) |
+| method | `AnswerDeclarationStream.__init__` | `(self)` | — | [src](../../../core/services/answer_declaration.py#L98) |
+| method | `AnswerDeclarationStream._resolve` | `(self, *, final=…)` | — | [src](../../../core/services/answer_declaration.py#L104) |
+| method | `AnswerDeclarationStream._consume` | `(self, parts)` | — | [src](../../../core/services/answer_declaration.py#L119) |
+| method | `AnswerDeclarationStream.feed` | `(self, text)` | Pass ordinary text through; inspect only the opening after a marker. | [src](../../../core/services/answer_declaration.py#L134) |
+| method | `AnswerDeclarationStream.flush` | `(self)` | Release an incomplete candidate at a round or stream boundary. | [src](../../../core/services/answer_declaration.py#L138) |
+| method | `AnswerDeclarationStream.reset_round` | `(self)` | Reset lexical line/fence state, retaining the accepted turn boundary. | [src](../../../core/services/answer_declaration.py#L142) |
+| function | `declares_answer` | `(text)` | True når teksten bærer en accepteret svardeklaration. | [src](../../../core/services/answer_declaration.py#L149) |
 
 ## `core/services/anthropic_identity.py`
 _Build Jarvis identity prefix from a workspace directory._

@@ -28,6 +28,7 @@ from typing import AsyncIterator
 from uuid import uuid4
 
 from core.services import visible_text_scrub as _vts
+from core.services import visible_answer_boundary as _svargraense
 from core.services.visible_answer_boundary import declares_answer_safe as _erklarer_svar
 from core.services.orb_phase import set_phase as _set_orb_phase
 from core.services.visible_run_round_separator import round_separator_event
@@ -2647,13 +2648,15 @@ async def _stream_visible_run(
                         _agentic_top_p = None
                 except Exception:
                     _agentic_temp, _agentic_top_p = 0.3, 0.9
-                # ── Svargrænse-vagt (22/12-2026) ─────────────────────────────
-                # Målt 22/12: markøren blev skrevet i runde 1, og løkken
-                # fortsatte med værktøjskald og tre identiske svarblokke i
-                # hovedfolden. Markøren ER slutningen på turen: erklæret →
-                # ingen flere kald og ingen flere runder. First-pass' egen
-                # tekst tæller også — grænsen kan være sat dér.
+                # ── Svargrænse (22/12, omlagt 29/12-2026) ────────────────────
+                # Markøren placerer folden; den bestemmer ikke at turen er
+                # slut. Foreslår modellen kald, vinder kaldet — kun en påviselig
+                # gentagelse afvises. Se visible_answer_boundary.
                 _svar_erklæret = _erklarer_svar(_fp_text.text)
+                _svar_huskede = _svargraense.DeclaredAnswers(
+                    _fp_text.text, _collected_native_tool_calls)
+                if _svar_erklæret and _collected_native_tool_calls:
+                    _tur_hale.tilfoej_naeste(_svargraense.NO_REPEAT_NOTE)
                 from core.services import visible_run_steers as _steering
                 _pending_ask = _steering.pending_question(run, simple_results)
                 _expired_ask = ""
@@ -4188,12 +4191,13 @@ async def _stream_visible_run(
                     # er slutningen på turen, ikke en deklaration løkken kan
                     # fortsætte forbi. Uden dette kørte kaldet og svaret igen —
                     # tre identiske svarblokke i hovedfolden (målt 22/12).
+                    _runde_tekst = "".join(_a_parts)
                     if not _svar_erklæret and _a_parts:
-                        _svar_erklæret = _erklarer_svar("".join(_a_parts))
-                    if _svar_erklæret and _a_tool_calls:
+                        _svar_erklæret = _erklarer_svar(_runde_tekst)
+                    if _svar_huskede.repeats(_runde_tekst, _a_tool_calls):
                         logger.warning(
                             "answer-declared-tool-call run_id=%s round=%d afvist=%d "
-                            "— svargrænsen er sat; kaldene udføres ikke",
+                            "— runden gentager et allerede vist svar; kaldene udføres ikke",
                             run.run_id, _agentic_round + 1, len(_a_tool_calls),
                         )
                         _update_visible_execution_trace(run, {
@@ -4204,12 +4208,17 @@ async def _stream_visible_run(
                         _a_tool_calls = []
                         _agentic_loop_exit_reason = "answer-declared-tool-call"
                         break
+                    _slut_efter_kald = _svargraense.closes_the_turn(_runde_tekst, _a_tool_calls)
+                    if _a_tool_calls and _svar_erklæret and not _slut_efter_kald:
+                        _tur_hale.tilfoej_naeste(_svargraense.NO_REPEAT_NOTE)
+                    _svar_huskede.note(_runde_tekst, _a_tool_calls)
                     if not _a_tool_calls:
-                        if _svar_erklæret:
-                            # Svaret er erklæret — turen slutter her. Ingen
-                            # fortsættende gates (suggest-standing, hollow-
-                            # promise, render-correction) må genåbne den og
-                            # skrive svaret igen.
+                        if _svar_erklæret and not _svargraense.ends_on_promise(_runde_tekst):
+                            # Svaret er erklæret og lover intet mere — turen
+                            # slutter her. Ingen fortsættende gates (suggest-
+                            # standing, hollow-promise, render-correction) må
+                            # genåbne den og skrive svaret igen. Et erklæret
+                            # tomt løfte går derimod videre til værnet.
                             break
                         # Tvungen synthese-pause: tools var fjernet, så manglende
                         # tool-kald betyder "Jarvis opsummerede" — IKKE "færdig". Løft
@@ -5397,6 +5406,10 @@ async def _stream_visible_run(
                         len(_a_tool_calls), len(_a_resolved), _round_total_ms,
                     )
                     _prev_round_end_t = _round_end_t
+                    # Svaret var givet og kaldene kun afsluttende: udført, og
+                    # ingen ny modelrunde der kunne skrive svaret igen.
+                    if _slut_efter_kald:
+                        break
 
                     # ── Mid-flight steer ────────────────────────────────────
                     # Pick up any user messages that landed via

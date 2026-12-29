@@ -32,6 +32,17 @@ export function pickArea(host: HTMLElement, signal?: AbortSignal): Promise<Area 
     layer.focus({ preventScroll: true })
     let start: { x: number; y: number; id: number; bounds: DOMRect; stale: boolean } | null = null
     let selection: Area | null = null
+    // Keep the shield until every contact in a pinch has ended. Either
+    // finger can lift first and the primary pointer can disappear early.
+    const interrupted = new Set<number>()
+    function endContact(e: PointerEvent) {
+      if (!interrupted.delete(e.pointerId)) return false
+      if (!interrupted.size) {
+        hint.textContent = 'Træk et felt eller tryk på et punkt'
+        help.textContent = 'Du kan også bruge piletasterne'
+      }
+      return true
+    }
     function cancel() { finish(null) }
     function paint(area: Area) {
       const { x, y, w, h } = area
@@ -49,7 +60,7 @@ export function pickArea(host: HTMLElement, signal?: AbortSignal): Promise<Area 
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); return }
       if (document.activeElement !== layer || e.isComposing || e.ctrlKey || e.metaKey) return
       if (e.key === 'Tab') { cancel(); return }
-      if (start) return
+      if (start || interrupted.size) return
       if (e.key === 'Enter') {
         e.preventDefault()
         e.stopPropagation()
@@ -98,8 +109,8 @@ export function pickArea(host: HTMLElement, signal?: AbortSignal): Promise<Area 
       if (start.stale || r.width !== b.width || r.height !== b.height || r.left !== b.left || r.top !== b.top) {
         start.stale = true
         box.style.display = 'none'
-        tip.textContent = 'Panelet flyttede sig. Slip og markér igen.'
-        layer.append(tip)
+        hint.textContent = 'Panelet flyttede sig. Slip og markér igen.'
+        help.textContent = status.textContent = ''
         return null
       }
       const width = Math.round(r.width), height = Math.round(r.height)
@@ -113,23 +124,38 @@ export function pickArea(host: HTMLElement, signal?: AbortSignal): Promise<Area 
       const h = small ? Math.min(height, y + 12) - top : Math.max(1, Math.abs(y - start.y))
       const area = { x: left, y: top, w, h, width, height }
       paint(area)
+      const nearTop = y < height / 2
+      tip.style.top = nearTop ? 'auto' : '10px'
+      tip.style.bottom = nearTop ? '10px' : 'auto'
+      status.textContent = `${w} × ${h} px`
       return area
     }
     layer.onpointerdown = e => {
-      if (!e.isPrimary || e.button !== 0 || start) return
+      if (e.button !== 0 || e.pointerId === start?.id) return
       e.preventDefault()
+      try { layer.setPointerCapture(e.pointerId) } catch { cancel(); return }
+      selection = null
+      if (start || interrupted.size || !e.isPrimary) {
+        if (start) interrupted.add(start.id)
+        interrupted.add(e.pointerId)
+        start = null
+        box.style.display = 'none'
+        hint.textContent = 'Slip og markér med én finger'
+        help.textContent = status.textContent = ''
+        return
+      }
       const r = layer.getBoundingClientRect()
       start = { x: Math.round(e.clientX-r.left), y: Math.round(e.clientY-r.top), id: e.pointerId, bounds: r, stale: false }
-      selection = null
-      tip.remove()
-      try { layer.setPointerCapture(e.pointerId) } catch { cancel(); return }
+      hint.textContent = help.textContent = ''
       draw(e)
     }
     layer.onpointermove = draw
     layer.onpointerup = e => {
+      if (endContact(e)) { e.preventDefault(); return }
       if (start?.id === e.pointerId) { e.preventDefault(); finish(draw(e)) }
     }
     layer.onlostpointercapture = layer.onpointercancel = e => {
+      if (endContact(e)) return
       if (start?.id === e.pointerId) cancel()
     }
     layer.oncontextmenu = e => e.preventDefault()

@@ -122,3 +122,31 @@ it.each(['resize', 'move', 'return', 'capture', 'uncaptured'])('cancels a pointe
   expect(host.childElementCount).toBe(0)
   expect(await result).toBeNull()
 })
+
+it.each(['first', 'second', 'cancel', 'lost'])('drops the entire multi-touch gesture (%s) and lets me draw again', async release => {
+  const { host, layer, result, key } = begin()
+  layer.setPointerCapture = vi.fn()
+  function pointer(type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel' | 'lostpointercapture', id: number, x: number) {
+    const event = Object.assign(new MouseEvent(type, { clientX: x, clientY: 70, button: 0, cancelable: true }),
+      { pointerId: id, isPrimary: id !== 2, pointerType: 'touch' })
+    layer[`on${type}`]!(event as PointerEvent)
+  }
+  pointer('pointerdown', 1, 66)
+  pointer('pointermove', 1, 82)
+  pointer('pointerdown', 2, 112)
+  expect(layer.textContent).toContain('én finger')
+  const first = release === 'first' ? 1 : 2
+  pointer(release === 'cancel' ? 'pointercancel' : release === 'lost' ? 'lostpointercapture' : 'pointerup', first, 112)
+  key('ArrowRight')
+  key('Enter')
+  expect(host.firstElementChild).toBe(layer)
+  pointer('pointerup', 3 - first, 145)
+  expect(host.firstElementChild).toBe(layer)
+  expect(layer.textContent).toContain('Træk et felt')
+  pointer('pointerdown', 3, 80)
+  pointer('pointermove', 3, 152)
+  expect(layer.querySelector('[role=status]')?.textContent).toContain('72 × 1 px')
+  pointer('pointerup', 3, 152)
+  expect(await result).toEqual({ x: 35, y: 20, w: 72, h: 1, width: 200, height: 100 })
+  expect(host.childElementCount).toBe(0)
+})

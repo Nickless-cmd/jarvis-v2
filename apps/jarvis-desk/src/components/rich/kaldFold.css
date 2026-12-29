@@ -1,0 +1,59 @@
+.raekkevisning .rv-arbejdsdetaljer:has(.rv-kald) {
+  margin: 10px 0 22px 6px;
+  padding: 0 0 0 16px;
+  border-left: 1px solid var(--line, #383539);
+  min-width: 0;
+}
+.raekkevisning .rv-arbejdsdetaljer:has(.rv-kald) > .rv-arbejdsmeta {
+  font-size: 12px; margin: 0 0 8px 8px; align-self: flex-start;
+}
+.raekkevisning .rv-r.rv-kald {
+  display: block; height: auto; overflow: visible; min-width: 0;
+}
+.rv-kald > button {
+  -webkit-tap-highlight-color: transparent;
+  width: 100%; box-sizing: border-box; display: flex; align-items: center;
+  gap: 9px; min-height: 36px; border: 0; border-radius: var(--radius-md); padding: 6px 8px;
+  font: inherit; font-size: 13px; color: var(--fg-2); background: transparent;
+  text-align: left; cursor: pointer;
+}
+.rv-kald > button:is(:hover,[aria-expanded=true]) { background: var(--bg-3); color: var(--fg-1); }
+.rv-kald > button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rv-kald > button > svg { flex: none; }
+.rv-kald > button > svg:first-child { color: var(--accent-text); }
+.rv-kald > button .rv-sumT { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv-kald-meta {
+  display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto;
+  font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums;
+}
+.rv-kald-meta svg { color: var(--ok); }
+.rv-kald[data-fejl] .rv-kald-meta { color: var(--error-fg); }
+.rv-kald-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.rv-kald-pil { color: var(--fg-3); }
+.rv-kald [aria-expanded=true] .rv-kald-pil { transform: rotate(90deg); }
+.rv-kald-indhold { margin: 6px 0 9px 5px; }
+.rv-kald-mangler { font-size: 12px; padding: 6px 8px; color: var(--fg-3); }
+.raekkevisning .rv-kald .rv-kald-indhold .rv-kommando {
+  border-radius: var(--radius-md); overflow: hidden; background: var(--bg-1); border: 1px solid var(--line); padding: 0;
+}
+.raekkevisning .rv-kald .rv-kald-indhold .rv-kommando > :is(.rv-kh,.rv-kommando-ud) {
+  max-height: 215px; font: 12.5px/1.6 ui-monospace, monospace; padding: 10px 13px;
+  border: none; border-radius: 0; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.raekkevisning .rv-kald .rv-kald-indhold .rv-kommando > .rv-kommando-ud { border-top: 1px solid var(--line); }
+.raekkevisning .rv-kald .rv-kommando > span { display: inline-block; padding: 0 0 10px 13px; font-size: 11.5px; }
+:root[data-theme='dark'] .rv-kald > button { color: #bebbb5; }
+:root[data-theme='dark'] .rv-kald > button.rv-program { color: #aea8b6; }
+:root[data-theme='dark'] .rv-kald > button:hover { background: #1d1c1e; color: white; }
+:root[data-theme='dark'] .rv-kald > button[aria-expanded=true] { color: #e0dfe1; background: #1e1d20; }
+:root[data-theme='dark'] .rv-kald > button > svg:first-child { color: #a893ca; }
+:root[data-theme='dark'] .raekkevisning .rv-arbejdsdetaljer:has(.rv-kald) { border-color: #383539; }
+:root[data-theme='dark'] .raekkevisning .rv-kald .rv-kald-indhold .rv-kommando { background: #1c1c1c; }
+:root[data-theme='dark'] .raekkevisning .rv-kald .rv-kald-indhold .rv-kommando > .rv-kh { background: #181818; }
+@media (max-width: 620px) {
+  .raekkevisning .rv-arbejdsdetaljer:has(.rv-kald) { margin-left: 3px; padding-left: 6px; }
+  .rv-kald > button { gap: 6px; font-size: 12.5px; }
+  .rv-kald-meta { font-size: 10px; gap: 5px; }
+}
+@media (max-width: 480px) { .rv-kald > button > svg:first-child { display: none; } }
+.rv-kald-tool { color: var(--fg-3); font-size: 12px; }

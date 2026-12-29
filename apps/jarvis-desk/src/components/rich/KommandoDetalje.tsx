@@ -31,7 +31,7 @@ function udlaes(raw: string | undefined) {
   if (objekt(value) && Array.isArray(value.inspected)) {
     for (const item of value.inspected) {
       if (['string', 'number', 'boolean'].includes(typeof item)) lines.push(String(item))
-      else lines.push('Struktureret værdi udeladt')
+      else if (!lines.includes('Struktureret værdi udeladt')) lines.push('Struktureret værdi udeladt')
     }
   }
   if (fejl && !lines.includes(fejl)) lines.push(fejl)
@@ -57,6 +57,14 @@ const FarvetKommando = memo(function FarvetKommando({ code }: { code: string }) 
       <span key={j} style={part.htmlStyle as CSSProperties}>{part.content}</span>)}</span>)}</>
 })
 
+export function kommandoUdfald(b: Kald, streaming: boolean) {
+  const aktiv = streaming && !b.roundComplete && !b.anomali && b.result == null && (b.status ?? 'running') === 'running'
+  const { ud, exit, fejl, afkortet } = udlaes(b.result)
+  const failed = b.status === 'error' || !!fejl || (exit != null && exit !== 0)
+  const status = failed ? 'Fejl' : aktiv ? 'Kører' : b.anomali === 'uden-resultat' || b.result == null ? 'Ukendt udfald' : ''
+  return { aktiv, failed, status, exit, afkortet, ud }
+}
+
 export function KommandoDetalje({ b, streaming }: { b: Kald; streaming: boolean }) {
   const script = b.name === 'run_code' || b.name === 'operator_run_code'
   const partial = !script && streaming && !b.result && !Object.keys(b.input).length
@@ -66,11 +74,8 @@ export function KommandoDetalje({ b, streaming }: { b: Kald; streaming: boolean 
     try { preview = tekst(JSON.parse(partial)) } catch { preview = '' }
   }
   const command = script ? tekst(b.input.code) : tekst(b.input.command) || tekst(b.input.cmd) || preview
-  const aktiv = streaming && !b.roundComplete && !b.anomali && b.result == null && (b.status ?? 'running') === 'running'
-  const { ud, exit, fejl, afkortet } = udlaes(b.result)
+  const { aktiv, failed, status, exit, afkortet, ud } = kommandoUdfald(b, streaming)
   const output = aktiv ? b.liveOutput ?? '' : ud
-  const failed = b.status === 'error' || !!fejl || (exit != null && exit !== 0)
-  const status = failed ? 'Fejl' : aktiv ? 'Kører' : b.anomali === 'uden-resultat' || b.result == null ? 'Ukendt udfald' : ''
   return <TerminalVisning {...{command, output, aktiv, failed, status, exit}} name={b.name}
     liveCut={b.liveOutputTruncated} cut={b.resultAfkortet || afkortet} />
 }
@@ -78,25 +83,29 @@ export function KommandoDetalje({ b, streaming }: { b: Kald; streaming: boolean 
 export function UnderkaldDetalje({ child, active }: { child: PtcChild; active: boolean }) {
   if (!child.commandPreview) return null
   return <TerminalVisning command={child.commandPreview} output={child.outputPreview ?? ''} aktiv={active}
-    failed={child.status === 'error'} name={child.tool} cut={child.previewTruncated} exit={child.exitCode} />
+    failed={child.status === 'error' || (child.exitCode != null && child.exitCode !== 0)}
+    emptyLabel={child.outputPreview === undefined ? 'Resultatet er ikke tilgængeligt' : 'Tomt resultat'}
+    name={child.tool} cut={child.previewTruncated} exit={child.exitCode} />
 }
 
-function TerminalVisning({ name, command, output, aktiv, failed, status, exit, liveCut, cut }: {
+function TerminalVisning({ name, command, output, aktiv, failed, status, exit, liveCut, cut, emptyLabel }: {
   name: string; command: string; output: string; aktiv: boolean; failed: boolean; status?: string
-  exit?: number; liveCut?: boolean; cut?: boolean
+  exit?: number; liveCut?: boolean; cut?: boolean; emptyLabel?: string
 }) {
   const p = politikFor(name)
   const u = behold(visKommando(output), p)
   return <div className="rv-term rv-kommando" data-exit={exit} data-fejl={failed || undefined}>
     <div className="rv-kh chat-shiki">{command ? <FarvetKommando code={visKommando(command)} /> : (aktiv ? 'Klargør kommando…' : 'Ingen synlig kommando')}</div>
     <div className="rv-kommando-ud">
-      <pre>{u.hoved || (aktiv ? 'Kører stadig · intet output endnu' : 'Intet synligt resultat')}</pre>
+      <pre>{u.hoved || (aktiv ? 'Kører stadig · intet output endnu' : emptyLabel ?? 'Intet synligt resultat')}</pre>
       {u.klippet && <div>{klausul(u, p)}</div>}
       {u.hale && <pre>{u.hale}</pre>}
       {liveCut && <div>live output afkortet</div>}
       {cut && <div>Resultat afkortet</div>}
     </div>
     {status && <span>{status}</span>}
-    {exit != null && <span className="rv-exit">exit code {exit}</span>}
+    <span className="rv-kald-foot">{name === 'bash' ? 'Bash' : name}
+      {exit != null && <> · <span className="rv-exit">exit code {exit}</span></>}
+    </span>
   </div>
 }

@@ -15,10 +15,10 @@ import { SKILL_VAERKTOEJER } from '../../lib/skillLinje'
 import { laesTitelVariant } from '../../lib/titelVariant'
 import { lookupTool } from '../../lib/toolRegistry'
 import { describeTool, egenBeskrivelse as toolDescription, erInterntVaerktoejsnavn, subjectFromInput, summarizeRound, summerDiff } from '../../lib/toolRound'
-import { arbejdsTrin, ptcTrinTekst, trinMeta } from '../../lib/rundeTrin'
+import { arbejdsTrin, trinMeta } from '../../lib/rundeTrin'
 import { isMeaningfulStatus } from '../../lib/chatFlowModel'
 import { diffFraResultat, diffStat } from '../../lib/diffStat'
-import { KommandoDetalje, UnderkaldDetalje, visKommando } from './KommandoDetalje'
+import { TerminalKald } from './KaldFold'
 import { postFor, kropFor } from './raekkeKroppe'
 import { erUnderagent } from '../../lib/agentKald'
 import { BlocksRenderer, etiketterFraBlokke, resumeerFraBlokke } from './BlocksRenderer'
@@ -99,7 +99,7 @@ const Syntese = memo(function Syntese({ tekst, streaming, hale, blokId, ackTurn,
 })
 
 function Raekke({
-  Ikon, slags, sum, krop, direkte, koerer, fejl, tanke, mrkat, kind,
+  Ikon, slags, sum, krop, koerer, fejl, tanke, mrkat, kind,
 }: {
   Ikon: LucideIcon
   /** Kort etiket foer sammenfatningen. Udelades naar raekken ER sit eget
@@ -108,7 +108,6 @@ function Raekke({
   slags?: string
   sum: React.ReactNode
   krop?: React.ReactNode
-  direkte?: React.ReactNode
   koerer?: boolean
   fejl?: boolean
   tanke?: boolean
@@ -166,7 +165,6 @@ function Raekke({
         {mrkat && <span className="rv-mrkat">{mrkat}</span>}
         {foldbar && <span className="rv-chev" aria-hidden="true"><FoldPil aaben={aaben} /><FoldPil aaben={aaben} className="rv-ikon-glimt" /></span>}
       </div>
-      {direkte}
       {foldbar && aaben && <div className="rv-krop">{krop}</div>}
     </div>
   )
@@ -222,7 +220,9 @@ function Element({ e, streaming, hale, config, beskedId }: {
       return <BlocksRenderer blocks={[b]} density="compact" streaming={streaming} config={config} />
     }
     const { etiket, familie } = postFor(b.name)
-    const direkte = familie === 'terminal' || b.name === 'run_code' || b.name === 'operator_run_code'
+    if (familie === 'terminal' || b.name === 'run_code' || b.name === 'operator_run_code' || b.ptcChildren?.length) {
+      return <TerminalKald b={b} streaming={streaming} />
+    }
     const meta = lookupTool(b.name)
     const fejl = b.status === 'error'
     // `input` er TOMT mens argumenterne stroemmer ind — de ligger i
@@ -230,8 +230,7 @@ function Element({ e, streaming, hale, config, beskedId }: {
     // `summarize`, staar raekken tom netop mens den er mest interessant, og
     // fyldes foerst naar hele svaret er faerdigt (Bjoern 23/9-2026).
     // `subjectFromInput` er bobblevisningens egen loesning paa praecis det.
-    const ptcLabel = b.name === 'run_code' ? toolDescription(b.name, b.input, b.partialJson) : ''
-    const emne = ptcLabel || subjectFromInput(b.input, b.partialJson) || meta.summarize(b.input, b.result)
+    const emne = subjectFromInput(b.input, b.partialJson) || meta.summarize(b.input, b.result)
     // `+N −M` paa redigerende vaerktoejer. Serverens maalte tal foerst, ellers
     // regnet ud af kaldets argumenter — samme raekkefoelge som bobblevisningen
     // (toolRound.ts:402). Uden den stod `.rv-diffstat` som en DOED klasse:
@@ -239,42 +238,21 @@ function Element({ e, streaming, hale, config, beskedId }: {
     const ds = diffFraResultat(b.result) ?? diffStat(b.name, b.input)
     const sum = ds ? <>{emne} <DiffStat add={ds.add} del={ds.del} /></> : emne
     return (
-      <>
-        <Raekke
-          Ikon={meta.Icon} slags={etiket}
-          sum={direkte ? visKommando(ptcLabel || (familie === 'terminal' && !b.input.command && streaming
-            ? subjectFromInput({}, b.partialJson).split(/\s+/)[0] ?? '' : '')) : sum}
-          koerer={streaming && b.status === 'running'}
-          fejl={fejl}
-          direkte={direkte ? <KommandoDetalje b={b} streaming={streaming} /> : null}
-          krop={direkte ? null : kropFor(b.name, b.input, b.result, fejl, config,
-            {
-              partialJson: b.partialJson,
-              running: streaming && b.result == null && (b.status ?? 'running') === 'running',
-              output: b.liveOutput,
-              truncated: b.liveOutputTruncated,
-            },
-            { beskedId, toolUseId: b.id })}
-          kind={postFor(b.name).familie}
-          mrkat={erUnderagent(b.name) ? 'subagent' : undefined}
-        />
-        {b.ptcChildren && (
-          <div role="group" aria-label="Underkald" style={{ paddingInlineStart: 16 }}>
-            {b.ptcChildren.map(child => {
-              const active = streaming && b.status === 'running' && !b.roundComplete && child.status === 'running'
-              const status = active ? 'Kører' : child.status === 'done' ? 'Færdig'
-                : child.status !== 'error' ? 'Ukendt udfald'
-                : child.failureReason === 'denied' ? 'Afvist'
-                : child.failureReason === 'cancelled' ? 'Afbrudt' : 'Fejl'
-              return <Raekke key={child.id} Ikon={lookupTool(child.tool).Icon}
-                sum={ptcTrinTekst(child)}
-                direkte={child.commandPreview ? <UnderkaldDetalje child={child} active={active} /> : null}
-                koerer={active} fejl={child.status === 'error' && !child.failureReason}
-                mrkat={child.durationMs == null ? status : status + ' · ' + child.durationMs + ' ms'} />
-            })}
-          </div>
-        )}
-      </>
+      <Raekke
+        Ikon={meta.Icon} slags={etiket} sum={sum}
+        koerer={streaming && b.status === 'running'}
+        fejl={fejl}
+        krop={kropFor(b.name, b.input, b.result, fejl, config,
+          {
+            partialJson: b.partialJson,
+            running: streaming && b.result == null && (b.status ?? 'running') === 'running',
+            output: b.liveOutput,
+            truncated: b.liveOutputTruncated,
+          },
+          { beskedId, toolUseId: b.id })}
+        kind={postFor(b.name).familie}
+        mrkat={erUnderagent(b.name) ? 'subagent' : undefined}
+      />
     )
   }
   // Alt andet — `image`, `file`, `tool_use_summary` og hvad der maatte komme

@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react'
 import { it, expect } from 'vitest'
-import { KommandoDetalje } from './KommandoDetalje'
+import { KommandoDetalje, UnderkaldDetalje } from './KommandoDetalje'
 
 const base = { type: 'tool_use' as const, id: 'tool', name: 'run_code', input: { code: 'inspect(42)', private: 'IKKE-VIS' } }
 
@@ -38,4 +38,14 @@ it('farver kun den maskerede tekst og bevarer indryk og linjeskift', () => {
   expect(field.textContent).toBe('echo "hej"\n  TOKEN=[skjult]\n  exit 0')
   expect(field.innerHTML).not.toContain('IKKE-VIS')
   expect(field.querySelectorAll('span[style]').length).toBeGreaterThan(1)
+})
+
+it('skelner mellem tomt, manglende og ventende resultat', () => {
+  const child = { id: 'one', seq: 1, tool: 'bash', detail: 'Bash', status: 'done' as const, commandPreview: 'pwd' }
+  const {container, rerender} = render(<UnderkaldDetalje child={child} active={false} />)
+  expect(container).toHaveTextContent('Resultatet er ikke tilgængeligt')
+  rerender(<UnderkaldDetalje child={{ ...child, outputPreview: '' }} active={false} />)
+  expect(container).toHaveTextContent('Tomt resultat')
+  rerender(<UnderkaldDetalje child={{ ...child, status: 'running' }} active />)
+  expect(container).toHaveTextContent('Kører stadig')
 })

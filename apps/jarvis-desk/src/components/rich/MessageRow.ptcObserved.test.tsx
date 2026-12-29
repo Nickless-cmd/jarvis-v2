@@ -276,6 +276,12 @@ it.each(['chat', 'code'] as const)('%s keeps bounded previews in their own rows 
     workingStep="Samler data" workingStepRunde={key} />
   const live = render(view())
   fireEvent.click(live.container.querySelector('.rv-arbejdsknap')!)
+  const first = live.container.querySelector('[aria-label="Underkald"] button')!
+  const program = live.container.querySelector('button.rv-program')!
+  expect(first).toHaveAttribute('aria-expanded', 'false')
+  expect(program).toHaveAttribute('aria-expanded', 'false')
+  expect(live.container.querySelector('.rv-kommando')).toBeNull()
+  fireEvent.click(first)
   expect(live.container).toHaveTextContent('git status')
   expect(live.container).not.toHaveTextContent('Rent')
   for (const c of [...children].reverse().concat(children)) push(c)
@@ -283,6 +289,17 @@ it.each(['chat', 'code'] as const)('%s keeps bounded previews in their own rows 
   const check = (container: HTMLElement) => {
     const rows = container.querySelectorAll('[aria-label="Underkald"] .rv-r')
     expect(rows).toHaveLength(2)
+    const one = rows[0]!.querySelector('button')!
+    const two = rows[1]!.querySelector('button')!
+    expect(two).toHaveAttribute('aria-expanded', 'false')
+    expect(container.querySelector('button.rv-program')).toHaveAttribute('aria-expanded', 'false')
+    if (container === live.container) expect(one).toHaveAttribute('aria-expanded', 'true')
+    else {
+      expect(one).toHaveAttribute('aria-expanded', 'false')
+      fireEvent.click(one)
+    }
+    expect(rows[1]!.querySelector('.rv-kommando')).toBeNull()
+    fireEvent.click(two)
     expect(rows[0]).toHaveTextContent(/git status.*Rent.*exit code 0/)
     expect(rows[1]).toHaveTextContent(/git log.*Fejltekst.*exit code 1/)
     expect(container).not.toHaveTextContent('PRIVATE')

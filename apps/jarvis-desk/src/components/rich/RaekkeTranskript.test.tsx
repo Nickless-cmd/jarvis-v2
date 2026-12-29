@@ -635,7 +635,9 @@ describe('RaekkeTranskript', () => {
     }]
     const { container } = render(<FoldScenarie blocks={med} streaming />)
     fireEvent.click(container.querySelector('.rv-arbejdsknap')!)
-    expect(container.querySelector('.rv-r[data-kind="terminal"]')).not.toHaveAttribute('data-foldbar')
+    const button = container.querySelector('.rv-r[data-kind="terminal"] button')!
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(button)
     expect(container.querySelector('.rv-term .rv-kh')?.textContent).toContain('sleep 5')
     expect(container.querySelector('.rv-term pre')?.textContent).toContain('Kører stadig · intet output endnu')
   })
@@ -648,7 +650,9 @@ describe('RaekkeTranskript', () => {
     }]
     const { container } = render(<FoldScenarie blocks={med} streaming />)
     fireEvent.click(container.querySelector('.rv-arbejdsknap')!)
-    expect(container.querySelector('.rv-r[data-kind="terminal"]')).not.toHaveAttribute('data-foldbar')
+    const button = container.querySelector('.rv-r[data-kind="terminal"] button')!
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(button)
     expect(container.querySelector('.rv-term pre')?.textContent).toContain('trin 2')
     expect(container.querySelector('.rv-term pre')?.textContent).not.toContain('Kører…')
   })
@@ -661,7 +665,9 @@ describe('RaekkeTranskript', () => {
     }]
     const { container } = render(<FoldScenarie blocks={med} streaming />)
     fireEvent.click(container.querySelector('.rv-arbejdsknap')!)
-    expect(container.querySelector('.rv-r[data-kind="terminal"]')).not.toHaveAttribute('data-foldbar')
+    const button = container.querySelector('.rv-r[data-kind="terminal"] button')!
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(button)
     expect(container.textContent).toContain('live output afkortet')
   })
 
@@ -849,11 +855,14 @@ describe('RaekkeTranskript', () => {
     expect(screen.getByText('Bash')).toBeInTheDocument()
   })
 
-  it('viser Bash direkte uden en ekstra fold og bevarer markering ved klik', () => {
+  it('viser Bash ved eget klik og bevarer markering ved klik i output', () => {
     const { container } = render(<FoldScenarie blocks={TUR} streaming />)
     const row = container.querySelector('.rv-r[data-kind="terminal"]')!
-    expect(row.querySelector('.rv-chev')).toBeNull()
-    expect(row).not.toHaveAttribute('role', 'button')
+    const button = row.querySelector('button')!
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    expect(row.querySelector('pre')).toBeNull()
+    fireEvent.click(button)
+    expect(button).toHaveAttribute('aria-expanded', 'true')
     expect(row.querySelector('.rv-kh')).toHaveTextContent('curl -s /v1/models')
     expect(row.querySelector('pre')).toHaveTextContent('http=200 bytes=96185')
     fireEvent.click(row.querySelector('pre')!)
@@ -876,9 +885,8 @@ describe('RaekkeTranskript', () => {
     // i hans eget forlaeg — saa koden staar altid, og det er KUN farven der
     // er forbeholdt ikke-nul.
     const { container } = render(<FoldScenarie blocks={TUR} streaming />)
-    const raekke = [...container.querySelectorAll('.rv-r')]
-      .find((r) => r.querySelector('.rv-slags')?.textContent === 'Bash')!
-    fireEvent.click(raekke)
+    const raekke = container.querySelector('.rv-r[data-kind="terminal"]')!
+    fireEvent.click(raekke.querySelector('button')!)
     const term = raekke.querySelector('.rv-term')!
     expect(term.getAttribute('data-exit')).toBe('0')
     expect(term.querySelector('.rv-exit')?.textContent).toBe('exit code 0')
@@ -892,7 +900,7 @@ describe('RaekkeTranskript', () => {
     ]
     const { container } = render(<FoldScenarie blocks={fejlTur} streaming />)
     const raekke = container.querySelector('.rv-r')!
-    fireEvent.click(raekke)
+    fireEvent.click(raekke.querySelector('button')!)
     const term = raekke.querySelector('.rv-term')!
     expect(term.getAttribute('data-exit')).toBe('1')
     expect(term.querySelector('.rv-exit')?.textContent).toBe('exit code 1')

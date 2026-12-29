@@ -162,6 +162,38 @@ export interface CentralNerveDetail {
 export async function getCentralNerve(config: ApiConfig, nerve: string): Promise<CentralNerveDetail> {
   return apiFetch<CentralNerveDetail>(config, `/central/nerve/${encodeURIComponent(nerve)}`)
 }
+// ─── Continuity-v1 — kontinuitet mellem samtaler (owner-view, read-only) ─────
+export interface KontinuitetKilde {
+  source: string; last_good: string | null; age_s: number | null; enabled: boolean
+}
+export interface KontinuitetJob {
+  last_tick_at: string; age_s: number; interval_s: number; stale: boolean; status: string
+  added: number; error: string | null; ticks: number; pending: number; lost: number
+  degraded: boolean; last_bus_id: number
+}
+export interface KontinuitetLevering {
+  measured?: false; pending?: number; lost?: number; degraded?: boolean; stale?: boolean
+}
+export interface KontinuitetFlade {
+  status: string               // ok | empty | refresh_pending | not_started | unavailable
+  reason?: string
+  revision?: number | null
+  age_s?: number | null
+  sources?: KontinuitetKilde[]
+  coverage?: { gaps: number; open: number }
+  obligations?: { ref: string; execution: string | null; review: string | null }[]
+  omitted?: { optional_groups: number }
+  pending_delivery?: KontinuitetLevering
+  runtime?: KontinuitetJob | { measured: false }
+  sections?: { handoff: { on: boolean; reason: string } }
+  local_response?: { available: boolean; reason: string }
+  time?: { n: number; measured: boolean; largest?: string | null }
+  ts?: string
+}
+export async function getKontinuitet(config: ApiConfig): Promise<KontinuitetFlade> {
+  return apiFetch<KontinuitetFlade>(config, '/central/continuity-v1')
+}
+
 export async function toggleCentralNerve(config: ApiConfig, nerve: string, enabled: boolean): Promise<unknown> {
   return apiFetch(config, `/central/nerve/${encodeURIComponent(nerve)}/toggle?enabled=${enabled}`, { method: 'POST' })
 }

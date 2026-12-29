@@ -80,6 +80,10 @@ def _ensure_tables(conn: sqlite3.Connection) -> None:
     # (≥ 0,60) uden at den nye instruktion nogensinde nåede prompten.
     # Tidsstemplet er grænsen: kun domme EFTER revisionen tæller.
     _add_column_if_missing(conn, "behavioral_decisions", "directive_revised_at", "TEXT")
+    # scope_tools tilføjes her og ikke kun i db_schema: tabellen oprettes først
+    # her ved første opslag, så en frisk DB nåede aldrig schema-migreringen
+    # (målt 29/12-2026, PR #71).
+    _add_column_if_missing(conn, "behavioral_decisions", "scope_tools", "TEXT")
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_decisions_status "
         "ON behavioral_decisions (status, priority DESC, updated_at DESC)"

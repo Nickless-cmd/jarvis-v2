@@ -361,15 +361,18 @@ def test_overlappende_runs_i_samme_session_bruger_beskedens_run_id(tmp_path, mon
 
 
 def _spor_db(tmp_path, monkeypatch):
-    """Egen DB med run_id-kolonnen, som spor-opslaget kræver."""
+    """Egen DB med run_id-kolonnen og det FAKTISKE skema (uden tool_name).
+
+    Målt 29/12-2026 (PR #71): skemaet i db_schema.py har ingen ``tool_name``.
+    En fixture der opfandt kolonnen skjulte at SELECT'et fejlede i drift (1 → 0).
+    """
     sti = tmp_path / "spor.db"
     c = sqlite3.connect(str(sti))
     c.executescript("""
         CREATE TABLE chat_messages (message_id TEXT, session_id TEXT, role TEXT,
                                     content TEXT, created_at TEXT,
                                     workspace_name TEXT DEFAULT 'bjorn',
-                                    run_id TEXT NOT NULL DEFAULT '',
-                                    tool_name TEXT DEFAULT '');
+                                    run_id TEXT NOT NULL DEFAULT '');
         CREATE TABLE visible_runs (run_id TEXT UNIQUE, model TEXT,
                                    started_at TEXT, finished_at TEXT, session_id TEXT);
         CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT,
@@ -394,8 +397,10 @@ def _event(c, kind, payload, tid):
 
 
 def _besked(c, mid, rolle, indhold, tid, run_id, tool_name=""):
-    c.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?,?,?,?)",
-              (mid, "s1", rolle, indhold, tid, "bjorn", run_id, tool_name))
+    # tool_name er bevaret i signaturen for eksisterende kald, men skemaet har
+    # ingen sådan kolonne — rækken bærer kun sit indhold og sin run_id.
+    c.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?,?,?)",
+              (mid, "s1", rolle, indhold, tid, "bjorn", run_id))
     c.commit()
 
 
@@ -493,6 +498,28 @@ def test_et_afsluttet_kald_uden_svar_er_ikke_leveret(tmp_path, monkeypatch):
     assert r["kæde"]["afsluttet"] is True
     assert r["kæde"]["leveret"] is False
     assert r["tilstand"] == "afsluttet"
+
+
+def test_kun_tool_invoked_er_forsoegt_men_ikke_afsluttet(tmp_path, monkeypatch):
+    """ChatGPTs modprøve (29/12-2026, PR #71): et afbrudt forsøg efterlader
+    kun tool.invoked og skal tælle som forsøgt uden at blive til afsluttet."""
+    c = _spor_db(tmp_path, monkeypatch)
+    _event(c, "tool.invoked", {"tool": "read_file", "run_id": "run-7"}, _tid(10, 20))
+    r = hpc.klassificer_spor("run-7", final_text="Lad mig tjekke config'en.")
+    assert r["kæde"]["forsoegt"] is True
+    assert r["kæde"]["afsluttet"] is False
+    assert r["kæde"]["tomt_eller_fejlet"] is False
+    assert r["tilstand"] == "forsoegt"
+
+
+def test_tool_raekke_i_det_rigtige_skema_taeller_som_spor(tmp_path, monkeypatch):
+    """Fund 1 (29/12-2026, PR #71): chat_messages har ingen tool_name-kolonne.
+    En tool-række for runnet skal stadig findes (1 → 1, ikke 1 → 0)."""
+    c = _spor_db(tmp_path, monkeypatch)
+    _besked(c, "t8", "tool", "[indhold]", _tid(10, 20), "run-8", "read_file")
+    r = hpc.klassificer_spor("run-8", final_text="")
+    assert r["bevis"]["tool_rows"] == 1
+    assert r["kæde"]["forsoegt"] is True
 
 
 def test_klassifikatoren_er_self_safe_ved_oedelagt_db(tmp_path, monkeypatch):

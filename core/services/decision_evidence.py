@@ -145,11 +145,16 @@ def _repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def _tool_names_since(since: datetime, until: datetime) -> dict[str, int]:
+def _tool_names_since(
+    since: datetime, until: datetime, *, task_id: str | None = None,
+) -> dict[str, int]:
     """Hvilke værktøjer blev udført i vinduet, og hvor mange gange.
 
     Læser eventbus'ens egne rækker. Self-safe: kan DB'en ikke læses, returnerer
     vi tomt — og et tomt regnskab betyder «ingen bevis», ikke «intet skete».
+
+    Er ``task_id`` sat, tæller kun events der bærer netop det opgave-id: samme
+    værktøj fra en anden opgave er ikke samme opgave (codex, 29/12-2026, PR #71).
     """
     counts: dict[str, int] = {}
     try:
@@ -170,6 +175,8 @@ def _tool_names_since(since: datetime, until: datetime) -> dict[str, int]:
         try:
             payload = json.loads(row["payload_json"] or "{}")
         except Exception:
+            continue
+        if task_id is not None and str(payload.get("task_id") or "").strip() != task_id:
             continue
         navn = str(
             payload.get("tool")
@@ -456,7 +463,7 @@ def _inner_state_since(since: datetime, until: datetime) -> dict[str, Any]:
 
 def gather_evidence(
     *, since: datetime, until: datetime | None = None, workspace: str | None = None,
-    decision_id: str | None = None,
+    decision_id: str | None = None, task_id: str | None = None,
 ) -> dict[str, Any]:
     """Saml regnskabet for vinduet. Returnerer også en kompakt tekst.
 
@@ -484,7 +491,7 @@ def gather_evidence(
     if until.tzinfo is None:
         until = until.replace(tzinfo=UTC)
 
-    tools = _tool_names_since(since, until)
+    tools = _tool_names_since(since, until, task_id=task_id)
     commits = _commits_since(since, until)
     words = _own_words_since(since, until, workspace)
     messages = _messages_since(since, until, workspace)
@@ -685,12 +692,23 @@ def anchor_matches_evidence(
         # Kanalen er navngivet: ankeret skal pege på en forekomst i DEN kanal.
         # Mangler kanalens struktur (eller har den ingen forekomster), er
         # svaret nej — en delstreng fra overskriften må ikke tælle.
+        ch = str(channel).strip().lower()
         haendelser = _kanal_haendelser(evidence, channel)
-        if not haendelser or not any(a in h.lower() for h in haendelser):
+        if not haendelser:
             return False
-        scope = _scope_navne(scope_tools)
-        if scope and str(channel).strip().lower() == "tools":
-            return any(navn in a for navn in scope)
+        if ch == "tools":
+            # Fuldt værktøjsnavn — ikke delstreng. «bash» må ikke matche
+            # «bash_session_run», og scope skal være det samme hele navn
+            # (chatgpt, 29/12-2026, PR #71).
+            if not any(a == h.lower() for h in haendelser):
+                return False
+            scope = _scope_navne(scope_tools)
+            if scope:
+                anker_navn = a.split("×")[0].strip()
+                return anker_navn in scope
+            return True
+        if not any(a in h.lower() for h in haendelser):
+            return False
         return True
     # Uden kanal: bagud-kompatibilitet — match mod summary som før.
     return a in str(evidence.get("summary") or "").lower()

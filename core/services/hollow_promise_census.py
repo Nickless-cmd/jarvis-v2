@@ -275,13 +275,53 @@ def _tool_events_for_run(conn: Any, run_id: str) -> list[dict[str, Any]]:
     return ud
 
 
-def _tool_rows_for_run(conn: Any, run_id: str) -> list[dict[str, Any]]:
-    """chat_messages-rækker med role=tool for ét run. Self-safe."""
+def _tool_invoked_for_run(conn: Any, run_id: str) -> list[dict[str, Any]]:
+    """tool.invoked-events for ét run — et forsøg, ikke et afsluttet kald.
+
+    Kun ``tool.completed`` beviser at kaldet blev gennemført. Et afbrudt
+    forsøg efterlader kun ``tool.invoked`` og skal tælle som forsøgt uden at
+    blive til afsluttet eller succes (chatgpt, 29/12-2026, PR #71).
+    """
     if not str(run_id or "").strip():
         return []
     try:
         rows = conn.execute(
-            "SELECT content, tool_name, created_at FROM chat_messages "
+            "SELECT payload_json, created_at FROM events "
+            "WHERE kind = 'tool.invoked' "
+            "AND CASE WHEN json_valid(payload_json) "
+            "         THEN json_extract(payload_json, '$.run_id') "
+            "         ELSE NULL END = ? "
+            "ORDER BY id",
+            (str(run_id),),
+        ).fetchall()
+    except Exception as exc:  # self-safe: en ulæselig events-tabel giver «ingen spor», ikke en exception
+        logger.debug("hollow_promise_census: kunne ikke læse tool.invoked-events: %s", exc)
+        return []
+    ud: list[dict[str, Any]] = []
+    for payload_json, created_at in rows:
+        try:
+            import json as _json
+            p = _json.loads(str(payload_json or "{}"))
+        except Exception as exc:  # én ødelagt payload må ikke vælte opslaget
+            logger.debug("hollow_promise_census: ødelagt payload: %s", exc)
+            continue
+        if isinstance(p, dict):
+            ud.append({**p, "created_at": str(created_at or "")})
+    return ud
+
+
+def _tool_rows_for_run(conn: Any, run_id: str) -> list[dict[str, Any]]:
+    """chat_messages-rækker med role=tool for ét run. Self-safe.
+
+    Skemaet har ingen ``tool_name``-kolonne (målt 29/12-2026, PR #71): et
+    SELECT på den fejlede og gjorde hver tool-række usynlig (1 → 0). Rækken
+    bærer kun sit indhold og sit tidspunkt.
+    """
+    if not str(run_id or "").strip():
+        return []
+    try:
+        rows = conn.execute(
+            "SELECT content, created_at FROM chat_messages "
             "WHERE role = 'tool' AND run_id = ? ORDER BY created_at",
             (str(run_id),),
         ).fetchall()
@@ -289,7 +329,7 @@ def _tool_rows_for_run(conn: Any, run_id: str) -> list[dict[str, Any]]:
         logger.debug("hollow_promise_census: kunne ikke læse tool-rækker: %s", exc)
         return []
     return [
-        {"content": str(r[0] or ""), "tool_name": str(r[1] or ""), "created_at": str(r[2] or "")}
+        {"content": str(r[0] or ""), "created_at": str(r[1] or "")}
         for r in rows
     ]
 
@@ -315,6 +355,7 @@ def klassificer_spor(run_id: str, *, final_text: str = "", conn: Any = None) -> 
         if egen_conn:
             conn = connect()
         events = _tool_events_for_run(conn, rid)
+        invoked = _tool_invoked_for_run(conn, rid)
         rows = _tool_rows_for_run(conn, rid)
     except Exception as exc:
         return {"run_id": rid, "tilstand": "ukendt", "grund": f"kunne ikke læse spor: {exc}",
@@ -325,8 +366,9 @@ def klassificer_spor(run_id: str, *, final_text: str = "", conn: Any = None) -> 
     # 1. annonceret — kun hvis teksten faktisk lover en handling.
     kæde["annonceret"] = bool(final_text) and is_promise_of_action(str(final_text))
 
-    # 2. forsøgt — et tool-kald er registreret (completed-event eller tool-række).
-    kæde["forsoegt"] = bool(events) or bool(rows)
+    # 2. forsøgt — et tool-kald er registreret (completed-event, tool.invoked
+    #    eller tool-række). Kun tool.invoked beviser forsøget, ikke udfaldet.
+    kæde["forsoegt"] = bool(events) or bool(invoked) or bool(rows)
 
     # 3. afsluttet — mindst ét completed-event med ok-status.
     ok_events = [e for e in events if str(e.get("status") or "").strip().lower() in _OK_STATUSSER]
@@ -364,6 +406,7 @@ def klassificer_spor(run_id: str, *, final_text: str = "", conn: Any = None) -> 
         "events": len(events),
         "ok_events": len(ok_events),
         "fejl_events": len(fejl_events),
+        "invoked": len(invoked),
         "tool_rows": len(rows),
         "tomme_rows": len(tomme_rows),
         "tool_names": sorted({str(e.get("tool") or "") for e in events if e.get("tool")}),

@@ -281,9 +281,13 @@ def review_pending_decisions(*, max_reviews: int | None = None) -> dict[str, Any
         if _last_review_time(full) is None and vindue_start > cutoff:
             skipped += 1
             continue
+        task_id = None
+        if str(full.get("source_type") or "").strip().lower() == "task":
+            task_id = str(full.get("source_record_id") or "").strip() or None
         try:
             evidence = gather_evidence(
                 since=vindue_start, until=now, decision_id=decision_id,
+                task_id=task_id,
             )
         except Exception as exc:
             logger.debug("decision_review: evidens fejlede %s: %s", decision_id, exc)

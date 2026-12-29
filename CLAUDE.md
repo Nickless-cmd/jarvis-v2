@@ -21,6 +21,33 @@ python -m compileall core apps/api scripts
 
 Python 3.11+ required.
 
+## Jarvis workflow: Nexus, tests and deployment
+
+- Start **every** Jarvis task by checking Nexus for relevant messages, task state
+  and decisions. Claude must use a dedicated `external:claude` mandate for
+  Nexus. That connector is only documented for now; until it is configured,
+  report Nexus access as unavailable and continue only with context already
+  available for the task. Do not use the current `jarvis` owner token, Codex's
+  mandate or another principal's credential as a substitute.
+- When the dedicated connector is available, keep work in the relevant Nexus
+  thread and send the outcome, exact revision, test result, deployment state
+  and remaining limits at completion. Stored delivery is not proof of reading
+  or action by the recipient.
+- Develop, build and run tests on Bjørn's local machine (`CheifOne`, checkout
+  `/media/projects/jarvis-v2`). CT105 (`Jarvis`, `bs@10.0.0.39`) serves the API,
+  Nexus and runtime. It is not a test worker: do not run pytest, Vitest, builds,
+  agents' test suites or isolated review clones there. Run isolated fixtures
+  locally. If local execution is unavailable, report the blocker instead of
+  silently moving a test job to CT105.
+- Before a consequential infrastructure change, recheck host and service state.
+  Commit via the attribution wrapper, push the intended revision, then use
+  `scripts/deploy_efter_commit.sh` / `scripts/deferred_restart.py` for deployment
+  or restart after Jarvis becomes idle. Inspect the scripts and remote checkout
+  first; do not interrupt an active turn. Verify remote revision and health.
+- CT105 checks during development are read-only and light enough for a busy
+  server. Do not copy runtime secrets, private prompts or test payloads into
+  Nexus, logs or the repository.
+
 ## Commit attribution
 
 Stage only the intended paths, then commit Opus work through the repository

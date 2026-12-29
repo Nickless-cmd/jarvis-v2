@@ -1,6 +1,6 @@
 .browser-keyboard {
   margin: 12dvh auto auto; width: min(360px, calc(100vw - 24px));
-  box-sizing: border-box; padding: 16px; border-radius: 16px;
+  box-sizing: border-box; padding: 16px; border-radius: var(--radius-xl);
   background: var(--bg-2); color: var(--fg-1); border: 1px solid var(--line);
   font-size: 14px;
 }
@@ -9,11 +9,11 @@
 .browser-keyboard p { margin: 6px 0 12px; color: var(--fg-2); line-height: 1.4; font-size: 13px; }
 .browser-keyboard input {
   width: 100%; box-sizing: border-box; background: var(--bg-1); color: inherit;
-  font-size: 16px; padding: 10px; border: 1px solid var(--accent); border-radius: 10px;
+  font-size: 16px; padding: 10px; border: 1px solid var(--accent); border-radius: var(--radius-lg);
 }
 .browser-keyboard > div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .browser-keyboard button {
-  min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 20px;
+  min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--radius-pill);
   background: transparent; color: inherit; font: inherit; cursor: pointer;
 }
 .browser-keyboard button:last-child { background: var(--accent); color: var(--bg-1); font-weight: 600; }

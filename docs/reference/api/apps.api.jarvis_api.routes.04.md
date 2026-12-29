@@ -56,6 +56,27 @@ _Sansernes Arkiv HTTP endpoints._
 | function | `get_memory` | `(memory_id)` | — | [src](../../../apps/api/jarvis_api/routes/sensory.py#L59) |
 | function | `record_memory` | `(payload)` | — | [src](../../../apps/api/jarvis_api/routes/sensory.py#L67) |
 
+## `apps/api/jarvis_api/routes/speech_engine.py`
+_Ephemeral owner-initiated Speech Engine relay on the single API worker._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_verified` | `(raw)` | ElevenLabs Speech Engine SDK authentication, using PyJWT. | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L38) |
+| function | `_issue` | `()` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L62) |
+| function | `token` | `()` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L89) |
+| function | `_read` | `(ws, limit)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L103) |
+| function | `_send` | `(ws, frame)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L116) |
+| class | `_Call` | `` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L121) |
+| method | `_Call.drop` | `(self)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L135) |
+| method | `_Call.attach` | `(self, ws, mobile)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L144) |
+| method | `_Call.deliver` | `(self)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L156) |
+| method | `_Call.transcript` | `(self, frame)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L161) |
+| method | `_Call.answer` | `(self, frame)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L190) |
+| method | `_Call.pump` | `(self, ws, mobile)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L206) |
+| function | `_connect` | `(ws, *, mobile)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L234) |
+| function | `mobile_socket` | `(ws)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L295) |
+| function | `provider_socket` | `(ws)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L300) |
+
 ## `apps/api/jarvis_api/routes/status.py`
 _Status-endpoints til forsiden — én rig og én offentlig._
 
@@ -172,11 +193,11 @@ _POST /voice/samtale — åbn en ægte stemme-samtale med Jarvis (LiveKit/WebRTC
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `SamtaleRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/voice_live.py#L44) |
-| function | `_livekit_noegler` | `()` | — | [src](../../../apps/api/jarvis_api/routes/voice_live.py#L48) |
-| function | `livekit_billet` | `(api_key, api_secret, *, identitet, rum, navn=…, admin=…, ttl=…)` | LiveKit-adgangsbillet (JWT HS256, LiveKits eget format). | [src](../../../apps/api/jarvis_api/routes/voice_live.py#L56) |
-| function | `_send_agent` | `(api_key, api_secret, rum, metadata)` | Bed LiveKit sende voice-agenten ind i rummet med sin hemmelige metadata. | [src](../../../apps/api/jarvis_api/routes/voice_live.py#L70) |
-| function | `aabn_samtale` | `(body, request)` | — | [src](../../../apps/api/jarvis_api/routes/voice_live.py#L86) |
+| class | `SamtaleRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/voice_live.py#L47) |
+| function | `_livekit_noegler` | `()` | — | [src](../../../apps/api/jarvis_api/routes/voice_live.py#L51) |
+| function | `livekit_billet` | `(api_key, api_secret, *, identitet, rum, navn=…, admin=…, ttl=…)` | LiveKit-adgangsbillet (JWT HS256, LiveKits eget format). | [src](../../../apps/api/jarvis_api/routes/voice_live.py#L59) |
+| function | `_send_agent` | `(api_key, api_secret, rum, metadata)` | Bed LiveKit sende voice-agenten ind i rummet med sin hemmelige metadata. | [src](../../../apps/api/jarvis_api/routes/voice_live.py#L73) |
+| function | `aabn_samtale` | `(body, request)` | — | [src](../../../apps/api/jarvis_api/routes/voice_live.py#L89) |
 
 ## `apps/api/jarvis_api/routes/widgets_live.py`
 _Levende ressource-bro for flader: klienten ejer forbindelsen, fladen ser intet._

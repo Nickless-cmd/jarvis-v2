@@ -1,3 +1,4 @@
+import type { ControlAction, ControlState } from './browserControl'
 /**
  * Preload — eneste bro mellem renderer og main process.
  *
@@ -30,6 +31,7 @@ export interface JarvisDeskBridge {
   /** Jarvis' egen browser i panelet. Rendereren melder sit rektangel; main
    *  ejer visningen. Se electron/jarvisBrowser.ts. */
   browser: {
+    control: (action?: ControlAction, version?: string) => Promise<ControlState>
     saetRect: (r: { x: number; y: number; width: number; height: number }) => Promise<boolean>
     saetSynlig: (v: boolean) => Promise<boolean>
     faner: () => Promise<{ id: number; url: string; titel: string; aktiv: boolean; kanTilbage: boolean; kanFrem: boolean; henter: boolean }[]>
@@ -187,6 +189,7 @@ const bridge: JarvisDeskBridge = {
     set: (cfg) => ipcRenderer.invoke('config:set', cfg),
   },
   browser: {
+    control: (action, version) => ipcRenderer.invoke('browser:control', action, version),
     saetRect: (r) => ipcRenderer.invoke('browser:rect', r),
     saetSynlig: (v) => ipcRenderer.invoke('browser:synlig', v),
     faner: () => ipcRenderer.invoke('browser:faner'),

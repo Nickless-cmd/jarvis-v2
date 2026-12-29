@@ -1,4 +1,6 @@
 // @ts-nocheck — verbatim port af JarvisX bridge.ts (type-checket i jarvisx).
+import { browserControl, browserAccess } from './browserControl'
+import { browserHandlers } from './browserHandlers'
 // GUI/browser-værktøjer bruger valgfri dynamiske imports (nut-js/puppeteer);
 // de fejler pænt ved kald hvis deps mangler. FS/bash/webfetch er pure node.
 //
@@ -902,72 +904,7 @@ const handlers: Record<string, ToolHandler> = {
     return { width, height, skaerme: skærmOversigt(laesSkaerme()) }
   },
 
-  // ── Jarvis' EGEN browser i desk-panelet (21/9-2026) ──────────────────
-  //
-  // Disse er ikke puppeteer. De styrer den `WebContentsView` der ligger i
-  // desk-vinduet, så Bjørn kan SE hvad der sker og selv gribe ind med musen
-  // midt i det. Puppeteer-vejen nedenfor driver en fremmed Chrome, som ingen
-  // kan se — og den har oven i købet aldrig virket: `puppeteer-core` står
-  // ikke i package.json, præcis som nut.js ikke gjorde.
-
-  jarvis_browser_open: async (args) => {
-    const url = String(args.url ?? '').trim()
-    if (!url) throw new Error('url is required')
-    const jb = await import('./jarvisBrowser')
-    return jb.aabnFane(url)
-  },
-
-  jarvis_browser_navigate: async (args) => {
-    const url = String(args.url ?? '').trim()
-    if (!url) throw new Error('url is required')
-    const jb = await import('./jarvisBrowser')
-    jb.naviger(url, args.tab_id != null ? Number(args.tab_id) : undefined)
-    return { navigated: true, url }
-  },
-
-  jarvis_browser_read: async (args) => {
-    const jb = await import('./jarvisBrowser')
-    const tekst = await jb.laes(
-      args.tab_id != null ? Number(args.tab_id) : undefined,
-      Number(args.max_chars ?? 24000),
-    )
-    return { text: tekst, chars: tekst.length }
-  },
-
-  jarvis_browser_click: async (args) => {
-    const x = Number(args.x), y = Number(args.y)
-    if (!Number.isFinite(x) || !Number.isFinite(y)) {
-      throw new Error('x and y are required numeric coordinates')
-    }
-    const jb = await import('./jarvisBrowser')
-    jb.klik(x, y, args.tab_id != null ? Number(args.tab_id) : undefined)
-    return { clicked: true, x, y }
-  },
-
-  jarvis_browser_type: async (args) => {
-    const text = String(args.text ?? '')
-    if (!text) throw new Error('text is required')
-    const jb = await import('./jarvisBrowser')
-    jb.skriv(text, args.tab_id != null ? Number(args.tab_id) : undefined)
-    return { typed: true, length: text.length }
-  },
-
-  jarvis_browser_screenshot: async (args) => {
-    const jb = await import('./jarvisBrowser')
-    const b64 = await jb.billede(args.tab_id != null ? Number(args.tab_id) : undefined)
-    return { image_base64: b64, format: 'png' }
-  },
-
-  jarvis_browser_tabs: async () => {
-    const jb = await import('./jarvisBrowser')
-    return { tabs: jb.fanebladeliste(), ...jb.status() }
-  },
-
-  jarvis_browser_close: async (args) => {
-    const jb = await import('./jarvisBrowser')
-    jb.luk(Number(args.tab_id))
-    return { closed: true }
-  },
+  ...browserHandlers,
 
   // ── Browser automation via puppeteer-core ─────────────────────────────
   // One persistent browser session per JarvisX run, lazily created on
@@ -2550,7 +2487,7 @@ export class JarvisXBridge {
       const args = (msg.args as Record<string, unknown>) || {}
       const streamOutput = Boolean(msg.stream_output)
       const invokeMode = String(msg.mode ?? '').toLowerCase()
-      this.log(`tool_invoke tool=${tool} mode=${invokeMode || '(legacy)'} args=${JSON.stringify(args).slice(0, 120)}`)
+      this.log(`tool_invoke tool=${tool} mode=${invokeMode || '(legacy)'}`)
       // §17.6.1: kun code-mode anmodninger eksekveres LOKALT. chat/cowork må ikke
       // køre operator tools på brugerens maskine. Tom mode = legacy → tillad (bagudkompat).
       if (!isLocalExecutionMode(invokeMode)) {
@@ -2562,6 +2499,10 @@ export class JarvisXBridge {
           error: `mode_not_local: operator tools kører kun lokalt i code mode (mode=${invokeMode})`,
         })
         this.log(`  → afvist (mode=${invokeMode}, ikke code)`)
+        return
+      }
+      if (browserControl.blocks(tool)) {
+        this.send({ type: 'tool_result', correlation_id, status: 'error', result: null, error: 'browser_paused' })
         return
       }
       const handler = handlers[tool]
@@ -2650,7 +2591,7 @@ export class JarvisXBridge {
           HANDLER_CEILING_MS,  // 335 s — over serverens maksimale 325 s
         )
         const result = await Promise.race([
-          handler(args, executionContext),
+          browserControl.run(tool, () => handler(args, executionContext)),
           new Promise((_, reject) =>
             setTimeout(
               () =>
@@ -2683,7 +2624,7 @@ export class JarvisXBridge {
           mode: invokeMode || 'code',
           local_execution: true,
         })
-        const preview = typeof result === 'string' ? result.slice(0, 60) : '(non-string)'
+        const preview = !browserAccess(tool) && typeof result === 'string' ? result.slice(0, 60) : '(non-string)'
         this.log(`  → replied ok (${preview})`)
       } catch (e) {
         const err = e instanceof Error ? e.message : String(e)
@@ -2695,7 +2636,7 @@ export class JarvisXBridge {
           result: null,
           error: err.slice(0, 240),
         })
-        this.log(`  → replied error: ${err.slice(0, 100)}`)
+        this.log(`  → replied error: ${browserAccess(tool) ? 'browser' : err.slice(0, 100)}`)
       }
       return
     }

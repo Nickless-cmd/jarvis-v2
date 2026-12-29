@@ -1,3 +1,4 @@
+import { browserControl, type ControlAction } from './browserControl'
 /**
  * jarvis-desk — Electron main process.
  *
@@ -456,6 +457,11 @@ ipcMain.handle('vindue:erMaksimeret', () => mainWindow?.isMaximized() ?? false)
 // Rendereren melder rektanglet for sin pladsholder; main sætter bounds efter
 // det. To lag der hver især regnede målet ud ville skride fra hinanden ved
 // første ændring af panelbredden.
+ipcMain.handle('browser:control', (event, action?: ControlAction, version?: string) => {
+  if (!mainWindow || event.sender !== mainWindow.webContents ||
+      event.senderFrame !== mainWindow.webContents.mainFrame) throw new Error('wrong_window')
+  return browserControl.change(action, version)
+})
 ipcMain.handle('browser:rect', (_e, r) => { jb.saetRect(r); return true })
 ipcMain.handle('browser:synlig', (_e, v: boolean) => { jb.saetSynlig(v); return true })
 ipcMain.handle('browser:faner', () => jb.fanebladeliste())

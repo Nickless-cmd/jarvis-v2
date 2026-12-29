@@ -27,7 +27,11 @@ export type StreamInput =
   | { t: 'nav'; action: 'back' | 'forward' | 'reload' | 'goto'; url?: string }
   | { t: 'tab'; action: 'new' | 'switch' | 'close'; index?: number; url?: string }
 
+export type BrowserControl = { mode: 'agent' | 'user'; version: string }
+export type ControlAction = 'take' | 'release'
+
 export interface BrowserStream {
+  control: (action: ControlAction, version: string) => boolean
   send: (msg: StreamInput) => void
   close: () => void
 }
@@ -39,6 +43,7 @@ export function browserStreamUrl(config: ApiConfig): string {
 export function openBrowserStream(
   config: ApiConfig,
   handlers: {
+    onControl: (state: BrowserControl) => void
     onFrame: (jpeg: Blob) => void
     onTabs: (faner: StreamFane[]) => void
     onStatus: (status: 'open' | 'closed' | 'error') => void
@@ -47,14 +52,22 @@ export function openBrowserStream(
   const url = browserStreamUrl(config)
   const token = (config.authToken || '').trim()
   const ws = token ? new WebSocket(url, [SUBPROTOKOL, token]) : new WebSocket(url)
+  let state: BrowserControl | undefined
+  let closed = false
   ws.binaryType = 'blob'
   ws.onopen = () => handlers.onStatus('open')
-  ws.onclose = () => handlers.onStatus('closed')
+  ws.onclose = () => { closed = true; handlers.onStatus('closed') }
   ws.onerror = () => handlers.onStatus('error')
   ws.onmessage = (ev: MessageEvent) => {
+    if (closed) return
     if (typeof ev.data === 'string') {
       try {
-        const m = JSON.parse(ev.data) as { type?: string; tabs?: StreamFane[] }
+        const m = JSON.parse(ev.data) as Partial<BrowserControl> & { type?: string; tabs?: StreamFane[] }
+        if (m.type === 'control' && (m.mode === 'user' || m.mode === 'agent') &&
+            typeof m.version === 'string' && m.version) {
+          state = { mode: m.mode, version: m.version }
+          handlers.onControl(state)
+        }
         if (m.type === 'tabs' && Array.isArray(m.tabs)) handlers.onTabs(m.tabs)
       } catch { /* ignorér ukendt tekst */ }
     } else if (ev.data instanceof Blob) {
@@ -62,8 +75,18 @@ export function openBrowserStream(
     }
   }
   return {
-    send: (msg) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg)) },
-    close: () => ws.close(),
+    control: (action, version) => {
+      if (closed || ws.readyState !== WebSocket.OPEN || state?.version !== version) return false
+      state = undefined
+      ws.send(JSON.stringify({ t: 'control', action, version }))
+      return true
+    },
+    send: (msg) => {
+      if (!closed && state?.mode === 'user' && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ ...msg, version: state.version }))
+      }
+    },
+    close: () => { closed = true; ws.close() },
   }
 }
 

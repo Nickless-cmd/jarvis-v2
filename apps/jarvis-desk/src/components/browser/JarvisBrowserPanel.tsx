@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ApiConfig } from '../../lib/tokenRenewal'
 import {
   openBrowserStream, tilSideKoord, museKnap,
-  type BrowserStream, type StreamInput,
+  type BrowserControl, type ControlAction, type BrowserStream, type StreamInput,
 } from '../../lib/browserStream'
 import {
   Globe, X, RotateCw, ArrowLeft, ArrowRight, Plus, Maximize2, Minimize2,
@@ -21,6 +21,7 @@ interface Fane {
 }
 
 interface Bro {
+  control?: (action?: ControlAction, version?: string) => Promise<BrowserControl>
   saetRect: (r: { x: number; y: number; width: number; height: number }) => Promise<boolean>
   saetSynlig: (v: boolean) => Promise<boolean>
   faner: () => Promise<Fane[]>
@@ -108,7 +109,64 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
   const webTilstand = !elektronBro() && !!cfg
   const canvas = useRef<HTMLCanvasElement | null>(null)
   const strom = useRef<BrowserStream | null>(null)
-  const webFaner = useRef<Fane[]>([])
+  const [control, setControl] = useState<BrowserControl | null>(null)
+  const [pending, setPending] = useState<ControlAction | null>(null)
+  const [retry, setRetry] = useState(0)
+  const [unavailable, setUnavailable] = useState(false)
+  const nativeControl = elektronBro()?.control
+  const generation = useRef(0)
+  const hasControl = webTilstand || !!nativeControl
+  const watching = hasControl && (pending !== null || control?.mode !== 'user')
+
+  useEffect(() => {
+    const current = ++generation.current
+    setControl(null)
+    setPending(null)
+    setUnavailable(false)
+    if (aaben && nativeControl) {
+      void nativeControl().then(state => {
+        if (generation.current === current) setControl(state)
+      }).catch(() => { if (generation.current === current) setUnavailable(true) })
+    }
+    return () => { generation.current = current + 1 }
+  }, [aaben, nativeControl, cfg, retry])
+
+  useEffect(() => {
+    if (!pending) return
+    const timeout = window.setTimeout(() => {
+      // A lost ACK leaves ownership unknown. Never assume a release or
+      // automatically retry a command that the other end may have taken.
+      generation.current++
+      strom.current?.close()
+      setPending(null)
+      setControl(null)
+      setUnavailable(true)
+    }, 35000)
+    return () => window.clearTimeout(timeout)
+  }, [pending])
+
+  const changeControl = () => {
+    if (!control || pending) return
+    const action = control.mode === 'agent' ? 'take' : 'release'
+    setPending(action)
+    const current = generation.current
+    if (nativeControl) {
+      void nativeControl(action, control.version).then(state => {
+        if (generation.current !== current) return
+        setControl(state)
+        setPending(null)
+      }).catch(() => {
+        if (generation.current !== current) return
+        setPending(null)
+        setUnavailable(true)
+        setControl(null)
+      })
+    } else if (!strom.current?.control(action, control.version)) {
+      setPending(null)
+      setUnavailable(true)
+      setControl(null)
+    }
+  }
   const sidsteRect = useRef<{ width: number; height: number } | null>(null)
   const rammeStr = useRef({ w: 1, h: 1 })
   const sidsteMus = useRef(0)
@@ -129,7 +187,7 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
     const web: Bro = {
       saetRect: async (r) => { sidsteRect.current = r; sendStorrelse(); return true },
       saetSynlig: ok,
-      faner: async () => webFaner.current,
+      faner: async () => [],
       vaelg: async (id) => { send({ t: 'tab', action: 'switch', index: id }); return true },
       luk: async (id) => { send({ t: 'tab', action: 'close', index: id }); return true },
       aabn: async (url) => { send({ t: 'tab', action: 'new', url }); return TOM_FANE },
@@ -143,27 +201,47 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
 
   useEffect(() => {
     if (!aaben || !webTilstand || !cfg) return
+    let live = true
+    const clear = () => {
+      live = false
+      if (canvas.current) canvas.current.width = 0
+      setFaner([])
+      setAdresse('')
+      setControl(null)
+      setPending(null)
+    }
+    const timer = window.setTimeout(() => {
+      if (live) { clear(); setUnavailable(true); s.close() }
+    }, 20000)
     const s = openBrowserStream(cfg, {
+      onControl: (state) => {
+        if (!live) return
+        window.clearTimeout(timer)
+        setControl(state)
+        setPending(null)
+        if (state.mode === 'user') sendStorrelse()
+      },
       onFrame: (blob) => {
+        if (!live) return
         void createImageBitmap(blob).then((bmp) => {
           const c = canvas.current
-          if (!c) { bmp.close(); return }
+          if (!live || !c) { bmp.close(); return }
           if (c.width !== bmp.width || c.height !== bmp.height) { c.width = bmp.width; c.height = bmp.height }
           rammeStr.current = { w: bmp.width, h: bmp.height }
           c.getContext('2d')?.drawImage(bmp, 0, 0)
           bmp.close()
         }).catch(() => { /* ødelagt frame — næste kommer */ })
       },
-      onTabs: (f) => { webFaner.current = f; setFaner(f); setFejl(''); setHenter(false) },
+      onTabs: (f) => { if (live) { setFaner(f); setFejl(''); setHenter(false) } },
       onStatus: (st) => {
-        if (st === 'open') { setFejl(''); sendStorrelse() }
-        else if (st === 'error') setFejl('Forbindelsen til Jarvis’ browser fejlede.')
-        else setHenter(false)
+        if (!live) return
+        if (st === 'open') setFejl('')
+        else { clear(); setUnavailable(true); setHenter(false); s.close() }
       },
     })
     strom.current = s
-    return () => { s.close(); strom.current = null }
-  }, [aaben, webTilstand, cfg, sendStorrelse])
+    return () => { window.clearTimeout(timer); clear(); s.close(); strom.current = null }
+  }, [aaben, webTilstand, cfg, sendStorrelse, retry])
 
   const musKoord = (e: { clientX: number; clientY: number }) => {
     const c = canvas.current
@@ -210,7 +288,7 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
   }, [aaben, meldRect, bro])
 
   const hentFaner = useCallback(() => {
-    const b = bro()
+    const b = elektronBro()
     if (!b) return
     void b.faner()
       .then((f) => { setFaner(f); setFejl('') })
@@ -219,14 +297,14 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
           ? `Kunne ikke hente fanerne: ${e.message}`
           : 'Kunne ikke hente fanerne.'))
       .finally(() => setHenter(false))
-  }, [bro])
+  }, [])
 
   useEffect(() => {
-    if (!aaben) return
+    if (!aaben || webTilstand) return
     hentFaner()
     const id = window.setInterval(hentFaner, 2000)
     return () => window.clearInterval(id)
-  }, [aaben, hentFaner])
+  }, [aaben, hentFaner, webTilstand])
 
   // Adressen følger den aktive fane — men ALDRIG mens man selv skriver i
   // feltet. Pollet henter hvert 2. sekund, og uden dette værn ville det
@@ -373,13 +451,13 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
           faner.map((f) => (
             <div key={f.id} className={`jbrowser-fane${f.aktiv ? ' aktiv' : ''}`} role="tab"
                  aria-selected={f.aktiv}>
-              <button type="button" className="jbrowser-fane-titel"
+              <button type="button" className="jbrowser-fane-titel" disabled={watching}
                       title={f.url}
                       onClick={() => handling(() => b.vaelg(f.id), 'skifte fane')}>
                 <Globe size={12} />
                 <span>{faneNavn(f)}</span>
               </button>
-              <button type="button" className="jbrowser-fane-luk" aria-label={`Luk ${faneNavn(f)}`}
+              <button type="button" className="jbrowser-fane-luk" disabled={watching} aria-label={`Luk ${faneNavn(f)}`}
                       onClick={() => handling(() => b.luk(f.id), 'lukke fanen')}>
                 <X size={11} />
               </button>
@@ -387,7 +465,7 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
           ))
         )}
         {!fejl && (
-          <button type="button" className="jbrowser-ny" aria-label="Ny fane" title="Ny fane"
+          <button type="button" className="jbrowser-ny" disabled={watching} aria-label="Ny fane" title="Ny fane"
                   onClick={() => handling(() => b.aabn('about:blank'), 'åbne en fane')}>
             <Plus size={14} />
           </button>
@@ -396,7 +474,7 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
         {kontrol}
       </div>
 
-      <div className="jbrowser-nav">
+      <div className="jbrowser-nav" inert={watching}>
         <button type="button" aria-label="Tilbage" title="Tilbage"
                 disabled={!aktiv?.kanTilbage}
                 onClick={() => handling(() => b.tilbage(), 'gå tilbage')}>
@@ -453,6 +531,20 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
         </button>
       </div>
 
+      {hasControl && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap',
+          gap: 6, padding: '6px 10px', fontSize: 12, color: 'var(--fg-2)', borderBottom: '1px solid var(--line)' }}>
+          <span role="status">{unavailable ? 'Styring ikke bekræftet'
+            : pending === 'take' ? 'Venter på Jarvis …' : pending === 'release' ? 'Giver styringen tilbage …'
+            : !control ? 'Forbinder …' : control.mode === 'user' ? 'Du styrer · Jarvis er på pause' : 'Jarvis styrer'}</span>
+          <button type="button" disabled={!unavailable && (!control || !!pending)}
+            style={{ color: 'inherit', font: 'inherit', background: 'transparent', border: '1px solid var(--line)',
+              borderRadius: 12, padding: '5px 10px', cursor: 'pointer' }}
+            onClick={unavailable ? () => setRetry(n => n + 1) : changeControl}>
+            {unavailable ? 'Forbind igen' : control?.mode === 'user' ? 'Giv Jarvis styringen' : 'Overtag'}
+          </button>
+        </div>
+      )}
       {fejl && <p className="jbrowser-fejl" role="alert">{fejl}</p>}
 
       {/* Hullet. Selve siden tegnes af Electron oven paa dette rektangel —
@@ -464,7 +556,8 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
           <canvas
             ref={canvas}
             data-testid="jbrowser-canvas"
-            tabIndex={0}
+            inert={watching}
+            tabIndex={watching ? -1 : 0}
             aria-label="Jarvis' browser"
             style={{
               width: '100%',
@@ -516,7 +609,7 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
                         className="jbrowser-launch-play"
                         aria-label={`Åbn ${s.navn} på port ${s.port}`}
                         title={`Åbn http://localhost:${s.port}`}
-                        onClick={() => handling(() => b.aabn(`http://localhost:${s.port}`), `åbne ${s.navn}`)}
+                        disabled={watching} onClick={() => handling(() => b.aabn(`http://localhost:${s.port}`), `åbne ${s.navn}`)}
                       >
                         <Play size={11} />
                       </button>

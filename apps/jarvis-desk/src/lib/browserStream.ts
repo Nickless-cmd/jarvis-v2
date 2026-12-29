@@ -41,6 +41,7 @@ export interface FieldEdit {
 }
 
 export interface BrowserStream {
+  touchContext: (version: string, tab?: number, url?: string) => symbol | undefined
   selectField: (target: TextTarget, receive: (reply: FieldReply) => void) => FieldEdit
   control: (action: ControlAction, version: string) => boolean
   send: (msg: StreamInput) => void
@@ -66,6 +67,9 @@ export function openBrowserStream(
   const ws = token ? new WebSocket(url, [SUBPROTOKOL, token]) : new WebSocket(url)
   let state: BrowserControl | undefined
   let active: StreamFane | undefined
+  // React may batch a tab change and a pointer-up in the same render.
+  // Keep the gesture tied to the uninterrupted view, even on A → B → A.
+  let touchContext = Symbol()
   let closed = false
   let nextRequest = 0
   let edit: { request: number; version: string; receive: (reply: FieldReply) => void } | undefined
@@ -88,6 +92,7 @@ export function openBrowserStream(
         }
         if (m.type === 'control' && (m.mode === 'user' || m.mode === 'agent' || m.mode === 'stopped') &&
             typeof m.version === 'string' && m.version) {
+          if (state?.version !== m.version || state.mode !== m.mode) touchContext = Symbol()
           state = { mode: m.mode, version: m.version }
           if (m.canStop === true) state.canStop = true
           if (m.fieldInput === true) state.fieldInput = true
@@ -98,7 +103,9 @@ export function openBrowserStream(
           return
         }
         if (m.type === 'tabs' && Array.isArray(m.tabs)) {
-          active = m.tabs.find(tab => tab.aktiv)
+          const next = m.tabs.find(tab => tab.aktiv)
+          if (next?.id !== active?.id || next?.url !== active?.url) touchContext = Symbol()
+          active = next
           handlers.onTabs(m.tabs)
         }
       } catch { /* ignorér ukendt tekst */ }
@@ -107,6 +114,9 @@ export function openBrowserStream(
     }
   }
   return {
+    touchContext: (version, tab, url) =>
+      !closed && state?.mode === 'user' && state.version === version && active?.id === tab && active?.url === url
+        ? touchContext : undefined,
     control: (action, version) => {
       if (closed || ws.readyState !== WebSocket.OPEN || state?.version !== version) return false
       state = undefined

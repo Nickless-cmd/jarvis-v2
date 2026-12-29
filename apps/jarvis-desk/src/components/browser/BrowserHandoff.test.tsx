@@ -176,6 +176,51 @@ it('drops queued movement before it can scroll another tab or a new handoff', as
   expect(mouse()).toHaveLength(0)
 })
 
+it.each(['tab', 'url', 'control', 'return'])('drops a touch across a %s change before React renders', change => {
+  const { socket, touch, mouse } = touchPanel()
+  const tab = (id: number, url = 'https://test.invalid') => socket.onmessage({ data: JSON.stringify({
+    type: 'tabs', tabs: [{ id, aktiv: true, url, titel: 'Fane' }],
+  }) })
+  socket.state('user', 'a')
+  act(() => tab(1))
+  touch('down', 80)
+  act(() => {
+    if (change === 'control') socket.onmessage({ data: JSON.stringify({ type: 'control', mode: 'user', version: 'b' }) })
+    else if (change === 'url') tab(1, 'https://next.invalid')
+    else {
+      tab(2)
+      if (change === 'return') tab(1)
+    }
+    touch('up', 80)
+  })
+  expect(mouse()).toHaveLength(0)
+  touch('down', 80)
+  touch('up', 80)
+  expect(mouse().map(m => m.kind)).toEqual(['down', 'up'])
+})
+
+it('keeps touch scrolling through title updates but drops the last swipe on a tab switch', () => {
+  const { socket, touch, mouse } = touchPanel()
+  const tab = (id: number, titel: string) => socket.onmessage({ data: JSON.stringify({
+    type: 'tabs', tabs: [{ id, aktiv: true, url: 'https://test.invalid', titel }],
+  }) })
+  socket.state('user', 'a')
+  act(() => tab(1, 'Loading'))
+  touch('down', 210)
+  act(() => {
+    tab(1, 'Ready')
+    touch('up', 120)
+  })
+  expect(mouse().map(m => m.kind)).toEqual(['wheel'])
+  touch('down', 210)
+  touch('move', 150)
+  act(() => {
+    tab(2, 'Other')
+    touch('up', 120)
+  })
+  expect(mouse()).toHaveLength(1)
+})
+
 function keyboardPanel() {
   vi.stubGlobal('WebSocket', Socket)
   render(<JarvisBrowserPanel aaben config={{ apiBaseUrl: 'https://test.invalid', authToken: null }} />)

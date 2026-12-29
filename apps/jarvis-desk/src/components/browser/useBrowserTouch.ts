@@ -5,6 +5,7 @@ type Touch = PointerEvent<HTMLCanvasElement>
 interface Gesture {
   id: number
   stream: BrowserStream
+  context: symbol
   startX: number
   startY: number
   x: number
@@ -36,6 +37,8 @@ export function useBrowserTouch(
     e.preventDefault()
     cancel()
     if (!e.isPrimary) return
+    const context = stream.current.touchContext(version, tab, url)
+    if (!context) return
     const el = e.currentTarget
     const rect = el.getBoundingClientRect()
     if (!rect.width || !rect.height) return
@@ -43,21 +46,26 @@ export function useBrowserTouch(
     const { w, h } = size.current
     const { x, y } = tilSideKoord(e.clientX, e.clientY, rect, w, h)
     gesture.current = {
-      id: e.pointerId, stream: stream.current,
+      id: e.pointerId, stream: stream.current, context,
       startX: e.clientX, startY: e.clientY, x, y, dx: 0, dy: 0, scrolling: false,
     }
   }
 
+  function current(g: Gesture) {
+    return g.stream === stream.current && version && g.stream.touchContext(version, tab, url) === g.context
+  }
+
   function flush(g: Gesture) {
     g.frame = undefined
-    if (gesture.current !== g || g.stream !== stream.current || (!g.dx && !g.dy)) return
+    if (gesture.current !== g || !current(g) || (!g.dx && !g.dy)) return
     g.stream.send({ t: 'mouse', kind: 'wheel', x: g.x, y: g.y, dx: g.dx, dy: g.dy })
     g.dx = g.dy = 0
   }
 
   function track(e: Touch, end: boolean) {
     const g = gesture.current
-    if (!g || g.id !== e.pointerId || g.stream !== stream.current) return
+    if (!g || g.id !== e.pointerId) return
+    if (!current(g)) return cancel()
     const dx = g.startX - e.clientX, dy = g.startY - e.clientY
     if (g.scrolling || Math.hypot(dx, dy) >= 8) {
       g.scrolling = true

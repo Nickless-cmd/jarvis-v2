@@ -242,7 +242,10 @@ def collect_metrics(*, days: int = DEFAULT_WINDOW_DAYS) -> dict[str, Any]:
 
         # Metrics and dry runs must not persist prediction scoring as a side effect.
         _pred = score_predictions(persist=False) or {}
-        prediction_accuracy = _pred.get("accuracy")
+        # En hit-rate uden variation i udfaldet er ikke målbar kompetence.
+        prediction_accuracy = (
+            _pred.get("accuracy") if _pred.get("interpretable", True) else None
+        )
         prediction_n = int(_pred.get("n") or 0)
     except Exception as exc:  # pragma: no cover — defensiv, kilden er ekstern
         logger.warning("goal_reporter: selv-prediktion kunne ikke læses: %s", exc)

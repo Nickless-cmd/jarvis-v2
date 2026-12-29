@@ -334,4 +334,4 @@ def test_surface_eksponerer_brier_og_kalibrering(monkeypatch):
     assert "prediction_accuracy" in surface
     assert "prediction_brier" in surface
     assert isinstance(surface["prediction_calibration"], list)
-    assert any(c["cluster"] == "self" and c["nerve"] == "prediction_accuracy" for c in calls)
+    assert calls == []  # læsning må ikke skabe observationer eller læring

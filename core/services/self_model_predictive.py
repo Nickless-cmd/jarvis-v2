@@ -22,7 +22,7 @@ Output: dict that can be rendered as prompt section. Cheap to compute
 from __future__ import annotations
 
 import logging
-import statistics
+import math
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -118,16 +118,12 @@ def build_predictive_self_model(days: int = 14) -> dict[str, Any]:
         "crisis_frequency_30d": _crisis_frequency(days=30),
         "productive_idle_ratio_7d": _productive_idle_ratio(days=7),
     }
-    # Lukket loop: persistér en kompakt, FALSIFICERBAR prediktion afledt af
-    # denne model, så score_predictions() senere kan holde den mod virkeligheden
-    # i et ADSKILT fremtidsvindue. Self-safe — må aldrig vælte model-beregningen.
+    # REN LÆSNING (29/12-2026): modellen må kunne slås op vilkårligt tit uden at
+    # gemme, lære eller flytte næste måling. Registrering og scoring sker kun i
+    # run_prediction_cycle().
     try:
-        _maybe_record_from_model(model)
-    except Exception:  # en fejlende forudsigelse må aldrig vælte model-beregningen
-        pass
-    try:
-        model["self_prediction"] = score_predictions()
-    except Exception:  # scoring er en bivirkning; modellen skal kunne læses uden den
+        model["self_prediction"] = score_predictions(persist=False)
+    except Exception:  # modellen skal kunne læses uden måle-grundlaget
         pass
     return model
 
@@ -319,6 +315,8 @@ def predictive_self_model_section(*, compact: bool = False) -> str:
             bit = f"- Self-prediction (7d ahead): {acc} hit-rate (n={sp.get('n')})"
             if brier is not None:
                 bit += f", Brier={brier}"
+            if sp.get("interpretable") is False:
+                bit += f" [NOT evidence of skill: {sp.get('caveat')}]"
         else:
             bit = "- Self-prediction (7d ahead): ingen scoret endnu"
         pend = int(sp.get("pending") or 0)
@@ -399,7 +397,7 @@ def _save_predictions(preds: list[dict[str, Any]]) -> None:
         pass
 
 
-def _tick_scores_in_window(start: datetime, end: datetime) -> list[int]:
+def _tick_scores_in_window(start: datetime, end: datetime) -> list[float]:
     """Tick-scores hvis ``evaluated_at`` ligger i ``[start, end]``.
 
     Det er denne afgrænsning der gør forudsigelsen falsificerbar: vinduet
@@ -412,7 +410,7 @@ def _tick_scores_in_window(start: datetime, end: datetime) -> list[int]:
         return []
     if not isinstance(evals, list):
         return []
-    out: list[int] = []
+    out: list[float] = []
     for e in evals:
         if not isinstance(e, dict):
             continue
@@ -422,7 +420,8 @@ def _tick_scores_in_window(start: datetime, end: datetime) -> list[int]:
         try:
             from core.services.agent_self_evaluation import comparable_score
             pct = comparable_score(e)
-            out.append(int(round(pct)) if pct is not None else int(e.get("score") or 0))
+            # Ingen afrunding før udfaldet er afgjort — 50,004 er over 50.
+            out.append(float(pct) if pct is not None else float(e.get("score") or 0))
         except (TypeError, ValueError):  # en score der ikke kan læses tælles ikke med
             continue
     return out
@@ -467,6 +466,7 @@ def record_prediction(
         rec: dict[str, Any] = {
             "v": _PRED_VERSION,
             "metric": str(metric),
+            "producer": _producer_for(metric),
             "threshold": float(threshold),
             "predicted_above": bool(predicted_above),
             "probability": float(probability),
@@ -532,7 +532,9 @@ def _score_record(p: dict[str, Any], now: datetime) -> tuple[str, dict[str, Any]
     except (TypeError, ValueError):  # manglende horisont falder tilbage på standardugen
         return "void", {"void_reason": "ugyldig tærskel/sandsynlighed"}
 
-    actual = sum(scores) / len(scores)
+    actual = math.fsum(scores) / len(scores)
+    # DET autoritative udfald: afgjort her på fuld præcision og gemt. Accuracy,
+    # Brier og kalibrering læser ``outcome`` — aldrig det afrundede ``actual``.
     actual_above = actual > threshold
     hit = actual_above == bool(p.get("predicted_above"))
     # Brier måler SANDHEDEN af den udtalte sandsynlighed for «metric > threshold»
@@ -540,6 +542,9 @@ def _score_record(p: dict[str, Any], now: datetime) -> tuple[str, dict[str, Any]
     outcome = 1.0 if actual_above else 0.0
     brier = (probability - outcome) ** 2
     return "scored", {
+        "outcome": bool(actual_above),
+        "outcome_source": "scored",
+        "actual_exact": actual,
         "actual": round(actual, 2),
         "hit": bool(hit),
         "brier": round(brier, 4),
@@ -550,6 +555,61 @@ def _score_record(p: dict[str, Any], now: datetime) -> tuple[str, dict[str, Any]
 
 # Bøtter valgt efter det interval vores sandsynligheder faktisk ligger i.
 _CALIBRATION_EDGES = (0.0, 0.4, 0.5, 0.6, 1.01)
+# Under så mange udfald i HVER klasse kan en hit-rate ikke skelnes fra en
+# klassifikator der altid svarer det samme.
+_MIN_PER_CLASS = 5
+_HEADLINE_METRIC = "tick_quality.avg"
+_PRODUCERS = {
+    "tick_quality.avg": "self_model_predictive",
+    "budget.rounds_per_run": "budget_experience_bridge",
+}
+
+
+def _producer_for(metric: Any) -> str:
+    return _PRODUCERS.get(str(metric), "unknown")
+
+
+def _authoritative_outcome(p: dict[str, Any]) -> bool | None:
+    """Var «metric > threshold» sandt? ``None`` = kan ikke afgøres.
+
+    Nye records bærer ``outcome``. Ældre rekonstrueres kun fra det der blev
+    afgjort på fuld præcision (``hit``+``predicted_above``, ``brier``+
+    ``probability``); modsiger evidensen sig selv, er udfaldet ukendt. Det
+    afrundede ``actual`` kan kun modsige — eller afgøre når det ligger klart
+    væk fra tærsklen.
+    """
+    if "outcome" in p:
+        value = p.get("outcome")
+        return value if isinstance(value, bool) else None
+    claims: set[bool] = set()
+    hit, above = p.get("hit"), p.get("predicted_above")
+    if isinstance(hit, bool) and isinstance(above, bool):
+        claims.add(above if hit else not above)
+    try:
+        prob, brier = float(p.get("probability")), float(p.get("brier"))
+    except (TypeError, ValueError):  # uden brier er den evidens blot fraværende
+        pass
+    else:
+        fits = [o for o in (True, False) if abs(round((prob - o) ** 2, 4) - brier) < 1e-9]
+        if not fits:
+            return None
+        if len(fits) == 1:  # p=0,5 giver samme brier for begge og siger intet
+            claims.add(fits[0])
+    try:
+        diff = float(p.get("actual")) - float(p.get("threshold"))
+    except (TypeError, ValueError):
+        diff = None
+    if len(claims) > 1:
+        return None
+    if claims:
+        outcome = claims.pop()
+        # ``actual`` er afrundet til 2 decimaler: ±0,005 er ikke en modsigelse.
+        if diff is not None and ((outcome and diff < -0.005) or (not outcome and diff > 0.005)):
+            return None
+        return outcome
+    if diff is None or abs(diff) <= 0.005:
+        return None
+    return diff > 0
 
 
 def _calibration(scored: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -563,14 +623,13 @@ def _calibration(scored: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for lo, hi in zip(_CALIBRATION_EDGES, _CALIBRATION_EDGES[1:]):
         bucket: list[tuple[float, float]] = []
         for p in scored:
+            outcome = _authoritative_outcome(p)
             try:
                 prob = float(p.get("probability"))
-                actual = float(p.get("actual"))
-                threshold = float(p.get("threshold"))
-            except (TypeError, ValueError):  # uden tal kan udsagnet ikke afgøres og erklæres void
+            except (TypeError, ValueError):  # uden sandsynlighed er der intet at kalibrere
                 continue
-            if lo <= prob < hi:
-                bucket.append((prob, 1.0 if actual > threshold else 0.0))
+            if outcome is not None and lo <= prob < hi:
+                bucket.append((prob, 1.0 if outcome else 0.0))
         if not bucket:
             continue
         n = len(bucket)
@@ -581,6 +640,117 @@ def _calibration(scored: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "observed": round(sum(b[1] for b in bucket) / n, 3),
         })
     return out
+
+
+def _overlap(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """Hvor meget deler de målte vinduer? 30 records er ikke 30 uafhængige prøver."""
+    windows: list[tuple[datetime, datetime]] = []
+    for p in records:
+        made = _parse_iso(p.get("made_at"))
+        if made is None:
+            continue
+        try:
+            hours = float(p.get("horizon_hours") or _PRED_HORIZON_HOURS)
+        except (TypeError, ValueError):
+            hours = _PRED_HORIZON_HOURS
+        windows.append((made, made + timedelta(hours=hours)))
+    windows.sort()
+    independent = 0
+    free_from: datetime | None = None
+    for start, end in sorted(windows, key=lambda w: w[1]):
+        if free_from is None or start >= free_from:
+            independent += 1
+            free_from = end
+    shares = [
+        max(0.0, (min(a[1], b[1]) - b[0]).total_seconds()) / (b[1] - b[0]).total_seconds()
+        for a, b in zip(windows, windows[1:]) if b[1] > b[0]
+    ]
+    return {
+        "windows": len(windows),
+        "independent_windows": independent,
+        "mean_overlap_with_previous": round(sum(shares) / len(shares), 3) if shares else None,
+        "span_start": windows[0][0].isoformat() if windows else None,
+        "span_end": max(w[1] for w in windows).isoformat() if windows else None,
+    }
+
+
+def _ratio(a: float, b: float) -> float | None:
+    return round(a / b, 3) if b else None
+
+
+def _evaluate(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """Rullende målegrundlag for ÉN metric. Udefineret er ``None``, aldrig 0 eller 1."""
+    pairs = [(p, _authoritative_outcome(p)) for p in records]
+    known = [(p, o) for p, o in pairs if o is not None][-_ACCURACY_N:]
+    n = len(known)
+    cm = {"tp": 0, "fp": 0, "tn": 0, "fn": 0}
+    briers: list[float] = []
+    for p, outcome in known:
+        said = bool(p.get("predicted_above"))
+        cm[("t" if said == outcome else "f") + ("p" if said else "n")] += 1
+        try:
+            briers.append((float(p.get("probability")) - float(outcome)) ** 2)
+        except (TypeError, ValueError):  # uden sandsynlighed har recorden ingen brier
+            continue
+    positive = cm["tp"] + cm["fn"]
+    negative = cm["tn"] + cm["fp"]
+    rate = positive / n if n else None
+    accuracy = _ratio(cm["tp"] + cm["tn"], n)
+    recall = _ratio(cm["tp"], positive)
+    specificity = _ratio(cm["tn"], negative)
+    margins = (cm["tp"] + cm["fp"]) * positive * negative * (cm["tn"] + cm["fn"])
+    majority = round(max(positive, negative) / n, 3) if n else None
+    overlap = _overlap([p for p, _ in known])
+    sufficient = min(positive, negative) >= _MIN_PER_CLASS
+    reasons: list[str] = []
+    if not n:
+        reasons.append("ingen afgjorte udfald")
+    elif not sufficient:
+        reasons.append(
+            f"for lidt variation ({positive} positive / {negative} negative udfald)"
+        )
+    if n and accuracy <= majority:
+        reasons.append(f"ikke bedre end konstant klassifikator ({majority})")
+    interpretable = sufficient and not reasons
+    if n and overlap["independent_windows"] < n:
+        reasons.append(
+            f"overlappende vinduer: {overlap['independent_windows']} uafhængige af {n}"
+        )
+    return {
+        "n": n,
+        "unknown_outcomes": len(pairs) - sum(1 for _, o in pairs if o is not None),
+        "accuracy": accuracy,
+        "brier": round(sum(briers) / len(briers), 4) if briers else None,
+        "class_distribution": {
+            "positive": positive, "negative": negative,
+            "positive_rate": round(rate, 3) if rate is not None else None,
+        },
+        "confusion_matrix": cm,
+        "precision": _ratio(cm["tp"], cm["tp"] + cm["fp"]),
+        "recall": recall,
+        "specificity": specificity,
+        "balanced_accuracy": (
+            round((recall + specificity) / 2, 3)
+            if recall is not None and specificity is not None else None
+        ),
+        "mcc": (
+            round((cm["tp"] * cm["tn"] - cm["fp"] * cm["fn"]) / math.sqrt(margins), 3)
+            if margins else None
+        ),
+        # Baselines er beregnet på de samme udfald (bagklogt) — en streng målestok.
+        "baselines": {
+            "always_positive_accuracy": _ratio(positive, n),
+            "always_negative_accuracy": _ratio(negative, n),
+            "majority_accuracy": majority,
+            "base_rate_brier": round(rate * (1 - rate), 4) if rate is not None else None,
+            "coin_brier": 0.25,
+        },
+        "sufficient_variation": sufficient,
+        "interpretable": interpretable,
+        "caveat": "; ".join(reasons),
+        "overlap": overlap,
+        "calibration": _calibration([p for p, _ in known]),
+    }
 
 
 def score_predictions(min_age_hours: float = 24.0, *, persist: bool = True) -> dict[str, Any]:
@@ -594,6 +764,10 @@ def score_predictions(min_age_hours: float = 24.0, *, persist: bool = True) -> d
     Returnerer accuracy (ramte vi retningen), Brier (hvor skarp sandsynligheden
     var) og kalibreringsbøtter. Begge er None når intet endnu er scoret.
     ``persist=False`` beregner samme resultat uden at gemme scoringer.
+
+    Topniveauets tal gælder KUN ``tick_quality.avg``; hver metric/producent står
+    for sig i ``by_metric``. ``scored`` er nye scoringer i dette kald, mens
+    ``n``/``accuracy``/``brier`` er det samlede rullende grundlag.
     """
     try:
         preds = _load_predictions()
@@ -604,6 +778,8 @@ def score_predictions(min_age_hours: float = 24.0, *, persist: bool = True) -> d
 
     now = datetime.now(UTC)
     newly_scored = 0
+    new_by_metric: dict[str, int] = {}
+    annotated = 0
     newly_void = 0
     pending = 0
     insufficient = 0
@@ -629,6 +805,14 @@ def score_predictions(min_age_hours: float = 24.0, *, persist: bool = True) -> d
                     newly_void += 1
                 continue
             if p.get("scored"):
+                # Additivt: ældre udfald stemples én gang; intet overskrives.
+                if "outcome" not in p and not p.get("void"):
+                    outcome_value = _authoritative_outcome(p)
+                    p["outcome"] = outcome_value
+                    p["outcome_source"] = (
+                        "unknown" if outcome_value is None else "reconstructed"
+                    )
+                    annotated += 1
                 continue
             outcome, detail = _score_record(p, now)
             if outcome == "pending":
@@ -646,39 +830,101 @@ def score_predictions(min_age_hours: float = 24.0, *, persist: bool = True) -> d
             else:
                 p.update(detail)
                 newly_scored += 1
+                metric = str(p.get("metric") or "")
+                new_by_metric[metric] = new_by_metric.get(metric, 0) + 1
         except Exception:
             # Skør enkelt-record forgifter aldrig hele scoringen.
             continue
 
-    if persist and (newly_scored or newly_void):
+    if persist and (newly_scored or newly_void or annotated):
         _save_predictions(preds)
 
-    scored_v2 = [
-        p for p in preds
-        if isinstance(p, dict) and p.get("scored") and not p.get("void")
-        and int(p.get("v") or 1) >= _PRED_VERSION
-    ]
-    recent = scored_v2[-_ACCURACY_N:]
-    n = len(recent)
-    accuracy = round(sum(1 for p in recent if p.get("hit")) / n, 3) if n else None
-    brier = (
-        round(sum(float(p.get("brier") or 0.0) for p in recent) / n, 4) if n else None
-    )
-    legacy = sum(
-        1 for p in preds
-        if isinstance(p, dict) and p.get("void") and int(p.get("v") or 1) < _PRED_VERSION
-    )
+    scored_v2: dict[str, list[dict[str, Any]]] = {}
+    last_scored_at = ""
+    legacy = 0
+    for p in preds:
+        try:
+            if not isinstance(p, dict):
+                continue
+            current = int(p.get("v") or 1) >= _PRED_VERSION
+            if p.get("void"):
+                legacy += 0 if current else 1
+            elif p.get("scored") and current:
+                scored_v2.setdefault(str(p.get("metric") or ""), []).append(p)
+                # Kun GEMTE scoringer: en forhåndsvisning har intet tidspunkt endnu.
+                if persist or p.get("scored_at") != now.isoformat():
+                    last_scored_at = max(last_scored_at, str(p.get("scored_at") or ""))
+        except (TypeError, ValueError):  # skør enkelt-record holdes ude
+            continue
+
+    by_metric: dict[str, dict[str, Any]] = {}
+    for metric, records in scored_v2.items():
+        by_metric[metric] = {
+            "producer": _producer_for(metric),
+            "newly_scored": new_by_metric.get(metric, 0),
+            **_evaluate(records),
+        }
+    head = by_metric.get(_HEADLINE_METRIC) or _evaluate([])
     return {
+        "headline_metric": _HEADLINE_METRIC,
         "scored": newly_scored,
-        "accuracy": accuracy,
-        "n": n,
-        "brier": brier,
-        "calibration": _calibration(recent),
+        "persisted": persist,
+        "accuracy": head["accuracy"],
+        "n": head["n"],
+        "brier": head["brier"],
+        "calibration": head["calibration"],
+        "interpretable": head["interpretable"],
+        "caveat": head["caveat"],
+        "by_metric": by_metric,
+        "last_scored_at": last_scored_at or None,
         "void": newly_void,
         "legacy_excluded": legacy,
         "pending": pending,
         "insufficient": insufficient,
     }
+
+
+def run_prediction_cycle(**_: Any) -> dict[str, object]:
+    """Den ENE kontrollerede skrivevej: registrér → scor → gem → lær.
+
+    Kører fra cadence-laget. Læringseventet udsendes kun når der faktisk er
+    kommet nye scoringer — gentagne kørsler skaber ingen nye læringshændelser.
+    """
+    model = build_predictive_self_model(days=14)
+    _maybe_record_from_model(model)
+    result = score_predictions(persist=True)
+    newly = int(result.get("scored") or 0)
+    if newly:
+        _absorb(
+            "self",
+            "prediction_accuracy",
+            {
+                "accuracy": result.get("accuracy"),
+                "n": result.get("n"),
+                "brier": result.get("brier"),
+                "interpretable": result.get("interpretable"),
+                "newly_scored": newly,
+            },
+            learn_key="self:prediction_accuracy",
+            flag_if=lambda v: (v.get("n") or 0) >= 5 and (
+                (v.get("accuracy") is not None and v["accuracy"] < 0.4)
+                or (v.get("brier") is not None and v["brier"] > 0.28)
+            ),
+            flag_reason="lav forudsigelses-præcision",
+        )
+    return {"status": "ok", "newly_scored": newly}
+
+
+def register_self_model_prediction_producer() -> None:
+    """Registrér skrivevejen som cadence-producer (ingen ny daemon)."""
+    from core.services.internal_cadence import ProducerSpec, register_producer
+
+    register_producer(ProducerSpec(
+        name="self_model_prediction",
+        cooldown_minutes=30,
+        visible_grace_minutes=0,
+        run_fn=run_prediction_cycle,
+    ))
 
 
 def build_self_model_predictive_surface() -> dict[str, object]:
@@ -688,8 +934,8 @@ def build_self_model_predictive_surface() -> dict[str, object]:
     closure). Reports module presence so the cartographer registers it as
     observed. Specific state-readers added as the module evolves.
 
-    2026-07-06: lukker forudsigelses-loopet (rådets #2). Lazy scoring ved
-    læsning (enkleste der virker — ingen ny cadence-registrering nødvendig).
+    2026-12-29: ren læsning. Scoring, persistens og læring ligger i
+    ``run_prediction_cycle``; her vises kun hvad målegrundlaget siger.
 
     2026-11-12: loopet blev gjort falsificerbart. Fladen eksponerer nu også
     ``prediction_brier`` og ``prediction_calibration``, fordi en hit-rate
@@ -703,33 +949,19 @@ def build_self_model_predictive_surface() -> dict[str, object]:
         "authority": "derived-read-only",
     }
     try:
-        acc = score_predictions()
-    except Exception:
+        acc = score_predictions(persist=False)
+    except Exception:  # fladen skal kunne svare selv om grundlaget ikke kan læses
         acc = {"scored": 0, "accuracy": None, "n": 0}
 
     surface["prediction_accuracy"] = acc
     surface["prediction_brier"] = acc.get("brier")
     surface["prediction_calibration"] = acc.get("calibration") or []
-
-    # Absorbér som levende central-nerve — Centralen lærer sin egen præcision.
-    # Flaget fyrer på BÅDE lav hit-rate og dårlig Brier: en model kan ramme
-    # retningen ofte og stadig være systematisk overmodig.
-    try:
-        n = int(acc.get("n") or 0)
-        accuracy = acc.get("accuracy")
-        brier = acc.get("brier")
-        _absorb(
-            "self",
-            "prediction_accuracy",
-            {"accuracy": accuracy, "n": n, "brier": brier},
-            learn_key="self:prediction_accuracy",
-            flag_if=lambda v: (v.get("n", 0) >= 5) and (
-                (v.get("accuracy") is not None and v["accuracy"] < 0.4)
-                or (v.get("brier") is not None and v["brier"] > 0.28)
-            ),
-            flag_reason="lav forudsigelses-præcision",
-        )
-    except Exception:  # fladen skal kunne læses selv om absorptionen fejler
-        pass
-
+    surface["prediction_by_metric"] = acc.get("by_metric") or {}
+    surface["prediction_interpretable"] = bool(acc.get("interpretable"))
+    # Forfaldne men endnu ikke gemte scoringer: vokser tallet, kører cyklussen ikke.
+    surface["prediction_due_unscored"] = int(acc.get("scored") or 0)
+    surface["summary"] = (
+        f"hit-rate {acc.get('accuracy')} (n={acc.get('n')})"
+        + (f" — {acc.get('caveat')}" if acc.get("caveat") else "")
+    )
     return surface

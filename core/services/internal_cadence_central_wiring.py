@@ -11,6 +11,8 @@ These blocks self-register their producers; they do not call
 """
 from __future__ import annotations
 
+import logging
+
 
 def register_central_wiring_producers() -> None:
     """Run the Central-wiring registration blocks (unchanged order/behavior)."""
@@ -81,6 +83,14 @@ def register_central_wiring_producers() -> None:
         register_budget_experience_producer()
     except Exception:  # bevidst tavs: cadence-bootstrap maa ikke vaelte hvis broen mangler
         pass
+
+    # Selv-modellens skrivevej (registrér/scor/lær) — læse-flader må ikke gøre det.
+    try:
+        from core.services.self_model_predictive import register_self_model_prediction_producer
+        register_self_model_prediction_producer()
+    except Exception:  # cadence-bootstrap må ikke vælte hvis modulet mangler
+        logging.getLogger(__name__).warning(
+            "self_model_prediction kunne ikke registreres", exc_info=True)
 
     # Proaktivitets-broen: overflad Jarvis' indre spørgsmål/initiativer til Bjørn (governed,
     # presence-gated, kill-switch default ON). Self-safe.

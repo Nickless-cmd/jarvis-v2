@@ -555,7 +555,7 @@ _Central-wiring cadence producers (split from internal_cadence.py)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `register_central_wiring_producers` | `()` | Run the Central-wiring registration blocks (unchanged order/behavior). | [src](../../../core/services/internal_cadence_central_wiring.py#L15) |
+| function | `register_central_wiring_producers` | `()` | Run the Central-wiring registration blocks (unchanged order/behavior). | [src](../../../core/services/internal_cadence_central_wiring.py#L17) |
 
 ## `core/services/internal_cadence_core.py`
 _Core-infra cadence producers (split from internal_cadence.py)._

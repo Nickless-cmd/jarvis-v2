@@ -29,7 +29,7 @@ import { activePauseAsk, withoutPauseAsk } from '../lib/pauseAsk'
 import { medOprindeligtIndeks } from '../lib/renderAck'
 import { PauseAndAskCard } from '../components/PauseAndAskCard'
 import { stopReading } from '../lib/readAloud'
-import { useVoiceTurn } from './useVoiceTurn'
+import { useCompanionVoice } from './useCompanionVoice'
 import { useComposerDictation } from '../lib/useComposerDictation'
 import { VoiceOverlay } from '../components/VoiceOverlay'
 import type { PersistedBlock } from '../lib/persistedBlocks'
@@ -694,10 +694,10 @@ export function ChatScreen({
     await ensureSessionAndSend(answer)
   }
 
-  const voice = useVoiceTurn({
+  const voice = useCompanionVoice({
     config, sessions, stream, mode: art, settings: chatCfg, create: opretSession,
     busy: arbejder || serverBusy || !!followups.items.length,
-    blocked: changing || kodeLaast || !!pendingAttachments.length,
+    blocked: changing || kodeLaast || !!pendingAttachments.length || !!followups.items.length,
     offline: connectivity !== 'connected',
     draft: tekst => { begin(); setIndsaet(p => ({ tekst, n: p.n + 1 })) },
   })
@@ -1468,7 +1468,7 @@ export function ChatScreen({
       </Modal>
 
       <VoiceOverlay
-        active={voice.active}
+        active={voice.active} live={voice.live}
         state={voice.state}
         lastProvider={voice.lastProvider} lastTranscriber={voice.lastTranscriber} code={kodeTilstand}
         level={voice.level}

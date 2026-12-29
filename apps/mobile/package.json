@@ -1,6 +1,6 @@
 {
   "name": "jarvis-mobile",
-  "version": "0.2.248",
+  "version": "0.2.249",
   "private": true,
   "main": "index.js",
   "scripts": {
@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@elevenlabs/client": "1.45.0",
     "@livekit/react-native": "3.0.0",
     "@livekit/react-native-webrtc": "144.2.0",
     "@notifee/react-native": "^9.1.8",
@@ -34,7 +35,7 @@
     "expo-speech": "~56.0.3",
     "expo-task-manager": "~56.0.27",
     "expo-video": "~56.0.0",
-    "livekit-client": "2.22.3",
+    "livekit-client": "2.26.2",
     "lottie-react-native": "^7.5.2",
     "lucide-react-native": "^1.39.0",
     "react": "19.2.3",

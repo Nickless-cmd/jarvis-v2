@@ -1132,9 +1132,20 @@
   will-change: transform; animation: rv-shimmer-i 1.8s linear infinite 300ms;
 }
 .raekkevisning .shimmer-i::before { content: attr(data-t); }
-/* While typing, the title paints its own leading edge. Remove both GPU
-   animations from the timeline instead of freezing a moving mask mid-word. */
-.raekkevisning .rv-titelCrossfadeTekst[data-titel-pacing] .shimmer-v { display: none; }
+/* The 50% window reaches the last glyph at x=150% of the window.
+   At 18% + (68% - 18%) * 5/6 of 1800ms its centre is exactly there.
+   Grow the clip with the painted prefix, then resume the same two clocks. */
+.raekkevisning .shimmer-gpu .rv-titelGlidInd {
+  width: max-content; max-width: 100%;
+}
+.raekkevisning .shimmer-gpu .rv-titelGlidInd .shimmer-v,
+.raekkevisning .shimmer-gpu .rv-titelGlidInd .shimmer-i {
+  animation-delay: -1074ms;
+}
+.raekkevisning .shimmer-gpu [data-titel-pacing] .shimmer-v,
+.raekkevisning .shimmer-gpu [data-titel-pacing] .shimmer-i {
+  animation-play-state: paused;
+}
 @keyframes rv-shimmer-v { 0%, 18% { transform: translateX(-100%); } 68%, 100% { transform: translateX(200%); } }
 @keyframes rv-shimmer-i { 0%, 18% { transform: translateX(50%); } 68%, 100% { transform: translateX(-100%); } }
 

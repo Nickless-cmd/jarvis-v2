@@ -61,6 +61,8 @@ export function TerminalKald({ b, streaming }: { b: Kald; streaming: boolean }) 
     <KaldFold direct={!program} program={program ? b.name : undefined} title={visKommando(label || (program ? '' : 'Bash'))}
       running={aktiv} error={failed} status={status || 'Færdig'}>
       <KommandoDetalje b={b} streaming={streaming} />
+      {program && !aktiv && !b.ptcChildren?.length &&
+        <p className="rv-kald-mangler">Kun programmet er registreret. Der er ingen separate oplysninger om underkald.</p>}
     </KaldFold>
     {!!b.ptcChildren?.length && <div role="group" aria-label="Underkald">
       {b.ptcChildren.map(child => {

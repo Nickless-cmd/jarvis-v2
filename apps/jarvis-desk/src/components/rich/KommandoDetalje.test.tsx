@@ -1,6 +1,7 @@
-import { render } from '@testing-library/react'
+import { fireEvent, render } from '@testing-library/react'
 import { it, expect } from 'vitest'
 import { KommandoDetalje, UnderkaldDetalje } from './KommandoDetalje'
+import { TerminalKald } from './KaldFold'
 
 const base = { type: 'tool_use' as const, id: 'tool', name: 'run_code', input: { code: 'inspect(42)', private: 'IKKE-VIS' } }
 
@@ -48,4 +49,15 @@ it('skelner mellem tomt, manglende og ventende resultat', () => {
   expect(container).toHaveTextContent('Tomt resultat')
   rerender(<UnderkaldDetalje child={{ ...child, status: 'running' }} active />)
   expect(container).toHaveTextContent('Kører stadig')
+})
+
+it('forklarer manglende underkald i et åbent og afsluttet program', () => {
+  const view = render(<TerminalKald b={base} streaming />)
+  fireEvent.click(view.getByRole('button'))
+  expect(view.container).not.toHaveTextContent('Kun programmet')
+  view.rerender(<TerminalKald b={{ ...base, result: 'ok' }} streaming={false} />)
+  expect(view.container).toHaveTextContent('Kun programmet er registreret')
+  expect(view.container.querySelectorAll('.rv-kald-trin')).toHaveLength(0)
+  fireEvent.click(view.getByRole('button'))
+  expect(view.container).not.toHaveTextContent('Kun programmet')
 })

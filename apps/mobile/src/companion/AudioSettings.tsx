@@ -5,6 +5,7 @@ import { useTheme } from '../theme/ThemeContext'
 import { type ApiConfig } from '../lib/types'
 import { type AudioChoices, audioChoices, saveAudioChoices, providerTitle } from '../lib/voicePreferences'
 import { stopReading } from '../lib/readAloud'
+import { checkInterruption } from '../lib/interruptionCheck'
 import { checkAudio } from '../lib/audioCheck'
 import { Choice, Sheet } from './Sheet'
 
@@ -20,6 +21,12 @@ export function AudioSettings({ config, code, close, back, busy }: {
   const recorder = useAudioRecorder({
     ...RecordingPresets.HIGH_QUALITY,
     android: { ...RecordingPresets.HIGH_QUALITY.android, audioSource: 'voice_recognition' },
+  })
+
+  const monitor = useAudioRecorder({
+    ...RecordingPresets.HIGH_QUALITY,
+    isMeteringEnabled: true,
+    android: { ...RecordingPresets.HIGH_QUALITY.android, audioSource: 'voice_communication' },
   })
 
   const cancel = () => {
@@ -45,15 +52,18 @@ export function AudioSettings({ config, code, close, back, busy }: {
     catch { status('Kunne ikke gemme valget på telefonen. Prøv igen.') }
     finally { save(false) }
   }
-  const run = async (mic: boolean) => {
+  const run = async (mic: boolean | 'interrupt') => {
     if (!values || busy || saving || pending.current) return
     stopReading()
     const c = new AbortController()
     pending.current = c
     test(true)
-    const result = await checkAudio(config, values, code, mic ? recorder : null, c, text => {
+    const report = (text: string) => {
       if (pending.current === c) status(text)
-    })
+    }
+    const result = mic === 'interrupt'
+      ? await checkInterruption(config, values.voice, monitor, c, report)
+      : await checkAudio(config, values, code, mic ? recorder : null, c, report)
     if (pending.current === c) { pending.current = null; status(result); test(false) }
   }
 
@@ -87,12 +97,13 @@ export function AudioSettings({ config, code, close, back, busy }: {
       values?.input === 'auto' ? 'Jarvis sender lyd til OpenAI. Ved fejl prøver den ElevenLabs og derefter lokal genkendelse.' :
       values ? 'Jarvis sender lyd til ' + providerTitle(values.input) + '.' : 'Henter valg…'}</Text>
     <Text style={title}>Lydprøve</Text>
-    <Text style={body}>Hør en dansk sætning. Med mikrofonen optager Jarvis prøven og lyde i rummet i få sekunder. Intet sendes til samtalen.</Text>
+    <Text style={body}>Med mikrofonen sendes få sekunders rumlyd til den valgte talegenkendelse. Ved »Afbryd Jarvis« bliver optagelsen på telefonen. Ingen prøver sendes til samtalen.</Text>
     {busy || note ? <Text accessibilityLiveRegion="polite" style={{ ...body, color: color.fg1 }}>
       {busy ? 'Vent til samtalen er ledig.' : note}</Text> : null}
     {testing ? <Choice title="Stop lydprøve" action={cancel} /> : <>
       <Choice title="Test uden mikrofon" disabled={saving || !values || busy} action={() => void run(false)} />
       <Choice secondary title="Test med mikrofon" disabled={saving || !values || busy} action={() => void run(true)} />
+      <Choice secondary title="Afbryd Jarvis" disabled={saving || !values || busy} action={() => void run('interrupt')} />
     </>}
   </Sheet>
 }

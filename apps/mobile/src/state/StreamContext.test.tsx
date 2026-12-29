@@ -837,3 +837,52 @@ it('reports send acceptance only once an actual run identity arrives', async () 
   await act(async () => { handlers.onError?.(new Error('later stream failure')) })
   expect(rejected).not.toHaveBeenCalled()
 })
+
+describe('oplæsning følger ét færdigt run', () => {
+  function LastWords() {
+    const { completed } = useStream()
+    return <Text testID="last-words">{completed ? completed.runId + '/' + completed.text : 'empty'}</Text>
+  }
+
+  function fastAnswer(handler: StreamHandlers, runId: string) {
+    handler.onEvent({ type: 'message_start', message: { id: runId, usage: { input_tokens: 1 } } } as StreamEvent)
+    handler.onEvent({ type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: 'Privat' } })
+    handler.onEvent({ type: 'content_block_start', index: 2, content_block: { type: 'text', text: 'Hej' } })
+    handler.onEvent({ type: 'content_block_delta', index: 2, delta: { type: 'text_delta', text: ' verden!' } })
+    handler.onEvent({ type: 'message_stop' })
+  }
+
+  it('gemmer sidste tekst før tømning, også ved delta og stop i samme frame', async () => {
+    const view = await render(<StreamProvider><Probe /><LastWords /></StreamProvider>)
+    await act(async () => { view.getByText('send').props.onPress() })
+    const first = mockStartStream.mock.calls[0][1] as StreamHandlers
+    await act(async () => fastAnswer(first, 'a'))
+    expect(view.getByTestId('last-words').props.children).toBe('a/Hej verden!')
+    await act(async () => { view.getByText('send').props.onPress() })
+    expect(view.getByTestId('last-words').props.children).toBe('empty')
+    await act(async () => fastAnswer(first, 'a'))
+    expect(view.getByTestId('last-words').props.children).toBe('empty')
+    const second = mockStartStream.mock.calls[1][1] as StreamHandlers
+    await act(async () => fastAnswer(second, 'b'))
+    expect(view.getByTestId('last-words').props.children).toBe('b/Hej verden!')
+    await act(async () => { view.getByText('forlad').props.onPress() })
+    expect(view.getByTestId('last-words').props.children).toBe('empty')
+    expect(mockCancelRun).not.toHaveBeenCalled()
+  })
+
+  it('ignorerer sene kvitteringer og svar efter skift til en anden session', async () => {
+    const accepted = jest.fn()
+    function Start() {
+      const { send } = useStream()
+      return <Text onPress={() => send(config, 'session-1', 'Tale', { onAccepted: accepted })}>Tale</Text>
+    }
+    const view = await render(<StreamProvider><Probe /><Start /><LastWords /></StreamProvider>)
+    await act(async () => { view.getByText('Tale').props.onPress() })
+    const first = mockStartStream.mock.calls[0][1] as StreamHandlers
+    await act(async () => { view.getByText('forlad').props.onPress() })
+    await act(async () => { first.onRunId?.('a'); fastAnswer(first, 'a') })
+    expect(accepted).not.toHaveBeenCalled()
+    expect(view.getByTestId('last-words').props.children).toBe('empty')
+    expect(mockCancelRun).not.toHaveBeenCalled()
+  })
+})

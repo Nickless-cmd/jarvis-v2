@@ -1,7 +1,7 @@
 import { makestyles } from './chatScreenStyles'
 import { useGenoptagelsesVarsel } from './useGenoptagelsesVarsel'
 import { useChatLifecycle } from './useChatLifecycle'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Alert, AppState, BackHandler, Linking, Modal, Pressable, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { laesPins, skiftPin } from '../lib/pinnedMessages'
@@ -29,10 +29,9 @@ import { activePauseAsk, withoutPauseAsk } from '../lib/pauseAsk'
 import { medOprindeligtIndeks } from '../lib/renderAck'
 import { PauseAndAskCard } from '../components/PauseAndAskCard'
 import { stopReading } from '../lib/readAloud'
-import { useVoiceConversation } from '../lib/useVoiceConversation'
+import { useVoiceTurn } from './useVoiceTurn'
 import { useComposerDictation } from '../lib/useComposerDictation'
 import { VoiceOverlay } from '../components/VoiceOverlay'
-import type { ContentBlock } from '../lib/sseProtocol'
 import type { PersistedBlock } from '../lib/persistedBlocks'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { ErrorCard } from '../components/ErrorCard'
@@ -695,16 +694,12 @@ export function ChatScreen({
     await ensureSessionAndSend(answer)
   }
 
-  const _voiceExtract = (blocks: ContentBlock[]) =>
-    (blocks || []).filter((b) => (b as { type?: string }).type === 'text')
-      .map((b) => String((b as { text?: string }).text || '')).join(' ').trim()
-  const voice = useVoiceConversation(config, {
-    scope: art,
-    status: stream.state.status,
-    blocks: stream.state.blocks,
-    sendMessage: (t: string) => ensureSessionAndSend(t),
-    extractText: _voiceExtract,
-    readAllResponses: chatCfg.stemme,
+  const voice = useVoiceTurn({
+    config, sessions, stream, mode: art, settings: chatCfg, create: opretSession,
+    busy: arbejder || serverBusy || !!followups.items.length,
+    blocked: changing || kodeLaast || !!pendingAttachments.length,
+    offline: connectivity !== 'connected',
+    draft: tekst => { begin(); setIndsaet(p => ({ tekst, n: p.n + 1 })) },
   })
   const dictation = useComposerDictation(config, art)
   useEffect(() => () => stopReading(), [art, sessions.activeId, config])
@@ -731,7 +726,7 @@ export function ChatScreen({
     if (String(appState).match(/inactive|background/)) void dictationCancelRef.current()
   }, [appState])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (dictationSessionRef.current !== sessions.activeId) {
       if (dictationSessionRef.current) {
         setPendingAttachments([])

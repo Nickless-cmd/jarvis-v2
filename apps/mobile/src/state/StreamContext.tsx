@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { LayoutAnimation } from 'react-native'
 import { useReducedMotion } from '../lib/useReducedMotion'
 import { approveTool, cancelRun, denyTool, getActiveRunSnapshot, hentVentendeGodkendelse } from '../lib/apiClient'
@@ -21,6 +21,8 @@ import { useSessions } from './SessionContext'
 
 interface StreamContextValue {
   state: StreamState
+  completed: { runId: string; text: string } | null
+  hasPendingSend: () => boolean
   approval: ApprovalViewModel | null
   lastError: string | null
   /** Struktureret bruger-vendt fejl (unified fejl-system). Render i ErrorBanner. */
@@ -33,7 +35,7 @@ interface StreamContextValue {
     sessionId: string,
     message: string,
     opts?: {
-      onAccepted?: () => void
+      onAccepted?: (runId: string) => void
       onRejected?: (error: Error) => void
       model?: string
       providerChoice?: string
@@ -145,6 +147,12 @@ function clientErrorToInfo(_err: Error | undefined): StreamErrorInfo {
 
 const StreamContext = createContext<StreamContextValue | null>(null)
 
+// TTS må kun få svartekst. Historikkens samlede assistantText omfatter også
+// tænkning, og den sidste delta kan komme i samme frame som message_stop.
+export function voiceText(blocks: ContentBlock[]): string {
+  return denseBlocks(blocks).flatMap(block => block.type === 'text' ? [block.text] : []).join(' ').trim()
+}
+
 function blocksToAssistantText(blocks: ContentBlock[]): string {
   // denseBlocks: `blocks` kan være sparsomt (foldede tool_result-content-blokke
   // efterlader `undefined`-huller). Rå `.map` ville ramme hullet og crashe på
@@ -161,6 +169,8 @@ function blocksToAssistantText(blocks: ContentBlock[]): string {
 export function StreamProvider({ children }: { children: ReactNode }) {
   const { appendLocalMessage, select } = useSessions()
   const [state, setState] = useState(initialStreamState())
+  const [completed, setCompleted] = useState<StreamContextValue['completed']>(null)
+  const sendGeneration = useRef(0)
   const [approval, setApproval] = useState<ApprovalViewModel | null>(null)
   const [lastError, setLastError] = useState<string | null>(null)
   const [streamError, setStreamError] = useState<StreamErrorInfo | null>(null)
@@ -201,6 +211,20 @@ export function StreamProvider({ children }: { children: ReactNode }) {
   const MIN_TEXT_FRAME_MS = 33
   const sidstRenderet = useRef(performance.now())
   const planlagtRender = useRef<{ raf: number; timer: ReturnType<typeof setTimeout> } | null>(null)
+  useEffect(() => () => {
+    // Ingen forsinkede frames, lyd eller svar fra den forrige konto.
+    // Afmeld kun forbindelsen på mobilen. Serverens opgaver kører videre.
+    sendGeneration.current++
+    followGen.current++
+    const pending = planlagtRender.current
+    if (pending) {
+      cancelAnimationFrame(pending.raf)
+      clearTimeout(pending.timer)
+      planlagtRender.current = null
+    }
+    control.current?.abort()
+    followControl.current?.abort()
+  }, [])
   const toemRender = (nu = performance.now()) => {
     const p = planlagtRender.current
     if (p) { cancelAnimationFrame(p.raf); clearTimeout(p.timer); planlagtRender.current = null }
@@ -240,6 +264,10 @@ export function StreamProvider({ children }: { children: ReactNode }) {
     const assistantText = blocksToAssistantText(current.blocks).trim()
     const runId = current.activeRunId ?? control.current?.getRunId() ?? 'local'
 
+    if (status === 'done' && current.activeRunId && current.activeRunId !== 'skipped' && !current.skipTur) {
+      setCompleted({ runId: current.activeRunId, text: voiceText(current.blocks) })
+    } else setCompleted(null)
+
     if (assistantText && persistedRunRef.current !== runId) {
       persistedRunRef.current = runId
       appendLocalMessage({
@@ -270,6 +298,8 @@ export function StreamProvider({ children }: { children: ReactNode }) {
    *  frames ind i reduceren, saa et genoptaget run opfoerer sig praecis som
    *  et der aldrig blev afbrudt. */
   const lavHandlers = (config?: ApiConfig, sessionId?: string): StreamHandlers => {
+    const generation = ++sendGeneration.current
+    const current = () => generation === sendGeneration.current
     // Render-ACK: koordinatoren oprettes ved foerste tilbud (config+session
     // kendes foerst her) og registreres globalt, saa monterede flader kan
     // kvittere gennem den. Den lever videre efter message_stop, mens
@@ -277,12 +307,13 @@ export function StreamProvider({ children }: { children: ReactNode }) {
     let ack: RenderAckCoordinator | null = null
     return {
       onRenderOffer: (offer) => {
-        if (!config || !sessionId) return
+        if (!current() || !config || !sessionId) return
         if (!ack) ack = hentEllerOpretRenderAck(config, sessionId)
         ack.offer(offer)
       },
-      onReconnecting: () => setReconnecting(true),
+      onReconnecting: () => { if (current()) setReconnecting(true) },
       onEvent: (event) => {
+        if (!current()) return
         // Ubetinget: enhver indkommende frame = forbindelsen er i live igen.
         // (Ikke `if (reconnecting)` — closuren fanger en forældet
         // reconnecting-værdi fra send-tidspunktet, så guarden ryddede aldrig
@@ -315,11 +346,13 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         }
         if (event.type === 'message_stop') {
           ack?.finish()
+          sendGeneration.current++
           persistAssistantSnapshot('done')
         }
       },
-      onInterrupted: () => persistAssistantSnapshot('interrupted'),
+      onInterrupted: () => { if (current()) persistAssistantSnapshot('interrupted') },
       onReconcile: () => {
+        if (!current()) return
         const sid = sessionId || ejerRef.current
         if (!config || !sid) {
           persistAssistantSnapshot('interrupted')
@@ -329,6 +362,7 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         setReconnecting(true)
         void Promise.all([select(config, sid, true), getActiveRunSnapshot(config)])
           .then(([, runs]) => {
+            if (!current()) return
             const live = runs.find((item) => item.sessionId === sid && item.runId)
             if (live) {
               control.current?.abort()
@@ -348,6 +382,7 @@ export function StreamProvider({ children }: { children: ReactNode }) {
             updateState((prev) => ({ ...prev, status: 'done', blocks: [] }))
           })
           .catch((error) => {
+            if (!current()) return
             setReconnecting(false)
             const err = error instanceof Error ? error : new Error(String(error))
             const info = clientErrorToInfo(err)
@@ -357,6 +392,7 @@ export function StreamProvider({ children }: { children: ReactNode }) {
           })
       },
       onError: (err) => {
+        if (!current()) return
         // Fyrer FØRST når den indbyggede reconnect (offset-baseret re-attach)
         // er opbrugt → ægte terminal fejl. Struktureret + retryable.
         setReconnecting(false)
@@ -371,6 +407,8 @@ export function StreamProvider({ children }: { children: ReactNode }) {
   const value = useMemo<StreamContextValue>(
     () => ({
       state,
+      completed: state.status === 'done' && state.activeRunId === completed?.runId ? completed : null,
+      hasPendingSend: () => control.current !== null || stateRef.current.status === 'working',
       approval,
       /** Saml et ventende kort op på tværs af samtaler — og bevar dets
        *  `sessionId`, så kun den tilhørende samtale tegner det (22/12-2026).
@@ -417,6 +455,9 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         }
 
         // En aktiv send ejer streamen → stop enhver passiv follow først.
+        setCompleted(null)
+        followGen.current++
+        followedRunRef.current = null
         followControl.current?.abort()
         followControl.current = null
         appendLocalMessage(local)
@@ -428,6 +469,7 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         updateState(initialStreamState())
         saetEjer(sessionId)
         const handlers = lavHandlers(config, sessionId)
+        const generation = sendGeneration.current
         // Render-ack: ét koordinator-liv pr. tur. Tilbuddet går uden om reduceren (privat, forbindelsesbundet).
         const ack = beginRenderAckTurn(config, sessionId)
         let acknowledged = false
@@ -448,12 +490,13 @@ export function StreamProvider({ children }: { children: ReactNode }) {
             ...(ack ? { onRenderOffer: (offer: unknown) => ack.offer(offer) } : {}),
             onReconnecting: (n: number) => { handlers.onReconnecting?.(n); ack?.reconnect() },
             onComplete: () => { handlers.onComplete?.(); endRenderAckTurn(ack) },
-            onRunId: (id) => { handlers.onRunId?.(id); if (id && !acknowledged) { acknowledged = true; opts?.onAccepted?.() } },
+            onRunId: (id) => { handlers.onRunId?.(id); if (generation === sendGeneration.current && id && id !== 'skipped' && !acknowledged) { acknowledged = true; opts?.onAccepted?.(id) } },
             onError: (error) => { handlers.onError?.(error); endRenderAckTurn(ack); if (!acknowledged) opts?.onRejected?.(error) },
           }
         )
       },
       stop: async (config) => {
+        sendGeneration.current++
         const runId = control.current?.getRunId() ?? state.activeRunId
         control.current?.abort()
         persistAssistantSnapshot('interrupted')
@@ -472,6 +515,8 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         // genoptagelsen spolede hele turen forfra. Er der allerede sluppet og
         // gemt, er der intet at goere.
         if (!control.current && baggrundRef.current) return
+        sendGeneration.current++
+        setCompleted(null)
         // GEM FOER NEDRIVNING. `abort()` saetter `closed = true` inde i
         // streamClient, saa dens egen offset-baserede reconnect springes over —
         // med vilje, for vi river ned frivilligt. Prisen er at vejen tilbage
@@ -558,6 +603,7 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         if (control.current) return
         if (runId && persistedRunRef.current === runId) return
         if (followControl.current && runId && followedRunRef.current === runId) return
+        setCompleted(null)
         followControl.current?.abort()
         followedRunRef.current = runId ?? null
         saetEjer(sessionId)
@@ -633,6 +679,8 @@ export function StreamProvider({ children }: { children: ReactNode }) {
       forladSession: (sessionId) => {
         const ejer = ejerRef.current
         if (!ejer || ejer === sessionId) return
+        sendGeneration.current++
+        setCompleted(null)
         // Hegn sene callbacks fra den gamle follow (se followGen).
         followGen.current += 1
         followControl.current?.abort()
@@ -649,7 +697,7 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         saetEjer(null)
       }
     }),
-    [appendLocalMessage, approval, state, lastError, streamError, reconnecting, ejerSession]
+    [appendLocalMessage, approval, state, completed, lastError, streamError, reconnecting, ejerSession]
   )
 
   return <StreamContext.Provider value={value}>{children}</StreamContext.Provider>

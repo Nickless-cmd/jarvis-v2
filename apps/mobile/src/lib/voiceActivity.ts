@@ -84,3 +84,84 @@ export function bargeStep(
   const since = w.loudSince ?? now
   return { watch: { loudSince: since }, hit: now - since >= o.holdMs }
 }
+
+/** En mulig afbrydelse skal overleve, at den aktuelle afspiller dæmpes.
+ * Androids VOICE_COMMUNICATION kan have ekkoannullering, men det er ikke
+ * garanteret på alle telefoner og lydruter. Et dB-tal alene er ikke bevis. */
+export const BARGE_POLL_MS = 60
+
+export function createBargeDetector(duck: (quiet: boolean) => boolean) {
+  let watch = freshLoud()
+  let probe: { onset: number; at: number; before: number; strong: number } | null = null
+  let echo = -70
+  let retryAfter = 0
+  let initialized = false
+  let stopped = false
+
+  const restore = () => {
+    if (probe) duck(false)
+    probe = null
+    watch = freshLoud()
+  }
+  return {
+    stop() {
+      stopped = true
+      restore()
+    },
+    /** Returnér begyndelsen af ytringen, ikke tidspunktet for bekræftelsen. */
+    sample(db: number, now: number): number | null {
+      if (stopped) return null
+      if (!Number.isFinite(db)) { restore(); return null }
+      if (!initialized) {
+        initialized = true
+        // Et vedvarende støjgulv når mikrofonen åbnes er ikke en afbrydelse.
+        echo = Math.max(-70, db)
+        return null
+      }
+      if (probe) {
+        // maxAmplitude rummer hele perioden siden sidste aflæsning.
+        // Kassér første periode med højttalerens hale.
+        const ms = now - probe.at
+        if (ms < 2 * BARGE_POLL_MS - 10) return null
+        if (db >= Math.max(-40, probe.before - 11)) probe.strong++
+        if (probe.strong >= 2 && ms <= 400) {
+          const onset = probe.onset
+          stopped = true
+          // Hold afspilleren dæmpet indtil ejeren har stoppet den.
+          return onset
+        }
+        if (ms >= 3 * BARGE_POLL_MS - 10) {
+          // Faldt niveauet med afspilningen? Lær ekkoets niveau, så vi
+          // ikke dæmper den samme stemme igen og igen.
+          echo = Math.max(echo, probe.before)
+          retryAfter = now + 360
+          restore()
+        }
+        return null
+      }
+      const gate = Math.max(-35, echo + 7)
+      if (now < retryAfter || db < gate) {
+        // Lad ekkoestimatet falde efter pauser, også ved skift til headset.
+        const target = Math.max(-70, db)
+        echo += (target - echo) * (target < echo ? 0.08 : 0.18)
+        watch = freshLoud()
+        return null
+      }
+      const step = bargeStep(watch, db, now, { bargeDb: gate, holdMs: BARGE_POLL_MS - 8 })
+      watch = step.watch
+      if (step.hit && watch.loudSince !== null) {
+        if (duck(true)) probe = { onset: watch.loudSince, at: now, before: db, strong: 0 }
+        else watch = freshLoud() // systemstemme uden volumenstyring: tryk for at afbryde
+      }
+      return null
+    },
+  }
+}
+
+/** En ren gentagelse af Jarvis' ord efter en afbrydelse må ikke starte
+ * et nyt svar. Enkeltord som "stop" skal fortsat kunne stå alene. */
+export function isPlaybackEcho(transcript: string, spoken: string): boolean {
+  const words = (value: string) => value.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+  const heard = words(transcript)
+  return heard.length >= 2 && (' ' + words(spoken).join(' ') + ' ').includes(' ' + heard.join(' ') + ' ')
+}

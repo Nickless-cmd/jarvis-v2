@@ -6,9 +6,9 @@ import {
   RecordingPresets,
 } from 'expo-audio'
 import {
-  bargeStep, freshLoud, freshWatch, levelFromDb, utteranceStep,
+  BARGE_POLL_MS, createBargeDetector, freshWatch, isPlaybackEcho, levelFromDb, utteranceStep,
 } from './voiceActivity'
-import { startCapture, stopCapture, recordingDb, forgetRecording } from './audioCapture'
+import { startCapture, stopCapture, recordingDb, forgetRecording, trimInterruption } from './audioCapture'
 import { takeSpeakable } from './speechQueue'
 import { stopReading } from './readAloud'
 import { useSpeechPlayer } from './useSpeechPlayer'
@@ -29,10 +29,8 @@ const _SPEECH_DB = -40
  *  tilbagekaldet på useAudioRecorder bærer ikke metering og fyrer først når
  *  optagelsen slutter — hænderfri var bygget på det og stoppede derfor aldrig. */
 const _POLL_MS = 120
-/** Afbrydelses-grænsen ligger HØJERE end tale-grænsen, fordi mikrofonen også
- *  hører Jarvis' egen stemme fra højttaleren. */
-const _BARGE_DB = -22
-const _BARGE_HOLD_MS = 420
+// Ret op for den første måleperiode og den korte optakt til en stavelse.
+const _PRE_ROLL_MS = 180
 /** Hvor mange tomme runder hænderfri prøver igen efter, før den holder inde.
  *  Nul ville betyde at én pause afsluttede samtalen — så var den ikke
  *  hænderfri. Uendeligt ville betyde en mikrofon der står åben i stuen resten
@@ -42,7 +40,10 @@ const _EMPTY_ROUNDS = 1
 export interface VoiceStreamDeps {
   status: string
   blocks: ContentBlock[]
-  sendMessage: (text: string) => void | Promise<void>
+  runId?: string | null
+  completed?: { runId: string; text: string } | null
+  sendMessage: (text: string, signal?: AbortSignal) =>
+    void | Promise<void | { runId: string } | { draft: true; reason: string }>
   extractText: (blocks: ContentBlock[]) => string
   /** Læs alle svar i den valgte samtale højt, også når de blev skrevet. */
   readAllResponses?: boolean
@@ -60,6 +61,11 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
   const [level] = useState(() => new Animated.Value(0))
 
   const awaitingRef = useRef(false)
+  const expectedRun = useRef<string | null>(null)
+  const [accepted, setAccepted] = useState(0)
+  const spoken = useRef('')
+  const exitRef = useRef<() => void>(() => {})
+  const interruption = useRef<{ startMs: number; spoken: string } | null>(null)
   const sawWorkingRef = useRef(false)
   const activeRef = useRef(active)
   const turn = useRef(0)
@@ -68,11 +74,11 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
   const stopping = useRef(false)
   const upload = useRef<AbortController | null>(null)
   const send = useRef(deps.sendMessage)
-  useEffect(() => { send.current = deps.sendMessage }, [deps.sendMessage])
+  useLayoutEffect(() => { send.current = deps.sendMessage }, [deps.sendMessage])
   // Optageren KØRER (native), uafhængigt af hvad React har nået at rendere.
   // Og: brugeren HOLDER knappen. De to skal spørges med refs, ikke med state —
   // se startListening for hvorfor.
-  const recordingRef = useRef(false)
+  const recordingRef = useRef<ReturnType<typeof useAudioRecorder> | null>(null)
   const wantRef = useRef(false)
   const startedAtRef = useRef(0)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -80,7 +86,8 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
   // Blev overvågeren faktisk sat i gang? Uden dette ville stop() blive kaldt på
   // en optager der aldrig kørte, hver gang samtalen skiftede tilstand.
   const monitorOnRef = useRef(false)
-  const interruptRef = useRef<(() => void) | undefined>(undefined)
+  const interruptRef = useRef<((startMs?: number) => void) | undefined>(undefined)
+  const detector = useRef<ReturnType<typeof createBargeDetector> | null>(null)
   const emptyRoundsRef = useRef(0)
   const stopListeningRef = useRef<(() => Promise<void>) | undefined>(undefined)
   const startListeningRef = useRef<(() => Promise<void>) | undefined>(undefined)
@@ -96,6 +103,7 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
   // Talen er færdig. I hænderfri lytter vi igen med det samme — det er dét der
   // gør det til en samtale frem for en række enkeltbeskeder.
   const onSpoken = useCallback(() => {
+    if (recordingRef.current || stopping.current) return
     setState('idle')
     if (activeRef.current) {
       resume(180)
@@ -112,12 +120,9 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
     android: { ...RecordingPresets.HIGH_QUALITY.android, audioSource: 'voice_recognition' },
   })
 
-  // En ANDEN optager, der kun lytter efter om du taler hen over ham. Den bruger
-  // `voice_communication`, som tænder telefonens ekkoannullering — uden den
-  // ville mikrofonen høre Jarvis' egen stemme fra højttaleren og afbryde ham
-  // konstant. De to kører aldrig samtidig: den ene mens du taler, den anden
-  // mens han taler. Derfor to instanser i stedet for én med skiftende kilde,
-  // som ikke kan ændres efter oprettelsen.
+  // VOICE_COMMUNICATION beder Android om ekkoannullering, hvis enheden
+  // understøtter det. Ved afbrydelse fortsætter vi i samme optagelse, så
+  // brugerens første ord er med, når resten af ytringen er færdig.
   const monitor = useAudioRecorder({
     ...RecordingPresets.HIGH_QUALITY,
     isMeteringEnabled: true,
@@ -129,6 +134,8 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
   }, [])
   const stopBarge = useCallback(() => {
     monitorTurn.current += 1
+    detector.current?.stop()
+    detector.current = null
     if (bargeRef.current) { clearInterval(bargeRef.current); bargeRef.current = null }
     if (!monitorOnRef.current) return
     monitorOnRef.current = false
@@ -158,6 +165,7 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
   useEffect(() => {
     if (!deps.readAllResponses || activeRef.current || deps.status !== 'working') return
     if (!awaitingRef.current) {
+      expectedRun.current = null
       awaitingRef.current = true
       sawWorkingRef.current = false
       takenRef.current = 0
@@ -167,9 +175,19 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
 
   useEffect(() => {
     if (!awaitingRef.current) return
-    const full = deps.extractText(deps.blocks)
-    if (deps.status === 'working') {
+    const id = expectedRun.current
+    const saved = id && deps.completed?.runId === id ? deps.completed : null
+    // En gammel Desk-tur kan stadig være synlig, når den nye tekst er
+    // accepteret. Afspil kun blokke fra den kvitterede tur.
+    if (id && !saved && deps.runId !== id) return
+    const full = saved?.text ?? deps.extractText(deps.blocks)
+    const enqueue = (text: string) => {
+      spoken.current = (spoken.current + ' ' + text).slice(-4096)
+      speech.enqueue(text)
+    }
+    if (deps.status === 'working' && !saved) {
       sawWorkingRef.current = true
+      if (!id && deps.runId) expectedRun.current = deps.runId
       if (full) {
         // Et svar med værktøjskald kommer i FLERE runder, og hver runde
         // nulstiller blokkene (`message_start` → `blocks: []`). Teksten
@@ -186,7 +204,7 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
       const r = takeSpeakable(lastTextRef.current, takenRef.current, false)
       takenRef.current = r.taken
       if (r.chunks.length) {
-        r.chunks.forEach(speech.enqueue)
+        r.chunks.forEach(enqueue)
         setState('thinking')
       }
       return
@@ -194,7 +212,7 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
     // ALT andet end 'working' er slut. Kun 'done' og 'idle' ville efterlade
     // stemmen ventende for evigt på et afbrudt eller fejlet run — og NÆSTE
     // svar ville så blive talt i stedet for dette.
-    if (sawWorkingRef.current) {
+    if (sawWorkingRef.current || saved) {
       awaitingRef.current = false
       sawWorkingRef.current = false
       const final = full || lastTextRef.current
@@ -203,12 +221,12 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
       const from = final.startsWith(lastTextRef.current.slice(0, takenRef.current))
         ? takenRef.current : 0
       const r = takeSpeakable(final, from, true)
-      r.chunks.forEach(speech.enqueue)
+      r.chunks.forEach(enqueue)
       takenRef.current = 0
       lastTextRef.current = ''
       speech.finish()
     }
-  }, [deps.status, deps.blocks, deps, speech])
+  }, [deps.status, deps.blocks, deps.completed, deps.runId, deps.extractText, speech, accepted])
 
   /**
    * Pulsslaget mens DU taler. Det henter niveauet selv, fordi optagerens
@@ -217,18 +235,19 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
    * Maks-længden ligger her og gælder BEGGE tilstande: også et fastholdt tryk
    * skal have en ende, ellers kan mikrofonen stå åben ubemærket.
    */
-  const startCapturePoll = useCallback(() => {
+  const startCapturePoll = useCallback((alreadySpeaking = false) => {
     stopPoll()
-    let watch = freshWatch()
+    let watch = { ...freshWatch(), sawSpeech: alreadySpeaking }
     let smooth = 0
     pollRef.current = setInterval(() => {
-      if (!recordingRef.current) { stopPoll(); return }
-      const db = recordingDb(recorder)
+      const source = recordingRef.current
+      if (!source) { stopPoll(); return }
+      const db = recordingDb(source)
       if (db == null) {
-        recordingRef.current = false
+        recordingRef.current = null
         stopPoll()
         level.setValue(0)
-        void stopCapture(recorder)
+        void stopCapture(source)
         setProblem('Mikrofonen blev afbrudt. Tryk for at prøve igen.')
         setState('idle')
         return
@@ -244,19 +263,19 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
       if (now - startedAtRef.current >= _MAX_UTTERANCE_MS) {
         if (watch.sawSpeech) { void stopListeningRef.current?.(); return }
         // Upload aldrig et halvt minut stilhed til genkendelse.
-        recordingRef.current = false
+        recordingRef.current = null
         stopPoll()
         level.setValue(0)
-        void stopCapture(recorder)
+        void stopCapture(source)
         setProblem('Jeg hørte ikke noget. Tryk for at tale igen.')
         setState('idle')
       }
     }, _POLL_MS)
-  }, [recorder, stopPoll, level])
+  }, [stopPoll, level])
 
   /** Pulsslaget mens HAN taler: hører efter om du taler hen over ham. */
   const startBargePoll = useCallback(async () => {
-    if (bargeRef.current || !activeRef.current) return
+    if (bargeRef.current || !activeRef.current || recordingRef.current || stopping.current) return
     const id = ++monitorTurn.current
     try {
       const wanted = () => id === monitorTurn.current && activeRef.current
@@ -264,34 +283,49 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
       if (!wanted()) { void stopCapture(monitor); return }
       monitorOnRef.current = true
     } catch { return }   // kan ikke lytte imens — så kan man trykke i stedet
-    let watch = freshLoud()
+    const started = Date.now()
+    const check = createBargeDetector(speech.duck)
+    detector.current = check
     bargeRef.current = setInterval(() => {
+      if (id !== monitorTurn.current || !monitorOnRef.current) return
       const db = recordingDb(monitor)
       if (db == null) { stopBarge(); return }
-      const r = bargeStep(watch, db, Date.now(), {
-        bargeDb: _BARGE_DB, holdMs: _BARGE_HOLD_MS,
-      })
-      watch = r.watch
-      if (r.hit) interruptRef.current?.()
-    }, _POLL_MS)
-  }, [monitor, stopBarge])
+      const onset = check.sample(db, Date.now())
+      if (onset !== null) interruptRef.current?.(Math.max(0, onset - started - _PRE_ROLL_MS))
+    }, BARGE_POLL_MS)
+  }, [monitor, stopBarge, speech.duck])
 
   const stopListening = useCallback(async () => {
     wantRef.current = false
-    if (!recordingRef.current) return
-    recordingRef.current = false
+    const source = recordingRef.current
+    if (!source) return
+    const clip = interruption.current
+    interruption.current = null
+    recordingRef.current = null
     stopPoll()
     level.setValue(0)
     const id = turn.current
     stopping.current = true
     setState('transcribing')
     try {
-      const uri = await stopCapture(recorder, true)
+      let uri = await stopCapture(source, true)
       if (id !== turn.current || !uri || !config) {
         forgetRecording(uri)
         if (id !== turn.current) return
         setProblem('Der kom ingen optagelse ud af mikrofonen.')
         setState('idle'); return
+      }
+      if (clip) {
+        try {
+          uri = await trimInterruption(uri, clip.startMs)
+        } catch {
+          if (id === turn.current) {
+            setProblem('Kunne ikke isolere din stemme. Tryk og gentag.')
+            setState('idle')
+          }
+          return
+        }
+        if (id !== turn.current) { forgetRecording(uri); return }
       }
       upload.current = new AbortController()
       const r = await transcribeAudio(config, uri, upload.current).finally(() => forgetRecording(uri))
@@ -304,7 +338,7 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
         setState('idle'); return
       }
       const text = (r.text || '').trim()
-      if (!text) {
+      if (!text || (clip && isPlaybackEcho(text, clip.spoken))) {
         setProblem('Jeg hørte ikke noget.')
         setState('idle')
         // En pause må ikke afslutte samtalen — men mikrofonen må heller ikke
@@ -322,10 +356,22 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
       setState('thinking')
       takenRef.current = 0
       lastTextRef.current = ''
-      awaitingRef.current = true
+      expectedRun.current = null
+      spoken.current = ''
       sawWorkingRef.current = false
       try {
-        await send.current(text)
+        const receipt = deps.runId !== undefined
+          ? await send.current(text, upload.current.signal)
+          : await send.current(text)
+        if (id !== turn.current) return
+        if (receipt && 'draft' in receipt) {
+          exitRef.current()
+          return
+        }
+        expectedRun.current = receipt?.runId ?? null
+        awaitingRef.current = true
+        // Et kort svar kan være gemt før serverens kvittering når hooken.
+        setAccepted(value => value + 1)
       } catch {
         if (id !== turn.current) return
         awaitingRef.current = false
@@ -342,7 +388,7 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
         upload.current = null
       }
     }
-  }, [config, recorder, stopPoll, level, resume])
+  }, [config, deps.runId, stopPoll, level, resume])
   useEffect(() => { stopListeningRef.current = stopListening }, [stopListening])
 
   const startListening = useCallback(async () => {
@@ -375,7 +421,7 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
       if (!await startCapture(recorder, () => id === turn.current)) return
       if (id !== turn.current) { void stopCapture(recorder); return }
       startedAtRef.current = Date.now()
-      recordingRef.current = true
+      recordingRef.current = recorder
       setState('listening')
       startCapturePoll()
       // Nået at slippe imens? Så stop nu — ellers hænger optagelsen.
@@ -383,7 +429,7 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
     } catch (e) {
       if (id !== turn.current) return
       wantRef.current = false
-      recordingRef.current = false
+      recordingRef.current = null
       setProblem(`Kunne ikke starte optagelsen (${(e as Error)?.name || 'ukendt fejl'}).`)
       setState('idle')
     } finally {
@@ -394,9 +440,9 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
 
   // Lyt efter afbrydelse mens han taler i hænderfri samtale.
   useEffect(() => {
-    if (speech.speaking && active) void startBargePoll()
+    if (speech.speaking && active && speech.provider !== 'device') void startBargePoll()
     else stopBarge()
-  }, [speech.speaking, active, startBargePoll, stopBarge])
+  }, [speech.speaking, speech.provider === 'device', active, startBargePoll, stopBarge])
 
   // Afslut er ikke det samme som at sende. Kassér både igangværende
   // optagelser og sene transskriptioner, også ved skærmskift.
@@ -411,26 +457,40 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
     stopPoll()
     stopBarge()
     level.setValue(0)
-    if (recordingRef.current) {
-      recordingRef.current = false
-      void stopCapture(recorder)
-    }
-  }, [recorder, stopPoll, stopBarge, level])
+    interruption.current = null
+    const source = recordingRef.current
+    recordingRef.current = null
+    if (source) void stopCapture(source)
+  }, [stopPoll, stopBarge, level])
   useEffect(() => discard, [discard])
 
   /** Afbryd ham midt i et svar. I hænderfri går vi direkte over til at lytte —
    *  det er dét man vil, når man afbryder nogen. */
-  const interrupt = useCallback(() => {
-    stopBarge()
+  const interrupt = useCallback((startMs?: number) => {
+    if (!activeRef.current || recordingRef.current || stopping.current) return
+    const promote = startMs != null && monitorOnRef.current
+    // Flyt ejerskabet før oprydning. stopBarge standser nu kun måleren.
+    if (promote) monitorOnRef.current = false
     speech.stop()
+    stopBarge()
     awaitingRef.current = false
     sawWorkingRef.current = false
     takenRef.current = 0
     lastTextRef.current = ''
+    if (promote) {
+      turn.current++
+      interruption.current = { startMs, spoken: spoken.current }
+      recordingRef.current = monitor
+      startedAtRef.current = Date.now()
+      setProblem('')
+      setState('listening')
+      startCapturePoll(true)
+      return
+    }
     setState('idle')
     void startListeningRef.current?.()
-  }, [speech.stop, stopBarge])
-  useEffect(() => { interruptRef.current = interrupt }, [interrupt])
+  }, [speech.stop, stopBarge, monitor, startCapturePoll])
+  useLayoutEffect(() => { interruptRef.current = interrupt }, [interrupt])
 
   const enter = useCallback(() => {
     if (activeRef.current) return
@@ -454,6 +514,8 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
     setState('idle')
   }, [speech.stop, discard])
 
+  useLayoutEffect(() => { exitRef.current = exit }, [exit])
+
   const identity = [deps.scope, config?.apiBaseUrl, config?.authToken] as const
   const previous = useRef(identity)
   useLayoutEffect(() => {
@@ -464,7 +526,7 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
   // Et afvist eller køsat kald kan vende tilbage uden en eneste stream-event.
   // Stop ventetilstanden uden at sende beskeden endnu en gang.
   useEffect(() => {
-    if (state !== 'thinking' || deps.status === 'working' || !awaitingRef.current) return
+    if (state !== 'thinking' || sawWorkingRef.current || !awaitingRef.current) return
     const id = turn.current
     const timeout = setTimeout(() => {
       if (turn.current !== id || !awaitingRef.current || sawWorkingRef.current) return
@@ -473,7 +535,7 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
       setProblem('Svaret er ikke startet. Se samtalen, før du prøver igen.')
     }, 15000)
     return () => clearTimeout(timeout)
-  }, [state, deps.status])
+  }, [state, deps.status, accepted])
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
@@ -489,6 +551,6 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
   return {
     active, state: shown, level, problem,
     lastProvider: speech.provider, lastTranscriber,
-    enter, exit, interrupt, startListening, stopListening,
+    enter, exit, interrupt: () => interrupt(), startListening, stopListening,
   }
 }

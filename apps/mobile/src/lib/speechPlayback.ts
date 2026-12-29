@@ -22,12 +22,32 @@ export function playSpeech(uri: string) {
   const done = new Promise<boolean>(resolve => { settle = resolve })
   let ended = false
   let position = 0
+  let speakingVolume: number | null = null
+  const duck = (quiet: boolean): boolean => {
+    if (!player || ended) return false
+    try {
+      if (quiet && speakingVolume === null) {
+        const volume = player.volume
+        if (!Number.isFinite(volume) || volume <= 0) return false
+        player.volume = volume * 0.1
+        speakingVolume = volume
+      } else if (!quiet && speakingVolume !== null) {
+        player.volume = speakingVolume
+        speakingVolume = null
+      }
+      return true
+    } catch { return false }
+  }
   const finish = (played: boolean) => {
     if (ended) return
     ended = true
     clearTimeout(timer)
     try { player?.pause() } catch { /* frigivet */ }
+    // Expo Android remove() fjerner kun opslaget i AudioModule.players.
+    // release() lukker også ExoPlayer og den tilhørende MediaSession.
     try { player?.remove() } catch { /* frigivet */ }
+    try { player?.release() } catch { /* frigivet */ }
+    player = undefined
     forgetSpeech(uri)
     settle(played)
   }
@@ -47,7 +67,7 @@ export function playSpeech(uri: string) {
     })
     if (!ended) player.play()
   } catch { finish(false) }
-  return { done, cancel: () => finish(false) }
+  return { done, duck, cancel: () => finish(false) }
 }
 
 // Androids stop gælder hele den lokale TTS-motor. Vent på et tidligere

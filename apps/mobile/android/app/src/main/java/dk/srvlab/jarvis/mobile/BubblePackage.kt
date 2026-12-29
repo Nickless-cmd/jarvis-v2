@@ -25,6 +25,7 @@ class BubblePackage : BaseReactPackage() {
     when (name) {
       "BubbleModule" -> BubbleModule(ctx)
       "DelingModule" -> DelingModule(ctx)
+      "VoiceClip" -> VoiceClipModule(ctx)
       "ProtectedMediaTransport" -> ProtectedMediaTransportModule(ctx)
       else -> null
     }
@@ -34,6 +35,10 @@ class BubblePackage : BaseReactPackage() {
       mapOf(
         "BubbleModule" to ReactModuleInfo(
           "BubbleModule", BubbleModule::class.java.name,
+          false, false, false, false
+        ),
+        "VoiceClip" to ReactModuleInfo(
+          "VoiceClip", VoiceClipModule::class.java.name,
           false, false, false, false
         ),
         "ProtectedMediaTransport" to ReactModuleInfo(

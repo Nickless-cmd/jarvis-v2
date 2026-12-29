@@ -1,3 +1,4 @@
+import { NativeModules } from 'react-native'
 import { act, renderHook, waitFor } from '@testing-library/react-native'
 import * as audio from 'expo-audio'
 import { useVoiceConversation } from './useVoiceConversation'
@@ -454,4 +455,126 @@ it('lukker efter 30 sekunders stilhed uden at sende lyd eller tænde igen', asyn
     expect(recorder.record).toHaveBeenCalledTimes(1)
     expect(jest.requireMock('./voiceApi').transcribeAudio).not.toHaveBeenCalled()
   } finally { jest.useRealTimers() }
+})
+
+describe('afbrydelse under afspilning', () => {
+  const original = NativeModules.VoiceClip
+  const trim = jest.fn()
+  beforeEach(() => {
+    jest.useFakeTimers()
+    trim.mockResolvedValue('file:///cache/clip.m4a')
+    NativeModules.VoiceClip = { trim }
+  })
+  afterEach(() => {
+    NativeModules.VoiceClip = original
+    jest.useRealTimers()
+  })
+
+  async function speaking() {
+    const makeRecorder = (name:string) => ({
+      uri:'file:///cache/' + name + '.m4a',
+      prepareToRecordAsync:jest.fn(), record:jest.fn(), stop:jest.fn(async () => undefined),
+      db:-65,
+      getStatus() { return { isRecording:true, metering:this.db } },
+    })
+    const mic = makeRecorder('mic')
+    const monitor = makeRecorder('monitor')
+    ;(audio.useAudioRecorder as jest.Mock).mockImplementation(opts =>
+      opts?.android?.audioSource === 'voice_communication' ? monitor : mic)
+    const player = { addListener:jest.fn(), play:jest.fn(), pause:jest.fn(), remove:jest.fn(),
+      release:jest.fn(), volume:1 }
+    ;(audio.createAudioPlayer as jest.Mock).mockReturnValueOnce(player)
+    const sendMessage = jest.fn().mockResolvedValueOnce({runId:'a'}).mockResolvedValue({runId:'b'})
+    const api = jest.requireMock('./voiceApi')
+    const live = {
+      status:'idle', runId:null as string|null, completed:null as {runId:string; text:string}|null,
+      text:'', blocks:[], sendMessage, extractText:() => live.text,
+    }
+    const {result,rerender} = await renderHook(() => useVoiceConversation(config, live))
+    await act(async () => { result.current.enter(); await result.current.startListening() })
+    await act(async () => { await result.current.stopListening() })
+    live.runId = 'a'
+    live.status = 'working'
+    live.text = 'Her er en god forklaring på det første spørgsmål.'
+    await rerender({})
+    expect(result.current.state).toBe('speaking')
+    expect(monitor.record).toHaveBeenCalledTimes(1)
+    const samples = async (count: number, db: number) => {
+      monitor.db = db
+      await act(async () => { jest.advanceTimersByTime(count * 60) })
+    }
+    await samples(12, -65)
+    await samples(2, -30)
+    expect(player.volume).toBeCloseTo(0.1)
+    return { result, rerender, live, mic, monitor, player, samples, sendMessage, api }
+  }
+
+  it('fortsætter på præcis samme mikrofon og sender kun det beskårne klip', async () => {
+    const {result, mic, monitor, samples, player, sendMessage, api, live, rerender} = await speaking()
+    await samples(3, -31)
+    expect(result.current.state).toBe('listening')
+    expect(player.release).toHaveBeenCalledTimes(1)
+    expect(mic.record).toHaveBeenCalledTimes(1)
+    expect(monitor.stop).not.toHaveBeenCalled()
+    api.transcribeAudio.mockResolvedValueOnce({status:'ok',text:'Vent lige et øjeblik'})
+    await samples(22, -68)
+    expect(monitor.stop).toHaveBeenCalledTimes(1)
+    expect(trim).toHaveBeenCalledWith(monitor.uri, 600)
+    expect(api.transcribeAudio.mock.calls[1][1]).toBe('file:///cache/clip.m4a')
+    expect(sendMessage.mock.calls[1][0]).toBe('Vent lige et øjeblik')
+    expect(api.synthesizeTtsToFile).toHaveBeenCalledTimes(1)
+    live.status = 'done'
+    live.completed = {runId:'a',text:'En forsinket slutning fra den gamle tur.'}
+    await rerender({})
+    expect(api.synthesizeTtsToFile).toHaveBeenCalledTimes(1)
+    live.completed = {runId:'b',text:'Jeg venter.'}
+    await rerender({})
+    expect(api.synthesizeTtsToFile.mock.calls[1][1]).toContain('Jeg venter')
+    await act(async () => { result.current.exit() })
+  })
+
+  it('gendanner lydstyrken efter ekko uden at uploade, sende eller afbryde', async () => {
+    const {result, samples, player, sendMessage, api} = await speaking()
+    await samples(3, -54)
+    expect(player.volume).toBe(1)
+    expect(result.current.state).toBe('speaking')
+    expect(player.release).not.toHaveBeenCalled()
+    await act(async () => { result.current.exit() })
+    expect(trim).not.toHaveBeenCalled()
+    expect(api.transcribeAudio).toHaveBeenCalledTimes(1)
+    expect(sendMessage).toHaveBeenCalledTimes(1)
+  })
+
+  it('sender aldrig hele monitorfilen hvis beskæringen fejler', async () => {
+    const {result, samples, api} = await speaking()
+    trim.mockRejectedValueOnce(new Error('decoder'))
+    await samples(3, -30)
+    await samples(22, -68)
+    expect(api.transcribeAudio).toHaveBeenCalledTimes(1)
+    expect(result.current.problem).toMatch(/isolere/)
+    await act(async () => { result.current.exit() })
+  })
+
+  it('kasserer resultatet hvis samtalen lukkes under beskæring', async () => {
+    const {result, samples, api} = await speaking()
+    let finish!: (uri:string) => void
+    trim.mockImplementationOnce(() => new Promise(resolve => {finish = resolve}))
+    await samples(3, -32)
+    await samples(22, -68)
+    await act(async () => {
+      result.current.exit()
+      finish('file:///cache/sent.m4a')
+    })
+    expect(jest.requireMock('expo-file-system/legacy').deleteAsync).toHaveBeenCalledWith('file:///cache/sent.m4a', {idempotent:true})
+    expect(api.transcribeAudio).toHaveBeenCalledTimes(1)
+  })
+
+  it('lægger nye ord i en kladde når den gamle tur stadig arbejder', async () => {
+    const {result, samples, sendMessage, api} = await speaking()
+    sendMessage.mockResolvedValueOnce({draft:true,reason:'Stadig i gang'})
+    await samples(3, -31)
+    await samples(22, -68)
+    expect(result.current.active).toBe(false)
+    expect(api.synthesizeTtsToFile).toHaveBeenCalledTimes(1)
+  })
 })

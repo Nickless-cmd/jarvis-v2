@@ -59,6 +59,9 @@ export function VoiceOverlay(p: VoiceOverlayProps) {
 
   const copy = voiceStatusCopy({ state: p.state, canInterrupt: p.state === 'speaking' }, t)
 
+  const hint = p.state === 'speaking' && (p.lastProvider === 'elevenlabs' || p.lastProvider === 'openai')
+    ? t('voice.speaking.handsFree') : copy.hint
+
   // Kuglen giver plads når der skal træffes en beslutning. Den skal stadig
   // være der — det er den samme samtale — men den skal ikke fylde mest.
   const asking = Boolean(p.approval && p.onApprove && p.onDeny)
@@ -112,7 +115,7 @@ export function VoiceOverlay(p: VoiceOverlayProps) {
             </Pressable>
           ) : null}
           {p.lastTranscriber ? <Text style={s.hint}>Talegenkendelse · {providerTitle(p.lastTranscriber)}</Text> : null}
-          <Text style={s.hint}>{copy.hint}{providerLabel ? `  ·  ${providerLabel}` : ''}</Text>
+          <Text style={s.hint}>{hint}{providerLabel ? `  ·  ${providerLabel}` : ''}</Text>
         </View>
       </View>
     </Modal>

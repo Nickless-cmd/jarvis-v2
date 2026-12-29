@@ -1,4 +1,4 @@
-import { bargeStep, freshLoud, freshWatch, levelFromDb, utteranceStep } from './voiceActivity'
+import { createBargeDetector, isPlaybackEcho, bargeStep, freshLoud, freshWatch, levelFromDb, utteranceStep } from './voiceActivity'
 
 const O = { speechDb: -35, silenceMs: 1300 }
 
@@ -85,4 +85,35 @@ it('sorterer klik fra uden at ignorere sammenhængende lav tale', () => {
   watch = utteranceStep(watch, -60, 2440, options).watch
   expect(utteranceStep(watch, -60, 3800, options).ended).toBe(true)
   expect(levelFromDb(NaN)).toBe(0)
+})
+
+describe('ekko under oplæsning', () => {
+  it('ignorerer stabil støj, et enkelt slag og et afbrudt forsøg', () => {
+    const duck = jest.fn(() => true)
+    const probe = createBargeDetector(duck)
+    for (let i=0; i<10; i++) expect(probe.sample(-24, i*60)).toBeNull()
+    for (let i=10; i<20; i++) expect(probe.sample(-60, i*60)).toBeNull()
+    probe.sample(-22,1200)
+    probe.sample(-60,1260)
+    expect(duck).not.toHaveBeenCalled()
+    probe.sample(-28,1320)
+    probe.sample(-28,1380)
+    expect(duck).toHaveBeenLastCalledWith(true)
+    probe.stop()
+    expect(duck).toHaveBeenLastCalledWith(false)
+    expect(probe.sample(-20,1560)).toBeNull()
+  })
+
+  it('afbryder ikke uden en afspiller, der faktisk kan dæmpes', () => {
+    const probe = createBargeDetector(() => false)
+    probe.sample(-65,0)
+    for (let i=1; i<=30; i++) expect(probe.sample(-22,i*60)).toBeNull()
+  })
+
+  it('fanger gentagelser uden at sluge korte afbrydelser', () => {
+    const spoken = 'Jeg kan godt vente. Sig stop når du er klar.'
+    expect(isPlaybackEcho('GODT vente!', spoken)).toBe(true)
+    expect(isPlaybackEcho('Stop!', spoken)).toBe(false)
+    expect(isPlaybackEcho('Vent lidt', spoken)).toBe(false)
+  })
 })

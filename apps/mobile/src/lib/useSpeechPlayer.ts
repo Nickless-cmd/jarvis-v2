@@ -8,6 +8,7 @@ export interface SpeechPlayer {
   enqueue: (text: string) => void
   finish: () => void
   stop: () => void
+  duck: (quiet: boolean) => boolean
   speaking: boolean
   provider: string
 }
@@ -28,6 +29,13 @@ export function createSpeechQueue(
   const queue: Entry[] = []
   let current: AbortController | undefined
   let cancel: (() => void) | undefined
+  let setVolume: ((quiet: boolean) => boolean) | undefined
+  let ducked = false
+  const duck = (quiet: boolean) => {
+    ducked = quiet && Boolean(setVolume?.(true))
+    if (!quiet) setVolume?.(false)
+    return ducked
+  }
   let deviceOnly = false
   let finished = false
   let notified = false
@@ -35,6 +43,8 @@ export function createSpeechQueue(
 
   const stop = () => {
     if (release === replace) release = undefined
+    setVolume = undefined
+    ducked = false
     current?.abort()
     current = undefined
     cancel?.()
@@ -91,9 +101,12 @@ export function createSpeechQueue(
       let played = false
       if (file) {
         const clip = playSpeech(file.uri)
+        setVolume = clip.duck
+        if (ducked) clip.duck(true)
         cancel = clip.cancel
         onProvider(file.provider)
         played = await clip.done
+        if (!signal.aborted) setVolume = undefined
       }
       if (!played && !signal.aborted) {
         const clip = speakDanish(entry.text)
@@ -118,6 +131,7 @@ export function createSpeechQueue(
       void pump()
     },
     finish() { finished = true; notify() },
+    duck,
     stop,
   }
 }

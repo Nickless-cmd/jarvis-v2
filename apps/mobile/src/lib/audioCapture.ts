@@ -1,3 +1,4 @@
+import { NativeModules } from 'react-native'
 import { setAudioModeAsync, type useAudioRecorder } from 'expo-audio'
 import * as FileSystem from 'expo-file-system/legacy'
 
@@ -69,4 +70,17 @@ export function recordingDb(recorder: Recorder): number | null {
     if (status?.isRecording === false) return null
     return status?.metering ?? -160
   } catch { return null }
+}
+
+/** Kun ytringen og en kort optakt må forlade telefonen. Ingen genvej med
+ * hele monitorfilen ved en manglende eller fejlet native beskæring. */
+export async function trimInterruption(uri: string, startMs: number): Promise<string> {
+  try {
+    if (!Number.isFinite(startMs) || startMs < 0) throw new Error('Ugyldig optagetid')
+    const result: unknown = await NativeModules.VoiceClip.trim(uri, Math.floor(startMs))
+    if (typeof result !== 'string' || !result.startsWith('file://') || result === uri) {
+      throw new Error('Ugyldigt lydklip')
+    }
+    return result
+  } finally { forgetRecording(uri) }
 }

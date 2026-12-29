@@ -258,6 +258,14 @@ def _laes_stor_fil(target: Path, args: dict[str, Any], *, opened: Any = None) ->
     return result
 
 
+def _missing_read_target(path: str) -> dict[str, Any]:
+    # Only the read handler knows it stopped without any external effect.
+    from core.services.routine_visible_fence import note_definitely_no_effect
+
+    note_definitely_no_effect(tool="read_file")
+    return {"error": f"File not found: {path}", "status": "error"}
+
+
 def _exec_read_file(args: dict[str, Any]) -> dict[str, Any]:
     from core.tools.simple_tools import MAX_READ_CHARS
 
@@ -296,7 +304,7 @@ def _exec_read_file(args: dict[str, Any]) -> dict[str, Any]:
     else:
         target = Path(path).expanduser().resolve()
         if not _ws_path_exists(target):
-            return {"error": f"File not found: {path}", "status": "error"}
+            return _missing_read_target(path)
         if target.exists() and not target.is_file():
             return {"error": f"Not a file: {path}", "status": "error"}
 
@@ -309,7 +317,7 @@ def _exec_read_file(args: dict[str, Any]) -> dict[str, Any]:
         except PermissionError:
             return {"error": f"Permission denied: {path}", "status": "error"}
         if text is None:
-            return {"error": f"File not found: {path}", "status": "error"}
+            return _missing_read_target(path)
 
     # ── Linjeinterval (10/11-2026) ────────────────────────────────────────
     #

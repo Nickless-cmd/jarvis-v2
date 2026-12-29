@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13242/23936 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13244/23939 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13242/23936 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9061 | 16459 | 55% |
+| `core.services` | 9063 | 16461 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -36,7 +36,7 @@ Generated from source. 13242/23936 functions/methods documented (55%). The list 
 | `core.services.visible_runs_sections` | 38 | 64 | 59% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
-| `core.tools` | 760 | 1439 | 52% |
+| `core.tools` | 760 | 1440 | 52% |
 | `core.tools.agent_dispatch_tool` | 0 | 1 | 0% |
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
@@ -2339,7 +2339,7 @@ Generated from source. 13242/23936 functions/methods documented (55%). The list 
 - `core/services/routine_types.py` :: `RoutinePrincipal.user_id` (L75)
 - `core/services/routine_update_poll.py` :: `read_updates` (L115)
 - `core/services/routine_visible_fence.py` :: `current_fence` (L68)
-- `core/services/routine_visible_fence.py` :: `tool_allowed_for_fence` (L475)
+- `core/services/routine_visible_fence.py` :: `tool_allowed_for_fence` (L528)
 - `core/services/rule_engine.py` :: `RuleEngine.add_rule` (L84)
 - `core/services/rule_engine.py` :: `RuleEngine.clear_rules` (L92)
 - `core/services/rule_engine.py` :: `RuleEngine.get_rule` (L136)
@@ -2555,8 +2555,8 @@ Generated from source. 13242/23936 functions/methods documented (55%). The list 
 - `core/services/session_inbox.py` :: `pending_count` (L402)
 - `core/services/session_inbox.py` :: `stop_session_inbox` (L534)
 - `core/services/session_permission.py` :: `saet_permission` (L82)
-- `core/services/session_tool_pin.py` :: `build_session_tool_pin_surface` (L331)
-- `core/services/session_tool_pin.py` :: `clear` (L157)
+- `core/services/session_tool_pin.py` :: `build_session_tool_pin_surface` (L333)
+- `core/services/session_tool_pin.py` :: `clear` (L159)
 - `core/services/session_view.py` :: `saet_visning` (L58)
 - `core/services/session_wakeup.py` :: `last_seen_event_id` (L88)
 - `core/services/session_wakeup.py` :: `mark_seen` (L92)
@@ -2991,11 +2991,11 @@ Generated from source. 13242/23936 functions/methods documented (55%). The list 
 - `core/tools/tool_definition_v2.py` :: `all_definitions` (L240)
 - `core/tools/tool_schema_contract.py` :: `Brud.haard` (L72)
 - `core/tools/tool_schema_contract.py` :: `haarde` (L180)
-- `core/tools/tool_scoping.py` :: `reset_local_exec` (L763)
-- `core/tools/tool_scoping.py` :: `reset_tool_scope` (L741)
-- `core/tools/tool_scoping.py` :: `set_local_exec` (L759)
-- `core/tools/tool_scoping.py` :: `set_tool_scope` (L737)
-- `core/tools/tool_scoping.py` :: `tool_scope` (L768)
+- `core/tools/tool_scoping.py` :: `reset_local_exec` (L767)
+- `core/tools/tool_scoping.py` :: `reset_tool_scope` (L745)
+- `core/tools/tool_scoping.py` :: `set_local_exec` (L763)
+- `core/tools/tool_scoping.py` :: `set_tool_scope` (L741)
+- `core/tools/tool_scoping.py` :: `tool_scope` (L772)
 - `core/tools/wake_word_tool.py` :: `wake_word_status` (L217)
 - `core/tools/workspace_capabilities.py` :: `classify_workspace_execution_mode` (L1877)
 - `core/tools/workspace_capabilities.py` :: `get_capability_invocation_truth` (L562)

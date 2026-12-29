@@ -213,7 +213,7 @@ _RUTINE_KERNE_TOOLS: frozenset[str] = frozenset({
     "look_around", "mic_listen", "record_sensory_memory",
     "recall_sensory_memories",
     # Data og handling
-    "madopskrift", "get_weather", "home_assistant",
+    "madopskrift", "get_weather", "get_news", "home_assistant",
     "notify_user", "send_push_notification",
     # Levering (18/11-2026). `notify_user` går pr. definition til EJEREN, så en
     # rutine der skal nå en ANDEN person (Michelles og Mikkels morgenbrief)

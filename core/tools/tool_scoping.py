@@ -56,7 +56,10 @@ except Exception:  # pragma: no cover
 
 # Værktøjer kun owner (eller unbound legacy) må se — strippes for member/guest.
 # Flyttet hertil fra simple_tools.py; re-eksporteres derfra for bagudkompat.
+CHAT_SENSE_TOOLS = ("look_around", "mic_listen")
+
 OWNER_ONLY_TOOLS: frozenset[str] = frozenset({
+    *CHAT_SENSE_TOOLS,
     # Custom-tool-fabrik (spor 5) — Jarvis' egen kodeoprettelse
     "create_custom_tool", "list_custom_tools",
     "delete_custom_tool", "show_custom_tool_source",
@@ -165,6 +168,7 @@ _DECISION_TOOLS = frozenset({
 # Chat-mode allowlist (gælder ALLE roller i chat). Member/guest får yderligere
 # OWNER_ONLY_TOOLS strippet ovenpå (så fx search_jarvis_brain kun er owner).
 CHAT_MODE_TOOLS_BASE: frozenset[str] = frozenset({
+    *CHAT_SENSE_TOOLS,
     # `run_code` (10/12-2026): programmatisk værktøjskald. Stod i kataloget og i prompten
     # (PTC-toolboxen) men i NUL scope-lister, så modellen aldrig fik det: 0 kald i 119 kørsler.
     # Barrieren (kun read_only + præsentation) ligger i ptc_dispatch, ikke her.
@@ -1028,6 +1032,8 @@ def allowed_tool_names(
         } & names
 
     if scope == "chat":
+        if role != "owner":
+            result.difference_update(CHAT_SENSE_TOOLS)
         # B+: samme skaering for member/guest (permission_engine kan ikke give
         # shell/dispatch tilbage i Chat).
         result = {n for n in result if not is_chat_forbidden_tool(n)}

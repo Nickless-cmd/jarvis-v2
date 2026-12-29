@@ -477,24 +477,26 @@ _Runtime lease, authority, tool-policy, and effect fence for visible routine run
 | function | `system_runner_scope` | `()` | Mark verified system_owner RoutineRunner context (already fenced by dispatch_tool). | [src](../../../core/services/routine_visible_fence.py#L73) |
 | class | `ApprovalIdentityDenied` | `` | Approval cannot prove exact run/call identity (raised on scope entry only). | [src](../../../core/services/routine_visible_fence.py#L82) |
 | function | `_routine_membership` | `(visible_run_id)` | True/False only when proven; raises when the lookup cannot prove (fail closed). | [src](../../../core/services/routine_visible_fence.py#L86) |
-| function | `note_definitely_no_effect` | `()` | Runtime-owned evidence (never result/model fields) that a started handler had no effect. | [src](../../../core/services/routine_visible_fence.py#L94) |
+| function | `note_definitely_no_effect` | `(*, tool=…)` | Runtime-owned evidence (never result/model fields) that a started handler had no effect. | [src](../../../core/services/routine_visible_fence.py#L94) |
 | function | `_park_failed_prestart` | `(visible_run_id, reason)` | — | [src](../../../core/services/routine_visible_fence.py#L101) |
 | function | `resolve_start_fence` | `(*, visible_run_id, session_id, owner_user_id, task_id, origin)` | (fence, must_reject). Fence membership derives from the durable admitted binding. | [src](../../../core/services/routine_visible_fence.py#L130) |
 | function | `approval_retry_scope` | `(pending, *, approval_id)` | Bind exact persisted run & call identity for owner approval retries (no session guessing). | [src](../../../core/services/routine_visible_fence.py#L161) |
 | function | `_allowed_tools_from_policy` | `(perm)` | Missing 'tools' keeps the existing origin-allowlist semantics (None). | [src](../../../core/services/routine_visible_fence.py#L194) |
 | function | `routine_tools_payload_for_fence` | `(fence)` | Rutinens eget værktøjsskema til session-vækningen. | [src](../../../core/services/routine_visible_fence.py#L210) |
-| function | `build_visible_routine_fence` | `(*, routine_run_id, visible_run_id, session_id, owner_user_id)` | Reconstruct and verify a routine fence solely from canonical persisted records. | [src](../../../core/services/routine_visible_fence.py#L230) |
-| function | `_validate_live_authority` | `(fence)` | — | [src](../../../core/services/routine_visible_fence.py#L327) |
-| function | `verify_live_fence` | `(fence)` | Fresh read-only verification of lease, inbox claim, role, mandate, and scope. | [src](../../../core/services/routine_visible_fence.py#L346) |
-| function | `resolve_active_or_persisted_fence` | `(*, session_id=…)` | Resolve routine fence strictly by trusted run_id/origin/trace; never guess from session. | [src](../../../core/services/routine_visible_fence.py#L384) |
-| function | `activate_visible_routine_fence` | `(fence)` | Bind ContextVar fence, run_identity_scope, and existing _LeaseKeeper for the full turn. | [src](../../../core/services/routine_visible_fence.py#L444) |
-| function | `assert_model_round_allowed` | `(*, session_id=…)` | Pre-model guard called from stream_visible_model across all providers. | [src](../../../core/services/routine_visible_fence.py#L461) |
-| function | `tool_allowed_for_fence` | `(fence, name, arguments=…)` | — | [src](../../../core/services/routine_visible_fence.py#L475) |
-| function | `filter_tool_definitions` | `(definitions)` | Intersect model tool payload with active routine permission_policy['tools']. | [src](../../../core/services/routine_visible_fence.py#L501) |
-| function | `_resolve_server_call_id` | `(fence, name, *, internal)` | Derive effect ledger call_id solely from server-bound current_execution_scope. | [src](../../../core/services/routine_visible_fence.py#L514) |
-| function | `precheck_tool` | `(name, arguments)` | Pre-dispatch fence check for tool_execution_gateway (direct, nested, approval retry). | [src](../../../core/services/routine_visible_fence.py#L534) |
-| function | `on_handler_dispatched` | `(name)` | Handler-boundary hook invoked by tool_execution_gateway.mark_dispatched. | [src](../../../core/services/routine_visible_fence.py#L564) |
-| function | `fenced_execute_tool` | `(fence, name, arguments, execute, *, internal=…)` | Wrap inner tool execution to record/settle routine_tool_effects truthfully. | [src](../../../core/services/routine_visible_fence.py#L596) |
+| function | `build_visible_routine_fence` | `(*, routine_run_id, visible_run_id, session_id, owner_user_id)` | Reconstruct and verify a routine fence solely from canonical persisted records. | [src](../../../core/services/routine_visible_fence.py#L251) |
+| function | `_validate_live_authority` | `(fence)` | — | [src](../../../core/services/routine_visible_fence.py#L348) |
+| function | `verify_live_fence` | `(fence)` | Fresh read-only verification of lease, inbox claim, role, mandate, and scope. | [src](../../../core/services/routine_visible_fence.py#L367) |
+| function | `resolve_active_or_persisted_fence` | `(*, session_id=…)` | Resolve routine fence strictly by trusted run_id/origin/trace; never guess from session. | [src](../../../core/services/routine_visible_fence.py#L405) |
+| function | `activate_visible_routine_fence` | `(fence)` | Bind ContextVar fence, run_identity_scope, and existing _LeaseKeeper for the full turn. | [src](../../../core/services/routine_visible_fence.py#L465) |
+| function | `assert_model_round_allowed` | `(*, session_id=…)` | Pre-model guard called from stream_visible_model across all providers. | [src](../../../core/services/routine_visible_fence.py#L482) |
+| function | `_sensory_booking_matches` | `(fence)` | Only the owner's configured routine revision may add senses to Chat. | [src](../../../core/services/routine_visible_fence.py#L501) |
+| function | `chat_routine_read_or_archive_allowed` | `(name, arguments)` | Require a verified live routine, never a session id or a model claim alone. | [src](../../../core/services/routine_visible_fence.py#L517) |
+| function | `tool_allowed_for_fence` | `(fence, name, arguments=…, *, disabled=…, senses_enabled=…)` | — | [src](../../../core/services/routine_visible_fence.py#L528) |
+| function | `filter_tool_definitions` | `(definitions)` | Intersect model tool payload with active routine permission_policy['tools']. | [src](../../../core/services/routine_visible_fence.py#L565) |
+| function | `_resolve_server_call_id` | `(fence, name, *, internal)` | Derive effect ledger call_id solely from server-bound current_execution_scope. | [src](../../../core/services/routine_visible_fence.py#L585) |
+| function | `precheck_tool` | `(name, arguments)` | Pre-dispatch fence check for tool_execution_gateway (direct, nested, approval retry). | [src](../../../core/services/routine_visible_fence.py#L605) |
+| function | `on_handler_dispatched` | `(name)` | Handler-boundary hook invoked by tool_execution_gateway.mark_dispatched. | [src](../../../core/services/routine_visible_fence.py#L635) |
+| function | `fenced_execute_tool` | `(fence, name, arguments, execute, *, internal=…)` | Wrap inner tool execution to record/settle routine_tool_effects truthfully. | [src](../../../core/services/routine_visible_fence.py#L667) |
 
 ## `core/services/rule_definitions.py`
 _Rule definitions — production rules feeding the rule_engine._

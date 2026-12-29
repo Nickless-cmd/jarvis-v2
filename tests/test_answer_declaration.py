@@ -46,3 +46,32 @@ def test_persistence_rejects_the_opening_and_keeps_answer_before_late_tools():
     assert blocks[2]['code_answer_start'] and blocks[2]['code_answer_source'] == 'explicit'
     assert not blocks[-1].get('code_answer_start')
     assert all(ANSWER_MARKER not in b.get('text', '') for b in blocks)
+
+
+@pytest.mark.parametrize('opening', [
+    'Lad mig hive dagens log frem — jeg kigger i dagbogen og de åbne poster.',
+    'Lad mig se resten af dagens dagbog og side-opgaverne, så status bliver komplet.',
+    'Lad mig lige grave i loggen.', 'Lad mig se.', 'Let me pull up the log.',
+    'Nu henter jeg resten.',
+])
+@pytest.mark.parametrize('chunked', [False, True])
+def test_an_announcement_is_vetoed_by_its_construction(opening, chunked):
+    raw = ANSWER_MARKER + '\n' + opening
+    parser = AnswerDeclarationStream()
+    events = [e for c in (list(raw) if chunked else [raw]) for e in parser.feed(c)] + parser.flush()
+    assert not any(k == 'answer_start' for k, _ in events)
+    assert ''.join(v for k, v in events if k == 'text') == '\n' + opening
+
+
+@pytest.mark.parametrize('answer', [
+    'Lad mig se. Svaret er tre.', 'Lad mig tænke… Ja, det virker.', 'Lad mig forklare hvorfor det virker.',
+    'Lad mig være ærlig: det ved jeg ikke.', 'Lad mig give dig det korte svar: ja.',
+    'Let me explain how it works.', 'Let me know if that helps.', 'Lad os gå videre.', 'Ladningen er fuld.',
+])
+@pytest.mark.parametrize('chunked', [False, True])
+def test_speech_acts_and_fillers_remain_answers(answer, chunked):
+    raw = ANSWER_MARKER + '\n' + answer
+    parser = AnswerDeclarationStream()
+    events = [e for c in (list(raw) if chunked else [raw]) for e in parser.feed(c)] + parser.flush()
+    assert sum(k == 'answer_start' for k, _ in events) == 1
+    assert ''.join(v for k, v in events if k == 'text') == '\n' + answer

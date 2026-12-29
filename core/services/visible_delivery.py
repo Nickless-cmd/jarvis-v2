@@ -236,7 +236,10 @@ async def complete_delivery(
     timeout = reason == 'pause-timeout'
     if not timeout and not run.autonomous and run.session_id:
         from core.services.unfinished_intent import detect_unfinished_intent
-        if detect_unfinished_intent(work_text) is not None:
+        # En tidligere rundes annoncering er ikke turens hale når et svar er
+        # erklæret efter den: døm kun teksten efter den sidste svarmarkør.
+        from core.services.code_answer_boundary import ANSWER_MARKER
+        if detect_unfinished_intent(work_text.rsplit(ANSWER_MARKER, 1)[-1]) is not None:
             from core.services.visible_run_segment_exit import afgoer_segment_udfald
             decision = afgoer_segment_udfald(
                 run_id=run.run_id, session_id=run.session_id,

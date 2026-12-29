@@ -578,12 +578,22 @@ _Canonical tool-array builder for visible agentic follow-up rounds._
 | function | `build_agentic_toolbox` | `(run, *, tool_scope, get_definitions)` | Return the pinned toolbox for follow-up rounds using explicit scope. | [src](../../../core/services/visible_agentic_toolbox.py#L19) |
 
 ## `core/services/visible_answer_boundary.py`
-_The declared answer ends tool execution. Keep rejected proposals out of history._
+_What an answer declaration may and may not decide about the turn._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `declares_answer_safe` | `(text)` | Keep the loop's existing fallback when the optional scanner is unavailable. | [src](../../../core/services/visible_answer_boundary.py#L5) |
-| function | `without_rejected_calls` | `(blocks, rejected)` | Filter only unexecuted proposals in the rejected round, preserving settled calls. | [src](../../../core/services/visible_answer_boundary.py#L16) |
+| function | `declares_answer_safe` | `(text)` | Keep the loop's existing fallback when the optional scanner is unavailable. | [src](../../../core/services/visible_answer_boundary.py#L23) |
+| function | `_declaration_parts` | `(text)` | Run the answer-marker scanner once; kept separate so the try has one call. | [src](../../../core/services/visible_answer_boundary.py#L34) |
+| function | `declared_answer_text` | `(text)` | The normalized prose after an accepted marker, or '' when none. | [src](../../../core/services/visible_answer_boundary.py#L41) |
+| function | `_fingerprint` | `(call)` | — | [src](../../../core/services/visible_answer_boundary.py#L58) |
+| class | `DeclaredAnswers` | `` | Per-turn memory of declared answers and the calls already honoured. | [src](../../../core/services/visible_answer_boundary.py#L70) |
+| method | `DeclaredAnswers.__init__` | `(self, first_text=…, first_calls=…)` | — | [src](../../../core/services/visible_answer_boundary.py#L73) |
+| method | `DeclaredAnswers.note` | `(self, text, calls)` | — | [src](../../../core/services/visible_answer_boundary.py#L78) |
+| method | `DeclaredAnswers.repeats` | `(self, text, calls)` | Is this round a rerun of an answer the user has already been shown? | [src](../../../core/services/visible_answer_boundary.py#L84) |
+| function | `closes_the_turn` | `(text, calls)` | A real answer followed only by closing calls needs no further model round. | [src](../../../core/services/visible_answer_boundary.py#L93) |
+| function | `_promise_tail` | `(text)` | The last sentence judged by the hollow-promise guard, if it is available. | [src](../../../core/services/visible_answer_boundary.py#L99) |
+| function | `ends_on_promise` | `(text)` | Judge only the last sentence: an answer may mention work it has done. | [src](../../../core/services/visible_answer_boundary.py#L106) |
+| function | `without_rejected_calls` | `(blocks, rejected)` | Filter only unexecuted proposals in the rejected round, preserving settled calls. | [src](../../../core/services/visible_answer_boundary.py#L121) |
 
 ## `core/services/visible_autonomous_run.py`
 _Autonome (heartbeat-startede) synlige runs: starter og observation._

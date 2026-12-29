@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import { hentKodeAdgang } from '../lib/apiClient'
-import { audioChoices } from '../lib/voicePreferences'
+import { audioChoices, type LiveProvider } from '../lib/voicePreferences'
+import { microphonePermission } from '../lib/microphonePermission'
 import { stopReading } from '../lib/readAloud'
-import { speechEngine, type Phase } from '../lib/speechEngine'
+import { jarvisLive } from '../lib/jarvisLive'
+import { speechEngine, type LiveHandlers, type Phase } from '../lib/speechEngine'
 import { useVoiceTurn, type Options } from './useVoiceTurn'
 import { useEngineTurn } from './useEngineTurn'
 
@@ -12,6 +14,7 @@ type LiveState = Phase | 'failed' | null
 export function useCompanionVoice(opts: Options) {
   const { config, mode, sessions } = opts
   const [phase, setPhase] = useState<LiveState>(null)
+  const [provider, setProvider] = useState<LiveProvider>('jesper')
   const [caption, setCaption] = useState('')
   const [problem, setProblem] = useState('')
   const [muted, setMuted] = useState(false)
@@ -51,7 +54,7 @@ export function useCompanionVoice(opts: Options) {
   useEffect(() => {
     if (!phase || phase === 'failed') return
     const awake = require('expo-keep-awake') as typeof import('expo-keep-awake')
-    const tag = 'jesper-live-' + generation.current
+    const tag = 'companion-live-' + generation.current
     const started = awake.activateKeepAwakeAsync(tag)
     void started.catch(() => {})
     const release = () => { void started.then(() => awake.deactivateKeepAwake(tag)).catch(() => {}) }
@@ -84,7 +87,13 @@ export function useCompanionVoice(opts: Options) {
       if (!prefs.live) { classic.enter(); return }
       classic.exit()
       stopReading()
+      const engine = prefs.liveProvider ?? 'jesper'
+      setProvider(engine)
       setMuted(false)
+      // Androids egen tilladelsesdialog kan kort sætte appen i baggrunden.
+      const permission = await microphonePermission()
+      if (!current()) return
+      if (!permission.granted) return failed('Giv Jarvis adgang til mikrofonen, og prøv igen.')
       setPhase('connecting')
       setProblem('')
       restrict(false)
@@ -98,7 +107,15 @@ export function useCompanionVoice(opts: Options) {
       if (!current()) return
       if (!sessionId || (latest.current.sessions.activeId && latest.current.sessions.activeId !== sessionId))
         return failed('Åbn samtalen igen, før du ringer op.')
-      call.current = speechEngine(config, {
+      const handlers: LiveHandlers = {
+        caption(role, text) {
+          if (current()) setCaption((role === 'user' ? 'Du · ' : 'Jarvis · ') + text.trim().slice(-200))
+        },
+        corrected(before, after) {
+          if (!current() || !before?.trim() || typeof after !== 'string') return
+          setCaption(previous => previous === 'Jarvis · ' + before.trim().slice(0,200)
+            ? (after.trim() ? 'Jarvis · ' + after.trim().slice(0,200) : '') : previous)
+        },
         closed:failed,
         state:next => { if (current()) setPhase(next) },
         receive(text, reply) {
@@ -109,11 +126,12 @@ export function useCompanionVoice(opts: Options) {
           setCaption('Du · ' + text.slice(0,200))
           turn.receive(text,(piece,final) => {
             if (!current()) return
-            if (piece.trim()) setCaption('Jarvis · ' + piece.trim().slice(0,200))
+            if (engine === 'jesper' && piece.trim()) setCaption('Jarvis · ' + piece.trim().slice(0,200))
             reply(piece,final)
           })
         },
-      })
+      }
+      call.current = engine === 'jarvis' ? jarvisLive(config,mode,handlers) : speechEngine(config,handlers)
     } catch { failed('Kunne ikke åbne liveopkaldet. Prøv igen.') }
     finally { if (generation.current === id) starting.current = false }
   }
@@ -124,7 +142,7 @@ export function useCompanionVoice(opts: Options) {
     if (call.current === active) setMuted(value)
   }
   const live = phase && {
-    phase, caption, muted, restricted, full, toggle, retry:enter,
+    provider, phase, caption, muted, restricted, full, toggle, retry:enter,
     classic: () => { exit(); classic.enter() },
   }
   if (!live) return { ...classic, enter, exit, live:undefined }
@@ -132,6 +150,6 @@ export function useCompanionVoice(opts: Options) {
     ...classic, active:true, live, enter, exit, problem,
     state: phase === 'failed' || phase === 'connecting' || !phase ? 'idle' as const : phase,
     lastProvider:'', lastTranscriber:'',
-    interrupt: () => { if (phase === 'speaking') { turn.reset(); call.current?.interrupt() } },
+    interrupt: () => { if (phase === 'speaking') { call.current?.interrupt() } },
   }
 }

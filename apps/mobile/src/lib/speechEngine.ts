@@ -6,7 +6,9 @@ import type { JesperRTC } from './jesperRTC'
 export type Phase = 'connecting' | 'listening' | 'thinking' | 'speaking'
 type Credentials = { token:string; ticket:string; conversation_id:string }
 export type EngineHandler = (text:string, reply:(delta:string, final:boolean)=>void)=>void
-type Handlers = {
+export type LiveHandlers = {
+  caption?: (role:'user' | 'agent', text:string) => void
+  corrected?: (before:string, after:string) => void
   interrupted?: () => void
   receive: EngineHandler
   state: (phase: Phase) => void
@@ -15,7 +17,7 @@ type Handlers = {
 
 // Audio goes to ElevenLabs over WebRTC. The phone owns the Jarvis turn and
 // replies on a separate socket bound to that single conversation by the API.
-export function speechEngine(config: ApiConfig, handlers: Handlers) {
+export function speechEngine(config: ApiConfig, handlers: LiveHandlers) {
   const controller = new AbortController()
   let socket: WebSocket | undefined
   let rtc: JesperRTC | undefined
@@ -103,6 +105,7 @@ export function speechEngine(config: ApiConfig, handlers: Handlers) {
       const {openJesperRTC} = require('./jesperRTC') as typeof import('./jesperRTC')
       const session = await openJesperRTC(offer.token, {
         signal:controller.signal, expectedConversationId:offer.conversation_id,
+        corrected: (before,after) => { if (live()) handlers.corrected?.(before,after) },
         interrupted: () => { if (live()) handlers.interrupted?.() },
         mode: value => { speaking = value; state() },
         connected: id => { if (id !== offer.conversation_id) fail() },

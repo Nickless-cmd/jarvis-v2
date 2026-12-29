@@ -15,6 +15,7 @@ export class ApiError extends Error {
 }
 
 interface FetchOptions {
+  signal?: AbortSignal
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: unknown
   /** Sendes som If-None-Match. Svarer serveren 304, returneres IKKE_AENDRET. */
@@ -115,10 +116,16 @@ export async function apiFetch<T>(
   // Afbryd kun periodiske læsninger, aldrig skrivninger eller aktive svar.
   const poll = path === '/notifikationer' || path === '/companion/weather' || path === '/companion/gmail/important'
   const controller = poll ? new AbortController() : null
-  const deadline = controller && setTimeout(() => controller.abort(), 20000)
+  const cancelPoll = () => controller?.abort()
+  const deadline = controller && setTimeout(cancelPoll, 20000)
+  const signal = controller?.signal ?? options.signal
+  if (controller && options.signal) {
+    if (options.signal.aborted) cancelPoll()
+    else options.signal.addEventListener('abort', cancelPoll)
+  }
   try {
     const response = await fetch(url, {
-      ...(controller && { signal: controller.signal }),
+      ...(signal && { signal }),
       method: options.method ?? 'GET',
       headers: {
         Accept: 'application/json',
@@ -165,6 +172,7 @@ export async function apiFetch<T>(
     throw new ApiError('network', error instanceof Error ? error.message : 'Network error')
   } finally {
     if (deadline != null) clearTimeout(deadline)
+    if (controller) options.signal?.removeEventListener('abort', cancelPoll)
   }
 }
 

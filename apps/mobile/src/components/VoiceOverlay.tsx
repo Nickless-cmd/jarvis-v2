@@ -47,6 +47,7 @@ export function VoiceOverlay(p: VoiceOverlayProps) {
   const s = useStyles(makes)
   const { t } = useI18n()
   const live = p.live
+  const gpt = live?.provider === 'jarvis'
   const opening = live?.phase === 'connecting'
   const failed = live?.phase === 'failed'
   const busy = opening || p.state === 'transcribing' || p.state === 'thinking'
@@ -93,7 +94,7 @@ export function VoiceOverlay(p: VoiceOverlayProps) {
           >
             <VoiceOrb state={p.state} level={p.level} size={asking ? 128 : 232} />
           </Pressable>
-          <Text style={s.state}>{asking ? t('voice.waitingApproval') : opening ? 'Forbinder til Jesper…' :
+          <Text style={s.state}>{asking ? t('voice.waitingApproval') : opening ? (gpt ? 'Forbinder til Jarvis Live…' : 'Forbinder til Jesper…') :
             failed ? 'Opkaldet er lukket' : live?.muted && p.state === 'listening' ? 'Mikrofon slået fra' :
             copy.primary || copy.action}</Text>
           {!asking && p.workingStep && (p.state === 'thinking' || p.state === 'speaking') ? (
@@ -140,7 +141,7 @@ export function VoiceOverlay(p: VoiceOverlayProps) {
           ) : null}
           {p.lastTranscriber ? <Text style={s.hint}>Talegenkendelse · {providerTitle(p.lastTranscriber)}</Text> : null}
           {live ? <>
-            <Text style={s.hint}>Jesper · ElevenLabs Speech Engine</Text>
+            <Text style={s.hint}>{gpt ? 'Jarvis Live · GPT-Live 1.2' : 'Jesper · ElevenLabs Speech Engine'}</Text>
             {live.restricted && <Text style={s.hint}>Chatværktøjer · flere i delt Code fra Desk</Text>}
             {live.full && <Text style={s.hint}>Alle tilladte værktøjer</Text>}
             {!opening && !failed && <Text style={s.hint}>{live.muted ? 'Du er på lydløs' : 'Tal ind over mig for at afbryde'}</Text>}

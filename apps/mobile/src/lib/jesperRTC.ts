@@ -1,6 +1,7 @@
 import type { WebRTCConnection } from '@elevenlabs/client'
 import { AppState } from 'react-native'
 import { microphonePermission } from './microphonePermission'
+import { reserveRtcAudio } from './rtcAudioSession'
 
 export interface JesperRTC {
   conversationId: string
@@ -11,6 +12,7 @@ export interface JesperRTC {
 
 export interface JesperCallbacks {
   interrupted?(): void
+  corrected?(before: string, after: string): void
   mode(speaking: boolean): void
   connected(conversationId: string): void
   closed(error?: string): void
@@ -24,8 +26,6 @@ export interface JesperCallbacks {
 const failed = 'Kunne ikke forbinde til Jesper. Prøv igen.'
 const interrupted = 'Forbindelsen til Jesper blev afbrudt.'
 const cancelled = 'Samtalen blev lukket.'
-// Android har én global AudioSession. En gammel sessions stop må aldrig ramme en ny.
-let occupied = false
 
 /** Må kun kaldes efter brugerens aktive valg. signal lukker også under opstart. */
 export async function openJesperRTC(token: string, callbacks: JesperCallbacks): Promise<JesperRTC> {
@@ -33,8 +33,7 @@ export async function openJesperRTC(token: string, callbacks: JesperCallbacks): 
   const inactive = () => signal?.aborted || AppState.currentState !== 'active'
   if (inactive()) throw new Error(cancelled)
   if (!token.trim()) throw new Error(failed)
-  if (occupied) throw new Error('En stemmesamtale er allerede i gang.')
-  occupied = true
+  const releaseAudio = reserveRtcAudio()
 
   let rtc: WebRTCConnection | undefined
   let stopAudio: (() => Promise<void>) | undefined
@@ -57,7 +56,7 @@ export async function openJesperRTC(token: string, callbacks: JesperCallbacks): 
     subscription?.remove()
     closed = Promise.resolve().then(async () => {
       try { await stopAudio?.() } catch { /* frigiv også ved native fejl */ }
-      occupied = false
+      releaseAudio()
       callbacks.closed(error)
     })
     cancelStartup()
@@ -145,6 +144,11 @@ export async function openJesperRTC(token: string, callbacks: JesperCallbacks): 
         case 'user_transcript':
           callbacks.message?.('user', event.user_transcription_event.user_transcript)
           break
+        case 'agent_response_correction': {
+          const correction = event.agent_response_correction_event
+          callbacks.corrected?.(correction.original_agent_response, correction.corrected_agent_response)
+          break
+        }
         case 'agent_response':
           callbacks.message?.('agent', event.agent_response_event.agent_response)
           break

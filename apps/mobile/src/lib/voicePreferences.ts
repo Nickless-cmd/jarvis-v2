@@ -4,7 +4,8 @@ import type { ApiConfig } from './types'
 
 export type VoiceProvider = 'auto' | 'elevenlabs' | 'openai'
 export type Transcriber = VoiceProvider | 'local'
-export type AudioChoices = { voice: VoiceProvider; input: Transcriber; live?: boolean; fullTools?: boolean }
+export type LiveProvider = 'jesper' | 'jarvis'
+export type AudioChoices = { voice: VoiceProvider; input: Transcriber; live?: boolean; liveProvider?: LiveProvider; fullTools?: boolean }
 
 export const defaultAudio: AudioChoices = { voice: 'auto', input: 'local' }
 export function providerTitle(provider: string) {
@@ -39,6 +40,7 @@ export function audioChoices(config: ApiConfig): Promise<AudioChoices> {
     const input: Transcriber = ['auto', 'openai', 'elevenlabs'].includes(data?.input)
       ? provider(data.input) : 'local'
     return { voice: provider(data?.voice), input,
+      ...(data?.liveProvider === 'jarvis' || data?.liveProvider === 'jesper' ? { liveProvider:data.liveProvider as LiveProvider } : {}),
       ...(data?.live === true ? { live:true } : {}),
       ...(data?.fullTools === true ? { fullTools:true } : {}) }
   }).catch(() => defaultAudio)

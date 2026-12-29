@@ -1,9 +1,13 @@
-import { speechEngine } from './speechEngine'
+import { jarvisLive } from './jarvisLive'
+import type { LiveProvider } from './voicePreferences'
+import { speechEngine, type LiveHandlers } from './speechEngine'
 import type { ApiConfig } from './types'
 
 /** Same authenticated relay and WebRTC as a call, with no route to the chat sender. */
 export function liveCheck(config:ApiConfig, code:boolean, controller:AbortController,
-  status:(text:string)=>void): Promise<string> {
+  status:(text:string)=>void, provider: LiveProvider = 'jesper'): Promise<string> {
+  const gpt = provider === 'jarvis'
+  const name = gpt ? 'Jarvis Live' : 'Jesper'
   const { signal } = controller
   return new Promise(resolve => {
     let count = 0
@@ -14,7 +18,8 @@ export function liveCheck(config:ApiConfig, code:boolean, controller:AbortContro
     let talkTimer: ReturnType<typeof setTimeout> | undefined
     let session: ReturnType<typeof speechEngine> | undefined
     const cancel = () => finish('')
-    const complete = () => finish(interrupted && answeredAgain ? 'Afbrydelse og svar modtaget fra Jesper.' : 'Liveprøve gennemført med Jesper.')
+    const complete = () => finish(interrupted && answeredAgain && !gpt
+      ? 'Afbrydelse og svar modtaget fra Jesper.' : 'Liveprøve gennemført med ' + name + '.')
     function finish(message:string) {
       if (ended) return
       ended = true
@@ -30,18 +35,26 @@ export function liveCheck(config:ApiConfig, code:boolean, controller:AbortContro
     }, 26000)
     if (signal.aborted) return cancel()
     signal.addEventListener('abort',cancel)
-    session = speechEngine(config, {
+    let userSpeaking = false
+    const handlers: LiveHandlers = {
+      caption(role) {
+        if (role === 'agent') { userSpeaking = false; return }
+        if (!userSpeaking) count++
+        userSpeaking = true
+        clearTimeout(talkTimer)
+        status('Tale modtaget · venter på ' + name + '…')
+      },
       interrupted() { if (heard) interrupted = true },
       state(phase) {
         if (phase === 'connecting') status('Opretter liveforbindelse…')
-        if (phase === 'listening' && !count) status('Jesper lytter · sig »hej Jarvis«')
+        if (phase === 'listening' && !count) status(name + ' lytter · sig »hej Jarvis«')
         if (phase === 'speaking' && count) {
           heard = true
           if (count > 1) answeredAgain = true
-          status(count === 1 ? 'Jesper taler · afbryd med »vent lige«' : 'Jesper svarer igen…')
+          status(name + (count === 1 ? ' taler · afbryd med »vent lige«' : ' svarer igen…'))
           clearTimeout(talkTimer)
         }
-        if (phase === 'listening' && heard) {
+        if (phase === 'listening' && heard && !userSpeaking) {
           clearTimeout(talkTimer)
           talkTimer = setTimeout(complete, 2400)
         }
@@ -55,6 +68,7 @@ export function liveCheck(config:ApiConfig, code:boolean, controller:AbortContro
           '. Du kan afbryde mig, mens jeg taler, ved at sige vent lige. Så giver jeg dig ordet.', true)
       },
       closed:finish,
-    })
+    }
+    session = gpt ? jarvisLive(config, code ? 'code' : 'chat', handlers, true) : speechEngine(config,handlers)
   })
 }

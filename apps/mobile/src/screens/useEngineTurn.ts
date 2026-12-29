@@ -137,6 +137,16 @@ function engineTurns({ latest, sendMessage }: ReturnType<typeof useVoiceSender>)
     if (!mounted) return
     text = text.trim()
     if (!text) return reply('', true)
+    // Et kort livstegn under ventetiden får sit eget tale-id hos begge
+    // leverandører. Flyt svaret med, så opgaven hverken gentages eller glemmes.
+    const active = latest.current
+    if (current && current.phase !== 'queued' && current.session === active.sessions.activeId &&
+        active.config === current.config && current.mode === active.mode && !voiceNeedsAttention(active) &&
+        /^(?:jarvis[ ,]+)?(?:er du (?:der(?: stadig)?|stadig (?:der|i gang))|arbejder du stadig|er du færdig|hallo)[?.! ]*$/i.test(text)) {
+      current.reply = reply
+      reply('Jeg er her. Jeg venter stadig på svaret. ', false)
+      return
+    }
     if (current?.text === text) {
       // Et nyt tale-id overtager svaret, uden at gentage en mulig handling.
       if (current.reply !== reply) {

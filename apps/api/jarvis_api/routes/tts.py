@@ -1,5 +1,5 @@
 """TTS synthesis route — ElevenLabs primær (Jarvis' egen stemme, Mads),
-edge-tts som gratis fallback.
+valgfri OpenAI-reserve på mobil og Edge som sidste udvej.
 
 ElevenLabs er produktions-stien; edge-tts bruges kun ved eksplicit valg,
 manglende nøgle eller fejl/credit-mangel — ikke som standard. Returns
@@ -58,6 +58,9 @@ class TTSRequest(BaseModel):
         default=None,
         description="Pitch adjustment, e.g. '+0Hz', '+20Hz'. Default 0.",
     )
+    openai_fallback: bool = Field(
+        default=False, description="Ved automatisk valg kan OpenAI overtage ved fejl hos ElevenLabs."
+    )
     provider: str | None = Field(
         default=None,
         description="TTS-provider: 'auto' (default: ElevenLabs → edge fallback), "
@@ -77,7 +80,7 @@ def _elevenlabs_preferred() -> bool:
         return True
 
 
-def _synthesize_elevenlabs_bytes(text: str) -> bytes:
+def _synthesize_elevenlabs_bytes(text: str, *, mobile: bool = False) -> bytes:
     """Jarvis' egen ElevenLabs-stemme → MP3-bytes. Genbruger nøgle+voice_id fra voice-skillen
     (ingen dobbelt nøgle-læsning). Kaster ved manglende nøgle / credits-out / fejl → caller falder
     tilbage til edge-tts."""
@@ -86,16 +89,35 @@ def _synthesize_elevenlabs_bytes(text: str) -> bytes:
     key = _get_elevenlabs_key()
     if not key:
         raise RuntimeError("no elevenlabs api key")
-    client = ElevenLabs(api_key=key)
+    client = ElevenLabs(api_key=key, timeout=5) if mobile else ElevenLabs(api_key=key)
     audio = client.text_to_speech.convert(
         voice_id=ELEVENLABS_VOICE_ID, text=text,
-        model_id="eleven_flash_v2_5", output_format="mp3_44100_128")
+        model_id="eleven_flash_v2_5", output_format="mp3_44100_128",
+        **({"request_options": {"max_retries": 0}} if mobile else {}))
     return b"".join(chunk for chunk in audio if chunk)
+
+
+def _openai_speech(text: str) -> bytes:
+    import requests
+    from core.runtime.secrets import read_runtime_key
+
+    key = read_runtime_key("openai_api_key")
+    if not key:
+        return b""
+    r = requests.post(
+        "https://api.openai.com/v1/audio/speech",
+        headers={"Authorization": "Bearer " + key},
+        json={"model": "gpt-4o-mini-tts", "voice": "onyx", "input": text,
+              "instructions": "Tal naturligt dansk."},
+        timeout=(2, 6),
+    )
+    r.raise_for_status()
+    return r.content if r.headers.get("Content-Type", "").startswith("audio/") else b""
 
 
 @router.post("/synthesize")
 async def synthesize(req: TTSRequest) -> Response:
-    """Synthesize text → MP3 bytes via edge-tts.
+    """Synthesize text into MP3 with the configured provider and fallbacks.
 
     Returns audio/mpeg directly so callers can stream-write to a file
     or pipe straight to a player without a roundtrip through JSON.
@@ -120,15 +142,20 @@ async def synthesize(req: TTSRequest) -> Response:
     # 1) ElevenLabs primær (Jarvis' egen stemme) — medmindre eksplicit 'edge' valgt, eller
     #    runtime-flag'et sparer credits. Fejl (ingen nøgle / credits-out) → falder til edge.
     if provider in ("auto", "elevenlabs") and (provider == "elevenlabs" or _elevenlabs_preferred()):
+        mobile = provider == "auto" and req.openai_fallback
         try:
-            audio = await asyncio.to_thread(_synthesize_elevenlabs_bytes, text)
+            audio = await asyncio.to_thread(_synthesize_elevenlabs_bytes, text, mobile=mobile)
             if audio:
                 used = "elevenlabs"
         except Exception as exc:
-            logger.info("tts: elevenlabs failed (len=%d), falling back to edge: %s", len(text), exc)
-            audio = b""
-            if provider == "elevenlabs":  # eksplicit ElevenLabs → ærlig fejl hvis også edge fejler nedenfor
-                pass
+            logger.info("tts: elevenlabs failed (%s)", type(exc).__name__)
+        if not audio and mobile:
+            try:
+                audio = await asyncio.to_thread(_openai_speech, text)
+                if audio:
+                    used = "openai"
+            except Exception as exc:
+                logger.info("tts: openai failed (%s)", type(exc).__name__)
 
     # 2) edge-tts fallback (eller når 'edge' er eksplicit valgt)
     if not audio:
@@ -143,8 +170,8 @@ async def synthesize(req: TTSRequest) -> Response:
                 if chunk.get("type") == "audio":
                     buf.write(chunk.get("data") or b"")
         except Exception as exc:
-            logger.warning("edge-tts synth failed voice=%s len=%d: %s", voice, len(text), exc)
-            raise HTTPException(status_code=502, detail=f"tts synthesis failed: {exc!s}"[:200])
+            logger.warning("edge-tts failed (%s)", type(exc).__name__)
+            raise HTTPException(status_code=502, detail="Kunne ikke danne tale") from None
         audio = buf.getvalue()
         used = "edge"
 
@@ -157,7 +184,8 @@ async def synthesize(req: TTSRequest) -> Response:
         headers={
             "Content-Disposition": "inline; filename=tts.mp3",
             "X-TTS-Provider": used,
-            "X-TTS-Voice": (_elevenlabs_voice_id() if used == "elevenlabs" else voice),
+            "X-TTS-Voice": (_elevenlabs_voice_id() if used == "elevenlabs" else "onyx" if used == "openai" else voice),
+            "Cache-Control": "private, no-store",
             "X-TTS-Bytes": str(len(audio)),
         },
     )

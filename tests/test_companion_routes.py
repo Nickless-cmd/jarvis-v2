@@ -121,7 +121,8 @@ def test_companion_weather(monkeypatch):
     def weather(args):
         calls.append(args)
         return {"city": "Århus, DK", "status": "ok", "temp_c": 0, "forecast_error": "private",
-                "hourly": [{"temp_c": 2, "time": "2026-12-29 21:00", "debug": "private"}]}
+                "now": {"wind_ms": 3, "sunrise": "2026-12-29T08:30", "lat": 99},
+                "hourly": [{"temp_c": 2, "time": "2026-12-29 21:00", "debug": "private", "chance_pct": 0}]}
 
     monkeypatch.setattr(simple_tools_web, "_exec_get_weather", weather)
     client = _client()
@@ -140,7 +141,8 @@ def test_companion_weather(monkeypatch):
     assert r.status_code == 200
     assert r.headers["cache-control"] == "private, no-store"
     assert r.json() == {"city": "Århus, DK", "temp_c": 0, "feels_like_c": None, "description": None,
-                        "hourly": [{"temp_c": 2, "time": "2026-12-29 21:00", "description": None}]}
+                        "wind_ms": 3, "sunrise": "2026-12-29T08:30",
+                        "hourly": [{"temp_c": 2, "time": "2026-12-29 21:00", "chance_pct": 0, "description": None}]}
     monkeypatch.setattr(simple_tools_web, "_exec_get_weather", lambda args: {"error": "private"})
     failed = post("Århus")
     assert failed.status_code == 503 and "private" not in failed.text

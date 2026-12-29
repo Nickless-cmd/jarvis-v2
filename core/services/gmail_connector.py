@@ -653,3 +653,70 @@ def send_message(user_id: str, to: str, subject: str, body: str) -> dict:
         return {"status": "ok", "id": r.json().get("id")}
     except Exception as e:  # noqa: BLE001
         return {"status": "error", "error": f"gmail_request_failed: {e}"}
+
+
+def _display_header(value: str, limit: int) -> str:
+    """Kun én kort linje. Fjern også usynlig retningsstyring fra mailen."""
+    import unicodedata
+
+    line = " ".join(str(value or "")[:2048].split())
+    return "".join(c for c in line if not unicodedata.category(c).startswith("C"))[:limit]
+
+
+def important_inbox(user_id: str) -> dict:
+    """Companion læser højst tre ulæste mails markeret som vigtige af Gmail."""
+    import re
+    import time
+    from email.utils import parseaddr
+
+    import httpx
+
+    from core.services import connectors, oauth_store
+
+    hidden = {"items": []}
+    if not user_id or not connectors.is_enabled(user_id, "gmail"):
+        return hidden
+    # Delte Google-tokens til fx kalenderen giver ikke adgang til Gmail.
+    request = connectors.oauth_request_for("gmail")
+    stored = oauth_store.get_token(user_id, _PROVIDER) or {}
+    if not request or not set(request[1]).issubset(str(stored.get("scope") or "").split()):
+        return hidden
+    token = _token(user_id)
+    if not token or (token.get("expires_at") and float(token["expires_at"]) <= time.time()):
+        return hidden
+    labels = ["INBOX", "IMPORTANT", "UNREAD"]
+    items = []
+    with httpx.Client(headers=_headers(token), timeout=4.0) as client:
+        listing = client.get(f"{_API}/messages", params={
+            "labelIds": labels, "maxResults": 4, "fields": "messages(id)",
+        })
+        listing.raise_for_status()
+        messages = listing.json().get("messages") or []
+        for message in messages[:3]:
+            mid = message.get("id")
+            if not isinstance(mid, str) or not re.fullmatch(r"[a-fA-F0-9]{1,32}", mid):
+                continue
+            result = client.get(f"{_API}/messages/{mid}", params={
+                "format": "metadata", "metadataHeaders": ["From", "Subject"],
+                "fields": "id,labelIds,internalDate,payload(headers)",
+            })
+            if result.status_code == 404:
+                continue
+            result.raise_for_status()
+            data = result.json()
+            # Læst, arkiveret eller slettet mellem listen og opslaget?
+            if data.get("id") != mid or not set(labels).issubset(data.get("labelIds") or []):
+                continue
+            headers = {h["name"].lower(): h.get("value") for h in data["payload"].get("headers", [])}
+            name, address = parseaddr(_display_header(headers.get("from"), 320))
+            items.append({
+                "id": mid,
+                "sender": (name or address)[:70],
+                "subject": _display_header(headers.get("subject"), 140),
+                "received_ms": int(data.get("internalDate") or 0),
+            })
+    # Vis ikke et forsinket svar efter kontoskift eller deaktivering.
+    current = oauth_store.get_token(user_id, _PROVIDER) or {}
+    if current.get("access_token") != token["access_token"] or not connectors.is_enabled(user_id, "gmail"):
+        return hidden
+    return {"items": items, "more": len(messages) > 3}

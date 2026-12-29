@@ -36,6 +36,8 @@ _Gmail-connector — API-klient + tool-handlers (vertical: search + list)._
 | function | `create_filter` | `(user_id, criteria, action, *, dry_run=…)` | Opret et varigt filter. `dry_run` er default — et kald ændrer intet. | [src](../../../core/services/gmail_connector.py#L534) |
 | function | `delete_filter` | `(user_id, filter_id, *, dry_run=…)` | Slet et filter. Påvirker kun fremtidige mails — ikke dem det alt har flyttet. | [src](../../../core/services/gmail_connector.py#L599) |
 | function | `send_message` | `(user_id, to, subject, body)` | Send en mail på brugerens vegne. KRÆVER approval-flow før den eksponeres som tool. | [src](../../../core/services/gmail_connector.py#L629) |
+| function | `_display_header` | `(value, limit)` | Kun én kort linje. Fjern også usynlig retningsstyring fra mailen. | [src](../../../core/services/gmail_connector.py#L658) |
+| function | `important_inbox` | `(user_id)` | Companion læser højst tre ulæste mails markeret som vigtige af Gmail. | [src](../../../core/services/gmail_connector.py#L666) |
 
 ## `core/services/goal_pursuit.py`
 _Active Pursuit — kæden fra langsigtet mål til arbejdsskridt, evaluering og næste skridt._

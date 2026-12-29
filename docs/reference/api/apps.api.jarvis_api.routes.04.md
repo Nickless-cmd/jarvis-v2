@@ -131,10 +131,11 @@ _TTS synthesis route — ElevenLabs primær (Jarvis' egen stemme, Mads),_
 |---|---|---|---|---|
 | function | `_elevenlabs_voice_id` | `()` | Jarvis' stemme-id — ÉT sted, nemlig i voice-skillen. | [src](../../../apps/api/jarvis_api/routes/tts.py#L26) |
 | class | `TTSRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/tts.py#L44) |
-| function | `_elevenlabs_preferred` | `()` | Runtime-flag så credits kan spares uden kode-ændring. Default True (ElevenLabs primær). | [src](../../../apps/api/jarvis_api/routes/tts.py#L68) |
-| function | `_synthesize_elevenlabs_bytes` | `(text)` | Jarvis' egen ElevenLabs-stemme → MP3-bytes. Genbruger nøgle+voice_id fra voice-skillen | [src](../../../apps/api/jarvis_api/routes/tts.py#L80) |
-| function | `synthesize` | `(req)` | Synthesize text → MP3 bytes via edge-tts. | [src](../../../apps/api/jarvis_api/routes/tts.py#L97) |
-| function | `list_voices` | `(lang=…)` | List available Edge-TTS voices, optionally filtered by language tag. | [src](../../../apps/api/jarvis_api/routes/tts.py#L167) |
+| function | `_elevenlabs_preferred` | `()` | Runtime-flag så credits kan spares uden kode-ændring. Default True (ElevenLabs primær). | [src](../../../apps/api/jarvis_api/routes/tts.py#L71) |
+| function | `_synthesize_elevenlabs_bytes` | `(text, *, mobile=…)` | Jarvis' egen ElevenLabs-stemme → MP3-bytes. Genbruger nøgle+voice_id fra voice-skillen | [src](../../../apps/api/jarvis_api/routes/tts.py#L83) |
+| function | `_openai_speech` | `(text)` | — | [src](../../../apps/api/jarvis_api/routes/tts.py#L100) |
+| function | `synthesize` | `(req)` | Synthesize text into MP3 with the configured provider and fallbacks. | [src](../../../apps/api/jarvis_api/routes/tts.py#L119) |
+| function | `list_voices` | `(lang=…)` | List available Edge-TTS voices, optionally filtered by language tag. | [src](../../../apps/api/jarvis_api/routes/tts.py#L195) |
 
 ## `apps/api/jarvis_api/routes/ui_view_requests.py`
 _`GET /ui/view-requests/pending` og `POST /ui/view-requests/{id}/svar`._

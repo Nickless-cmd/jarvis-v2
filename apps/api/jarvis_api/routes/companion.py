@@ -125,11 +125,35 @@ def companion_weather(request: Request, response: Response, city: str = Body(emb
         raise HTTPException(503, "Vejret er utilgængeligt") from None
     if data.get("status") != "ok" or data.get("temp_c") is None:
         raise HTTPException(503, "Vejret er utilgængeligt")
+    now = data.get("now") if isinstance(data.get("now"), dict) else {}
     # Send aldrig leverandørens fejlbeskeder, rå svar eller koordinater videre.
     return {
         **{k: data.get(k) for k in ("city", "temp_c", "feels_like_c", "description")},
+        **{k: now[k] for k in ("time", "sunrise", "sunset", "wind_ms", "humidity_pct") if k in now},
         "hourly": [
-            {k: row.get(k) for k in ("time", "temp_c", "description")}
+            {k: row.get(k) for k in ("time", "temp_c", "description", "chance_pct")}
             for row in (data.get("hourly") or [])[:4] if isinstance(row, dict)
         ],
     }
+
+
+@router.get("/gmail/important")
+def companion_important_mail(request: Request, response: Response) -> dict[str, Any]:
+    """Vis kun den indloggede brugers vigtige, ulæste Gmail-overskrifter."""
+    from core.identity.workspace_context import current_role, current_user_id
+    from core.services.gmail_connector import important_inbox
+    from core.services.permission_engine import is_tool_allowed
+
+    # Middleware binder bruger-id til connectorens konto og sætter kun rollen
+    # for verificerede tokens. Et gammelt X-JarvisX-User-header er ikke nok.
+    uid, role = current_user_id(), current_role()
+    if not uid or not role or getattr(request.state, "jarvis_role", "") != role:
+        raise HTTPException(401, "Log ind igen")
+    if not is_tool_allowed("gmail_search", role=role, mode="chat"):
+        raise HTTPException(403, "Ingen adgang til Gmail")
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        return important_inbox(uid)
+    except Exception:
+        # Undgå at sende eller logge leverandørens fejl eller mailoplysninger.
+        raise HTTPException(503, "Gmail er midlertidigt utilgængelig") from None

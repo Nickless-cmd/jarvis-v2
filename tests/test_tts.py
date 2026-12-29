@@ -84,3 +84,43 @@ def test_route_and_skill_agree_on_the_voice():
     from core.skills.voice.tts import ELEVENLABS_VOICE_ID
 
     assert _elevenlabs_voice_id() == ELEVENLABS_VOICE_ID
+
+
+def test_mobile_voice_fallback_respects_credit_preference(monkeypatch):
+    import asyncio
+    import sys
+    from types import SimpleNamespace
+    from apps.api.jarvis_api.routes import tts
+
+    calls = []
+
+    def fail(text, *, mobile):
+        calls.append("elevenlabs")
+        raise RuntimeError()
+
+    class Edge:
+        def __init__(self, **kw):
+            calls.append("edge")
+
+        async def stream(self):
+            yield {"type": "audio", "data": b"mp3"}
+
+    monkeypatch.setitem(sys.modules, "edge_tts", SimpleNamespace(Communicate=Edge))
+    monkeypatch.setattr(tts, "_elevenlabs_preferred", lambda: True)
+    monkeypatch.setattr(tts, "_synthesize_elevenlabs_bytes", fail)
+    monkeypatch.setattr(tts, "_openai_speech", lambda text: calls.append("openai") or b"mp3")
+
+    def speak(**kw):
+        return asyncio.run(tts.synthesize(tts.TTSRequest(text="Hej", **kw)))
+
+    assert speak().headers["x-tts-provider"] == "edge"
+    assert calls == ["elevenlabs", "edge"]
+    calls.clear()
+    response = speak(openai_fallback=True)
+    assert response.headers["x-tts-provider"] == "openai"
+    assert response.headers["x-tts-voice"] == "onyx"
+    assert calls == ["elevenlabs", "openai"]
+    calls.clear()
+    monkeypatch.setattr(tts, "_elevenlabs_preferred", lambda: False)
+    assert speak(openai_fallback=True).headers["x-tts-provider"] == "edge"
+    assert calls == ["edge"]

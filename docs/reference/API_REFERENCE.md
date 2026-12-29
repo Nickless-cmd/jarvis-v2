@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-12-29 from app.routes (live) — 787 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-29 from app.routes (live) — 788 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|
@@ -396,6 +396,7 @@
 | GET | `/chat/workspace-trust` | dict | chat_workspace_trust |
 | POST | `/chat/workspace-trust` | dict | chat_workspace_trust |
 | GET | `/chat/workspace-trust/list` | dict | chat_workspace_trust |
+| GET | `/companion/gmail/important` | dict | companion |
 | GET | `/companion/presence` | dict | companion |
 | GET | `/companion/senses` | dict | companion |
 | GET | `/companion/senses/summary` | dict | companion |

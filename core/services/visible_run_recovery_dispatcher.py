@@ -181,6 +181,30 @@ def _runnet_har_svaret(run_id: str) -> bool:
         return False
 
 
+def _svar_tekst(run_id: str, session_id: str) -> str:
+    """Teksten på det svar runnet skrev, eller "" når den ikke kan slås op.
+
+    Bruges til at skelne et rigtigt svar fra en fremskridtstekst ved
+    pending-tool-intent: skrev runnet kun «lad mig …», har det ikke svaret.
+    """
+    try:
+        return _laes_svar_tekst(run_id, session_id)
+    except Exception:
+        logger.warning("recovery-dispatcher: kunne ikke laese svarteksten for %s",
+                       str(run_id or "")[:24], exc_info=True)
+        return ""
+
+
+def _laes_svar_tekst(run_id: str, session_id: str) -> str:
+    from core.services.besked_run_kobling import beskeder_for
+    from core.services.chat_sessions import get_message_content
+    for mid in beskeder_for(run_id):
+        tekst = get_message_content(mid, session_id=session_id)
+        if tekst and tekst.strip():
+            return tekst
+    return ""
+
+
 def recover_due_once(*, owner: str | None = None) -> dict[str, object]:
     """Tag ÉN forfalden opgave og start dens fortsættelse.
 
@@ -384,7 +408,9 @@ def recover_due_once(*, owner: str | None = None) -> dict[str, object]:
     # Målt samme dag: `visible-c1bafe9b` blev tvunget til slutrunde efter 18
     # runder, skrev sit svar, og blev droppet — tre gange i én samtale, hver
     # gang efter et varsel der lovede en genoptagelse.
-    if _runnet_har_svaret(task_id) and svar_beviser_faerdig(krav.get("exit_reason")):
+    if _runnet_har_svaret(task_id) and svar_beviser_faerdig(
+        krav.get("exit_reason"), final_text=_svar_tekst(task_id, session_id)
+    ):
         try:
             in_flight_runs.settle_terminal(
                 task_id, status="cancelled",

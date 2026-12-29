@@ -122,7 +122,7 @@ SVAR_ER_IKKE_BEVIS: Final[frozenset[str]] = frozenset({
 })
 
 
-def svar_beviser_faerdig(reason: str | None) -> bool:
+def svar_beviser_faerdig(reason: str | None, *, final_text: str | None = None) -> bool:
     """Er et svar fra et run med denne grund BEVIS for at opgaven er færdig?
 
     Nej for de grunde hvor afslutningen blev fremtvunget eller afkortet: der
@@ -142,7 +142,15 @@ def svar_beviser_faerdig(reason: str | None) -> bool:
     value = str(reason or "").strip().lower()
     if not value:
         return True
-    return value not in SVAR_ER_IKKE_BEVIS
+    if value in SVAR_ER_IKKE_BEVIS:
+        return False
+    if value == "pending-tool-intent" and final_text:
+        # 29/12-2026: et afbrudt run der kun nåede at annoncere næste skridt
+        # har ikke svaret. Grænsen er teksten, ikke grunden: et rigtigt svar
+        # ved samme grund skal fortsat droppe genoptagelsen.
+        from core.services.hollow_promise_guard import is_promise_of_action
+        return not is_promise_of_action(final_text)
+    return True
 
 
 def classify_terminal(evidence: TerminalEvidence) -> TerminalDecision:

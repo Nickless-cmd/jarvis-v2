@@ -181,3 +181,53 @@ def test_uden_svar_genoptages_tvungen_afslutning_ogsaa(spawn, _isolerede_poster)
 
     assert svar["started"] == 1
     assert len(spawn) == 1
+
+
+# ── EN FREMSKRIDTSTEKST ER IKKE ET SVAR (29/12-2026) ────────────────────────
+
+
+def test_fremskridtstekst_ved_pending_tool_intent_genoptages(
+    spawn, _isolerede_poster, monkeypatch
+):
+    """Et afbrudt run der kun skrev en fremskridtstekst har IKKE svaret.
+
+    Målt 29/12-2026: visible-a54a96df blev stemplet interrupted med
+    pending-tool-intent efter fire tool.completed i runde 0, og dens sidste
+    tekst var «Lad mig hive dagens log frem — jeg kigger i dagbogen og de
+    åbne poster.» `svar_beviser_faerdig("pending-tool-intent")` svarer True,
+    så dispatcheren droppede posten som «kørslen svarede selv» — og Bjørn
+    fik intet svar.
+    """
+    _forladt_opgave("visible-fremskridt", grund="pending-tool-intent")
+    K.noter("message-f", "visible-fremskridt")
+    monkeypatch.setattr(
+        "core.services.chat_sessions.get_message_content",
+        lambda mid, **kw: (
+            "Lad mig hive dagens log frem — jeg kigger i dagbogen og de åbne poster."
+        ),
+    )
+
+    svar = D.recover_due_once()
+
+    assert svar["started"] == 1, "en fremskridtstekst er ikke et svar"
+    assert len(spawn) == 1
+
+
+def test_rigtigt_svar_ved_pending_tool_intent_droppes_stadig(
+    spawn, _isolerede_poster, monkeypatch
+):
+    """Kontrollen: et RIGTIGT svar ved pending-tool-intent droppes som før."""
+    _forladt_opgave("visible-rigtigt", grund="pending-tool-intent")
+    K.noter("message-r", "visible-rigtigt")
+    monkeypatch.setattr(
+        "core.services.chat_sessions.get_message_content",
+        lambda mid, **kw: (
+            "Status: 8/8 CI-checks grønne. Deployet er verificeret på begge enheder."
+        ),
+    )
+
+    svar = D.recover_due_once()
+
+    assert svar["started"] == 0
+    assert svar["error"] == "koerslen-svarede-selv"
+    assert spawn == []

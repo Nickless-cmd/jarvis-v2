@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13263/23981 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13265/23984 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13263/23981 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9076 | 16492 | 55% |
+| `core.services` | 9078 | 16495 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 170 | 261 | 65% |
@@ -2876,10 +2876,10 @@ Generated from source. 13263/23981 functions/methods documented (55%). The list 
 - `core/services/visible_runs_sections/steer_queue.py` :: `consume` (L113)
 - `core/services/visible_stream_gate.py` :: `enter_visible_stream` (L38)
 - `core/services/visible_stream_gate.py` :: `exit_visible_stream` (L44)
-- `core/services/visible_terminal_policy.py` :: `classify_terminal` (L148)
+- `core/services/visible_terminal_policy.py` :: `classify_terminal` (L156)
 - `core/services/visible_terminal_policy.py` :: `has_pending_tool_intent` (L52)
 - `core/services/visible_terminal_policy.py` :: `is_recoverable_exit_reason` (L65)
-- `core/services/visible_terminal_policy.py` :: `recovery_notice` (L187)
+- `core/services/visible_terminal_policy.py` :: `recovery_notice` (L195)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.feed` (L40)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.flush` (L89)
 - `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L239)

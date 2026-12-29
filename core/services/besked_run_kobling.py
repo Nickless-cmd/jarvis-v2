@@ -165,6 +165,18 @@ def skrev_run(run_id: str) -> bool:
         return False
 
 
+def beskeder_for(run_id: str) -> list[str]:
+    """Message-id'erne DETTE run skrev (ældste først), eller [] når ukendt."""
+    rid = str(run_id or "").strip()
+    if not rid:
+        return []
+    try:
+        return [mid for mid, v in _laes().items() if v == rid]
+    except Exception:
+        logger.warning("kunne ikke finde beskeder for %s", rid[:28], exc_info=True)
+        return []
+
+
 def antal() -> int:
     """Hvor mange koblinger der huskes nu. Til test og diagnostik."""
     try:

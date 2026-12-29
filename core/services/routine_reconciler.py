@@ -16,7 +16,8 @@ class RoutineReconciler:
         self.repository = repository
 
     def reconcile_once(self, now: datetime | None = None) -> int:
-        outcomes = db_routines.reconcile_expired_runs(now=now or datetime.now(UTC))
+        current = now or datetime.now(UTC)
+        outcomes = db_routines.reconcile_expired_runs(now=current)
         for outcome in outcomes:
             failed = outcome.get("status") == "failed"
             lease_requeued = (
@@ -49,7 +50,10 @@ class RoutineReconciler:
                     "lease_expired_after_retries" if lease_requeued else ""
                 ),
             )
-        return len(outcomes)
+        from core.runtime import db_routine_inbox
+
+        settled = db_routine_inbox.settle_terminal_needs_reconcile(now=current.isoformat())
+        return len(outcomes) + len(settled)
 
     def sweep_retention(self, now: datetime | None = None) -> dict[str, int]:
         return RoutineService().archive_stopped_before(now=now or datetime.now(UTC))

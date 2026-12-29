@@ -61,9 +61,9 @@ describe('koblingen til App.tsx', () => {
     expect(appKilde).toContain('urlUdenSession')
   })
 
-  it('App.tsx kalder select() med sessionen fra URL', () => {
-    // Uden dette kald ville parameteren blive laest og smidt vaek.
-    expect(appKilde).toMatch(/select\(fraPush\)/)
+  it('giver URL-valget til SessionProvider før den gemte samtale åbnes', () => {
+    expect(appKilde).toMatch(/<SessionProvider\b[^>]*initialSessionId=\{[^}]*sessionFraUrl\(window\.location\.search\)/)
+    expect(appKilde).not.toMatch(/select\(fraPush\)/)
   })
 
   it('App.tsx rydder parameteren efter brug', () => {

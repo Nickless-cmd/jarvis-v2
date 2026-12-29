@@ -84,6 +84,7 @@ export const SessionContext = createContext<SessionContextValue | null>(null)
 type SessionProviderProps = {
   children: ReactNode
   config: { apiBaseUrl: string; authToken: string | null }
+  initialSessionId?: string | null
   onRestore?: (surface: 'chat' | 'code') => void
 }
 
@@ -102,7 +103,11 @@ function ScopedSessionProvider({
   children,
   config,
   onRestore,
+  initialSessionId,
 }: SessionProviderProps) {
+  // The URL is cleared after mount. Keep its target only in this login scope.
+  const [linkedSession] = useState(initialSessionId)
+  const [listSettled, setListSettled] = useState(false)
   const [sessions, setSessions] = useState<ChatSession[]>([])
   const [activeId, setActiveId] = useState<string | null>(null)
   const [messages, setMessages] = useState<LocalMessage[]>([])
@@ -138,7 +143,9 @@ function ScopedSessionProvider({
 
   // Init: hent session-listen (til sidebar).
   useEffect(() => {
-    void loadSessions()
+    // Even when the sidebar is unavailable, an explicit link still goes
+    // through the existing session lookup and its access checks.
+    void loadSessions().then(() => setListSettled(true), () => setListSettled(true))
   }, [loadSessions])
 
   // Gendan sidst-valgte samtale ved opstart (Bjørn 8/9-2026: «appen glemmer
@@ -152,12 +159,15 @@ function ScopedSessionProvider({
   // genopstå ved hver opstart og hente 404 i det uendelige.
   const gendannetRef = useRef(false)
   useEffect(() => {
-    if (gendannetRef.current || sessions.length === 0) return
+    if (gendannetRef.current || (!sessions.length && !(linkedSession && listSettled))) return
     gendannetRef.current = true
-    let gemt: string | null = null
-    try { gemt = localStorage.getItem('jarvis-desk:activeSession') } catch { /* ignore */ }
+    if (linkedSession && (activeId || selectGenerationRef.current)) return
+    let gemt = linkedSession
+    if (!gemt) {
+      try { gemt = localStorage.getItem('jarvis-desk:activeSession') } catch { /* ignore */ }
+    }
     if (!gemt) return
-    if (!sessions.some((s) => s.id === gemt)) {
+    if (!linkedSession && !sessions.some((s) => s.id === gemt)) {
       try { localStorage.removeItem('jarvis-desk:activeSession') } catch { /* ignore */ }
       return
     }
@@ -178,7 +188,7 @@ function ScopedSessionProvider({
     // `select` udelades: den gendannes ved hver config-ændring og ville koere
     // gendannelsen igen. `gendannetRef` gør den til en engangs-handling.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessions])
+  }, [sessions, linkedSession, listSettled, activeId])
 
   // Session-listen skal opdatere UDEN at man skifter flade (Bjørn 8/9-2026:
   // «jeg skal trykke over på cowork og tilbage før den opdatere»). Den blev
@@ -272,6 +282,7 @@ function ScopedSessionProvider({
   }, [activeId, select])
 
   const newChat = useCallback(() => {
+    gendannetRef.current = true
     setActiveId(null)
     setMessages([])
     loadedRef.current = null

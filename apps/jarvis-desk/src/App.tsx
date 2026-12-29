@@ -147,7 +147,8 @@ export function App() {
 
   return (
     <ChatFlowProvider config={cfg} identity={auth!}>
-    <SessionProvider config={cfg} onRestore={(s) => handleSurface(s)}>
+    <SessionProvider config={cfg} onRestore={handleSurface}
+      initialSessionId={typeof window === 'undefined' ? null : sessionFraUrl(window.location.search)}>
       <StreamProvider config={cfg}>
         {__WEB_BUILD__ ? <PwaRunUpdateHost /> : <TrayActivity config={cfg} />}
         <PermissionProvider config={cfg}>
@@ -282,19 +283,13 @@ function Shell({
     setPicked(location ? { config: cfg, owner: currentUserId, location } : undefined), [cfg, currentUserId])
   const setValgtRutineId = useCallback((id: string) => chooseRoutine({ id, tab: 'overview' }), [chooseRoutine])
 
-  // Deep-link fra en web-push (6/11-2026). Service workeren bygger
-  // `/?session=<id>` naar brugeren trykker paa en notifikation, men INGEN i
-  // appen laeste parameteren: klikket fokuserede vinduet, navigerede til en URL
-  // appen ignorerede, og notifikationen lukkede sig — den «forsvandt» uden at
-  // foere nogen steder hen (maalt: `?session=` fandtes kun i service-worker.ts).
-  // Vi laeser den derfor her, kalder den SAMME `select()` som sidepanelet
-  // bruger, og rydder parameteren saa et refresh ikke springer igen.
+  // SessionProvider opens the linked session together with its mode.
+  // Consume the URL only once, keeping the separate routine destination.
   useEffect(() => {
     if (typeof window === 'undefined') return
     const fraPush = sessionFraUrl(window.location.search)
     const fraRutine = routineFraUrl(window.location.search)
     if (!fraPush && !fraRutine) return
-    if (fraPush) select(fraPush)
     if (fraRutine) {
       setValgtRutineId(fraRutine)
       setSurface('routines')
@@ -304,7 +299,7 @@ function Shell({
       '',
       urlUdenSession(window.location.search, window.location.pathname, window.location.hash),
     )
-  }, [select, setSurface, setValgtRutineId])
+  }, [setSurface, setValgtRutineId])
   // Inspektoren er en delt rude i højre side; sessionspanelet fra et notifikationskort er flydende og lå oven på
   // den, så et agentkort (session + inspector) skjulte inspectoren. Bredden gives videre som CSS-variabel.
   useEffect(() => {

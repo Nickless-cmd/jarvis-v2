@@ -807,3 +807,70 @@ it('discards a pending select after choosing another session', async () => {
   expect(result.current.messages.some(m => m.id === 'old')).toBe(false)
   unmount()
 })
+
+describe('åbn et link til en samtale i dens egen visning', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    localStorage.setItem('jarvis-desk:activeSession', 's1')
+    vi.clearAllMocks()
+  })
+  afterEach(() => localStorage.clear())
+  const mountLink = () => {
+    const restored = vi.fn()
+    const hook = renderHook(() => useSessions(), { wrapper: ({ children }: { children: ReactNode }) => (
+      <SessionProvider config={cfg} initialSessionId="linked" onRestore={restored}>{children}</SessionProvider>
+    ) })
+    return { ...hook, restored }
+  }
+
+  it('vælger den linkede kode-samtale frem for en tidligere chat', async () => {
+    const { listSessions } = await import('../lib/api')
+    vi.mocked(listSessions).mockResolvedValueOnce([
+      { id: 's1', kind: 'chat', title: 'T', updated_at: 'x' },
+      { id: 'linked', kind: 'code', title: 'C', updated_at: 'x' },
+    ])
+    const { result, restored } = mountLink()
+    await waitFor(() => expect(result.current.activeId).toBe('linked'))
+    expect(restored.mock.calls).toEqual([['code']])
+    expect(vi.mocked(getSession).mock.calls.map(call => call[1])).toEqual(['linked'])
+  })
+
+  it('lader serveren afklare et eksplicit link, selv ved en tom liste', async () => {
+    const { listSessions } = await import('../lib/api')
+    vi.mocked(listSessions).mockResolvedValueOnce([])
+    const { result, restored } = mountLink()
+    await waitFor(() => expect(result.current.activeId).toBe('linked'))
+    expect(restored).not.toHaveBeenCalled()
+  })
+
+  it('bevarer linket ved en fejl i sidepanelet', async () => {
+    const { listSessions } = await import('../lib/api')
+    vi.mocked(listSessions).mockRejectedValueOnce(new Error('offline'))
+    const { result } = mountLink()
+    await waitFor(() => expect(result.current.activeId).toBe('linked'))
+    expect(vi.mocked(getSession).mock.calls.map(call => call[1])).toEqual(['linked'])
+  })
+
+  it('overskriver ikke en ny samtale med et forsinket link', async () => {
+    const { listSessions } = await import('../lib/api')
+    let finish!: (value: Awaited<ReturnType<typeof listSessions>>) => void
+    vi.mocked(listSessions).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const { result, restored } = mountLink()
+    act(() => { result.current.newChat() })
+    await act(async () => { finish([{ id: 'linked', kind: 'code', title: 'C', updated_at: 'x' }]) })
+    expect(result.current.activeId).toBeNull()
+    expect(getSession).not.toHaveBeenCalled()
+    expect(restored).not.toHaveBeenCalled()
+  })
+
+  it('respekterer et manuelt valg mens listen hentes', async () => {
+    const { listSessions } = await import('../lib/api')
+    let finish!: (value: Awaited<ReturnType<typeof listSessions>>) => void
+    vi.mocked(listSessions).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const { result, restored } = mountLink()
+    await act(async () => { result.current.select('manual') })
+    await act(async () => { finish([{ id: 'linked', kind: 'code', title: 'C', updated_at: 'x' }]) })
+    expect(result.current.activeId).toBe('manual')
+    expect(restored).not.toHaveBeenCalled()
+  })
+})

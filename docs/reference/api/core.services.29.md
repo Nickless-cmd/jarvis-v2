@@ -2,6 +2,337 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/prompt_support_signals.py`
+_Bounded inner-layer support signal builders._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_private_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L39) |
+| function | `_growth_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L58) |
+| function | `_self_model_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L78) |
+| function | `_retained_memory_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L84) |
+| function | `_reflection_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L115) |
+| function | `_world_model_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L161) |
+| function | `_goal_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L166) |
+| function | `_runtime_awareness_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L213) |
+| function | `_development_focus_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L259) |
+| function | `_temporal_support_signal_instruction` | `()` | — | [src](../../../core/services/prompt_support_signals.py#L306) |
+| function | `_reflection_direction_label` | `(signal_type)` | — | [src](../../../core/services/prompt_support_signals.py#L325) |
+| function | `_world_model_direction_label` | `(signal_type)` | — | [src](../../../core/services/prompt_support_signals.py#L336) |
+| function | `_goal_direction_label` | `(goal_type, canonical_key)` | — | [src](../../../core/services/prompt_support_signals.py#L345) |
+| function | `_runtime_awareness_direction_label` | `(signal_type)` | — | [src](../../../core/services/prompt_support_signals.py#L353) |
+| function | `_development_focus_direction_label` | `(focus_type, canonical_key)` | — | [src](../../../core/services/prompt_support_signals.py#L366) |
+
+## `core/services/prompt_variant_tracker.py`
+_Prompt variant tracker — log per-variant performance for self-improvement._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `log_variant_outcome` | `(*, scope, variant_label, outcome_score, notes=…)` | Record a variant's outcome. scope is e.g. 'awareness.tier_recommendation'. | [src](../../../core/services/prompt_variant_tracker.py#L39) |
+| function | `variant_performance` | `(*, scope=…, min_samples=…)` | Aggregate per-variant performance, optionally filtered by scope. | [src](../../../core/services/prompt_variant_tracker.py#L76) |
+| function | `winning_variant` | `(scope, *, min_samples=…)` | Return the best-performing variant for a scope, or None if not enough data. | [src](../../../core/services/prompt_variant_tracker.py#L119) |
+| function | `_exec_log_variant_outcome` | `(args)` | — | [src](../../../core/services/prompt_variant_tracker.py#L128) |
+| function | `_exec_variant_performance` | `(args)` | — | [src](../../../core/services/prompt_variant_tracker.py#L137) |
+
+## `core/services/prompt_workflow_contract.py`
+_Visible-agent workflow and narration instructions._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `synthesis_limits` | `()` | Shared approximate writing target and lossless display safeguard. | [src](../../../core/services/prompt_workflow_contract.py#L25) |
+| function | `workflow_narration_contract` | `()` | Return the stable conduct contract shared by all agentic rounds. | [src](../../../core/services/prompt_workflow_contract.py#L33) |
+
+## `core/services/proposal_classifier.py`
+_Proposal classifier — detects action impulses in thought fragments and scores destructiveness._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `classify_fragment` | `(fragment)` | Classify a thought fragment for action impulses. | [src](../../../core/services/proposal_classifier.py#L59) |
+
+## `core/services/proprioception_metrics.py`
+_Proprioception Metrics — process-level body sense._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_psutil` | `()` | — | [src](../../../core/services/proprioception_metrics.py#L38) |
+| function | `_current_snapshot` | `()` | Sample current process stats. | [src](../../../core/services/proprioception_metrics.py#L46) |
+| function | `_measure_self_latency_ms` | `()` | Measure trivial self-dispatch as a crude latency proxy. | [src](../../../core/services/proprioception_metrics.py#L76) |
+| function | `_emit` | `(kind, payload)` | — | [src](../../../core/services/proprioception_metrics.py#L89) |
+| function | `tick` | `(_seconds=…)` | — | [src](../../../core/services/proprioception_metrics.py#L100) |
+| function | `recent_snapshots` | `(*, limit=…)` | — | [src](../../../core/services/proprioception_metrics.py#L143) |
+| function | `build_proprioception_metrics_surface` | `()` | — | [src](../../../core/services/proprioception_metrics.py#L147) |
+| function | `_surface_summary` | `(current, rss_trend)` | — | [src](../../../core/services/proprioception_metrics.py#L180) |
+| function | `build_proprioception_metrics_prompt_section` | `()` | Only surfaces when something is actively worth noticing. | [src](../../../core/services/proprioception_metrics.py#L196) |
+| function | `reset_proprioception_metrics` | `()` | — | [src](../../../core/services/proprioception_metrics.py#L216) |
+
+## `core/services/prosa_korrektion.py`
+_Ret prosa-opremsninger FØR svaret vises — ikke som et flag bagefter._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_baerende_tokens` | `(tekst)` | De ord i et afsnit der ikke må forsvinde: tal, hashes og stier. | [src](../../../core/services/prosa_korrektion.py#L74) |
+| function | `_led_i_afsnit` | `(samlet)` | Del et afsnit i de led der hver især bærer én selvstændig oplysning. | [src](../../../core/services/prosa_korrektion.py#L109) |
+| function | `_mekanisk_opstil` | `(tekst, punkter)` | Sæt hvert led i et fakta-tungt afsnit på sin egen linje — uden model. | [src](../../../core/services/prosa_korrektion.py#L134) |
+| function | `_afsnit_tekst` | `(tekst, punkt)` | Find det rå afsnit i teksten som ``punkt`` peger på. | [src](../../../core/services/prosa_korrektion.py#L191) |
+| function | `_del_svar` | `(tekst, dele)` | Sæt de returnerede afsnit tilbage i teksten, ét ad gangen. | [src](../../../core/services/prosa_korrektion.py#L210) |
+| function | `korriger_prosa` | `(tekst, fejl, *, stream_followup, provider, model, base_messages, run_id=…, session_id=…)` | Bed modellen rette prosa-opremsninger. Returnerer ny tekst. | [src](../../../core/services/prosa_korrektion.py#L228) |
+
+## `core/services/prosa_struktur_guard.py`
+_Mekanisk kontrol af fire former for formfejl i et synligt svar._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ProsaPunkt` | `` | Ét afsnit (eller én fence) der bærer en formfejl. | [src](../../../core/services/prosa_struktur_guard.py#L140) |
+| method | `ProsaPunkt.som_fejl` | `(self)` | Læsbar fejlstreng — samme form som ``jarvis_ui_guard.fejl_i_flader``. | [src](../../../core/services/prosa_struktur_guard.py#L153) |
+| function | `_blokke_med_overskrift` | `(text)` | (nærmeste overskrift, blok) for hvert afsnit i hele teksten. | [src](../../../core/services/prosa_struktur_guard.py#L182) |
+| function | `_er_struktureret` | `(blok)` | — | [src](../../../core/services/prosa_struktur_guard.py#L230) |
+| function | `_antal_led` | `(saetning)` | Antal parallelle led i én sætning, målt på opremsningskæden. | [src](../../../core/services/prosa_struktur_guard.py#L236) |
+| function | `_antal_tal` | `(afsnit)` | Antal selvstændige tal i et afsnit, efter klokkeslæt og hashes er fjernet. | [src](../../../core/services/prosa_struktur_guard.py#L252) |
+| function | `_pseudo_overskrift` | `(blok)` | Returnér den fede tekst hvis blokken indledes af en pseudo-overskrift. | [src](../../../core/services/prosa_struktur_guard.py#L263) |
+| function | `skal_have_break` | `(linje)` | Er denne linje en pseudo-overskrift der mangler sit break? | [src](../../../core/services/prosa_struktur_guard.py#L280) |
+| function | `ret_pseudo_overskrift` | `(text)` | Sæt et break ind efter en pseudo-overskrift. Ren teksttransformation. | [src](../../../core/services/prosa_struktur_guard.py#L322) |
+| function | `_indeholder_kode` | `(krop)` | Afgør om en fence-krop faktisk er kode. | [src](../../../core/services/prosa_struktur_guard.py#L365) |
+| function | `_kodeblokke` | `(text)` | Find fences uden kode. Returnerer (overskrift, krop, linjer). | [src](../../../core/services/prosa_struktur_guard.py#L374) |
+| function | `find_prosa_punkter` | `(text)` | Find formfejl i et svar. Én blok giver højst ét fund. | [src](../../../core/services/prosa_struktur_guard.py#L405) |
+| function | `fejl_i_prosa` | `(text)` | Returnér læsbare fejl for formfejl — tom liste = intet at rette. | [src](../../../core/services/prosa_struktur_guard.py#L521) |
+| function | `_tabel_blokke` | `(text)` | Sammenhængende linjer der alle starter med ``|``. | [src](../../../core/services/prosa_struktur_guard.py#L564) |
+| function | `tabel_uden_flade` | `(text)` | Én linje når svaret bærer en sammenligningstabel uden en flade. | [src](../../../core/services/prosa_struktur_guard.py#L580) |
+| function | `flade_mangel` | `(text)` | Én påmindelseslinje for forrige svar — tabel, talmur eller opremsning. | [src](../../../core/services/prosa_struktur_guard.py#L615) |
+| function | `_har_liste` | `(text)` | Har svaret allerede en markdown-liste? Så er opremsningen ikke et fund. | [src](../../../core/services/prosa_struktur_guard.py#L655) |
+| function | `_har_tabel` | `(text)` | Har svaret allerede en markdown-tabel? Så er talmuren ikke et fund. | [src](../../../core/services/prosa_struktur_guard.py#L672) |
+
+## `core/services/prose_tool_calls.py`
+_Parser for prosa-emitterede tool-kald (cluster: tool-leak-fix 2026-06-21)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_match_json_object` | `(s, start)` | s[start] skal være '{'. Returnér (objekt-streng, slut-index) via brace-matching | [src](../../../core/services/prose_tool_calls.py#L26) |
+| function | `extract_prose_tool_calls` | `(text, valid_tool_names)` | Find `[navn]: {json}`-prosa-kald hvor navn er et kendt tool og args er et | [src](../../../core/services/prose_tool_calls.py#L55) |
+
+## `core/services/provider_adapter.py`
+_G3 provider-adapter — capability-styret kontinuitet og failover (MN-003 / MN-004)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `CapabilityDecisionError` | `` | Rejses når :class:`HarnessProfile` ikke kan afgøre en påkrævet capability. | [src](../../../core/services/provider_adapter.py#L53) |
+| method | `CapabilityDecisionError.__init__` | `(self, reason, *, provider=…, model=…, missing_capabilities=…)` | — | [src](../../../core/services/provider_adapter.py#L61) |
+| class | `ProviderRequestPlan` | `` | Capability-styret plan for én model-request (første pas eller followup). | [src](../../../core/services/provider_adapter.py#L81) |
+| method | `ProviderRequestPlan.as_dict` | `(self)` | — | [src](../../../core/services/provider_adapter.py#L93) |
+| class | `FailoverDecision` | `` | Eksplicit, logbar beslutning om kryds-provider failover. | [src](../../../core/services/provider_adapter.py#L109) |
+| method | `FailoverDecision.as_dict` | `(self)` | — | [src](../../../core/services/provider_adapter.py#L124) |
+| class | `AdaptedMessages` | `` | Resultatet af capability-styret besked-tilpasning. | [src](../../../core/services/provider_adapter.py#L143) |
+| method | `AdaptedMessages.as_dict` | `(self)` | — | [src](../../../core/services/provider_adapter.py#L152) |
+| class | `AdaptedExchanges` | `` | Resultatet af capability-styret failover af :class:`ToolExchange`-liste. | [src](../../../core/services/provider_adapter.py#L163) |
+| function | `resolve_profile` | `(provider, model)` | Slå :class:`HarnessProfile` op gennem det centrale capability-lag. | [src](../../../core/services/provider_adapter.py#L170) |
+| function | `request_options_for_profile` | `(profile, *, tool_choice=…, has_tools=…, strict=…)` | Udled request-optioner udelukkende fra ``profile``. | [src](../../../core/services/provider_adapter.py#L175) |
+| function | `_is_cross_provider_or_family` | `(src, dst)` | — | [src](../../../core/services/provider_adapter.py#L236) |
+| function | `evaluate_failover` | `(source_profile, target_profile, *, has_tools=…, has_exchanges=…, strict=…)` | Afgoer ud fra kilde- og maal-profil om en tur maa faile over, og hvordan. | [src](../../../core/services/provider_adapter.py#L243) |
+| function | `adapt_messages_for_profile` | `(messages, *, target_profile, source_profile=…, has_tools=…, strict=…)` | Tilpas en beskedliste til ``target_profile`` (med eller uden failover). | [src](../../../core/services/provider_adapter.py#L424) |
+| function | `adapt_exchanges_for_failover` | `(exchanges, *, source_profile, target_profile, has_tools=…, strict=…)` | Oversæt ``ToolExchange``-historik ved failover ud fra kilde- og mål-profil. | [src](../../../core/services/provider_adapter.py#L624) |
+| function | `select_failover_plan` | `(source_profile, candidates, *, has_tools=…, has_exchanges=…)` | Vælg første tilladte failover-kandidat ud fra :class:`HarnessProfile`. | [src](../../../core/services/provider_adapter.py#L676) |
+
+## `core/services/provider_autodiscovery.py`
+_Provider auto-discovery (spec Fase C). Dagligt scan af providers' /models,_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_list_remote_models` | `(provider)` | Modeller providerens /models-endpoint rapporterer. [] ved fejl. | [src](../../../core/services/provider_autodiscovery.py#L18) |
+| function | `_known_models` | `()` | Modeller allerede i provider_router.json (uanset lane). | [src](../../../core/services/provider_autodiscovery.py#L28) |
+| function | `_stage_pending` | `(provider, model)` | Skriv (provider, model) til pending_models-staging, status='pending'. | [src](../../../core/services/provider_autodiscovery.py#L38) |
+| function | `_add_to_router` | `(provider, model)` | Faktisk optagelse i routbar pool. Kaldes KUN af promote_pending efter gates. | [src](../../../core/services/provider_autodiscovery.py#L56) |
+| function | `_configured_providers` | `()` | Alle providers i provider_router.json (til daglig re-scan). [] ved fejl. | [src](../../../core/services/provider_autodiscovery.py#L69) |
+| function | `tick_provider_autodiscovery_daemon` | `()` | Fase C daemon-tick: dagligt scan af alle providers' /models → nye modeller til | [src](../../../core/services/provider_autodiscovery.py#L80) |
+| function | `discover_provider` | `(provider)` | Scan provider, stage nye modeller. Returnér de nye (staged). Auto-adder ALDRIG. | [src](../../../core/services/provider_autodiscovery.py#L100) |
+| function | `_smoke_ok` | `(provider, model)` | Svarer modellen på et minimalt kald? | [src](../../../core/services/provider_autodiscovery.py#L109) |
+| function | `_is_free` | `(provider, model)` | Konservativ gratis-verifikation. Default False (governed — hellere afvise). | [src](../../../core/services/provider_autodiscovery.py#L125) |
+| function | `_score_model` | `(provider, model)` | Seed kvalitets-score (§4.4). Grov til at komme i gang. | [src](../../../core/services/provider_autodiscovery.py#L130) |
+| function | `promote_pending` | `(provider, model, *, min_score=…)` | Gated promotion: kræver smoke + gratis + score ≥ tærskel. Kun da optages | [src](../../../core/services/provider_autodiscovery.py#L135) |
+
+## `core/services/provider_circuit_breaker.py`
+_Provider circuit breaker — skip primaries that have been failing recently._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_key` | `(provider, model)` | — | [src](../../../core/services/provider_circuit_breaker.py#L39) |
+| function | `_prune_old_failures` | `(failures, now)` | — | [src](../../../core/services/provider_circuit_breaker.py#L43) |
+| function | `record_failure` | `(provider, model)` | Record a primary-call failure. Returns updated state for this key. | [src](../../../core/services/provider_circuit_breaker.py#L49) |
+| function | `record_success` | `(provider, model)` | Clear failure tracking on success — provider seems healthy again. | [src](../../../core/services/provider_circuit_breaker.py#L67) |
+| function | `should_skip` | `(provider, model)` | True when breaker is open for this (provider, model). | [src](../../../core/services/provider_circuit_breaker.py#L77) |
+| function | `breaker_state` | `()` | Observability snapshot — returns open breakers + recent failure counts. | [src](../../../core/services/provider_circuit_breaker.py#L95) |
+| function | `reset_all` | `()` | Test/admin helper — clear all state. | [src](../../../core/services/provider_circuit_breaker.py#L128) |
+| class | `_PPState` | `` | Per-provider breaker-state (consecutive-i-træk-state-maskine). | [src](../../../core/services/provider_circuit_breaker.py#L160) |
+| method | `_PPState.__init__` | `(self, threshold, cooldown_s, window_s)` | — | [src](../../../core/services/provider_circuit_breaker.py#L168) |
+| class | `_PerProviderBreaker` | `` | Proces-lokal per-provider-keyed breaker. Trådsikker, self-safe. | [src](../../../core/services/provider_circuit_breaker.py#L179) |
+| method | `_PerProviderBreaker.__init__` | `(self, *, threshold=…, cooldown_s=…, window_s=…)` | — | [src](../../../core/services/provider_circuit_breaker.py#L189) |
+| method | `_PerProviderBreaker._key` | `(provider_id)` | — | [src](../../../core/services/provider_circuit_breaker.py#L204) |
+| method | `_PerProviderBreaker.configure` | `(self, provider_id, *, threshold=…, cooldown_s=…, window_s=…)` | Per-provider-tærskler (ofa/arko bevarer deres historiske tal). | [src](../../../core/services/provider_circuit_breaker.py#L207) |
+| method | `_PerProviderBreaker._state` | `(self, pid)` | — | [src](../../../core/services/provider_circuit_breaker.py#L235) |
+| method | `_PerProviderBreaker.record_failure` | `(self, provider_id, *, now=…)` | Fejl → opdatér state. True hvis breakeren NETOP åbnede (frisk kant). | [src](../../../core/services/provider_circuit_breaker.py#L247) |
+| method | `_PerProviderBreaker.record_success` | `(self, provider_id)` | Success → luk (reset). True hvis den netop lukkede (frisk kant). | [src](../../../core/services/provider_circuit_breaker.py#L273) |
+| method | `_PerProviderBreaker.is_open` | `(self, provider_id, *, now=…)` | OPEN nu (→ kort-slut)? Cooldown udløbet → half-open (slip én probe → | [src](../../../core/services/provider_circuit_breaker.py#L288) |
+| method | `_PerProviderBreaker.snapshot` | `(self, provider_id)` | — | [src](../../../core/services/provider_circuit_breaker.py#L306) |
+| method | `_PerProviderBreaker.reset_all` | `(self)` | — | [src](../../../core/services/provider_circuit_breaker.py#L323) |
+| function | `_observe_pp` | `(nerve, provider_id, **data)` | Observér en per-provider breaker-kant til Centralen (cluster="stream"). | [src](../../../core/services/provider_circuit_breaker.py#L332) |
+| function | `pp_configure` | `(provider_id, **kw)` | Sæt per-provider-tærskler på den delte breaker (ofa/arko-løft). | [src](../../../core/services/provider_circuit_breaker.py#L346) |
+| function | `pp_record_failure` | `(provider_id)` | Registrér en provider-fejl på den DELTE per-provider breaker + observér | [src](../../../core/services/provider_circuit_breaker.py#L351) |
+| function | `pp_record_success` | `(provider_id)` | Registrér success på den delte per-provider breaker + observér close-kant. | [src](../../../core/services/provider_circuit_breaker.py#L366) |
+| function | `pp_is_open` | `(provider_id)` | Er ``provider_id``'s delte breaker OPEN lige nu? (Fail-open.) | [src](../../../core/services/provider_circuit_breaker.py#L374) |
+| function | `pp_snapshot` | `(provider_id)` | Debug/observe-snapshot af den delte per-provider breaker. | [src](../../../core/services/provider_circuit_breaker.py#L379) |
+| function | `pp_reset_all` | `()` | Test/admin: nulstil HELE den delte per-provider breaker. | [src](../../../core/services/provider_circuit_breaker.py#L384) |
+
+## `core/services/provider_error_guard.py`
+_Provider-fejl-vagt — fang "providerens fejlbesked blev til Jarvis' svar"._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `looks_like_provider_error` | `(text)` | True hvis `text` ligner en udbyders fejlbesked frem for Jarvis' svar. | [src](../../../core/services/provider_error_guard.py#L72) |
+| function | `describe` | `(text)` | Kort, sikker beskrivelse til incident-beskeden. Lækker ikke hele teksten. | [src](../../../core/services/provider_error_guard.py#L96) |
+| function | `looks_like_protocol_leak` | `(text)` | True hvis `text` bærer en models rå protokol-tokens. | [src](../../../core/services/provider_error_guard.py#L132) |
+| function | `looks_like_reasoning_leak` | `(text)` | True hvis `text` er modellens ræsonnement, ikke dens svar. | [src](../../../core/services/provider_error_guard.py#L169) |
+
+## `core/services/provider_health_check.py`
+_Provider health check — periodic ping to detect outages early._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_router_config_path` | `()` | — | [src](../../../core/services/provider_health_check.py#L89) |
+| function | `_router_providers` | `()` | provider → {base_url, auth_profile} fra provider_router.json. {} ved fejl. | [src](../../../core/services/provider_health_check.py#L95) |
+| function | `_load_provider_credentials` | `(provider, profile)` | Hent providerens nøgle ad samme vej som rigtige kald. {} når den ikke findes. | [src](../../../core/services/provider_health_check.py#L111) |
+| function | `_probe_request` | `(provider)` | Byg URL + headers som et RIGTIGT kald ville gøre. None = ingen base_url. | [src](../../../core/services/provider_health_check.py#L125) |
+| function | `classify_http_code` | `(code)` | HTTP-svar → hvad det BETYDER for om provideren kan bruges. | [src](../../../core/services/provider_health_check.py#L163) |
+| function | `_ping_host` | `(url, headers=…)` | HTTP GET med kort timeout. Returnerer ``status`` (klassificeret) + ``reachable``. | [src](../../../core/services/provider_health_check.py#L189) |
+| function | `health_check_all_providers` | `()` | Ping every cheap-lane provider once. Returns per-provider status. | [src](../../../core/services/provider_health_check.py#L220) |
+| function | `_cheap_dry_providers` | `()` | Providers i cheap-lane-cooldown (tør/quota-blokeret) — fra runtime-state. Self-safe. | [src](../../../core/services/provider_health_check.py#L304) |
+| function | `_model_drift` | `()` | Model-drift: en provider der FØR havde modeller men nu har 0 (model udfaset/omdøbt — den | [src](../../../core/services/provider_health_check.py#L324) |
+| function | `_spread_load_proactively` | `(reports, unreachable)` | Daemon-load-spredning (Jarvis-spec): sæt PROAKTIVT en kort cooldown på nede providers, så | [src](../../../core/services/provider_health_check.py#L359) |
+| function | `observe_and_flag` | `()` | Kadence-entry (Jarvis-spec 2026-06-23): ping + model-drift + cheap-dry → observe + FLAG | [src](../../../core/services/provider_health_check.py#L400) |
+| function | `build_provider_health_surface` | `()` | Read-only provider-helbreds-surface til Jarvis Mind / terminal: ÉT kald → ping + tør + | [src](../../../core/services/provider_health_check.py#L449) |
+| function | `latest_health_snapshot` | `()` | Read most-recent stored snapshot. | [src](../../../core/services/provider_health_check.py#L472) |
+| function | `health_section` | `()` | Awareness section listing providers that CANNOT be used — not just silent ones. | [src](../../../core/services/provider_health_check.py#L484) |
+| function | `_exec_run_health_check` | `(args)` | — | [src](../../../core/services/provider_health_check.py#L519) |
+| function | `_exec_get_health_snapshot` | `(args)` | — | [src](../../../core/services/provider_health_check.py#L523) |
+
+## `core/services/provider_model_epochs.py`
+_Hvilken model SVAREDE — ikke hvilken vi bad om._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_ensure` | `(conn)` | — | [src](../../../core/services/provider_model_epochs.py#L31) |
+| function | `_row` | `(r)` | — | [src](../../../core/services/provider_model_epochs.py#L53) |
+| function | `current_model_epoch` | `(*, provider, requested_model)` | Den epoke der gaelder nu, eller `None` hvis vi aldrig har observeret noget. | [src](../../../core/services/provider_model_epochs.py#L69) |
+| function | `record_model_observation` | `(*, provider, requested_model, observed_model)` | Bogfoer hvad udbyderen FAKTISK svarede med. | [src](../../../core/services/provider_model_epochs.py#L92) |
+
+## `core/services/provider_registry_admin.py`
+_Registret over udbydere og modeller — nu med en skrivevej._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_fil` | `()` | — | [src](../../../core/services/provider_registry_admin.py#L43) |
+| function | `_nu` | `()` | — | [src](../../../core/services/provider_registry_admin.py#L48) |
+| function | `_laes` | `()` | — | [src](../../../core/services/provider_registry_admin.py#L52) |
+| function | `_backup` | `()` | Kopiér den nuvaerende fil til side. Returnerer stien, eller "" hvis intet. | [src](../../../core/services/provider_registry_admin.py#L58) |
+| function | `_skriv` | `(registry)` | Skriv registret. Backup FOERST — en fortrydelse skal kunne lade sig goere. | [src](../../../core/services/provider_registry_admin.py#L80) |
+| function | `_sig_det_hoejt` | `(handling, detalje)` | En aendring i registret er en driftsbeslutning. Den skal kunne ses bagefter. | [src](../../../core/services/provider_registry_admin.py#L95) |
+| function | `fuld_registrering` | `()` | HELE registret — ikke de foerste 8 og 12. | [src](../../../core/services/provider_registry_admin.py#L108) |
+| function | `_valider_kvote_vinduer` | `(windows)` | — | [src](../../../core/services/provider_registry_admin.py#L189) |
+| function | `saet_kvote_politik` | `(*, provider, auth_profile, windows, expected_revision=…)` | Gem deklarerede kvoter paa den konkrete provider-profil. | [src](../../../core/services/provider_registry_admin.py#L234) |
+| function | `saet_model_aktiv` | `(*, provider, model, aktiv, grund=…)` | Slaa én model til eller fra. Pladsen, lanen og historien bevares. | [src](../../../core/services/provider_registry_admin.py#L275) |
+| function | `saet_udbyder_aktiv` | `(*, provider, aktiv, grund=…)` | Slaa en HEL udbyder til eller fra. | [src](../../../core/services/provider_registry_admin.py#L303) |
+| function | `fjern_model` | `(*, provider, model)` | Fjern én model fra registret. Legitimationen roeres ikke. | [src](../../../core/services/provider_registry_admin.py#L328) |
+| function | `fjern_udbyder` | `(*, provider)` | Fjern en udbyder OG dens modeller fra registret. | [src](../../../core/services/provider_registry_admin.py#L342) |
+| function | `gendan_backup` | `(*, sti=…)` | Rul registret tilbage til en backup. Tom sti = den nyeste. | [src](../../../core/services/provider_registry_admin.py#L362) |
+| function | `backups` | `()` | Hvilke backups findes — nyeste foerst. | [src](../../../core/services/provider_registry_admin.py#L384) |
+| function | `tilfoej` | `(*, provider, model, lane=…, auth_mode=…, auth_profile=…, base_url=…, api_key=…)` | Tilfoej (eller gen-aktivér) en udbyder + model i registret. | [src](../../../core/services/provider_registry_admin.py#L398) |
+| function | `saet_lane` | `(*, provider, model, lane)` | Flyt en model til en anden lane (cheap, local, coding, visible …). | [src](../../../core/services/provider_registry_admin.py#L434) |
+| function | `saet_routing_bias` | `(*, provider, model, bias)` | Set a bounded, explicit soft routing factor on one Cheap Lane model. | [src](../../../core/services/provider_registry_admin.py#L457) |
+
+## `core/services/provider_retry_policy.py`
+_Provider retry policy — exponential backoff for transient failures._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_is_transient` | `(exc)` | — | [src](../../../core/services/provider_retry_policy.py#L46) |
+| function | `retry_with_backoff` | `(fn, *, max_retries=…, base_delay=…, max_delay=…, only_transient=…, label=…)` | Run fn() with exponential backoff. Re-raises last exception on failure. | [src](../../../core/services/provider_retry_policy.py#L53) |
+| function | `_exec_test_retry` | `(args)` | Manual test handle — verify retry behaviour. Not for production use. | [src](../../../core/services/provider_retry_policy.py#L97) |
+
+## `core/services/provider_self_heal.py`
+_Provider selvhelbredelse (spec Fase C). To sikre auto-handlinger:_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_notify_bjorn` | `(message)` | Eskalér via eksisterende notifikations-sti (Discord/ntfy). | [src](../../../core/services/provider_self_heal.py#L22) |
+| function | `_remove_from_router` | `(provider, model)` | Fjern (provider, model) fra provider_router.json. Self-safe. | [src](../../../core/services/provider_self_heal.py#L31) |
+| function | `_observe_central` | `(payload)` | — | [src](../../../core/services/provider_self_heal.py#L46) |
+| function | `check_and_heal` | `(*, down_providers)` | 3+ providers nede samtidig → eskalér til Bjørn. Returnér True hvis eskaleret. | [src](../../../core/services/provider_self_heal.py#L54) |
+| function | `_current_down_providers` | `()` | Providers der lige nu er uopnåelige (proaktiv ping). Self-safe → []. | [src](../../../core/services/provider_self_heal.py#L66) |
+| function | `tick_provider_self_heal_daemon` | `()` | Fase C daemon-tick: 60min self-heal. Samler nede providers og eskalerer til Bjørn | [src](../../../core/services/provider_self_heal.py#L76) |
+| function | `handle_model_drift` | `(*, provider, model, status_code)` | 404 på en model = model-drift → fjern auto fra pool + log. Returnér True hvis fjernet. | [src](../../../core/services/provider_self_heal.py#L91) |
+
+## `core/services/ptc_bash_read.py`
+_PTC-only adapter. No shell text, session flags or working directory from JS._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `project` | `(role, scope, session_id, *, for_prompt=…)` | Fail closed on incomplete session, workspace or operator state. | [src](../../../core/services/ptc_bash_read.py#L27) |
+| function | `command` | `(args, root)` | — | [src](../../../core/services/ptc_bash_read.py#L78) |
+
+## `core/services/ptc_bridge.py`
+_PT-004: broen mellem den indhegnede runtime og hostens værktøjs-gateway._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `FrameError` | `` | En ramme der ikke kan genbygges. Bærer den navngivne grund. | [src](../../../core/services/ptc_bridge.py#L95) |
+| method | `FrameError.__init__` | `(self, message, *, call_id=…)` | — | [src](../../../core/services/ptc_bridge.py#L98) |
+| class | `_LosslessViolation` | `` | Markør for en værdi som ``json.loads`` så, men som ikke er tabsfri JSON. | [src](../../../core/services/ptc_bridge.py#L103) |
+| method | `_LosslessViolation.__init__` | `(self, reason)` | — | [src](../../../core/services/ptc_bridge.py#L108) |
+| class | `Call` | `` | Ét værktøjskald som programmet har bedt om. | [src](../../../core/services/ptc_bridge.py#L113) |
+| class | `DispatchResult` | `` | Hvad værten svarede. ``ok=False`` bliver en rejection i programmet. | [src](../../../core/services/ptc_bridge.py#L122) |
+| class | `BridgeOutcome` | `` | Resultatet af én bro-kørsel, uafhængigt af programmets eget udfald. | [src](../../../core/services/ptc_bridge.py#L131) |
+| method | `BridgeOutcome.call_count` | `(self)` | — | [src](../../../core/services/ptc_bridge.py#L149) |
+| function | `_finite_int` | `(value)` | Kun ægte heltal. ``True``/``1.0``/``nan`` er ikke en call-id. | [src](../../../core/services/ptc_bridge.py#L153) |
+| function | `_extract_call_id_prefix` | `(data)` | Udtræk et gyldigt call-id fra starten af en afvist/for stor ramme. | [src](../../../core/services/ptc_bridge.py#L162) |
+| function | `_parse_json_int` | `(raw_num)` | Afvis ``-0`` og heltal uden for JS' sikre heltalsområde under parsing. | [src](../../../core/services/ptc_bridge.py#L170) |
+| function | `_parse_json_float` | `(raw_num)` | Afvis ikke-endelige kommatal og ``-0.0`` under parsing. | [src](../../../core/services/ptc_bridge.py#L182) |
+| function | `_parse_json_constant` | `(raw_const)` | Afvis ikke-standard JSON-konstanter som ``NaN`` og ``Infinity``. | [src](../../../core/services/ptc_bridge.py#L194) |
+| function | `_validate_lossless_value` | `(root)` | Validér iterativt at ``root`` kan overføres tabsfrit som JSON til/fra JS. | [src](../../../core/services/ptc_bridge.py#L201) |
+| function | `parse_frame` | `(line)` | Validér og GENBYG én ramme. Kaster ``FrameError`` ved ugyldig ramme. | [src](../../../core/services/ptc_bridge.py#L259) |
+| function | `_safe_error_text` | `(text)` | Gør en fejltekst garanteret gyldig UTF-8 så fejlsvar aldrig kan kaste. | [src](../../../core/services/ptc_bridge.py#L315) |
+| function | `_encode_error_reply` | `(call_id, message)` | Byg et garanteret gyldigt JSON-fejlsvar inden for ``MAX_REPLY_BYTES``. | [src](../../../core/services/ptc_bridge.py#L325) |
+| function | `_serialize_reply` | `(call_id, result)` | Serialisér ét svar tabsfrit før kølægning; returnerer altid gyldig JSON-line. | [src](../../../core/services/ptc_bridge.py#L347) |
+| function | `encode_reply` | `(call_id, result)` | Byg ét svar. Felterne er eksplicitte, så intet fra et kald lækker med. | [src](../../../core/services/ptc_bridge.py#L376) |
+| function | `_reject_oversized_line` | `(head, outcome, limit)` | Registrér en linje over buffer-loftet og svar deterministisk ved gyldigt id. | [src](../../../core/services/ptc_bridge.py#L381) |
+| function | `accept_frame` | `(line, outcome, er_afbrudt)` | Tolk én linje: ``(behold, kald, øjeblikkeligt svar)``. | [src](../../../core/services/ptc_bridge.py#L392) |
+| function | `_handle_line` | `(line, dispatch, outcome, er_afbrudt)` | Synkron variant af én linje — bruges af tests og som serialiseret sti. | [src](../../../core/services/ptc_bridge.py#L434) |
+| function | `_drain_replies` | `(replies, outcome)` | Tøm svar-køen i LÆSER-tråden, så kun én tråd rører ``outcome``. | [src](../../../core/services/ptc_bridge.py#L450) |
+| function | `run_bridge` | `(proc, sinks, *, control_fd, in_fd, dispatch, deadline, er_afbrudt=…, max_parallel=…)` | Kør den interaktive transport indtil processen er færdig eller fristen ramt. | [src](../../../core/services/ptc_bridge.py#L466) |
+
+## `core/services/ptc_dispatch.py`
+_PT-005: ejeren af ``dispatch`` — subkald gennem den EKSISTERENDE gateway._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `DispatchContext` | `` | Hvad et subkald arver fra den kørsel det lever i. | [src](../../../core/services/ptc_dispatch.py#L83) |
+| function | `authorized_bindings` | `(*, role, scope)` | De værktøjsnavne PTC-programmet må se — den AKTUELLE toolbox. | [src](../../../core/services/ptc_dispatch.py#L117) |
+| function | `for_run` | `(*, run_id, round_key, session_id=…, tool_scope=…, role=…, mandate=…, target=…, owner=…, workspace=…, allow_mutations=…, allow_presentation=…, parent_call_id=…)` | Byg konteksten fra den kørende kørsel. | [src](../../../core/services/ptc_dispatch.py#L139) |
+| function | `_resolve_name` | `(call)` | Pak ``call_loaded_tool`` ud, så scope og effektklasse ser det egentlige navn. | [src](../../../core/services/ptc_dispatch.py#L182) |
+| function | `_outcome_of` | `(raw)` | (afregnings-udfald, ok, fejltekst) ud fra gatewayens svar. | [src](../../../core/services/ptc_dispatch.py#L194) |
+| class | `_ScheduledSlot` | `` | Én billet i den ordnede dispatch-kø. Sammenlignes altid på identitet. | [src](../../../core/services/ptc_dispatch.py#L211) |
+| method | `_ScheduledSlot.__init__` | `(self, *, exclusive, shell=…)` | — | [src](../../../core/services/ptc_dispatch.py#L216) |
+| class | `_OrderedScheduler` | `` | Ordnet dispatch-scheduler med dynamisk ``exclusive_active``-barriere. | [src](../../../core/services/ptc_dispatch.py#L221) |
+| method | `_OrderedScheduler.__init__` | `(self, *, max_parallel=…)` | — | [src](../../../core/services/ptc_dispatch.py#L231) |
+| method | `_OrderedScheduler._can_prepare` | `(self, slot)` | — | [src](../../../core/services/ptc_dispatch.py#L241) |
+| method | `_OrderedScheduler.acquire_prepare` | `(self, *, exclusive, shell=…, er_afbrudt=…)` | Stil kaldet i FIFO-kø og vent til barrieren og kapaciteten tillader start. | [src](../../../core/services/ptc_dispatch.py#L252) |
+| method | `_OrderedScheduler.abort_prepare` | `(self, slot)` | Frigiv ``prepare``-fasen hvis port 3 eller port 4 afviste eller fejlede. | [src](../../../core/services/ptc_dispatch.py#L288) |
+| method | `_OrderedScheduler.enter_flight` | `(self, slot)` | Skift fra serialiseret ``prepare`` til ``execute`` (port 5). | [src](../../../core/services/ptc_dispatch.py#L298) |
+| method | `_OrderedScheduler.commit_phase` | `(self)` | Serialisér port 6 (``afregn`` / ``noter_ukendt_udfald``). | [src](../../../core/services/ptc_dispatch.py#L314) |
+| method | `_OrderedScheduler.finish_flight` | `(self, slot)` | Frigiv ``in_flight`` og (for ``exclusive``) barrieren EFTER port 6. | [src](../../../core/services/ptc_dispatch.py#L319) |
+| function | `_mandat_afvisning` | `(ctx)` | Live gyldighed for et rigtigt mandat-id (session eller agent). | [src](../../../core/services/ptc_dispatch.py#L329) |
+| function | `_forudsaetning_afvisning` | `(name, args, ctx)` | Pre-execution gates for et PTC-subkald — samme saet som _prepare_call. | [src](../../../core/services/ptc_dispatch.py#L356) |
+| function | `build_dispatch` | `(ctx, *, er_afbrudt=…, execute=…, max_parallel=…)` | Returnér den ``dispatch`` broen kalder — med alle porte og barriere håndhævet. | [src](../../../core/services/ptc_dispatch.py#L392) |
+| function | `bindings_for` | `(ctx)` | Bindingerne der eksponeres i programmet for netop denne kørsel. | [src](../../../core/services/ptc_dispatch.py#L637) |
+| function | `only_read_only` | `(names)` | Filtrér en navneliste til dem mutationsbarrieren vil slippe igennem. | [src](../../../core/services/ptc_dispatch.py#L654) |
+| function | `toolbox_visible` | `(names, *, role=…, scope=…, session_id=…, for_prompt=…)` | Bindinger et PTC-program må SE: de læsende OG de præsenterende. | [src](../../../core/services/ptc_dispatch.py#L667) |
+
 ## `core/services/ptc_display.py`
 _Small, owner-visible PTC previews. Never serialize the argument or result envelope._
 
@@ -332,427 +663,4 @@ _Reasoning-kontinuitet gennem et forloeb — ét sted, ikke tre kopier._
 | function | `ensure_continuity` | `(messages, *, model=…, provider=…, translated=…, profile=…, strict_unknown=…)` | Udfyld manglende reasoning-felt ud fra :class:`HarnessProfile`, saet provenance og rapportér. | [src](../../../core/services/reasoning_continuity.py#L248) |
 | function | `mark_translated` | `(messages)` | Markér en genbrugt beskedliste som oversat fra en anden provider. | [src](../../../core/services/reasoning_continuity.py#L361) |
 | function | `carry_provenance` | `(source, rebuilt, *, key=…)` | Baer provenance fra en kilde-liste over i en genopbygget liste. | [src](../../../core/services/reasoning_continuity.py#L387) |
-
-## `core/services/reasoning_detectors.py`
-_Reasoning detectors for the reasoning-interceptor._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_downgrade_cognitive` | `(v, *, gate)` | Re-stamp a gate's verdict for the reasoning stage: keep GREEN/YELLOW, but a COGNITIVE RED | [src](../../../core/services/reasoning_detectors.py#L16) |
-| function | `fact_gate_on_reasoning` | `(reasoning_text, ctx)` | fact_gate re-applied to reasoning. A number/status claim with NO backing tool-call in this | [src](../../../core/services/reasoning_detectors.py#L26) |
-| function | `decision_gate_on_reasoning` | `(reasoning_text, ctx)` | decision_gate (commit cluster) re-applied to reasoning. Grounding = the active-decisions | [src](../../../core/services/reasoning_detectors.py#L43) |
-| function | `veto_on_reasoning` | `(reasoning_text, ctx)` | ABSTAINER — veto-gaten kan ikke dømmes af agentens egen reasoning (målt 13/9-2026). | [src](../../../core/services/reasoning_detectors.py#L55) |
-| function | `verification_on_reasoning` | `(reasoning_text, ctx)` | proactivity/verification gate re-applied. Grounding = the run's verification state (the gate | [src](../../../core/services/reasoning_detectors.py#L81) |
-| function | `cross_user_share_on_reasoning` | `(reasoning_text, ctx)` | privacy/cross_user_share gate re-applied to reasoning. SECURITY — keeps RED (a leak forming | [src](../../../core/services/reasoning_detectors.py#L97) |
-| function | `standing_orders_on_reasoning` | `(reasoning_text, ctx)` | Flag when the reasoning enters a risk class an active standing order governs. Grounding = | [src](../../../core/services/reasoning_detectors.py#L111) |
-| function | `_drift_signal` | `(ctx)` | INDEPENDENT drift signal 0..1 from the Central's OWN affect/valence nerves + an | [src](../../../core/services/reasoning_detectors.py#L131) |
-| function | `drift_on_reasoning` | `(reasoning_text, ctx)` | Affective drift (overconfidence). Grounding = the Central's own affect nerves + claim streak | [src](../../../core/services/reasoning_detectors.py#L151) |
-| function | `tone_on_reasoning` | `(reasoning_text, ctx)` | Epistemic tone — a guess stated as fact. ANCHORED (invariant 3): runs ONLY if a truth/drift | [src](../../../core/services/reasoning_detectors.py#L169) |
-
-## `core/services/reasoning_escalation.py`
-_Reasoning escalation — compose tier + gate signals into a council recommendation._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_safe_tier` | `(message)` | — | [src](../../../core/services/reasoning_escalation.py#L38) |
-| function | `_safe_gate` | `()` | — | [src](../../../core/services/reasoning_escalation.py#L47) |
-| function | `_recommend_path` | `(tier, failed, unverified, signals)` | Pick the escalation path that fits the situation. | [src](../../../core/services/reasoning_escalation.py#L62) |
-| function | `evaluate_escalation` | `(message=…)` | Compose tier + gate into an escalation recommendation. | [src](../../../core/services/reasoning_escalation.py#L120) |
-| function | `escalation_section` | `(message=…)` | Format escalation recommendation as a prompt-awareness section, or None. | [src](../../../core/services/reasoning_escalation.py#L176) |
-| function | `_exec_recommend_escalation` | `(args)` | — | [src](../../../core/services/reasoning_escalation.py#L202) |
-| function | `build_reasoning_escalation_surface` | `()` | — | [src](../../../core/services/reasoning_escalation.py#L232) |
-| function | `_emit_escalation_event` | `(path, tier)` | — | [src](../../../core/services/reasoning_escalation.py#L241) |
-
-## `core/services/reasoning_interceptor.py`
-_Reasoning interceptor orchestrator. intercept_round() runs between a round's reasoning and the_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `InterceptOutcome` | `` | — | [src](../../../core/services/reasoning_interceptor.py#L15) |
-| function | `_is_active` | `(grade)` | Active only if the per-grade kill-switch is EXPLICITLY flipped ON. DEFAULT OFF (shadow) — | [src](../../../core/services/reasoning_interceptor.py#L23) |
-| function | `should_hold_tool_call` | `(outcome)` | True only for an ACTIVE RED outcome — the seam then holds the pending tool-call (via the | [src](../../../core/services/reasoning_interceptor.py#L44) |
-| function | `_run_detectors` | `(ctx)` | Run the tripped cluster-gate adapters + standing-orders; return the WORST Verdict (GREEN if | [src](../../../core/services/reasoning_interceptor.py#L50) |
-| function | `_observe` | `(outcome, *, run_id, round_num)` | Egress-free metadata-only pulse to the Central (never the reasoning text). Self-safe. | [src](../../../core/services/reasoning_interceptor.py#L101) |
-| function | `build_reasoning_interceptor_surface` | `()` | Central-CLI view: recent interceptor verdicts. Self-safe, read-only. Returns static shape | [src](../../../core/services/reasoning_interceptor.py#L114) |
-| function | `intercept_round_async` | `(*, run_id, round_num, reasoning_text, tool_calls_this_run, ctx=…, budget_ms=…)` | Async wrapper (invariant 4 — async/keepalive): runs the sync intercept in a thread with a | [src](../../../core/services/reasoning_interceptor.py#L140) |
-| function | `intercept_round` | `(*, run_id, round_num, reasoning_text, tool_calls_this_run, ctx=…)` | — | [src](../../../core/services/reasoning_interceptor.py#L161) |
-
-## `core/services/reasoning_prefilter.py`
-_Deterministic pre-filter (interceptor invariant 5): cheap regex/heuristics over reasoning text →_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `prefilter` | `(reasoning_text, *, ctx=…, other_user_ids=…)` | Return the risk classes present in `reasoning_text`. Self-safe (never raises). | [src](../../../core/services/reasoning_prefilter.py#L15) |
-
-## `core/services/reasoning_store.py`
-_Reasoning Store — Phase 1 of Generalized Learning._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_now` | `()` | — | [src](../../../core/services/reasoning_store.py#L34) |
-| function | `_ensure_table` | `(conn)` | Idempotent table creation. | [src](../../../core/services/reasoning_store.py#L38) |
-| function | `_cosine_similarity` | `(a, b)` | Cosine similarity between two equal-length vectors. | [src](../../../core/services/reasoning_store.py#L74) |
-| function | `_parse_embedding` | `(raw)` | Safely parse embedding JSON, return empty list on failure. | [src](../../../core/services/reasoning_store.py#L86) |
-| function | `_lexical_score` | `(query, text)` | — | [src](../../../core/services/reasoning_store.py#L97) |
-| function | `capture_conclusion` | `(*, source, conclusion_text, context=…, confidence=…, embedding=…, source_record_id=…, metadata=…, emit_event=…, dedup_key=…, user_id=…)` | Store a reasoning conclusion and return its conclusion_id. | [src](../../../core/services/reasoning_store.py#L108) |
-| function | `recall_reasoning` | `(*, query_text=…, query_embedding=…, source_filter=…, min_confidence=…, limit=…, days_back=…, user_id=…)` | Retrieve stored reasoning conclusions, ranked by relevance. | [src](../../../core/services/reasoning_store.py#L188) |
-| function | `get_recent_conclusions` | `(*, source=…, limit=…, days_back=…)` | Quick access to recent conclusions, no embedding scoring. | [src](../../../core/services/reasoning_store.py#L299) |
-| function | `is_enabled` | `()` | Check the killswitch setting. | [src](../../../core/services/reasoning_store.py#L314) |
-| function | `set_enabled` | `(value)` | Set killswitch — toggle reasoning store on/off without restart. | [src](../../../core/services/reasoning_store.py#L320) |
-| function | `compact_stale` | `(days=…, min_confidence=…)` | Delete stale low-confidence conclusions. Returns count removed. | [src](../../../core/services/reasoning_store.py#L326) |
-| function | `compute_embedding` | `(text)` | Compute embedding vector for semantic search. | [src](../../../core/services/reasoning_store.py#L348) |
-
-## `core/services/reboot_awareness_daemon.py`
-_Reboot Awareness Daemon — proprioception: "I feel when I restart"._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_service_id` | `()` | Denne proces' service. Runtime tikker; API læser. | [src](../../../core/services/reboot_awareness_daemon.py#L65) |
-| function | `_boot_id` | `()` | — | [src](../../../core/services/reboot_awareness_daemon.py#L78) |
-| function | `_start_ticks` | `(pid=…)` | — | [src](../../../core/services/reboot_awareness_daemon.py#L87) |
-| function | `_identity` | `()` | — | [src](../../../core/services/reboot_awareness_daemon.py#L96) |
-| function | `_identity_key` | `(identity)` | — | [src](../../../core/services/reboot_awareness_daemon.py#L112) |
-| function | `_storage_dir` | `()` | — | [src](../../../core/services/reboot_awareness_daemon.py#L119) |
-| function | `_storage_path` | `(service_id=…)` | — | [src](../../../core/services/reboot_awareness_daemon.py#L123) |
-| function | `_legacy_storage_path` | `()` | — | [src](../../../core/services/reboot_awareness_daemon.py#L127) |
-| function | `_shutdown_path` | `(service_id=…)` | — | [src](../../../core/services/reboot_awareness_daemon.py#L131) |
-| function | `_fsync_dir` | `(path)` | — | [src](../../../core/services/reboot_awareness_daemon.py#L137) |
-| function | `_atomic_write_json` | `(path, data)` | Unik tmp i samme mappe + fsync + rename + fsync af mappe. | [src](../../../core/services/reboot_awareness_daemon.py#L145) |
-| function | `_load_state` | `(path=…)` | (status, data). Status: missing|valid|corrupt|unavailable (R09). | [src](../../../core/services/reboot_awareness_daemon.py#L162) |
-| function | `_load` | `()` | Bagudkompatibel læser (mortality_awareness m.fl.). | [src](../../../core/services/reboot_awareness_daemon.py#L183) |
-| function | `_save` | `(data)` | Bagudkompatibel skriver til egen service-fil. Fejl meldes, sluges ikke tavst. | [src](../../../core/services/reboot_awareness_daemon.py#L196) |
-| function | `_marker_lock` | `()` | Serialisér hele read-modify-write på tværs af tråde og processer. | [src](../../../core/services/reboot_awareness_daemon.py#L205) |
-| function | `_transact` | `(mutator)` | Læs, mutér og gem under lås. Mutatoren returnerer transaktionens svar. | [src](../../../core/services/reboot_awareness_daemon.py#L218) |
-| function | `_preserve_corrupt` | `(path)` | Bevar korrupt evidens i en sidefil i stedet for at overskrive den. | [src](../../../core/services/reboot_awareness_daemon.py#L238) |
-| function | `_parse_ts` | `(value)` | — | [src](../../../core/services/reboot_awareness_daemon.py#L254) |
-| function | `_parse_ts_quality` | `(value)` | (tid, kvalitet). Naive tider tolkes som UTC men markeres som naive. | [src](../../../core/services/reboot_awareness_daemon.py#L259) |
-| function | `_process_start_at` | `()` | Denne proces' faktiske starttid fra /proc — ikke detektionstiden. | [src](../../../core/services/reboot_awareness_daemon.py#L273) |
-| function | `_btime` | `()` | — | [src](../../../core/services/reboot_awareness_daemon.py#L296) |
-| function | `_process_start_from_identity` | `(identity)` | Starttid for en gemt identitet — kun gyldig i samme boot. | [src](../../../core/services/reboot_awareness_daemon.py#L306) |
-| function | `_graceful_shutdown_marker` | `()` | Skriv shutdown-evidens i separat fil. Ingen lås, ingen RMW (R02/R07). | [src](../../../core/services/reboot_awareness_daemon.py#L330) |
-| function | `_signal_handler` | `(signum, _frame)` | — | [src](../../../core/services/reboot_awareness_daemon.py#L345) |
-| function | `_install_signal_handlers` | `()` | Installér tidligt, mål faktisk status, bevar eksisterende handlers. | [src](../../../core/services/reboot_awareness_daemon.py#L368) |
-| function | `_shutdown_evidence` | `(data)` | Saml shutdown-evidens fra separat fil eller legacy-felter. | [src](../../../core/services/reboot_awareness_daemon.py#L398) |
-| function | `_classify_restart` | `(data, prev_identity, prev_seen, prev_started, new_started)` | Adskilte evidensdimensioner (R05/R06). | [src](../../../core/services/reboot_awareness_daemon.py#L414) |
-| function | `_stable_event_id` | `(service_id, prev_identity, new_identity)` | Uændret ved replay af samme overgang; forskellig for hver genstart. | [src](../../../core/services/reboot_awareness_daemon.py#L494) |
-| function | `_incident_fields` | `(result)` | — | [src](../../../core/services/reboot_awareness_daemon.py#L507) |
-| function | `_deliver_pending` | `()` | Forsøg at levere alle pending incidents; kvittér kun efter row-id. | [src](../../../core/services/reboot_awareness_daemon.py#L539) |
-| function | `detect_reboot` | `()` | Registrér procesovergangen holdbart, lever pending, publicér event. | [src](../../../core/services/reboot_awareness_daemon.py#L572) |
-| function | `_detect_reboot_locked` | `()` | — | [src](../../../core/services/reboot_awareness_daemon.py#L585) |
-| function | `_deliver_pending_quietly` | `()` | — | [src](../../../core/services/reboot_awareness_daemon.py#L722) |
-| function | `_update_last_seen` | `(pid)` | Heartbeat under lås. En forældet proces må ikke overskrive en nyere. | [src](../../../core/services/reboot_awareness_daemon.py#L733) |
-| function | `tick` | `(_seconds=…)` | Heartbeat hook: første kald detekterer, derefter last_seen + retry. | [src](../../../core/services/reboot_awareness_daemon.py#L759) |
-| function | `get_last_boot_event` | `()` | — | [src](../../../core/services/reboot_awareness_daemon.py#L773) |
-| function | `_tikket_for_nylig` | `(last_seen, now)` | Levendetegn inden for vinduet. Fremtidige tider er ikke liveness. | [src](../../../core/services/reboot_awareness_daemon.py#L782) |
-| function | `build_reboot_awareness_surface` | `()` | — | [src](../../../core/services/reboot_awareness_daemon.py#L791) |
-| function | `_gap_text` | `(event)` | — | [src](../../../core/services/reboot_awareness_daemon.py#L821) |
-| function | `_surface_summary` | `(event, uptime)` | — | [src](../../../core/services/reboot_awareness_daemon.py#L828) |
-| function | `build_reboot_awareness_prompt_section` | `()` | Announce recent reboot once; stays silent after first ~10 min. | [src](../../../core/services/reboot_awareness_daemon.py#L847) |
-
-## `core/services/reboot_repository_check.py`
-_Bounded, read-only repository verification after an unexpected restart._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `check_repository` | `(repo, *, timeout=…)` | — | [src](../../../core/services/reboot_repository_check.py#L15) |
-| function | `_check_and_report` | `(repo, reboot_at)` | — | [src](../../../core/services/reboot_repository_check.py#L41) |
-| function | `schedule_check` | `(event)` | Called by the existing once-per-process reboot detector, never by ticks. | [src](../../../core/services/reboot_repository_check.py#L53) |
-
-## `core/services/recall.py`
-_One recall path over every memory source (memory repair 2026-09-04, R5)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_clip` | `(text, cap=…)` | — | [src](../../../core/services/recall.py#L63) |
-| function | `_dedupe_key` | `(text)` | — | [src](../../../core/services/recall.py#L68) |
-| function | `_terms` | `(text)` | — | [src](../../../core/services/recall.py#L73) |
-| function | `_lexical_coverage` | `(query, text)` | — | [src](../../../core/services/recall.py#L85) |
-| function | `_default_sources_for_query` | `(query)` | — | [src](../../../core/services/recall.py#L93) |
-| function | `_source_workspace` | `(query, limit)` | — | [src](../../../core/services/recall.py#L103) |
-| function | `_source_brain` | `(query, limit)` | — | [src](../../../core/services/recall.py#L119) |
-| function | `_source_private_brain` | `(query, limit)` | — | [src](../../../core/services/recall.py#L145) |
-| function | `_source_sensory` | `(query, limit)` | — | [src](../../../core/services/recall.py#L170) |
-| function | `_rank_score` | `(index)` | FTS5 bm25() giver 0,05-0,09 efter 1/(1+|rank|) — aldrig konkurrencedygtig | [src](../../../core/services/recall.py#L188) |
-| function | `_source_session_summary` | `(query, limit)` | — | [src](../../../core/services/recall.py#L198) |
-| function | `_source_chat` | `(query, limit)` | — | [src](../../../core/services/recall.py#L212) |
-| function | `_source_chronicle` | `(query, limit)` | — | [src](../../../core/services/recall.py#L228) |
-| function | `fuse` | `(query, candidates)` | Re-score candidates: 0.6 × native + 0.4 × BM25 (over the candidate texts), | [src](../../../core/services/recall.py#L258) |
-| function | `empty_message` | `(query)` | — | [src](../../../core/services/recall.py#L302) |
-| function | `recall` | `(query, *, limit=…, sources=…, session_id=…, min_score=…, per_source=…, deadline_s=…)` | Search every memory source with one fused ranking. | [src](../../../core/services/recall.py#L306) |
-
-## `core/services/recall_observability.py`
-_Scalar-only outcome telemetry for scoped recall._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `emit_recall_outcome` | `(**metadata)` | — | [src](../../../core/services/recall_observability.py#L14) |
-
-## `core/services/recall_ownership_migration.py`
-_Signed, fail-closed ownership migration for legacy private recall data._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `InvalidRecallOwnershipReport` | `` | — | [src](../../../core/services/recall_ownership_migration.py#L20) |
-| class | `RecallOwnershipSourceChanged` | `` | — | [src](../../../core/services/recall_ownership_migration.py#L24) |
-| class | `MigrationDisabled` | `` | — | [src](../../../core/services/recall_ownership_migration.py#L28) |
-| class | `OwnershipItem` | `` | — | [src](../../../core/services/recall_ownership_migration.py#L33) |
-| class | `RecallOwnershipReport` | `` | — | [src](../../../core/services/recall_ownership_migration.py#L42) |
-| method | `RecallOwnershipReport.authoritative_count` | `(self)` | — | [src](../../../core/services/recall_ownership_migration.py#L49) |
-| method | `RecallOwnershipReport.owner_fallback_count` | `(self)` | — | [src](../../../core/services/recall_ownership_migration.py#L53) |
-| method | `RecallOwnershipReport.conflict_count` | `(self)` | — | [src](../../../core/services/recall_ownership_migration.py#L57) |
-| method | `RecallOwnershipReport.destination_for` | `(self, source_kind, source_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L60) |
-| method | `RecallOwnershipReport.reason_for` | `(self, source_kind, source_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L67) |
-| class | `ApplyResult` | `` | — | [src](../../../core/services/recall_ownership_migration.py#L75) |
-| class | `RollbackResult` | `` | — | [src](../../../core/services/recall_ownership_migration.py#L82) |
-| function | `ensure_recall_ownership_migration_tables` | `(conn)` | — | [src](../../../core/services/recall_ownership_migration.py#L96) |
-| function | `_table_exists` | `(conn, table)` | — | [src](../../../core/services/recall_ownership_migration.py#L116) |
-| function | `_columns` | `(conn, table)` | — | [src](../../../core/services/recall_ownership_migration.py#L122) |
-| function | `_source_hash` | `(source_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L126) |
-| function | `_state_path` | `()` | — | [src](../../../core/services/recall_ownership_migration.py#L130) |
-| function | `_report_dir` | `()` | — | [src](../../../core/services/recall_ownership_migration.py#L136) |
-| function | `report_path` | `(report_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L142) |
-| function | `_master_key` | `()` | — | [src](../../../core/services/recall_ownership_migration.py#L149) |
-| function | `_derived_key` | `(label)` | — | [src](../../../core/services/recall_ownership_migration.py#L158) |
-| function | `_signature` | `(payload)` | — | [src](../../../core/services/recall_ownership_migration.py#L162) |
-| function | `_seal` | `(report_id, value)` | — | [src](../../../core/services/recall_ownership_migration.py#L168) |
-| function | `_open` | `(report_id, value)` | — | [src](../../../core/services/recall_ownership_migration.py#L174) |
-| function | `_linked_users` | `(conn, *, session_id=…, run_id=…, explicit=…)` | — | [src](../../../core/services/recall_ownership_migration.py#L182) |
-| function | `_classify` | `(users, owner_user_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L210) |
-| function | `_candidate_rows` | `(conn, owner_user_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L218) |
-| function | `_watermark` | `(rows)` | — | [src](../../../core/services/recall_ownership_migration.py#L303) |
-| function | `classify_recall_ownership` | `(conn, *, owner_user_id=…)` | — | [src](../../../core/services/recall_ownership_migration.py#L314) |
-| function | `_load_report` | `(report_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L354) |
-| function | `_update_item` | `(conn, item, destination)` | — | [src](../../../core/services/recall_ownership_migration.py#L367) |
-| function | `_observation_backup_path` | `(report_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L399) |
-| function | `_apply_observation_items` | `(report_id, items)` | — | [src](../../../core/services/recall_ownership_migration.py#L404) |
-| function | `apply_report` | `(report_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L434) |
-| function | `rollback_report` | `(report_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L502) |
-
-## `core/services/recall_scheduler.py`
-_core/services/recall_scheduler.py_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `background_recall_enabled` | `()` | Er baggrunds-recall aktiv? Default True. Self-safe → True (den nye, hurtige sti). | [src](../../../core/services/recall_scheduler.py#L41) |
-| function | `_build_emotional_state` | `()` | Byg emotionel baseline til scoringen (samme kilde som cognitive_state_assembly). | [src](../../../core/services/recall_scheduler.py#L51) |
-| function | `_run_recall` | `(user_id, message_text, emotional_state)` | — | [src](../../../core/services/recall_scheduler.py#L64) |
-| function | `trigger_background_recall` | `(user_message, emotional_state=…)` | Kør ``recall_for_message`` i en baggrundstråd, kædet på den rigtige besked. | [src](../../../core/services/recall_scheduler.py#L75) |
-
-## `core/services/recurrence_loop_daemon.py`
-_Recurrence Loop — feeds inner voice output back as context input (Experiment 1: IIT/Φ)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `tick_recurrence_loop_daemon` | `()` | Run one recurrence iteration. Returns dict with generated/reason/stability. | [src](../../../core/services/recurrence_loop_daemon.py#L23) |
-| function | `build_recurrence_surface` | `()` | MC surface for recurrence loop experiment. | [src](../../../core/services/recurrence_loop_daemon.py#L94) |
-| function | `_call_recurrence_llm` | `(content)` | Call cheap lane (Groq/etc.) first, Ollama fallback. Timeout 15s. | [src](../../../core/services/recurrence_loop_daemon.py#L135) |
-| function | `_extract_keywords` | `(text)` | Extract meaningful keywords from text (words >= 4 chars, deduped, max 20). | [src](../../../core/services/recurrence_loop_daemon.py#L212) |
-| function | `_jaccard_similarity` | `(a, b)` | Jaccard similarity between two keyword sets. Returns 1.0 if both empty. | [src](../../../core/services/recurrence_loop_daemon.py#L218) |
-
-## `core/services/recurring_inbox_adapter.py`
-_Server-owned inbox source adapter for legacy `recurring_tasks` wakes._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_read_task` | `(task_id)` | Pure SELECT på en dedikeret forbindelse. Ingen skrivning, ingen DDL. | [src](../../../core/services/recurring_inbox_adapter.py#L22) |
-| function | `_scope_for` | `(task, owner)` | Session-scope når opgaven hører til en samtale, ellers ejerens silo. | [src](../../../core/services/recurring_inbox_adapter.py#L36) |
-| function | `resolve_authority` | `(source_id, occurrence_id)` | Pure SELECT resolver for en recurring_tasks-forekomst. | [src](../../../core/services/recurring_inbox_adapter.py#L60) |
-| function | `wake_gate` | `(auth)` | Fail-closed gate: kun en aktiv session-rutine må vække en samtale. | [src](../../../core/services/recurring_inbox_adapter.py#L96) |
-
-## `core/services/recurring_tasks.py`
-_Recurring tasks service — lets Jarvis schedule repeating reminders/actions._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_ensure_table` | `()` | — | [src](../../../core/services/recurring_tasks.py#L34) |
-| function | `set_execution_mode` | `(task_id, mode)` | Sæt hvor opgaven udføres: ``background`` eller ``session``. | [src](../../../core/services/recurring_tasks.py#L141) |
-| function | `set_verified_owner` | `(task_id, user_id)` | Saet det efterproevede ejerbevis paa en recurring task. | [src](../../../core/services/recurring_tasks.py#L164) |
-| function | `set_channel` | `(task_id, channel)` | Sæt leverings-kanal på en recurring task. Returnerer True hvis opdateret. | [src](../../../core/services/recurring_tasks.py#L186) |
-| function | `set_weekdays` | `(task_id, weekdays)` | Sæt hvilke ugedage en task må fyre på. ``''`` = alle dage (uændret). | [src](../../../core/services/recurring_tasks.py#L202) |
-| function | `parse_weekday_times` | `(raw)` | Normalisér en tidsplan til JSON med ISO-ugedage som nøgler. | [src](../../../core/services/recurring_tasks.py#L224) |
-| function | `_weekday_tider` | `(raw)` | Læs den gemte JSON til ``{ugedag: (time, minut)}``. Skrald → tom. | [src](../../../core/services/recurring_tasks.py#L280) |
-| function | `set_weekday_times` | `(task_id, spec)` | Sæt forskellige klokkeslæt på forskellige ugedage. | [src](../../../core/services/recurring_tasks.py#L311) |
-| function | `set_inbox_on_complete` | `(task_id, flag)` | Sæt om opgavens resultat skal lægges i indbakken når den fyrer. | [src](../../../core/services/recurring_tasks.py#L339) |
-| function | `skal_i_indbakken` | `(task_id)` | Skal DETTE runs resultat i indbakken? Slås op på opgaven, ikke på teksten. | [src](../../../core/services/recurring_tasks.py#L359) |
-| function | `rutine_session_id` | `(task_id)` | Hvilken SAMTALE hører opgaven til? Tom streng = ingen. | [src](../../../core/services/recurring_tasks.py#L395) |
-| function | `fire_session_id` | `(task_id)` | Hvor skal runnet faktisk LAND? Tom streng = baggrunds-siloen. | [src](../../../core/services/recurring_tasks.py#L451) |
-| function | `er_session_rutine` | `(task_id)` | Skal DENNE opgave udføres hvor brugeren er — eller i baggrunden? | [src](../../../core/services/recurring_tasks.py#L502) |
-| function | `_row_to_dict` | `(row)` | — | [src](../../../core/services/recurring_tasks.py#L581) |
-| function | `_scope` | `()` | Bruger-id til streng per-bruger-scope (#154). "" = ingen scope (fallback). | [src](../../../core/services/recurring_tasks.py#L607) |
-| function | `_create` | `(*, task_id, focus, source, interval_minutes, next_fire_at, now, weekdays=…, session_id=…, inbox_on_complete=…)` | — | [src](../../../core/services/recurring_tasks.py#L613) |
-| function | `_get_due` | `(now_iso)` | — | [src](../../../core/services/recurring_tasks.py#L629) |
-| function | `parse_weekdays` | `(raw)` | Normalisér ugedage til ``'1,2,3,4,5'`` (ISO: mandag = 1). ``''`` = alle. | [src](../../../core/services/recurring_tasks.py#L653) |
-| function | `_ugedage` | `(raw)` | Ugedagene som et sæt ISO-tal (mandag = 1). Tomt sæt = alle dage. | [src](../../../core/services/recurring_tasks.py#L694) |
-| function | `_ryk_til_ugedag` | `(tid, trin, ugedage)` | Ryk frem i hele INTERVALLER til en dag brugeren har valgt. | [src](../../../core/services/recurring_tasks.py#L714) |
-| function | `_klokkeslaet_paa_dag` | `(tid, now, ugedage, weekday_tider)` | Flyt et tidspunkt til den klokke ugedagen har i tidsplanen. | [src](../../../core/services/recurring_tasks.py#L730) |
-| function | `_naeste_tid` | `(planlagt_iso, interval_minutes, now, ugedage=…, weekday_tider=…)` | Næste affyring — regnet fra den PLANLAGTE tid, ikke fra den faktiske. | [src](../../../core/services/recurring_tasks.py#L763) |
-| function | `_advance` | `(task_id, interval_minutes, now, planlagt_iso=…, ugedage=…, weekday_tider=…)` | — | [src](../../../core/services/recurring_tasks.py#L813) |
-| function | `_advance_after_error` | `(task_id, interval_minutes, now, planlagt_iso=…, ugedage=…, weekday_tider=…)` | Ryk planlægningen frem efter en fejl — uden at tælle en levering. | [src](../../../core/services/recurring_tasks.py#L831) |
-| function | `_cancel` | `(task_id, now_iso)` | — | [src](../../../core/services/recurring_tasks.py#L851) |
-| function | `_list` | `(limit=…)` | — | [src](../../../core/services/recurring_tasks.py#L871) |
-| function | `_get_one` | `(task_id)` | — | [src](../../../core/services/recurring_tasks.py#L887) |
-| function | `create_recurring_task` | `(*, focus, interval_minutes, source=…, delay_minutes=…, weekdays=…, session_id=…, inbox_on_complete=…)` | Schedule a recurring task. Returns task info dict. | [src](../../../core/services/recurring_tasks.py#L904) |
-| function | `cancel_recurring_task` | `(task_id)` | — | [src](../../../core/services/recurring_tasks.py#L998) |
-| function | `list_recurring_tasks` | `()` | — | [src](../../../core/services/recurring_tasks.py#L1006) |
-| function | `get_recurring_tasks_state` | `()` | Summary for observability / Mission Control. | [src](../../../core/services/recurring_tasks.py#L1011) |
-| function | `_fire_due` | `()` | — | [src](../../../core/services/recurring_tasks.py#L1031) |
-| function | `_enter_owner_context` | `(user_id)` | Sæt workspace-konteksten til task-ejeren for affyringen. Returnerer en | [src](../../../core/services/recurring_tasks.py#L1152) |
-| function | `_exit_owner_context` | `(token)` | — | [src](../../../core/services/recurring_tasks.py#L1166) |
-| function | `_poller_loop` | `()` | — | [src](../../../core/services/recurring_tasks.py#L1176) |
-| function | `start_recurring_tasks_service` | `()` | — | [src](../../../core/services/recurring_tasks.py#L1195) |
-| function | `stop_recurring_tasks_service` | `()` | — | [src](../../../core/services/recurring_tasks.py#L1204) |
-
-## `core/services/recursion_guard.py`
-_Recursion guard for autonomous agent dispatch._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_tunable_int` | `(key, default)` | Read an int threshold from runtime-state; fall back to ``default``. | [src](../../../core/services/recursion_guard.py#L43) |
-| function | `_tunable_float` | `(key, default)` | — | [src](../../../core/services/recursion_guard.py#L53) |
-| function | `can_spawn` | `(current_depth, max_depth=…)` | True while a spawn chain still has depth budget. | [src](../../../core/services/recursion_guard.py#L63) |
-| function | `fanout_allowed` | `(requested, max_fanout=…)` | True when a single dispatch's requested child count is within budget. | [src](../../../core/services/recursion_guard.py#L83) |
-| function | `delegation_hop_allowed` | `(*, remaining_depth, used_fanout, max_fanout, requested_children=…)` | Fail-closed check for one onward delegation hop. | [src](../../../core/services/recursion_guard.py#L101) |
-| function | `_load_entries` | `()` | — | [src](../../../core/services/recursion_guard.py#L143) |
-| function | `_save_entries` | `(entries)` | — | [src](../../../core/services/recursion_guard.py#L159) |
-| function | `_fresh_entries` | `(entries, now_ts, ttl)` | Drop entries older than ``ttl`` — reclaims slots left by crashed runs. | [src](../../../core/services/recursion_guard.py#L166) |
-| function | `try_enter` | `(now_ts=…)` | Claim a concurrency slot. | [src](../../../core/services/recursion_guard.py#L171) |
-| function | `exit` | `(now_ts=…)` | Release one concurrency slot (also reclaims stale entries). | [src](../../../core/services/recursion_guard.py#L194) |
-| function | `effective_max_fanout` | `()` | The live fan-out ceiling (runtime-state override or default). Callers use it | [src](../../../core/services/recursion_guard.py#L206) |
-| function | `active_count` | `(now_ts=…)` | Number of live (non-stale) concurrency slots currently held. | [src](../../../core/services/recursion_guard.py#L212) |
-
-## `core/services/reference_contract.py`
-_G2: den autoritative referencekontrakt (DATA-001..004)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `__getattr__` | `(name)` | ``JARVIS_HOME`` laeses DYNAMISK, ikke som en bundet kopi. | [src](../../../core/services/reference_contract.py#L48) |
-| function | `_configured_int` | `(key, default)` | Læs en konfigureret grænse gennem husets retention-politik. | [src](../../../core/services/reference_contract.py#L84) |
-| function | `_configured_min1` | `(key, default)` | Konfigureret graense med gulv paa 1 — til kvoter, TTL og pin-lofter. | [src](../../../core/services/reference_contract.py#L98) |
-| function | `_enforce_quota` | `(db, owner_user_id, workspace_id, *, extra_bytes)` | Afvis skrivningen når (ejer, workspace) er over sit loft. Sletter intet. | [src](../../../core/services/reference_contract.py#L107) |
-| class | `AccessContext` | `` | Samme felter som kontraktens; enhver strukturelt ens kontekst accepteres. | [src](../../../core/services/reference_contract.py#L177) |
-| function | `test_harness` | `(active=…)` | Kør kontrakten som test-infrastrukturen gør: uden runtime-kontekst. | [src](../../../core/services/reference_contract.py#L207) |
-| function | `_in_test_harness` | `()` | Kun en kørende pytest-test kan måle kontrakten isoleret. | [src](../../../core/services/reference_contract.py#L220) |
-| function | `entrypoint_audience` | `(audience)` | Sæt audience for dette scope. Kun den autoritative entrypoint må kalde denne. | [src](../../../core/services/reference_contract.py#L242) |
-| function | `_agent_id_from_scope` | `(actor)` | Barnets agent-id: aktøren først, ellers `child_authority`s ContextVar. | [src](../../../core/services/reference_contract.py#L253) |
-| function | `_runtime_identity` | `()` | Den levende, autoritative identitet — læst ved HVERT kald. | [src](../../../core/services/reference_contract.py#L274) |
-| function | `_verify_principal` | `(caller)` | Afvigelsesgrund, eller ``None`` hvis principalen er forenelig med runtime. | [src](../../../core/services/reference_contract.py#L306) |
-| function | `_require_mandate` | `(caller, operation)` | Afvigelsesgrund hvis principalens mandat ikke dækker ``operation``. | [src](../../../core/services/reference_contract.py#L348) |
-| function | `principal_from_runtime` | `(audience=…, *, lane=…)` | Byg principalen udelukkende fra autoritativ runtime-kontekst. | [src](../../../core/services/reference_contract.py#L390) |
-| class | `ReferenceDescriptor` | `` | — | [src](../../../core/services/reference_contract.py#L432) |
-| class | `ResolutionResult` | `` | — | [src](../../../core/services/reference_contract.py#L446) |
-| class | `_Refused` | `` | Internt: afbryd et opslag med en typet status. | [src](../../../core/services/reference_contract.py#L456) |
-| method | `_Refused.__init__` | `(self, status, reason)` | — | [src](../../../core/services/reference_contract.py#L459) |
-| function | `_sha256` | `(raw)` | — | [src](../../../core/services/reference_contract.py#L465) |
-| function | `_type_name` | `(v)` | JSON-typenavn for en vaerdi — bruges af projektionen. | [src](../../../core/services/reference_contract.py#L470) |
-| function | `semantic_projection` | `(payload, *, max_fields=…, max_items=…, max_chars=…)` | Modellens semantiske projektion — deterministisk, uden modelinferens. | [src](../../../core/services/reference_contract.py#L491) |
-| function | `_dumps` | `(value)` | — | [src](../../../core/services/reference_contract.py#L553) |
-| function | `_encode` | `(payload)` | (encoding, tekst til lager, de præcise bytes digesten dækker). | [src](../../../core/services/reference_contract.py#L557) |
-| function | `_row_ids` | `(selection)` | Eneste understøttede selektion er ``{"row_ids": [...]}`` — alt andet afvises. | [src](../../../core/services/reference_contract.py#L568) |
-| function | `_select_rows` | `(payload, ids)` | — | [src](../../../core/services/reference_contract.py#L578) |
-| function | `_walk` | `(payload, path)` | — | [src](../../../core/services/reference_contract.py#L586) |
-| function | `_page` | `(payload, offset, limit)` | Udsnit af liste, tekst, bytes eller ``rows``. Returnerer (udsnit, alt med). | [src](../../../core/services/reference_contract.py#L600) |
-| class | `ReferenceContract` | `` | Implementation af ``G2ReferenceContract``. Holder ingen tilladelser i RAM. | [src](../../../core/services/reference_contract.py#L616) |
-| method | `ReferenceContract.__init__` | `(self, storage_root)` | — | [src](../../../core/services/reference_contract.py#L619) |
-| method | `ReferenceContract._connect` | `(self, *, write=…)` | — | [src](../../../core/services/reference_contract.py#L631) |
-| method | `ReferenceContract.put` | `(self, *, payload, kind, media_type, owner_user_id, workspace_id, provenance, model_projection=…, client_only=…, logical_id=…, ttl_seconds=…, metadata=…, caller=…)` | — | [src](../../../core/services/reference_contract.py#L645) |
-| method | `ReferenceContract._identified` | `(caller)` | — | [src](../../../core/services/reference_contract.py#L809) |
-| method | `ReferenceContract._row` | `(db, ref_id, revision)` | — | [src](../../../core/services/reference_contract.py#L818) |
-| method | `ReferenceContract._is_producer` | `(row, caller)` | — | [src](../../../core/services/reference_contract.py#L828) |
-| method | `ReferenceContract._direct` | `(self, row, caller)` | Adgang uden grant: ejer, eget workspace, og agenter kun til eget arbejde. | [src](../../../core/services/reference_contract.py#L831) |
-| method | `ReferenceContract._grants` | `(self, db, row, caller)` | De af kalderens grant-strenge der faktisk gælder netop dette opslag. | [src](../../../core/services/reference_contract.py#L846) |
-| method | `ReferenceContract._owned` | `(self, db, ref_id, caller)` | Den seneste revision som KALDEREN SELV råder over. | [src](../../../core/services/reference_contract.py#L872) |
-| method | `ReferenceContract.grant` | `(self, ref_id, *, grantor, grantee_agent_id=…, grantee_workspace_id=…, audience=…, read_only=…, selection=…)` | Delegér læseadgang til den revision der er den seneste lige nu. | [src](../../../core/services/reference_contract.py#L895) |
-| method | `ReferenceContract.revoke_grant` | `(self, grant_id, *, caller)` | — | [src](../../../core/services/reference_contract.py#L948) |
-| method | `ReferenceContract.revoke` | `(self, ref_id, *, caller, reason=…)` | Tilbagekald alle revisioner. Kan ikke gøres af en model-kontekst. | [src](../../../core/services/reference_contract.py#L963) |
-| method | `ReferenceContract.pin` | `(self, ref_id, *, caller, holder_kind, holder_id, ttl_seconds=…)` | Bind én konkret revision til en holder (samtale, artefakt, agentopgave). | [src](../../../core/services/reference_contract.py#L979) |
-| method | `ReferenceContract.unpin` | `(self, pin_id, *, caller)` | Frigiv en pin når holderen slettes. Kun ejer/audit. | [src](../../../core/services/reference_contract.py#L1034) |
-| method | `ReferenceContract._pinned` | `(db, row, *, now)` | — | [src](../../../core/services/reference_contract.py#L1049) |
-| method | `ReferenceContract.run_retention` | `(self, *, now_epoch=…)` | Ryd udløbne og revokerede revisioner. Pinnede overlever til pinnen udløber. | [src](../../../core/services/reference_contract.py#L1055) |
-| method | `ReferenceContract._payload_path` | `(self, storage_key)` | — | [src](../../../core/services/reference_contract.py#L1089) |
-| method | `ReferenceContract._load` | `(self, row)` | Hent og verificér bytes mod INDEKSETS digest. Fail-closed. | [src](../../../core/services/reference_contract.py#L1092) |
-| method | `ReferenceContract._scrub` | `(self, value, row)` | Fjern lagerroden og registrerede stier/URL'er fra det modellen får. | [src](../../../core/services/reference_contract.py#L1118) |
-| method | `ReferenceContract._summary` | `(self, row)` | Metadata uden indhold. | [src](../../../core/services/reference_contract.py#L1140) |
-| method | `ReferenceContract._model_view` | `(self, row, payload, *, path, offset, limit)` | Modellens syn: projektionen, ellers et afgrænset udsnit. | [src](../../../core/services/reference_contract.py#L1152) |
-| method | `ReferenceContract.resolve` | `(self, ref_id, *, caller, revision=…, path=…, selection=…, limit=…, offset=…)` | Eneste læseport. Autoriserer forfra ved hvert kald. | [src](../../../core/services/reference_contract.py#L1192) |
-| method | `ReferenceContract._descriptor` | `(self, row, *, redacted=…)` | — | [src](../../../core/services/reference_contract.py#L1298) |
-| method | `ReferenceContract.render_model_token` | `(self, ref)` | Ren funktion af den uforanderlige kuvert — intet disk-opslag, ingen sti. | [src](../../../core/services/reference_contract.py#L1314) |
-| method | `ReferenceContract.render_history_messages` | `(self, turns, *, compact_epoch=…)` | Fjern kun den interne ``ref``-nøgle. Alt andet bevares ordret. | [src](../../../core/services/reference_contract.py#L1321) |
-| method | `ReferenceContract.hydrate_for_html` | `(self, ref_id, *, revision, caller)` | Datapakke som parent-vinduet rækker videre til widgetten (ingen URL'er). | [src](../../../core/services/reference_contract.py#L1335) |
-| method | `ReferenceContract.bind_dil` | `(self, spec, *, caller)` | Indsæt skalarer for ``{ref:<id>@<rev>.<sti>}``. Én fejl => intet bindes. | [src](../../../core/services/reference_contract.py#L1357) |
-| function | `reference_from_tool_result` | `(*, tool_name, result, contract=…, kind=…, media_type=…, logical_id=…, ttl_seconds=…, metadata=…, model_projection=…, client_only=…, caller=…)` | Gør et tool-resultat til en autoriseret reference — eller ``None``. | [src](../../../core/services/reference_contract.py#L1414) |
-| class | `ReferenceViewRefused` | `` | En autoriseret reference blev afvist eller fejlede — den gamle vej maa IKKE aabnes. | [src](../../../core/services/reference_contract.py#L1476) |
-| function | `model_view_for_result` | `(tool_name, result, *, limit=…)` | Afgraenset modelvisning for et resultat der er blevet en reference. | [src](../../../core/services/reference_contract.py#L1487) |
-| function | `create_reference_contract` | `(storage_root)` | Kanonisk fabrik. I drift er ``storage_root`` Jarvis-hjemmet. | [src](../../../core/services/reference_contract.py#L1557) |
-
-## `core/services/reflection_cycle_daemon.py`
-_Reflection cycle daemon — pure experience without action, every 10 minutes._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_text_signal` | `(value)` | Deterministic 0..1 proxy of a short text state so the event-gate can | [src](../../../core/services/reflection_cycle_daemon.py#L19) |
-| function | `tick_reflection_cycle_daemon` | `(snapshot, *, skip_event_gate=…)` | Generate a pure experience reflection if cadence allows. | [src](../../../core/services/reflection_cycle_daemon.py#L27) |
-| function | `_generate_reflection` | `(snapshot)` | — | [src](../../../core/services/reflection_cycle_daemon.py#L71) |
-| function | `_store_reflection` | `(reflection)` | — | [src](../../../core/services/reflection_cycle_daemon.py#L110) |
-| function | `get_latest_reflection` | `()` | — | [src](../../../core/services/reflection_cycle_daemon.py#L142) |
-| function | `build_reflection_surface` | `()` | — | [src](../../../core/services/reflection_cycle_daemon.py#L146) |
-
-## `core/services/reflection_signal_tracking.py`
-_Reflection signal tracking — migrated onto signal_tracking_framework._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `track_runtime_reflection_signals_for_visible_turn` | `(*, session_id, run_id, user_message)` | — | [src](../../../core/services/reflection_signal_tracking.py#L36) |
-| function | `refresh_runtime_reflection_signal_statuses` | `()` | — | [src](../../../core/services/reflection_signal_tracking.py#L47) |
-| function | `build_runtime_reflection_signal_surface` | `(*, limit=…)` | — | [src](../../../core/services/reflection_signal_tracking.py#L51) |
-| function | `_extract_reflection_candidates` | `(*_args, **_kwargs)` | — | [src](../../../core/services/reflection_signal_tracking.py#L56) |
-| function | `_build_candidate` | `(*, domain_key, signal_type, status, title, summary, rationale, status_reason, source_items)` | — | [src](../../../core/services/reflection_signal_tracking.py#L157) |
-| function | `_history_item_from_signal` | `(item)` | — | [src](../../../core/services/reflection_signal_tracking.py#L186) |
-| function | `_reflection_early_retire` | `(item)` | — | [src](../../../core/services/reflection_signal_tracking.py#L205) |
-| function | `_reflection_track_summary` | `(items, message)` | — | [src](../../../core/services/reflection_signal_tracking.py#L213) |
-| function | `_domain_key_from_focus` | `(canonical_key)` | — | [src](../../../core/services/reflection_signal_tracking.py#L254) |
-| function | `_domain_key_from_critic` | `(canonical_key)` | — | [src](../../../core/services/reflection_signal_tracking.py#L278) |
-| function | `_domain_key_from_self_model` | `(canonical_key)` | — | [src](../../../core/services/reflection_signal_tracking.py#L303) |
-| function | `_goal_domain_key` | `(canonical_key)` | — | [src](../../../core/services/reflection_signal_tracking.py#L312) |
-| function | `_domain_title` | `(domain_key)` | — | [src](../../../core/services/reflection_signal_tracking.py#L316) |
-| function | `_history_transition_label` | `(*, signal_type, status)` | — | [src](../../../core/services/reflection_signal_tracking.py#L324) |
-
-## `core/services/reflection_to_plan.py`
-_Reflection → Plan — konvertér reflection/tanke til eksekverbar plan._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_now_iso` | `()` | — | [src](../../../core/services/reflection_to_plan.py#L41) |
-| function | `_ensure_tables` | `()` | — | [src](../../../core/services/reflection_to_plan.py#L45) |
-| function | `_build_planning_prompt` | `(reflection_text, source_kind, available_tools)` | — | [src](../../../core/services/reflection_to_plan.py#L74) |
-| function | `_extract_plan_json` | `(raw)` | — | [src](../../../core/services/reflection_to_plan.py#L104) |
-| function | `_available_tools` | `()` | Get list of tool names from simple_tools registry. | [src](../../../core/services/reflection_to_plan.py#L130) |
-| function | `create_reflective_plan` | `(*, reflection_text, source_kind=…, source_id=…, min_length=…)` | Generate a plan from a reflection using LLM. | [src](../../../core/services/reflection_to_plan.py#L139) |
-| function | `accept_reflective_plan` | `(*, plan_id)` | Mark plan as accepted. Returns plan dict or None if not found. | [src](../../../core/services/reflection_to_plan.py#L248) |
-| function | `complete_reflective_plan` | `(*, plan_id, outcome_note=…)` | — | [src](../../../core/services/reflection_to_plan.py#L276) |
-| function | `reject_reflective_plan` | `(*, plan_id, reason=…)` | — | [src](../../../core/services/reflection_to_plan.py#L303) |
-| function | `_row_to_plan` | `(row)` | — | [src](../../../core/services/reflection_to_plan.py#L322) |
-| function | `list_reflective_plans` | `(*, status=…, limit=…)` | — | [src](../../../core/services/reflection_to_plan.py#L331) |
-| function | `build_reflection_to_plan_surface` | `()` | — | [src](../../../core/services/reflection_to_plan.py#L351) |
-| function | `plan_from_inner_voice_thought` | `(*, thought, voice_id=…)` | Convenience: convert inner_voice thought to plan if substantive enough. | [src](../../../core/services/reflection_to_plan.py#L372) |
-| function | `plan_from_blind_spot` | `(*, description, blind_spot_id=…)` | — | [src](../../../core/services/reflection_to_plan.py#L382) |
-| function | `plan_from_self_review` | `(*, lessons, review_id=…)` | — | [src](../../../core/services/reflection_to_plan.py#L391) |
-
-## `core/services/reflective_critic_tracking.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `track_runtime_reflective_critics_for_visible_turn` | `(*, session_id, run_id, user_message)` | — | [src](../../../core/services/reflective_critic_tracking.py#L27) |
-| function | `refresh_runtime_reflective_critic_statuses` | `()` | — | [src](../../../core/services/reflective_critic_tracking.py#L69) |
-| function | `build_runtime_reflective_critic_surface` | `(*, limit=…)` | — | [src](../../../core/services/reflective_critic_tracking.py#L99) |
-| function | `_extract_critic_candidates` | `(*, user_message, session_id)` | — | [src](../../../core/services/reflective_critic_tracking.py#L122) |
-| function | `_repeated_correction_mismatch` | `(message, *, session_id)` | — | [src](../../../core/services/reflective_critic_tracking.py#L145) |
-| function | `_matching_active_focus` | `(message)` | — | [src](../../../core/services/reflective_critic_tracking.py#L184) |
-| function | `_persist_critics` | `(*, critics, session_id, run_id)` | — | [src](../../../core/services/reflective_critic_tracking.py#L195) |
-| function | `_apply_resolution_signals` | `(*, user_message)` | — | [src](../../../core/services/reflective_critic_tracking.py#L271) |
-| function | `_detect_resolution_context` | `(lower, active_critics)` | Detect which critic context the resolution message refers to. | [src](../../../core/services/reflective_critic_tracking.py#L339) |
-| function | `_recent_user_message_history` | `(*, limit_sessions, per_session_limit)` | — | [src](../../../core/services/reflective_critic_tracking.py#L363) |
-| function | `_message_matches_focus_key` | `(canonical_key, text)` | — | [src](../../../core/services/reflective_critic_tracking.py#L391) |
-| function | `_quote` | `(text)` | — | [src](../../../core/services/reflective_critic_tracking.py#L403) |
-| function | `_rank` | `(ranks, value)` | — | [src](../../../core/services/reflective_critic_tracking.py#L410) |
-| function | `_parse_dt` | `(value)` | — | [src](../../../core/services/reflective_critic_tracking.py#L414) |
 

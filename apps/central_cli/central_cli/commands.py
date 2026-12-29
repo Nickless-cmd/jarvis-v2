@@ -27,6 +27,7 @@ _GET_ENDPOINTS = {
     "autonomous": "/central/autonomous",
     "connections": "/central/connections",
     "docs-drift": "/central/docs-drift",
+    "continuity-v1": "/central/continuity-v1",
     "proactivity": "/central/proactivity",
     "agent-smith": "/central/agent-smith",
     "moltbook": "/central/moltbook",

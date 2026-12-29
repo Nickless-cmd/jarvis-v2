@@ -662,6 +662,23 @@ def read_from(run_id: str, from_idx: int) -> tuple[list[str], bool, int]:
     return (frames, True, selected[-1][0] + 1)
 
 
+def register_interactive_post(run_id: str, key: bytes) -> None:
+    """Identify a normal chat POST in the existing single-flight registry."""
+    with _lock:
+        st = _RUNS.get(run_id)
+        if st is not None:
+            st["interactive_post"] = key
+
+
+def interactive_post_key(session_id: str) -> bytes | None:
+    """Identify an open interactive producer, including pending terminal commits."""
+    with _lock:
+        for st in _RUNS.values():
+            if st.get("interactive_post") and not st["done"] and st["session_id"] == session_id:
+                return st["interactive_post"]
+    return None
+
+
 def active_run_for_session(session_id: str) -> str | None:
     sid = (session_id or "").strip()
     newest: tuple[float, str] | None = None

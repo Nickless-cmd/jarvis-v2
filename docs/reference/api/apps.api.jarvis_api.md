@@ -14,6 +14,15 @@ _(no top-level classes or functions)_
 | function | `wire_root_logging` | `()` | Giv modul-loggere et sted at lande. Uden dette er de ALLE stumme. | [src](../../../apps/api/jarvis_api/app.py#L187) |
 | function | `create_app` | `()` | — | [src](../../../apps/api/jarvis_api/app.py#L242) |
 
+## `apps/api/jarvis_api/chat_admission.py`
+_Order ordinary chat submissions before they become visible to prompt assembly._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_busy` | `()` | — | [src](../../../apps/api/jarvis_api/chat_admission.py#L24) |
+| function | `submission_key` | `(body)` | Detect overlapping copies across devices without retaining the message. | [src](../../../apps/api/jarvis_api/chat_admission.py#L28) |
+| function | `admission` | `(session_id, request, ticket)` | Keep admission until the producer is registered, not until SSE disconnects. | [src](../../../apps/api/jarvis_api/chat_admission.py#L35) |
+
 ## `apps/api/jarvis_api/mcp_server.py`
 _Jarvis MCP server — exposes memory, identity, state, and chat via Streamable HTTP._
 

@@ -538,13 +538,6 @@ def start_user_run_detached(
                     except Exception:
                         logger.warning("kunne ikke lukke opgave %s", recovery_task_id,
                                        exc_info=True)
-                # Frigiv først sessionen EFTER kravet er afregnet. Ellers kan
-                # dispatcheren se et udløbet krav og intet aktivt run i vinduet
-                # herimellem og starte samme betalte fortsættelse igen.
-                try:
-                    rel.mark_done(run_id)
-                except Exception:
-                    pass
                 # Ryd den globale active-visible-run-singleton for DENNE session.
                 # Den detached-sti er nu single-flight via run_event_log
                 # (claim_or_create), men start_visible_run's gamle globale slot
@@ -564,6 +557,13 @@ def start_user_run_detached(
                     _st = _get_active_visible_run_state() or {}
                     if str(_st.get("session_id") or "") == sid:
                         _set_active_visible_run({})
+                except Exception:
+                    pass
+                # Frigiv først sessionen EFTER kravet er afregnet. Ellers kan
+                # dispatcheren se et udløbet krav og intet aktivt run i vinduet
+                # herimellem og starte samme betalte fortsættelse igen.
+                try:
+                    rel.mark_done(run_id)
                 except Exception:
                     pass
                 # visible_runs afregner det INDRE run i den durable journal
@@ -701,11 +701,16 @@ def _runnet_er_afsluttet(run_id: str) -> bool:
     return False
 
 
+class DeliveryRejected(Exception):
+    """Neither live steering nor the durable queue accepted a persisted message."""
+
+
 def start_or_attach_user_run(
     *,
     message: str,
     session_id: str,
     nudge_enabled: bool = True,
+    reject_unaccepted: bool = False,
     **kw,
 ) -> tuple[str, bool]:
     """Single-flight pr. session for server-autoritative runs.
@@ -797,6 +802,8 @@ def start_or_attach_user_run(
             # `attached=True` lover at beskeden blev accepteret eller kølagt.
             # Begge veje afviste den, så det løfte kan ikke holdes: returnér
             # False så klienten ser en ikke-leverance i stedet for tavs succes.
+            if reject_unaccepted:
+                raise DeliveryRejected(claimed)
             return claimed, False
         if nudge_enabled:
             try:

@@ -1,14 +1,14 @@
 # Docstring coverage
 
-Generated from source. 13285/24018 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13290/24025 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
 | Package | Documented | Functions | % |
 |---|---|---|---|
-| `apps.api.jarvis_api` | 68 | 85 | 80% |
+| `apps.api.jarvis_api` | 70 | 88 | 79% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 843 | 1229 | 68% |
+| `apps.api.jarvis_api.routes` | 843 | 1230 | 68% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -28,7 +28,7 @@ Generated from source. 13285/24018 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9088 | 16504 | 55% |
+| `core.services` | 9091 | 16507 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 170 | 261 | 65% |
@@ -2369,14 +2369,14 @@ Generated from source. 13285/24018 functions/methods documented (55%). The list 
 - `core/services/run_autonomy_context.py` :: `set_round_key` (L210)
 - `core/services/run_autonomy_context.py` :: `set_run_identity` (L176)
 - `core/services/run_closure_gate.py` :: `stop_run_closure_gate` (L1066)
-- `core/services/run_event_log.py` :: `active_run_for_session` (L665)
+- `core/services/run_event_log.py` :: `active_run_for_session` (L682)
 - `core/services/run_event_log.py` :: `append` (L435)
 - `core/services/run_event_log.py` :: `create` (L254)
-- `core/services/run_event_log.py` :: `is_live` (L676)
-- `core/services/run_event_log.py` :: `live_run_ids` (L718)
-- `core/services/run_event_log.py` :: `session_for_run` (L777)
-- `core/services/run_event_log.py` :: `subscriber_closed` (L815)
-- `core/services/run_event_log.py` :: `subscriber_opened` (L808)
+- `core/services/run_event_log.py` :: `is_live` (L693)
+- `core/services/run_event_log.py` :: `live_run_ids` (L735)
+- `core/services/run_event_log.py` :: `session_for_run` (L794)
+- `core/services/run_event_log.py` :: `subscriber_closed` (L832)
+- `core/services/run_event_log.py` :: `subscriber_opened` (L825)
 - `core/services/run_stream_proxy.py` :: `stream_error` (L19)
 - `core/services/run_trailing.py` :: `RundeHale.antal_naeste` (L291)
 - `core/services/run_trailing.py` :: `RundeHale.antal_vedvarende` (L287)

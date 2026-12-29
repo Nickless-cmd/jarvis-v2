@@ -24,6 +24,11 @@ _REVOKE_RE = re.compile(r"^\s*!revoke-override\b", re.IGNORECASE)
 _UNLOCK_RE = re.compile(r"^\s*!unlock\s+(\d{6})\b", re.IGNORECASE)
 
 
+def is_override_command(text: str) -> bool:
+    """Recognise out-of-band commands without verifying or executing them."""
+    return any(pattern.match(text or "") for pattern in (_OVERRIDE_RE, _REVOKE_RE, _UNLOCK_RE))
+
+
 def handle_override_command(
     text: str,
     *,

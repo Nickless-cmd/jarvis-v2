@@ -18,8 +18,13 @@ def test_attaches_when_session_has_live_run(monkeypatch):
                         lambda **kw: calls.append(kw) or "should-not-be-called")
     # En eksisterende, LIVE kørsel i sessionen (create = synkron, frisk = live)
     rel.create("visible-existing", "sess-1")
+    # A log alone does not accept a steer. Simulate an actual receiver.
+    received = []
+    monkeypatch.setattr("core.services.visible_runs.append_visible_run_steer",
+                        lambda rid, text: received.append((rid, text)) or True)
     rid, attached = dr.start_or_attach_user_run(
         message="anden besked", session_id="sess-1", nudge_enabled=False)
+    assert received == [("visible-existing", "anden besked")]
     assert attached is True
     assert rid == "visible-existing"
     assert calls == []  # spawnede IKKE et samtidigt run

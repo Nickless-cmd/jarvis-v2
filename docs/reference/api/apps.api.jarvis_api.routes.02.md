@@ -212,6 +212,7 @@ _POST /chat/stream/v2 — Anthropic-style SSE protokol._
 | function | `_klient_katalog` | `(http_request)` | Klientens annoncerede UI-katalogversion (None = ingen handshake). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L462) |
 | function | `_katalog_svar` | `(http_request)` | Handshake-svar til klienten (cards|text + understøttede versioner). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L468) |
 | function | `chat_stream_v2` | `(request, http_request=…)` | Anthropic-style streaming alternative til /chat/stream. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L475) |
+| function | `_start_stream` | `(request, http_request, session_id, settings, post_key=…)` | — | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L512) |
 
 ## `apps/api/jarvis_api/routes/chat_terminal_routes.py`
 _Chat terminal route._

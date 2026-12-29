@@ -491,6 +491,28 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
     if not maa_tilgaa_session(session_id):
         raise HTTPException(status_code=403, detail="Ikke din samtale")
 
+    from apps.api.jarvis_api.chat_admission import admission, submission_key
+    from core.services.override_command import is_override_command
+
+    settings = load_settings()
+    if not settings.server_authoritative_runs or request.research_mode or is_override_command(request.message):
+        return await _start_stream(request, http_request, session_id, settings)
+    # A new POST is not the explicit /steer channel. Wait before saving it,
+    # so it cannot change the prior prompt or subscribe to the prior answer.
+    key = submission_key(request)
+    async with admission(session_id, http_request, key) as waited:
+        if waited:
+            if session_kind(session_id) is None:
+                raise HTTPException(status_code=404, detail="Chat session not found")
+            if not maa_tilgaa_session(session_id):
+                raise HTTPException(status_code=403, detail="Ikke din samtale")
+        return await _start_stream(request, http_request, session_id, settings, key)
+
+
+async def _start_stream(
+    request: ChatStreamRequest, http_request: Request | None, session_id: str, settings,
+    post_key: bytes | None = None,
+) -> StreamingResponse:
     # Afvis før vedhæftninger, lagring og kortslutninger. En afvist
     # Code-tur må ikke optræde som en sendt besked efter genindlæsning.
     # Mode → tool-scope. "chat" begrænser værktøjs-listen til samtale-
@@ -634,11 +656,6 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
             model_message = resolve_file_mentions(model_message, session_id=session_id)
         except Exception as exc:
             logger.warning("fil-mention blev ikke opløst: %s", exc)
-
-    # Load model/provider/lane settings så vi kan inkludere dem i
-    # message_start metadata (klienten skal bruge dem til at display'e
-    # "kører på X-model" + til debugging).
-    settings = load_settings()
 
     # Owner-override (§6.3) — TOTP-verificeret elevering fra denne (evt. member-)
     # session. SKAL ligge FØR run-start: en `!override <kode>` kortsluttes med en
@@ -890,7 +907,7 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
         # SERVER-AUTORITATIV: kør detached + abonnér på run-loggen fra offset 0.
         # Runnet lever uafhængigt af denne forbindelse → overlever app-baggrund.
         from core.services.visible_runs_sections.detached_run import (
-            start_or_attach_user_run,
+            DeliveryRejected, start_or_attach_user_run,
         )
         import core.services.run_event_log as rel
 
@@ -905,25 +922,30 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
         _pause_token = _pause_run_scope.current.set(_pause_scope)
         try:
             run_id, _attached = start_or_attach_user_run(
-            message=model_message,
-            original_message=request.message,
-            session_id=session_id,
-            nudge_enabled=bool(getattr(settings, "nudge_system_enabled", True)),
-            approval_mode=request.approval_mode,
-            thinking_mode=request.thinking_mode,
-            force_user_id=_uid,
-            tool_scope=_tool_scope,
-            provider_override=_prov_override,
-            model_override=_model_override,
-            eff_model=_eff_model,
-            eff_provider=_eff_provider,
-            lane=settings.primary_model_lane,
-            local_tool_exec=_local_exec,
-            research_mode=bool(request.research_mode),
-            plan_mode=_plan_mode,
-            surface=getattr(request, "surface", "") or "",
-            **({"consent_text": _consent_text} if _consent_text is not None else {}),
+                reject_unaccepted=True,
+                message=model_message,
+                original_message=request.message,
+                session_id=session_id,
+                nudge_enabled=bool(getattr(settings, "nudge_system_enabled", True)),
+                approval_mode=request.approval_mode,
+                thinking_mode=request.thinking_mode,
+                force_user_id=_uid,
+                tool_scope=_tool_scope,
+                provider_override=_prov_override,
+                model_override=_model_override,
+                eff_model=_eff_model,
+                eff_provider=_eff_provider,
+                lane=settings.primary_model_lane,
+                local_tool_exec=_local_exec,
+                research_mode=bool(request.research_mode),
+                plan_mode=_plan_mode,
+                surface=getattr(request, "surface", "") or "",
+                **({"consent_text": _consent_text} if _consent_text is not None else {}),
             )
+            if not _attached and post_key is not None:
+                rel.register_interactive_post(run_id, post_key)
+        except DeliveryRejected as exc:
+            raise HTTPException(409, detail="message_not_delivered") from exc
         finally:
             ptc_owner_presence.reset_request(_ptc_token)
             _pause_run_scope.current.reset(_pause_token)

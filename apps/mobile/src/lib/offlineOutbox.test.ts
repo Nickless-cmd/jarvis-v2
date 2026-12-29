@@ -197,3 +197,26 @@ it("tilbagekaldelse fjerner koeposter for generationen med kvittering", async ()
   expect(store.setItemAsync).toHaveBeenLastCalledWith(
     "jarvis.mobile.offlineOutbox", expect.not.stringContaining("\"id\":\"o1\""))
 })
+
+it("tilbagekaldt generation sendes ikke ved genoptaget flush", async () => {
+  const poster = [
+    { id: "p1", kind: "chat_message", createdAt: "2026-12-29T08:00:00.000Z", attempts: 0, sessionId: "s1", text: "plain" },
+    { id: "p2", kind: "chat_message", createdAt: "2026-12-29T08:01:00.000Z", attempts: 0, sessionId: "s1", text: "retired", sharing: { itemKind: "chat_document", itemId: "d1", generation: 2 } },
+    { id: "p3", kind: "chat_message", createdAt: "2026-12-29T08:02:00.000Z", attempts: 0, sessionId: "s1", text: "future", sharing: { itemKind: "chat_document", itemId: "d1", generation: 3 } },
+  ]
+  let lager = JSON.stringify(poster)
+  store.getItemAsync.mockImplementation(async () => lager)
+  store.setItemAsync.mockImplementation(async (_k: string, v: string) => { lager = v })
+  let frigiv!: () => void
+  const sendte: string[] = []
+  const flush = flushOutbox(async (item) => {
+    sendte.push(item.id)
+    if (item.id === "p1") await new Promise<void>((r) => { frigiv = r })
+  })
+  await new Promise((r) => setTimeout(r, 10))
+  const kvit = await revokeOutboxForSharing("chat_document", "d1", 2)
+  expect(kvit.fjernet).toEqual(["p2"]); expect(kvit.paaVej).toEqual([])
+  frigiv()
+  await flush
+  expect(sendte).toEqual(["p1", "p3"])
+})

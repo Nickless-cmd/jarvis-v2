@@ -54,14 +54,22 @@ export async function revokeSharing(config: ApiConfig, itemId: string): Promise<
   }
 }
 
-/** Dansk visningstekst. Gaest viser altid udloeb; udloebet vises lukket. */
+/** Dansk visningstekst, pr. modtager: A udloeber lukker ikke B. */
 export function sharingLabel(s: WhoCanSee, now: Date = new Date()): string {
-  if (s.visibility === "private" || s.recipients.length === 0) return "Privat — kun dig"
-  const navne = s.recipients.map((r) => r.user_id).join(", ")
-  const udloeb = s.recipients.map((r) => r.expires_at).filter(Boolean).sort()[0] ?? s.expires_at
-  if (udloeb && new Date(udloeb) <= now) return "Delt — udløbet, adgang lukket"
+  const aktive = s.recipients.filter((r) => !r.expires_at || new Date(r.expires_at) > now)
+  if (s.visibility === "private" || aktive.length === 0) {
+    return s.recipients.length ? "Delt — udløbet, adgang lukket" : "Privat — kun dig"
+  }
   const art = s.visibility === "guest" ? "Gæst" : "Delt med"
-  return udloeb ? `${art} ${navne} · udløber ${udloeb.slice(0, 10)}` : `${art} ${navne}`
+  const dele = aktive.map((r) => r.expires_at
+    ? `${r.user_id} (udløber ${r.expires_at.slice(0, 10)})` : r.user_id)
+  return `${art} ${dele.join(", ")}`
+}
+/** Naeste tidspunkt label skal genopfriskes (tidligste aktive udloeb). */
+export function nextSharingRefresh(s: WhoCanSee, now: Date = new Date()): number | null {
+  const tider = s.recipients.map((r) => r.expires_at).filter(Boolean)
+    .map((t) => new Date(t as string).getTime()).filter((t) => t > now.getTime()).sort()
+  return tider.length ? (tider[0] as number) - now.getTime() : null
 }
 
 /** Kvitteringstekst: tavs succes er forbudt, ikke-registrerede flader navngives. */

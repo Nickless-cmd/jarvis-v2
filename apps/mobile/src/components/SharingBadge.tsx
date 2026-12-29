@@ -1,10 +1,34 @@
+import { useEffect, useState } from "react"
 import { StyleSheet, Text, View } from "react-native"
 import { useStyles, useTheme, type Theme } from "../theme/ThemeContext"
-import { sharingLabel, type WhoCanSee } from "../lib/familySharing"
+import { fetchWhoCanSee, nextSharingRefresh, sharingLabel, type WhoCanSee } from "../lib/familySharing"
+import { useAuth } from "../state/AuthContext"
 
 // Hvem-kan-se-hvad paa selve dokumentet, i eksisterende design (samme
 // pille som ConnectionPill). Ingen ny menu.
-export function SharingBadge({ sharing }: { sharing: WhoCanSee }) {
+export function SharingBadge({ sharing, documentId }: { sharing?: WhoCanSee; documentId?: string }) {
+  const { config } = useAuth()
+  const [hentet, setHentet] = useState<WhoCanSee | null>(sharing ?? null)
+  const [, setTick] = useState(0)
+  useEffect(() => { if (sharing) setHentet(sharing) }, [sharing])
+  useEffect(() => {
+    if (!config || !documentId) return
+    let alive = true
+    const hent = () => { void fetchWhoCanSee(config, documentId)
+      .then((s) => { if (alive) setHentet(s) }).catch(() => { if (alive) setHentet(null) }) }
+    hent()
+    const id = setInterval(hent, 60000)
+    return () => { alive = false; clearInterval(id) }
+  }, [config, documentId])
+  useEffect(() => {
+    if (!hentet) return
+    const ms = nextSharingRefresh(hentet)
+    if (ms === null) return
+    const id = setTimeout(() => setTick((t) => t + 1), Math.min(ms + 50, 2147483647))
+    return () => clearTimeout(id)
+  }, [hentet])
+  if (!hentet) return null
+  sharing = hentet
   const tokens = useTheme()
   const styles = useStyles(makestyles)
   const privat = sharing.visibility === "private" || sharing.recipients.length === 0

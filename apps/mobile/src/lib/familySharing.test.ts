@@ -21,3 +21,11 @@ it("kvittering navngiver already_seen, ko og not_registered flader", () => {
   expect(s).toContain("2 havde allerede set"); expect(s).toContain("1 fjernet")
   expect(s).toContain("not_registered")
 })
+
+it("B stadig synlig efter A udloeber", () => {
+  const s = sharingLabel({ visibility: "shared", expires_at: null, recipients: [
+    { user_id: "a", expires_at: "2026-01-01T00:00:00Z" },
+    { user_id: "b", expires_at: "2027-01-01T00:00:00Z" }] },
+    new Date("2026-12-29T00:00:00Z"))
+  expect(s).toContain("b"); expect(s).not.toContain("lukket")
+})

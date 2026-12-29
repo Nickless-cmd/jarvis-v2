@@ -183,6 +183,7 @@ export interface FlushResultat {
 // Nu koerer flush een ad gangen; den anden ser den koe den foerste efterlod
 // (tom eller stoppet ved fejl) i stedet for at gentage leveringer.
 let flushKaede: Promise<unknown> = Promise.resolve()
+const iGang = new Set<string>()
 
 export function flushOutbox(
   lever: (item: OutboxItem) => Promise<void>,
@@ -190,8 +191,14 @@ export function flushOutbox(
 ): Promise<FlushResultat> {
   const koer = async (): Promise<FlushResultat> => {
     let leveret = 0
-    for (const item of await laesOutbox()) {
+    // Genlaes koeen foer HVER afsendelse: et gammelt snapshot ville sende
+    // poster, der er tilbagekaldt/fjernet mens en tidligere levering var
+    // paa pause. Tilbagekaldelse fjerner fra lageret; naeste laesning ser det.
+    for (;;) {
       if (erAfbrydt()) break
+      const item = (await laesOutbox())[0]
+      if (!item) break
+      iGang.add(item.id)
       try {
         await lever(item)
       } catch (e) {
@@ -201,6 +208,8 @@ export function flushOutbox(
         // ende-til-ende idempotens kraever server-dedup paa postens id.
         await markOutboxFailed(item.id, e instanceof Error ? e.message : 'Kunne ikke sende')
         return { leveret, fejletId: item.id, tilbage: (await laesOutbox()).length }
+      } finally {
+        iGang.delete(item.id)
       }
       await removeOutboxItem(item.id)
       leveret += 1
@@ -213,7 +222,7 @@ export function flushOutbox(
 }
 
 
-export interface RevokeOutboxResultat { fjernet: string[]; tilbage: number }
+export interface RevokeOutboxResultat { fjernet: string[]; paaVej: string[]; tilbage: number }
 
 /**
  * Fase 3: offline-koeen som foerste tilbagekaldelses-overflade.
@@ -226,11 +235,15 @@ export function revokeOutboxForSharing(
 ): Promise<RevokeOutboxResultat> {
   return serialiser(async () => {
     const items = await laesOutbox()
-    const fjernet = items.filter((i) => i.kind === 'chat_message' && i.sharing
+    const ramte = items.filter((i) => i.kind === 'chat_message' && i.sharing
       && i.sharing.itemKind === itemKind && i.sharing.itemId === itemId
-      && i.sharing.generation <= revokedGeneration).map((i) => i.id)
+      && i.sharing.generation <= revokedGeneration)
+    // En post der allerede er paa vej kan ikke kaldes sikkert tilbagekaldt:
+    // den navngives som paaVej, fjernes ikke fra kvitteringen som fjernet.
+    const paaVej = ramte.filter((i) => iGang.has(i.id)).map((i) => i.id)
+    const fjernet = ramte.filter((i) => !iGang.has(i.id)).map((i) => i.id)
     const tilbageItems = items.filter((i) => !fjernet.includes(i.id))
     if (fjernet.length) await saveOutbox(tilbageItems)
-    return { fjernet, tilbage: tilbageItems.length }
+    return { fjernet, paaVej, tilbage: tilbageItems.length }
   })
 }

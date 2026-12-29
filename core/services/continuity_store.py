@@ -306,6 +306,94 @@ class ContinuityStore:
             privacy_generation=int(row["privacy_generation"]),
         )
 
+    # ── sletning og restore (spec §7, R5) ────────────────────────────────────
+    def purge_source(self, source: str, *, reason: str) -> int:
+        """Slet en kilde: tombstone nøglerne, fjern observationerne, blank ALLE afledte
+        revisioner og bump den globale rettighedsgeneration.
+
+        Revisionerne blankes (``{"purged": true}``) men beholder deres numre, så næste
+        refresh udgiver N+1 og en visning af den gamle er forældet i mellemtiden. Alt sker i
+        én transaktion: enten er kilden helt væk, eller intet er ændret."""
+        now = self.now_iso()
+        with self._tx() as conn:
+            ids = [r["obs_id"] for r in conn.execute(
+                "SELECT obs_id FROM observations WHERE source = ?", (source,)).fetchall()]
+            if not ids:
+                return 0
+            conn.executemany(
+                "INSERT OR IGNORE INTO tombstones (obs_id, source, reason, at) VALUES (?,?,?,?)",
+                [(i, source, reason, now) for i in ids],
+            )
+            conn.execute("DELETE FROM observations WHERE source = ?", (source,))
+            self._blank_revisions(conn)
+            self._bump(conn, "*")
+        return len(ids)
+
+    @staticmethod
+    def _blank_revisions(conn: sqlite3.Connection) -> None:
+        conn.execute(
+            "UPDATE revisions SET values_json = ?, evidence_json = '[]', positions_json = '{}'",
+            ('{"purged": true}',),
+        )
+
+    @staticmethod
+    def _bump(conn: sqlite3.Connection, owner_id: str) -> None:
+        conn.execute(
+            "INSERT INTO generations (owner_id, privacy_generation) VALUES (?, 1) "
+            "ON CONFLICT(owner_id) DO UPDATE SET privacy_generation = privacy_generation + 1",
+            (owner_id,),
+        )
+
+    def export_snapshot(self, dest: Path) -> None:
+        dest = Path(dest)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        src = sqlite3.connect(self.path, timeout=5.0)
+        out = sqlite3.connect(dest)
+        try:
+            src.backup(out)
+        finally:
+            out.close()
+            src.close()
+
+    def restore_snapshot(self, snapshot_path: Path) -> None:
+        """Gendan en (ældre) snapshot UDEN at lade det slettede genopstå.
+
+        Tombstones, rettighedsgenerationer og lease-rækker er DRIFTSSTATE og må aldrig gå
+        baglæns: de læses før restore og lægges oven på snapshotten bagefter. Tombstonede
+        observationer fjernes igen, afledte revisioner blankes, og den globale generation bumpes,
+        så en visning bygget før restore er forældet."""
+        with self._read() as conn:
+            tombstones = [tuple(r) for r in conn.execute(
+                "SELECT obs_id, source, reason, at FROM tombstones").fetchall()]
+            generations = [tuple(r) for r in conn.execute(
+                "SELECT owner_id, privacy_generation FROM generations").fetchall()]
+            leases = [tuple(r) for r in conn.execute(
+                "SELECT partition, holder, generation, expires_at FROM leases").fetchall()]
+        snap = sqlite3.connect(Path(snapshot_path))
+        live = sqlite3.connect(self.path, timeout=5.0)
+        try:
+            snap.backup(live)
+        finally:
+            live.close()
+            snap.close()
+        with self._tx() as conn:
+            conn.executemany(
+                "INSERT OR IGNORE INTO tombstones (obs_id, source, reason, at) VALUES (?,?,?,?)", tombstones,
+            )
+            conn.execute("DELETE FROM observations WHERE obs_id IN (SELECT obs_id FROM tombstones)")
+            for owner, gen in generations:
+                conn.execute(
+                    "INSERT INTO generations (owner_id, privacy_generation) VALUES (?, ?) "
+                    "ON CONFLICT(owner_id) DO UPDATE SET privacy_generation = "
+                    "MAX(privacy_generation, excluded.privacy_generation)", (owner, gen),
+                )
+            conn.execute("DELETE FROM leases")
+            conn.executemany(
+                "INSERT INTO leases (partition, holder, generation, expires_at) VALUES (?,?,?,?)", leases,
+            )
+            self._blank_revisions(conn)
+            self._bump(conn, "*")
+
     # ── tombstones og generationer ───────────────────────────────────────────
     def tombstone(self, obs_id: str, *, source: str, reason: str) -> None:
         """Marker en nøgle som slettet. Gemmer kun hash og kilde, aldrig indhold."""
@@ -335,11 +423,7 @@ class ContinuityStore:
 
     def bump_privacy_generation(self, owner_id: str) -> int:
         with self._tx() as conn:
-            conn.execute(
-                "INSERT INTO generations (owner_id, privacy_generation) VALUES (?, 1) "
-                "ON CONFLICT(owner_id) DO UPDATE SET privacy_generation = privacy_generation + 1",
-                (owner_id,),
-            )
+            self._bump(conn, owner_id)
             row = conn.execute(
                 "SELECT privacy_generation FROM generations WHERE owner_id = ?", (owner_id,),
             ).fetchone()

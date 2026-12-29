@@ -101,6 +101,45 @@ def test_range_intersects_remote_delta_with_baseline(git_repo: Path) -> None:
     assert commits == (pushed,)
 
 
+def test_range_excludes_commits_already_on_remote_main(git_repo: Path) -> None:
+    """En merge af main trækker main-commits ind i rækken — de er ikke nye.
+
+    Målt 29/12-2026: efter en feature-branch flette main trak range-regningen
+    195 commits ind og fejlede på tre allerede publicerede main-commits uden
+    trailere. De er accepteret på main og skal ikke valideres igen.
+    """
+    baseline = _git(git_repo, "rev-parse", "HEAD").stdout.strip()
+    main_legacy = _commit_raw(git_repo, "legacy on main", "main\n")
+    _git(git_repo, "update-ref", "refs/remotes/origin/main", main_legacy)
+    _git(git_repo, "symbolic-ref", "refs/remotes/origin/HEAD",
+         "refs/remotes/origin/main")
+    _git(git_repo, "checkout", "-qb", "feature", baseline)
+    (git_repo / "feature.txt").write_text("feature\n")
+    _git(git_repo, "add", "feature.txt")
+    result = commit_with_attribution(
+        repo=git_repo,
+        message="fix: attributed",
+        attribution=CommitAttribution(
+            actor="codex",
+            actor_type="agent",
+            run_id="task-feature",
+            session_id="none",
+            origin="delegated",
+            approved_by="bjorn",
+        ),
+        paths=("feature.txt",),
+    )
+    assert result.returncode == 0, result.stderr
+    feature = result.sha
+    _git(git_repo, "merge", "--no-edit", "-m", "merge main", main_legacy)
+    merged = _git(git_repo, "rev-parse", "HEAD").stdout.strip()
+
+    commits = commits_in_enforced_range(git_repo, baseline, baseline, merged)
+
+    assert main_legacy not in commits
+    assert feature in commits
+
+
 def test_range_fails_when_baseline_is_not_ancestor(git_repo: Path) -> None:
     baseline = _git(git_repo, "rev-parse", "HEAD").stdout.strip()
     _git(git_repo, "checkout", "-qb", "other")

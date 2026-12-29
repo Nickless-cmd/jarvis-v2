@@ -244,11 +244,28 @@ def _milestone_candidates(query: str, session_id: str) -> list[Candidate]:
     except Exception as exc:  # én kilde blandt fem — en fejl må ikke vælte resten
         logger.debug("contextual_resolution: milestones fejlede (%s)", exc)
         return []
+    # Har sessionen erklærede tråde, er tråden enheden: en løsrevet tidligere
+    # besked er da ikke et spor. Målt 29/12-2026 på holdout: tre
+    # abstention-fejl (h36/h43/h44) var alle en tidligere LØSREVET besked
+    # valgt på spørge-frase-ord («kan du anbefale», «hvad er klokken»).
+    # Uden erklærede tråde i sessionen står milepælene alene, som før.
+    traad_tekster: list[str] = []
+    try:
+        from core.services.cross_session_threads import list_threads
+
+        for t in list_threads(status="active") + list_threads(status="paused"):
+            tekst = f"{t.get('topic') or ''} {t.get('synopsis') or ''}".strip()
+            if tekst:
+                traad_tekster.append(tekst)
+    except Exception as exc:  # trådkilden er valgfri evidens — ogsa her
+        logger.debug("contextual_resolution: tråde til milepæls-binding fejlede (%s)", exc)
     out: list[Candidate] = []
     n = max(1, len(ms) - 1)
     for i, m in enumerate(ms):
         title = str(m.get("title") or "").strip()
         if not title:
+            continue
+        if traad_tekster and not any(_coverage(title, tx) > 0.0 for tx in traad_tekster):
             continue
         ref = str(m.get("anchor_id") or "").strip()
         axes = {

@@ -47,6 +47,44 @@ def test_milepael_der_matcher_bliver_kandidat(kilder):
     assert res.candidates[0].score > cr.ABSTAIN_THRESHOLD
 
 
+def test_loesrevet_milepael_er_ikke_et_spor_naar_sessionen_har_traade(kilder):
+    """En tidligere besked uden tråd er ikke et spor når sessionen har tråde.
+
+    Målt 29/12-2026 på holdout: h36/h43/h44 var alle en løsrevet tidligere
+    besked valgt på spørge-frase-ord («hvad er klokken», «kan du anbefale»).
+    """
+    kilder.setattr(
+        "core.services.session_milestones.get_session_milestones",
+        lambda sid, **kw: [{"anchor_id": "h09", "title": "hvad er klokken?"}],
+    )
+    kilder.setattr(
+        "core.services.cross_session_threads.list_threads",
+        lambda status=None: [
+            {"thread_id": "thr-1", "topic": "cyklen", "synopsis": "baghjulet er skævt"}
+        ],
+    )
+    res = cr.resolve_context("hvad er klokken i Tokyo lige nu?")
+    assert res.abstain is True
+    assert res.candidates == []
+
+
+def test_milepael_der_deler_ord_med_en_traad_bliver_kandidat(kilder):
+    """Milepælen er fortsat et spor når den hører til en erklæret tråd."""
+    kilder.setattr(
+        "core.services.session_milestones.get_session_milestones",
+        lambda sid, **kw: [{"anchor_id": "h12", "title": "drivhuset: status?"}],
+    )
+    kilder.setattr(
+        "core.services.cross_session_threads.list_threads",
+        lambda status=None: [
+            {"thread_id": "thr-2", "topic": "drivhuset", "synopsis": "indkøb sat på hold"}
+        ],
+    )
+    res = cr.resolve_context("drivhuset: status?")
+    assert res.abstain is False
+    assert any(c.kind == "samtalespor" for c in res.candidates)
+
+
 def test_abstain_naar_ingen_kandidat_matcher(kilder):
     kilder.setattr(
         "core.services.session_milestones.get_session_milestones",

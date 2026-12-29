@@ -17,6 +17,7 @@ router = APIRouter()
 logger = logging.getLogger("uvicorn.error")
 
 _DEFAULT_VOICE = "da-DK-JeppeNeural"
+_OPENAI_VOICE = "cedar"
 _MAX_TEXT_CHARS = 5000  # sanity cap; long Jarvis monologues should be summarized first
 
 def _elevenlabs_voice_id() -> str:
@@ -100,8 +101,12 @@ def _openai_speech(text: str) -> bytes:
     r = requests.post(
         "https://api.openai.com/v1/audio/speech",
         headers={"Authorization": "Bearer " + key},
-        json={"model": "gpt-4o-mini-tts", "voice": "onyx", "input": text,
-              "instructions": "Tal naturligt dansk."},
+        json={"model": "gpt-4o-mini-tts", "voice": _OPENAI_VOICE, "input": text,
+              "instructions": (
+                  "Speak entirely in clear, natural Danish (da-DK) with a native Danish accent from Denmark. "
+                  "Use standard Danish pronunciation, a warm conversational tone and an even pace. "
+                  "Avoid an English accent."
+              )},
         timeout=(2, 6), allow_redirects=False,
     )
     r.raise_for_status()
@@ -179,7 +184,7 @@ async def synthesize(req: TTSRequest) -> Response:
         headers={
             "Content-Disposition": "inline; filename=tts.mp3",
             "X-TTS-Provider": used,
-            "X-TTS-Voice": (_elevenlabs_voice_id() if used == "elevenlabs" else "onyx" if used == "openai" else voice),
+            "X-TTS-Voice": (_elevenlabs_voice_id() if used == "elevenlabs" else _OPENAI_VOICE if used == "openai" else voice),
             "Cache-Control": "private, no-store",
             "X-TTS-Bytes": str(len(audio)),
         },

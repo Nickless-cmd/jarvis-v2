@@ -118,7 +118,7 @@ def test_mobile_voice_fallback_respects_credit_preference(monkeypatch):
     calls.clear()
     response = speak(openai_fallback=True)
     assert response.headers["x-tts-provider"] == "openai"
-    assert response.headers["x-tts-voice"] == "onyx"
+    assert response.headers["x-tts-voice"] == "cedar"
     assert calls == ["elevenlabs", "openai"]
     calls.clear()
     monkeypatch.setattr(tts, "_elevenlabs_preferred", lambda: False)
@@ -183,7 +183,8 @@ def test_speech_config_and_danish(monkeypatch):
     monkeypatch.setattr("requests.post", post)
     assert tts._openai_speech("Hej") == b"audio"
     get_key.assert_called_with("openai_api_key")
-    assert "dansk" in post.call_args.kwargs["json"]["instructions"]
+    assert "da-DK" in post.call_args.kwargs["json"]["instructions"]
+    assert post.call_args.kwargs["json"]["voice"] == "cedar"
     assert not post.call_args.kwargs["allow_redirects"]
     post.return_value.headers["Content-Type"] = "application/json"
     assert tts._openai_speech("Hej") == b""

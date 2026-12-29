@@ -72,12 +72,16 @@ def centralen_overview(
         local = {"available": False, "reason": "flag_off"}
     else:
         local = {"available": True, "reason": ""}
-    sources = [
-        {"source": name, "last_good": entry["at"], "age_s": _age_s(now, entry["at"]),
-         "enabled": switches.source_enabled(name)}
-        for name, entry in sorted(view["last_good"].items())
-    ]
     gaps = view["unknown_intervals"]
+    # En kilde med et hul men uden en eneste god opdatering (fx slukket) hører stadig til listen.
+    names = sorted(set(view["last_good"]) | {g["source"] for g in gaps})
+    sources = [
+        {"source": name,
+         "last_good": view["last_good"][name]["at"] if name in view["last_good"] else None,
+         "age_s": _age_s(now, view["last_good"][name]["at"]) if name in view["last_good"] else None,
+         "enabled": switches.source_enabled(name)}
+        for name in names
+    ]
     return {
         "status": view["status"],
         "revision": view["revision"],
@@ -90,10 +94,10 @@ def centralen_overview(
             for ob in view["obligations"]
         ],
         "omitted": {"optional_groups": view["omitted_optional_groups"]},
-        "pending_delivery": {
-            "pending": getattr(ingestor, "pending_count", 0), "lost": getattr(ingestor, "lost_count", 0),
-            "degraded": bool(getattr(ingestor, "degraded", False)),
-        },
+        # Uden en Ingestor er leveringen UMÅLT (ikke koblet til driften) og aldrig «0 ventende».
+        "pending_delivery": ({"measured": False} if ingestor is None else {
+            "pending": ingestor.pending_count, "lost": ingestor.lost_count, "degraded": bool(ingestor.degraded),
+        }),
         "sections": {"handoff": {"on": handoff_on, "reason": "" if handoff_on else "flag_off"}},
         "local_response": local,
         "time": summarize_spans(turn_reports or []),

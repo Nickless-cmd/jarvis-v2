@@ -346,6 +346,13 @@ _Continuity-v1 inkrement 2: SQLite-lageret for lokal kontinuitet._
 | method | `ContinuityStore.privacy_generation` | `(self, owner_id)` | Ejerens egen generation plus den globale («*»): en global bump rammer alle. | [src](../../../core/services/continuity_store.py#L507) |
 | method | `ContinuityStore.bump_privacy_generation` | `(self, owner_id)` | — | [src](../../../core/services/continuity_store.py#L525) |
 
+## `core/services/continuity_surface.py`
+_Continuity-v1 inkrement 5: Centralens flade for kontinuitet (owner-view, skrivebeskyttet)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `build_continuity_surface` | `(*, now=…)` | — | [src](../../../core/services/continuity_surface.py#L16) |
+
 ## `core/services/continuity_switches.py`
 _Continuity-v1 inkrement 5: uafhængige afbrydere og rollback (spec §11)._
 
@@ -667,22 +674,4 @@ _Counterfactual → world-model prediction binding._
 | function | `sweep_expired_counterfactual_predictions` | `(*, now=…)` | Auto-resolve counterfactual predictions whose horizon has expired. | [src](../../../core/services/counterfactual_predictions.py#L524) |
 | function | `build_counterfactual_predictions_surface` | `()` | Mission Control surface — read-only meta-projection. | [src](../../../core/services/counterfactual_predictions.py#L619) |
 | function | `_emit_counterfactual_predictions_event` | `(kind, payload=…)` | Defensive scoped event emitter. | [src](../../../core/services/counterfactual_predictions.py#L634) |
-
-## `core/services/counterfactual_self_simulation.py`
-_Counterfactual self-simulation for post-run learning._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `simulate_from_latest_episode` | `()` | — | [src](../../../core/services/counterfactual_self_simulation.py#L21) |
-| function | `simulate_from_episode` | `(episode)` | — | [src](../../../core/services/counterfactual_self_simulation.py#L28) |
-| function | `build_counterfactual_surface` | `(*, limit=…)` | — | [src](../../../core/services/counterfactual_self_simulation.py#L71) |
-| function | `build_counterfactual_prompt_section` | `(*, limit=…)` | — | [src](../../../core/services/counterfactual_self_simulation.py#L84) |
-| function | `_decode_episode` | `(row)` | — | [src](../../../core/services/counterfactual_self_simulation.py#L101) |
-| function | `_actual_action` | `(episode)` | — | [src](../../../core/services/counterfactual_self_simulation.py#L111) |
-| function | `_alternatives_for_episode` | `(episode)` | — | [src](../../../core/services/counterfactual_self_simulation.py#L119) |
-| function | `_preferred_policy` | `(episode, alternatives)` | — | [src](../../../core/services/counterfactual_self_simulation.py#L157) |
-| function | `_confidence` | `(episode, alternatives)` | — | [src](../../../core/services/counterfactual_self_simulation.py#L166) |
-| function | `_load_records` | `()` | — | [src](../../../core/services/counterfactual_self_simulation.py#L174) |
-| function | `_save_simulation` | `(sim)` | — | [src](../../../core/services/counterfactual_self_simulation.py#L179) |
-| function | `_feed_learning` | `(sim)` | — | [src](../../../core/services/counterfactual_self_simulation.py#L184) |
 

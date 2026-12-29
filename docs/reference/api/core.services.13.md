@@ -2,6 +2,25 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/decision_ghosts.py`
+_Decision Ghosts — de veje der blev fravalgt, og dem der holdt._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_load` | `()` | — | [src](../../../core/services/decision_ghosts.py#L58) |
+| function | `_save` | `(data)` | — | [src](../../../core/services/decision_ghosts.py#L70) |
+| function | `_vaelg` | `(poster, felt)` | Den mest saliente — eller den nyeste hvis ingen har et maalt tal. | [src](../../../core/services/decision_ghosts.py#L77) |
+| function | `record_rejected_path` | `(decision, reason, alternative, regret_potential=…)` | Gem en vej der blev fravalgt eller brudt. | [src](../../../core/services/decision_ghosts.py#L91) |
+| function | `record_confirmed_path` | `(decision, outcome, key_factor=…, success_echo=…)` | Gem en beslutning der holdt. `success_echo` er `adherence_score`. | [src](../../../core/services/decision_ghosts.py#L113) |
+| function | `record_reaffirmed_decision` | `(decision_id, title, verdict, adherence_score=…)` | Kaldes fra `behavioral_decisions.review_decision`. | [src](../../../core/services/decision_ghosts.py#L128) |
+| function | `record_broken_decision` | `(decision_id, title, adherence_score=…, note=…)` | En brudt beslutning er den rigtige kilde til en fortrydelse. | [src](../../../core/services/decision_ghosts.py#L145) |
+| function | `describe_ghost_decision` | `()` | — | [src](../../../core/services/decision_ghosts.py#L163) |
+| function | `describe_success_echo` | `()` | — | [src](../../../core/services/decision_ghosts.py#L171) |
+| function | `format_decision_ghost_for_prompt` | `()` | — | [src](../../../core/services/decision_ghosts.py#L179) |
+| function | `format_decision_echo_for_prompt` | `()` | — | [src](../../../core/services/decision_ghosts.py#L184) |
+| function | `reset_decision_ghosts` | `()` | — | [src](../../../core/services/decision_ghosts.py#L189) |
+| function | `build_decision_ghosts_surface` | `()` | — | [src](../../../core/services/decision_ghosts.py#L193) |
+
 ## `core/services/decision_log.py`
 _Decision Log — records high-stakes decisions with context, options, and rationale._
 
@@ -621,23 +640,4 @@ _Owner-stamped journal and fenced file storage for private Discord DMs._
 | function | `delete_session` | `(session_id, owner, *, expected_generation=…)` | — | [src](../../../core/services/discord_dm_attachments.py#L191) |
 | function | `recover` | `()` | Resume interrupted stage/deletion jobs without touching legacy files. | [src](../../../core/services/discord_dm_attachments.py#L218) |
 | function | `purge_owner_and_call` | `(owner, delete_account)` | Fence new DM files while purging this canonical owner's journal. | [src](../../../core/services/discord_dm_attachments.py#L242) |
-
-## `core/services/discord_dm_authority.py`
-_Server-owned identity and random-generation session binding for private DMs._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `pilot_enabled` | `()` | — | [src](../../../core/services/discord_dm_authority.py#L18) |
-| class | `DMSession` | `` | — | [src](../../../core/services/discord_dm_authority.py#L29) |
-| function | `_binding_secret` | `()` | — | [src](../../../core/services/discord_dm_authority.py#L40) |
-| function | `_principal_for_author` | `(author_id, *, conn=…)` | — | [src](../../../core/services/discord_dm_authority.py#L51) |
-| function | `_tag` | `(bot_id, channel_id, author_id, principal)` | — | [src](../../../core/services/discord_dm_authority.py#L98) |
-| function | `reserve_dm_session` | `(*, bot_id, channel_id, author_id)` | — | [src](../../../core/services/discord_dm_authority.py#L105) |
-| function | `bind` | `(session)` | — | [src](../../../core/services/discord_dm_authority.py#L139) |
-| function | `reset` | `(token)` | — | [src](../../../core/services/discord_dm_authority.py#L143) |
-| function | `bound_session` | `()` | — | [src](../../../core/services/discord_dm_authority.py#L147) |
-| function | `bound_identity` | `()` | Return the server-created binding, not a caller-supplied identity. | [src](../../../core/services/discord_dm_authority.py#L152) |
-| function | `principal` | `()` | — | [src](../../../core/services/discord_dm_authority.py#L157) |
-| function | `validate` | `(value, *, conn=…)` | — | [src](../../../core/services/discord_dm_authority.py#L172) |
-| function | `delete_owned_dm_session` | `(session_id, owner)` | Delete one scoped DM only while its canonical owner stamp still matches. | [src](../../../core/services/discord_dm_authority.py#L185) |
 

@@ -360,6 +360,14 @@ _Central 'connections' route — hvem/hvad er forbundet til Jarvis' API (owner-v
 | function | `_require_owner` | `()` | — | [src](../../../apps/api/jarvis_api/routes/central_connections.py#L17) |
 | function | `get_api_connections` | `()` | Live API-forbindelser: aktive/seneste klienter pr. (ip, user) + seneste fejl. Owner-only. | [src](../../../apps/api/jarvis_api/routes/central_connections.py#L23) |
 
+## `apps/api/jarvis_api/routes/central_continuity_v1.py`
+_Central 'continuity-v1' route — kontinuitet mellem samtaler (owner-view, read-only, self-safe)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_require_owner` | `()` | — | [src](../../../apps/api/jarvis_api/routes/central_continuity_v1.py#L14) |
+| function | `get_continuity_v1` | `()` | Continuity-v1 surface. Owner-only. | [src](../../../apps/api/jarvis_api/routes/central_continuity_v1.py#L20) |
+
 ## `apps/api/jarvis_api/routes/central_db_pool.py`
 _Central 'db-pool' route — gør DB-forbindelses-poolen læsbar i drift._
 
@@ -606,16 +614,4 @@ _`GET /chat/artifacts` — filerne Jarvis har rørt i en mappe, paa tvaers af sa
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `chat_artifacts` | `(root=…, limit=…)` | Filer skrevet/rettet under `root`, nyeste foerst. `root` er en sti eller | [src](../../../apps/api/jarvis_api/routes/chat_artifacts.py#L22) |
-
-## `apps/api/jarvis_api/routes/chat_context_usage.py`
-_Kontekstforbrug og komprimeringsstatus til Desk._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_compactions_for_session` | `(session_id)` | Successful marker savings from the compaction log, never summary text. | [src](../../../apps/api/jarvis_api/routes/chat_context_usage.py#L13) |
-| function | `chat_context_info` | `()` | Kontekst-tærskler til composer-ringen (#9). Kun ægte config-tal: | [src](../../../apps/api/jarvis_api/routes/chat_context_usage.py#L39) |
-| function | `chat_context_usage` | `(session_id=…, provider=…, model=…)` | ÆGTE kontekst-fyld for en session — backend-autoritativt. | [src](../../../apps/api/jarvis_api/routes/chat_context_usage.py#L53) |
-| function | `_system_overhead_tokens` | `(provider, model, session_id)` | Tokens i den STABILE system-prefix — nu et kald til den DELTE kilde. | [src](../../../apps/api/jarvis_api/routes/chat_context_usage.py#L138) |
-| class | `_CompactNowBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_context_usage.py#L152) |
-| function | `chat_compact_now` | `(body)` | Manuel compaction (som Claude Codes /compact). Udløser den SAMME baggrunds-motor som | [src](../../../apps/api/jarvis_api/routes/chat_context_usage.py#L158) |
 

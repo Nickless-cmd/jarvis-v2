@@ -99,6 +99,16 @@ def test_en_slukket_kilde_staar_som_slukket_og_er_et_hul(world):
     assert link["enabled"] is False and out["coverage"]["open"] == 1
 
 
+def test_en_slukket_kilde_uden_gode_data_staar_stadig_i_listen(world):
+    store, switches, ing, projector = world
+    ing.disable_source("tests", by="owner")
+    projector.refresh(holder="w")
+    out = centralen_overview(store, switches, OWNER, ingestor=ing, now=NOW)
+    tests = next(s for s in out["sources"] if s["source"] == "tests")
+    assert tests == {"source": "tests", "last_good": None, "age_s": None, "enabled": False}
+    assert [s["source"] for s in out["sources"]] == sorted(s["source"] for s in out["sources"])  # stabil rækkefølge
+
+
 def test_omitted_sektioner_har_en_aarsag_og_lokalt_svar_afhaenger_af_kontakten(world):
     store, switches, ing, _ = world
     out = centralen_overview(store, switches, OWNER, ingestor=ing, now=NOW)
@@ -152,6 +162,12 @@ def test_tabt_daekning_naar_koeen_er_fuld_staar_som_tabt(world):
                       "occurred_at": f"2026-12-28T12:0{i}:00Z", "fields": {}})
     out = centralen_overview(store, switches, OWNER, ingestor=small, now=NOW)
     assert out["pending_delivery"] == {"pending": 2, "lost": 3, "degraded": True}
+
+
+def test_uden_ingestor_er_levering_umaalt_og_ikke_nul(world):
+    store, switches, _, _ = world
+    out = centralen_overview(store, switches, OWNER, ingestor=None, now=NOW)
+    assert out["pending_delivery"] == {"measured": False}
 
 
 def test_oversigten_er_skrivebeskyttet(world):

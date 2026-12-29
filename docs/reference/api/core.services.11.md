@@ -340,12 +340,12 @@ _Continuity-v1 inkrement 5: Ingestor og Projector koblet på driften._
 | method | `ContinuityRuntime._enroll` | `(self)` | Skriv ét tilmeldingsfaktum pr. kilde der forventes målt. Det er baselinen for en kilde der aldrig leverer en måling: | [src](../../../core/services/continuity_runtime.py#L99) |
 | method | `ContinuityRuntime._run_probes` | `(self)` | Kør probene når der er gået et interval siden sidst. En probe der kaster, taber kun sin egen måling. | [src](../../../core/services/continuity_runtime.py#L118) |
 | method | `ContinuityRuntime.tick` | `(self)` | Ét tick, og bagefter ét hjerteslag så Centralen kan se at jobbet lever (uanset udfaldet). | [src](../../../core/services/continuity_runtime.py#L135) |
-| method | `ContinuityRuntime._tick` | `(self)` | — | [src](../../../core/services/continuity_runtime.py#L149) |
-| class | `_Run` | `` | Ét kørende job: dets tråd OG dets eget stop-event. Hvert job har sit eget, så et gammelt jobs stop aldrig kan ryddes | [src](../../../core/services/continuity_runtime.py#L188) |
-| function | `_build` | `()` | — | [src](../../../core/services/continuity_runtime.py#L200) |
-| function | `_loop` | `(job, interval_s, stop)` | — | [src](../../../core/services/continuity_runtime.py#L209) |
-| function | `start_continuity_runtime` | `(*, interval_s=…)` | Start jobbet. False hvis et job allerede kører ELLER et gammelt job stadig er i gang med at stoppe (efter en stop-timeout | [src](../../../core/services/continuity_runtime.py#L215) |
-| function | `stop_continuity_runtime` | `(timeout_s=…)` | Bed jobbet stoppe og vent højst ``timeout_s``. Sand hvis det er konstateret stoppet (eller aldrig kørte). | [src](../../../core/services/continuity_runtime.py#L232) |
+| method | `ContinuityRuntime._tick` | `(self)` | — | [src](../../../core/services/continuity_runtime.py#L153) |
+| class | `_Run` | `` | Ét kørende job: dets tråd OG dets eget stop-event. Hvert job har sit eget, så et gammelt jobs stop aldrig kan ryddes | [src](../../../core/services/continuity_runtime.py#L193) |
+| function | `_build` | `()` | — | [src](../../../core/services/continuity_runtime.py#L205) |
+| function | `_loop` | `(job, interval_s, stop)` | — | [src](../../../core/services/continuity_runtime.py#L214) |
+| function | `start_continuity_runtime` | `(*, interval_s=…)` | Start jobbet. False hvis et job allerede kører ELLER et gammelt job stadig er i gang med at stoppe (efter en stop-timeout | [src](../../../core/services/continuity_runtime.py#L220) |
+| function | `stop_continuity_runtime` | `(timeout_s=…)` | Bed jobbet stoppe og vent højst ``timeout_s``. Sand hvis det er konstateret stoppet (eller aldrig kørte). | [src](../../../core/services/continuity_runtime.py#L237) |
 
 ## `core/services/continuity_runtime_status.py`
 _Continuity-v1 inkrement 5: delt statusflade for baggrundsjobbet._

@@ -134,7 +134,11 @@ class ContinuityRuntime:
 
     def tick(self) -> dict[str, Any]:
         """Ét tick, og bagefter ét hjerteslag så Centralen kan se at jobbet lever (uanset udfaldet)."""
-        out = self._tick()
+        try:
+            out = self._tick()
+        except Exception as exc:  # sidste skanse: _loop kalder tick() uden egen håndtering, så et escapet kast ville dræbe tråden
+            logger.warning("continuity-runtime tick slap en fejl ud: %s", exc, exc_info=True)
+            out = {"status": "error", "added": 0, "refreshed": False, "error": type(exc).__name__}
         self._beats += 1
         try:
             self.status.write(
@@ -177,10 +181,11 @@ class ContinuityRuntime:
                 if outcome in ("stale_writer", "superseded_rights"):
                     logger.warning("continuity-runtime: intet udgivet (%s); prøver igen", outcome)
                 refreshed = outcome in ("published", "unchanged")
+            # INDE i den beskyttede blok: en forbigående lagerfejl (StoreBusy under vedligeholdelse) er et fejl-tick, ikke et dødt job.
+            self._seen_ingest_max = self.store.max_ingest_id()
         except Exception as exc:  # et tick må aldrig vælte jobbet; fejlen bliver en status og en logline
             logger.warning("continuity-runtime tick fejlede: %s", exc, exc_info=True)
             return {"status": "error", "added": added, "refreshed": False, "error": type(exc).__name__}
-        self._seen_ingest_max = self.store.max_ingest_id()
         return {"status": "ok", "added": added, "refreshed": refreshed, "error": None}
 
 

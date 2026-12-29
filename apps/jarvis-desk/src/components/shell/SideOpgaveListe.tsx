@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
+import { SideOpgaveDetalje } from '../code/SideOpgaveDetalje'
 import {
   Check, ChevronDown, ChevronRight, Eye, EyeOff, Maximize2, Minimize2, Trash2, X,
 } from 'lucide-react'
 import {
-  setSideTaskSkjult, setSideTaskStatus, type SideTask,
+  setSideTaskSkjult, type SideTask,
 } from '../../lib/sideTasksApi'
 import { useSideTasks } from '../../lib/sideTasksStream'
 import { SIDE_OPGAVE_AABN_EVENT } from '../../lib/sideOpgaveHighlight'
@@ -24,10 +25,8 @@ import '../../styles/side-tasks.css'
  *
  * Krydset i chatten sætter `skjult_i_chat` — opgaven forbliver ÅBEN, den
  * vises blot ikke over samtalen. Her kan man se den igen, vise den frem igen,
- * eller lukke den rigtigt. «Fjern for altid» er den eneste irreversible
- * handling i panelet, og den kræver et ekstra klik: fire klik i et hjørne
- * afskrev fire opgaver 8/10, og ingen af dem kunne fortrydes bagefter
- * (`resolve` nægter at genåbne terminale opgaver).
+ * eller lukke den med bevis for afslutning eller en grund til afvisning.
+ * Begge valg kræver bekræftelse og kan ikke fortrydes.
  *
  * Panelet henter kun mens det er ÅBENT — en poll bag et lukket panel er ren
  * omkostning, og poll-omkostning har kostet os afbrudte streams før.
@@ -74,8 +73,7 @@ export function SideOpgaveListe({ config, onClose, fuld = false, onFuld, refresh
   const [fejl, setFejl] = useState('')
   const [travl, setTravl] = useState('')
   const [lukkedeAabne, setLukkedeAabne] = useState(false)
-  // Hvilken række der venter på bekræftelse på «Fjern for altid».
-  const [bekraeft, setBekraeft] = useState('')
+  const [lukning, setLukning] = useState<{ id: string; valg: 'completed' | 'dismissed' }>()
 
   // 27/10-2026: en klikket `side-xxxx`-reference i markdown lander her som
   // CustomEvent (se lib/sideOpgaveHighlight.ts). Panelet ejer sin egen state,
@@ -126,6 +124,7 @@ export function SideOpgaveListe({ config, onClose, fuld = false, onFuld, refresh
   const lukkede = (opgaver ?? []).filter(
     (t) => t.status === 'completed' || t.status === 'dismissed')
 
+  const valgt = aabne.find(t => t.side_task_id === lukning?.id)
   const raekke = (t: SideTask, lukket: boolean) => (
     <li
       key={t.side_task_id}
@@ -157,34 +156,18 @@ export function SideOpgaveListe({ config, onClose, fuld = false, onFuld, refresh
           <button
             type="button" className="sol-knap" disabled={travl === t.side_task_id}
             title="Markér som færdig" aria-label={`Markér «${t.title}» færdig`}
-            onClick={() => void handling(t, () => setSideTaskStatus(config!, t.side_task_id, 'completed'))}
+            onClick={() => setLukning({ id: t.side_task_id, valg: 'completed' })}
           >
             <Check size={12} />
           </button>
-          {bekraeft === t.side_task_id ? (
-            <>
-              <span className="sol-bekraeft">Fjern for altid?</span>
-              <button
-                type="button" className="sol-knap sol-farlig" disabled={travl === t.side_task_id}
-                onClick={() => {
-                  setBekraeft('')
-                  void handling(t, () => setSideTaskStatus(config!, t.side_task_id, 'dismissed'))
-                }}
-              >
-                Ja
-              </button>
-              <button type="button" className="sol-knap" onClick={() => setBekraeft('')}>Nej</button>
-            </>
-          ) : (
-            <button
-              type="button" className="sol-knap" disabled={travl === t.side_task_id}
-              title="Fjern for altid — kan ikke fortrydes"
-              aria-label={`Fjern «${t.title}» for altid`}
-              onClick={() => setBekraeft(t.side_task_id)}
-            >
-              <Trash2 size={12} />
-            </button>
-          )}
+          <button
+            type="button" className="sol-knap" disabled={travl === t.side_task_id}
+            title="Fjern for altid — kan ikke fortrydes"
+            aria-label={`Fjern «${t.title}» for altid`}
+            onClick={() => setLukning({ id: t.side_task_id, valg: 'dismissed' })}
+          >
+            <Trash2 size={12} />
+          </button>
         </div>
       )}
     </li>
@@ -192,6 +175,9 @@ export function SideOpgaveListe({ config, onClose, fuld = false, onFuld, refresh
 
   return (
     <aside className="jobs-panel" aria-label="Sideopgaver" data-testid="side-opgave-liste">
+      {valgt && lukning && config && <SideOpgaveDetalje key={valgt.side_task_id}
+        opgave={valgt} config={config} kunLukning={lukning.valg}
+        onClose={() => setLukning(undefined)} onAendret={() => void hent()} />}
       <div className="jobs-head">
         <span>Sideopgaver</span>
         {onFuld && (

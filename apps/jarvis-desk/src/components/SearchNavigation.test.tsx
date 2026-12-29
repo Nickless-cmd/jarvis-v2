@@ -7,12 +7,12 @@ import { useDeskHistory } from '../hooks/useDeskHistory'
 import { useMessageDestination } from '../hooks/useMessageDestination'
 import { useVindueretHistorik } from '../lib/vindueretHistorik'
 
-const api = vi.hoisted(() => ({ contract: vi.fn(), sessions: vi.fn(), tasks: vi.fn().mockResolvedValue([]), files: vi.fn() }))
+const api = vi.hoisted(() => ({ finish: vi.fn(), contract: vi.fn(), sessions: vi.fn(), tasks: vi.fn().mockResolvedValue([]), files: vi.fn() }))
 vi.mock('../lib/agentContractApi', async importOriginal => ({
   ...await importOriginal<typeof import('../lib/agentContractApi')>(), getKontraktAgent: api.contract,
 }))
 vi.mock('../lib/sessionSearchApi', () => ({ searchSessions: api.sessions }))
-vi.mock('../lib/sideTasksApi', () => ({ getAlleSideTasks: api.tasks }))
+vi.mock('../lib/sideTasksApi', () => ({ getAlleSideTasks: api.tasks, setSideTaskStatus: api.finish }))
 vi.mock('../lib/artefakter', () => ({ hentArtefakter: api.files, laesKodeMappe: () => ({ root: 'repo' }) }))
 const cfg = { apiBaseUrl: 'http://example.test', authToken: null }
 const messages = Array.from({ length: 60 }, (_, i) => ({ id: 'm' + i }))
@@ -272,6 +272,58 @@ describe('Opgaver i den fælles søgning', () => {
     fireEvent.click(await screen.findByText('Prøv igen'))
     expect(await screen.findByText('Kortlæser')).toBeVisible()
     expect(screen.queryByText(/Privat fejl/)).toBeNull()
+  })
+
+  it('kræver bevis, bevarer det ved fejl og henter opgaven igen efter bekræftelse', async () => {
+    const bevis = 'Testet og udgivet i revision abc123'
+    api.tasks.mockResolvedValueOnce([task]).mockResolvedValueOnce([{ ...task, status: 'completed', bevis }])
+    api.finish.mockRejectedValueOnce(Error('Kunne ikke gemme')).mockResolvedValueOnce(undefined)
+    showTasks(['chat'])
+    fireEvent.click(await screen.findByText('Havnen'))
+    fireEvent.click(screen.getByText('Markér færdig'))
+    const field = screen.getByLabelText('Bevis')
+    const confirm = screen.getByRole('button', { name: 'Bekræft lukning' })
+    fireEvent.change(field, { target: { value: '       ok       ' } })
+    expect(confirm).toBeDisabled()
+    expect(api.finish).not.toHaveBeenCalled()
+    fireEvent.change(field, { target: { value: ' ' + bevis + ' ' } })
+    fireEvent.click(confirm)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Kunne ikke gemme')
+    expect(field).toHaveValue(' ' + bevis + ' ')
+    expect(api.tasks).toHaveBeenCalledOnce()
+    fireEvent.click(confirm)
+    expect(confirm).toBeDisabled()
+    expect(api.finish).toHaveBeenLastCalledWith(cfg, task.side_task_id, 'completed', { bevis })
+    await waitFor(() => expect(api.tasks).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText(/Testet og udgivet/)).toBeVisible()
+    expect(screen.queryByText('Markér færdig')).toBeNull()
+  })
+
+  it('bevarer en bekræftet afslutning i detaljen, når en ældre opgave falder ud af listen', async () => {
+    api.tasks.mockResolvedValueOnce([task]).mockResolvedValueOnce([])
+    api.finish.mockResolvedValueOnce(undefined)
+    showTasks(['chat'])
+    fireEvent.click(await screen.findByText('Havnen'))
+    fireEvent.click(screen.getByText('Markér færdig'))
+    fireEvent.change(screen.getByLabelText('Bevis'), { target: { value: 'Rettet i revision 123' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Bekræft lukning' }))
+    await waitFor(() => expect(api.tasks).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole('region', { name: 'Opgavestatus' })).toHaveTextContent('Rettet i revision 123')
+    fireEvent.click(screen.getByText('Tilbage til opgaver'))
+    expect(screen.getByRole('status')).toHaveTextContent('0 af 0')
+    expect(screen.queryByText('Havnen')).toBeNull()
+    expect(screen.getByRole('combobox')).toHaveFocus()
+  })
+
+  it('lader en pauseret opgave stå åben ved annullering', async () => {
+    api.tasks.mockResolvedValue([{ ...task, status: 'paused' }])
+    showTasks(['chat'])
+    fireEvent.click(await screen.findByText('Havnen'))
+    fireEvent.click(screen.getByText('Markér færdig'))
+    fireEvent.click(screen.getByRole('button', { name: 'Annullér' }))
+    expect(screen.queryByLabelText('Bevis')).toBeNull()
+    expect(screen.getByRole('region', { name: 'Opgavestatus' })).toHaveTextContent('På pause')
+    expect(api.finish).not.toHaveBeenCalled()
   })
 
   it('samler alle uafsluttede statusser, også opgaver efter de første 50', async () => {

@@ -17,9 +17,15 @@ describe('sideTasksApi', () => {
   })
 
   it('sender status som objekt til den rigtige rute', async () => {
-    apiFetch.mockResolvedValue({ status: 'ok', new_status: 'completed' })
+    apiFetch.mockResolvedValue({ status: 'ok', new_status: 'completed', side_task_id: 'side 1' })
     await setSideTaskStatus(cfg, 'side 1', 'completed')
     expect(apiFetch).toHaveBeenCalledWith(cfg, '/cowork/side-tasks/side%201/status', { method: 'POST', body: { status: 'completed' } })
+  })
+
+  it.each([undefined, { status: 'ok' }, { status: 'ok', side_task_id: 'a', new_status: 'paused' },
+    { status: 'ok', side_task_id: 'b', new_status: 'completed' }])('afviser tvetydig lukningskvittering %j', async reply => {
+    apiFetch.mockResolvedValue(reply)
+    await expect(setSideTaskStatus(cfg, 'a', 'completed', { bevis: 'Testet i version 42' })).rejects.toThrow()
   })
 
   it('et 200-svar med status error er en FEJL, ikke en succes', async () => {

@@ -229,3 +229,5 @@
 }
 
 .sod-besked { margin: 0; color: var(--fg-2); font-size: 12.5px; }
+
+.sod-luk-titel { padding-right: 32px; overflow-wrap: anywhere; }

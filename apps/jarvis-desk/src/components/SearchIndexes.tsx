@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { taskStatusLabels as labels } from '../lib/taskStatusLabels'
 import { SideOpgaveDetalje } from './code/SideOpgaveDetalje'
 import { LibrarySources } from './LibrarySources'
-import { ArrowLeft, ChevronRight, FileCode2, Images, ListChecks } from 'lucide-react'
+import { ArrowLeft, Check, ChevronRight, FileCode2, Images, ListChecks } from 'lucide-react'
 import type { ChatSession } from '../lib/apiTypes'
 import type { ApiConfig } from '../lib/api'
 import { hentArtefakter, laesKodeMappe, type Artefakt, type MappeValg } from '../lib/artefakter'
@@ -63,12 +63,14 @@ export function SearchIndexes({ page, config, query, actions, includeTasks, chil
 }) {
   const [tasks, setTasks] = useState<SideTask[]>()
   const [files, setFiles] = useState<Artefakt[]>()
-  const [selected, setSelected] = useState<string>()
+  const [selection, select] = useState<{ id: string; receipt?: SideTask; source?: ApiConfig }>()
+  const selected = selection?.id
   const [error, setError] = useState(false)
   const [folder] = useState(laesKodeMappe)
   const [status, setStatus] = useState('')
-  const [detail, setDetail] = useState(false)
+  const [detail, setDetail] = useState<'view' | 'complete'>()
   const [revision, refresh] = useState(0)
+  const filter = useRef<HTMLSelectElement>(null)
   const back = useRef<HTMLButtonElement>(null)
   const previous = useRef<HTMLButtonElement | null>(null)
 
@@ -93,20 +95,28 @@ export function SearchIndexes({ page, config, query, actions, includeTasks, chil
   useEffect(() => {
     previous.current = null
     if (page === 'sessions') setStatus('')
-    setSelected(undefined)
-    setDetail(false)
+    select(undefined)
+    setDetail(undefined)
   }, [query, page])
   useEffect(() => {
     if (selected) back.current?.focus()
     else if (previous.current) {
-      previous.current.focus({ preventScroll: true })
+      if (previous.current.isConnected) previous.current.focus({ preventScroll: true })
+      else filter.current?.focus()
       previous.current = null
     }
   }, [selected])
 
   const q = query.trim().toLocaleLowerCase()
   const matches = (text: string) => text.toLocaleLowerCase().includes(q)
-  const task = tasks?.find(t => t.side_task_id === selected)
+  // The server drops closed tasks outside its recent history. Keep only the open detail's receipt.
+  const task = tasks?.find(t => t.side_task_id === selected) ??
+    (selection?.source === config ? selection.receipt : undefined)
+  const taskIsClosed = task?.status === 'completed' || task?.status === 'dismissed'
+  useEffect(() => {
+    if (!detail && taskIsClosed) back.current?.focus()
+  }, [detail, taskIsClosed])
+
   const workSession = task?.arbejds_session
   const progress = task && taskProgress(task)
   const statuses = new Set(tasks?.map(t => t.status))
@@ -140,15 +150,15 @@ export function SearchIndexes({ page, config, query, actions, includeTasks, chil
   const preview = mixed ? taskHits?.slice(0, PREVIEW_SIZE) : taskHits
   return <>
     {task && <div className="search-results search-task" onKeyDown={event => {
-      if (!detail && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setSelected(undefined) }
+      if (!detail && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); select(undefined) }
     }}>
-      <button ref={back} type="button" className="index-link" onClick={() => setSelected(undefined)}>
+      <button ref={back} type="button" className="index-link" onClick={() => select(undefined)}>
         <ArrowLeft size={15} /> {mixed ? 'Tilbage til søgeresultater' : 'Tilbage til opgaver'}
       </button>
       <h3>{task.title}</h3>
       <section aria-label="Opgavestatus" className="search-task-progress">
         <strong>{labels[task.status] ?? task.status}</strong>
-        {task.lukket_af && (task.status === 'completed' || task.status === 'dismissed') &&
+        {task.lukket_af && taskIsClosed &&
           <span> · {task.lukket_af}</span>}
         {progress?.text && <p><b>{progress.label}</b> {progress.text}</p>}
       </section>
@@ -156,16 +166,27 @@ export function SearchIndexes({ page, config, query, actions, includeTasks, chil
       {workSession !== task.session_id && <TaskConversation actions={actions} id={workSession} work />}
       {task.agent_id && task.assignment_id && <SearchTaskAgent config={config}
         agent={task.agent_id} assignment={task.assignment_id} run={task.arbejds_run_id} />}
-      <button type="button" className="index-link" onClick={() => setDetail(true)}>Vis opgavedetaljer</button>
+      {!taskIsClosed &&
+        <button type="button" className="index-link" onClick={() => setDetail('complete')}>
+          <Check size={16} aria-hidden="true" /> Markér færdig
+        </button>}
+      <button type="button" className="index-link" onClick={() => setDetail('view')}>Vis opgavedetaljer</button>
       {detail && <SideOpgaveDetalje opgave={task} config={config}
-        onClose={() => setDetail(false)} onAendret={() => refresh(n => n + 1)} />}
+        kunLukning={detail === 'complete' ? 'completed' : undefined}
+        onClose={() => setDetail(undefined)} onAendret={closed => {
+          if (closed) {
+            select(current => current?.id === closed.side_task_id ? { ...current, receipt: closed, source: config } : current)
+            setTasks(rows => rows?.map(row => row.side_task_id === closed.side_task_id ? closed : row))
+          }
+          refresh(n => n + 1)
+        }} />}
       <p>{task.prompt || task.tldr}</p>
     </div>}
     <div className="search-results" hidden={!!task}>
       {children}
       {mixed && q && !!taskHits?.length && <div className="search-gruppe">Opgaver</div>}
       {!mixed && tasks && taskHits && !error && <div className="search-task-filter">
-        <select value={status} aria-label="Opgavestatus" onChange={event => setStatus(event.target.value)}>
+        <select ref={filter} value={status} aria-label="Opgavestatus" onChange={event => setStatus(event.target.value)}>
           <option value="">Alle statusser</option>
           <option value="open">Uafsluttede</option>
           {Object.entries(labels).filter(([id]) => id === status || statuses.has(id as SideTask['status']))
@@ -188,7 +209,7 @@ export function SearchIndexes({ page, config, query, actions, includeTasks, chil
         <div className="search-empty">{library ? 'Ingen match blandt artefakter.' : 'Ingen match.'}</div>}
       {preview?.map(({ task: t, snippet }) => <button key={t.side_task_id} type="button" className="search-hit" onClick={e => {
         previous.current = e.currentTarget
-        setSelected(t.side_task_id)
+        select({ id: t.side_task_id })
       }}>
         <span className="search-task-heading">
           <ListChecks size={14} />

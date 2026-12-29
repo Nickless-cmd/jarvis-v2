@@ -53,11 +53,14 @@ describe('SideOpgaveListe (headerens sideopgave-panel)', () => {
     await waitFor(() => expect(setSideTaskSkjult).toHaveBeenCalledWith(cfg, 'b', false))
   })
 
-  it('«Markér færdig» afslutter uden mellemtrin', async () => {
+  it('«Markér færdig» kræver bevis og bekræftelse', async () => {
     getAlleSideTasks.mockResolvedValue([opg('a', 'Første')])
     render(<SideOpgaveListe config={cfg} onClose={() => {}} />)
     fireEvent.click(await screen.findByLabelText('Markér «Første» færdig'))
-    await waitFor(() => expect(setSideTaskStatus).toHaveBeenCalledWith(cfg, 'a', 'completed'))
+    expect(setSideTaskStatus).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText('Bevis'), { target: { value: 'Afprøvet i version 42' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Bekræft lukning' }))
+    await waitFor(() => expect(setSideTaskStatus).toHaveBeenCalledWith(cfg, 'a', 'completed', { bevis: 'Afprøvet i version 42' }))
   })
 
   it('«Fjern for altid» kræver et ekstra klik før noget afskrives', async () => {
@@ -68,18 +71,19 @@ describe('SideOpgaveListe (headerens sideopgave-panel)', () => {
     render(<SideOpgaveListe config={cfg} onClose={() => {}} />)
     fireEvent.click(await screen.findByLabelText('Fjern «Første» for altid'))
     expect(setSideTaskStatus).not.toHaveBeenCalled()
-    expect(screen.getByText('Fjern for altid?')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Ja' }))
-    await waitFor(() => expect(setSideTaskStatus).toHaveBeenCalledWith(cfg, 'a', 'dismissed'))
+    expect(screen.getByRole('button', { name: 'Afvis' })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Grund'), { target: { value: 'Dublet af B' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Afvis' }))
+    await waitFor(() => expect(setSideTaskStatus).toHaveBeenCalledWith(cfg, 'a', 'dismissed', { reason: 'Dublet af B' }))
   })
 
-  it('«Nej» afbryder uden at afskrive', async () => {
+  it('«Annullér» afbryder uden at afskrive', async () => {
     getAlleSideTasks.mockResolvedValue([opg('a', 'Første')])
     render(<SideOpgaveListe config={cfg} onClose={() => {}} />)
     fireEvent.click(await screen.findByLabelText('Fjern «Første» for altid'))
-    fireEvent.click(screen.getByRole('button', { name: 'Nej' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Annullér' }))
     expect(setSideTaskStatus).not.toHaveBeenCalled()
-    expect(screen.queryByText('Fjern for altid?')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Grund')).not.toBeInTheDocument()
   })
 
   it('lukkede opgaver er foldet væk som standard — de er spor, ikke opgaver', async () => {

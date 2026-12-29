@@ -110,13 +110,17 @@ export async function setSideTaskStatus(
   if (opts.run_id) body.run_id = opts.run_id
   if (opts.bevis) body.bevis = opts.bevis
   if (opts.reason) body.reason = opts.reason
-  const r = await apiFetch<{ status?: string; error?: string }>(
+  const r = await apiFetch<{ status?: string; error?: string; side_task_id?: string; new_status?: string }>(
     config, `/cowork/side-tasks/${encodeURIComponent(id)}/status`,
     { method: 'POST', body },
   )
   // Serveren svarer 200 med {status:'error'} for en ukendt eller allerede
   // afsluttet opgave. Det er en fejl for brugeren, ikke en succes.
   if (r?.status === 'error') throw new Error(r.error || 'Kunne ikke opdatere sideopgaven')
+  if ((status === 'completed' || status === 'dismissed') &&
+      (r?.status !== 'ok' || r.side_task_id !== id || r.new_status !== status)) {
+    throw new Error('Lukningen kunne ikke bekræftes. Kontrollér opgavens status.')
+  }
 }
 
 /**

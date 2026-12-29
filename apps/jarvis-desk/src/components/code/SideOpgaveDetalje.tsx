@@ -71,7 +71,7 @@ function naar(iso?: string): string {
 }
 
 export function SideOpgaveDetalje({
-  opgave: startOpgave, config, onClose, onTildel, onAendret,
+  opgave: startOpgave, config, onClose, onTildel, onAendret, kunLukning,
 }: {
   opgave: SideTask
   config?: ApiConfig
@@ -79,7 +79,9 @@ export function SideOpgaveDetalje({
   /** Givet = vis «Tildel en agent». Åbner tildelings-boksen for denne opgave. */
   onTildel?: (t: SideTask) => void
   /** Kaldt efter en ændring, så panelet kan hente listen igen. */
-  onAendret?: () => void
+  onAendret?: (lukket?: SideTask) => void
+  /** Direkte fra opgavelisten. Samme krav og bekræftelse som i detaljevisningen. */
+  kunLukning?: 'completed' | 'dismissed'
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const [opgave, setOpgave] = useState<SideTask>(startOpgave)
@@ -107,7 +109,7 @@ export function SideOpgaveDetalje({
 
   // Luknings-felterne. Begge kræves af serveren, og de står her fordi en
   // lukning uden sin grund er præcis den tavse sletning der blev fjernet 8/10.
-  const [lukkeTilstand, setLukkeTilstand] = useState<'completed' | 'dismissed' | null>(null)
+  const [lukkeTilstand, setLukkeTilstand] = useState<'completed' | 'dismissed' | null>(kunLukning ?? null)
   const [lukkeTekst, setLukkeTekst] = useState('')
 
   useEffect(() => {
@@ -115,8 +117,9 @@ export function SideOpgaveDetalje({
     const dialog = ref.current
     if (dialog?.showModal) dialog.showModal()
     else dialog?.setAttribute('open', '')
+    if (kunLukning) dialog?.querySelector('textarea')?.focus()
     return () => { dialog?.close?.(); previous?.focus() }
-  }, [])
+  }, [kunLukning])
 
   const hentKommentarer = useCallback(async () => {
     if (!config) return
@@ -131,7 +134,7 @@ export function SideOpgaveDetalje({
     }
   }, [config, opgave.side_task_id])
 
-  useEffect(() => { void hentKommentarer() }, [hentKommentarer])
+  useEffect(() => { if (!kunLukning) void hentKommentarer() }, [hentKommentarer, kunLukning])
 
   const aabnRedigering = () => {
     setTitel(opgave.title)
@@ -206,8 +209,11 @@ export function SideOpgaveDetalje({
     }
   }
 
+  const lukket = opgave.status === 'completed' || opgave.status === 'dismissed'
+  const kanLukke = !lukket && !travl && !!config &&
+    Array.from(lukkeTekst.trim()).length >= (lukkeTilstand === 'completed' ? 10 : 1)
   const luk = async () => {
-    if (!config || !lukkeTilstand || !lukkeTekst.trim()) return
+    if (!config || !lukkeTilstand || !kanLukke) return
     setTravl('luk')
     setFejl('')
     try {
@@ -215,15 +221,17 @@ export function SideOpgaveDetalje({
         config, opgave.side_task_id, lukkeTilstand,
         lukkeTilstand === 'completed' ? { bevis: lukkeTekst.trim() } : { reason: lukkeTekst.trim() },
       )
-      setOpgave(o => ({
-        ...o, status: lukkeTilstand, state_reason: undefined,
+      const resultat = {
+        ...opgave, status: lukkeTilstand, state_reason: undefined, lukket_af: 'desk',
         bevis: lukkeTilstand === 'completed' ? lukkeTekst.trim().slice(0, 1000) : undefined,
         dismiss_reason: lukkeTilstand === 'dismissed' ? lukkeTekst.trim().slice(0, 500) : undefined,
-      }))
+      }
+      setOpgave(resultat)
       setLukkeTilstand(null)
       setLukkeTekst('')
       setBesked(lukkeTilstand === 'completed' ? 'Opgaven er lukket som færdig' : 'Opgaven er afvist')
-      onAendret?.()
+      onAendret?.(resultat)
+      if (kunLukning) onClose()
     } catch (reason) {
       setFejl(reason instanceof Error ? reason.message : 'Kunne ikke lukke opgaven')
     } finally {
@@ -232,7 +240,41 @@ export function SideOpgaveDetalje({
   }
 
   const status = STATUS_TEKST[opgave.status] ?? opgave.status
-  const lukket = opgave.status === 'completed' || opgave.status === 'dismissed'
+  const formular = lukkeTilstand && !lukket && (
+    <div className="sod-felt sod-lukke">
+      <span>{lukkeTilstand === 'completed' ? 'Bevis' : 'Grund'}</span>
+      <p className="sod-laes">
+        {lukkeTilstand === 'completed'
+          ? 'Hvad blev gjort, og hvor kan det efterprøves? Skriv mindst 10 tegn. Lukningen kan ikke fortrydes.'
+          : 'Hvorfor skal opgaven ikke løses? Afvisningen kan ikke fortrydes.'}
+      </p>
+      <textarea
+        className="sod-tekst" rows={3}
+        aria-label={lukkeTilstand === 'completed' ? 'Bevis' : 'Grund'}
+        maxLength={lukkeTilstand === 'completed' ? 1000 : 500}
+        disabled={travl === 'luk'}
+        value={lukkeTekst}
+        onChange={(e) => setLukkeTekst(e.target.value)}
+        autoFocus
+      />
+      <div className="sod-knapper">
+        <button
+          type="button" className="sod-knap"
+          onClick={kunLukning ? onClose : () => { setLukkeTilstand(null); setLukkeTekst('') }}
+          disabled={travl === 'luk'}
+        >
+          Annullér
+        </button>
+        <button
+          type="button" className="sod-knap sod-primaer"
+          onClick={() => void luk()}
+          disabled={!kanLukke}
+        >
+          {travl === 'luk' ? 'Lukker…' : lukkeTilstand === 'completed' ? 'Bekræft lukning' : 'Afvis'}
+        </button>
+      </div>
+    </div>
+  )
 
   return (
     <dialog
@@ -240,15 +282,21 @@ export function SideOpgaveDetalje({
       className="sod"
       aria-label={`Sideopgave: ${opgave.title}`}
       data-testid="side-opgave-detalje"
-      onCancel={(event) => { event.preventDefault(); onClose() }}
-      onClick={(event) => { if (event.target === event.currentTarget) onClose() }}
+      onCancel={(event) => { event.preventDefault(); if (travl !== 'luk') onClose() }}
+      onClick={(event) => { if (travl !== 'luk' && event.target === event.currentTarget) onClose() }}
     >
       <div className="sod-indi">
-        <button type="button" className="sod-luk" aria-label="Luk" onClick={onClose}>
+        <button type="button" className="sod-luk" disabled={travl === 'luk'} aria-label="Luk" onClick={onClose}>
           <X size={18} />
         </button>
 
-        {redigerer ? (
+        {kunLukning ? (
+          <>
+            <h2 className="sod-overskrift sod-luk-titel">{opgave.title}</h2>
+            {fejl && <p className="sod-fejl" role="alert">{fejl}</p>}
+            {formular}
+          </>
+        ) : redigerer ? (
           <>
             <h2 className="sod-overskrift">Redigér opgave</h2>
             <label className="sod-label">
@@ -465,40 +513,7 @@ export function SideOpgaveDetalje({
               </div>
             )}
 
-            {/* Luknings-formularen — bevis eller grund, aldrig en tavs sletning. */}
-            {lukkeTilstand && (
-              <div className="sod-felt sod-lukke">
-                <span>{lukkeTilstand === 'completed' ? 'Bevis' : 'Grund'}</span>
-                <p className="sod-laes">
-                  {lukkeTilstand === 'completed'
-                    ? 'Hvad blev faktisk gjort? Serveren afviser en lukning uden det.'
-                    : 'Hvorfor skal opgaven ikke løses? Lukningen er terminal og kan ikke fortrydes.'}
-                </p>
-                <textarea
-                  className="sod-tekst" rows={3}
-                  aria-label={lukkeTilstand === 'completed' ? 'Bevis' : 'Grund'}
-                  value={lukkeTekst}
-                  onChange={(e) => setLukkeTekst(e.target.value)}
-                  autoFocus
-                />
-                <div className="sod-knapper">
-                  <button
-                    type="button" className="sod-knap"
-                    onClick={() => { setLukkeTilstand(null); setLukkeTekst('') }}
-                    disabled={travl === 'luk'}
-                  >
-                    Annullér
-                  </button>
-                  <button
-                    type="button" className="sod-knap sod-primaer"
-                    onClick={() => void luk()}
-                    disabled={travl === 'luk' || !lukkeTekst.trim()}
-                  >
-                    {travl === 'luk' ? 'Lukker…' : lukkeTilstand === 'completed' ? 'Bekræft lukning' : 'Afvis'}
-                  </button>
-                </div>
-              </div>
-            )}
+            {formular}
 
             <div className="sod-knapper">
               <button type="button" className="sod-knap" onClick={aabnRedigering} disabled={lukket}>

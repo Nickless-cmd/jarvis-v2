@@ -63,6 +63,7 @@ class ContinuityRuntime:
         self.probe_every_s = probe_every_s
         self._last_probe: datetime | None = None
         self._enrolled: set[str] = set()
+        self._seen_ingest_max = 0  # lagerets højeste indtagelses-id ved sidste tick (en nedgang = en gendannelse)
         self.heartbeat_plan = heartbeat_plan
 
     def _apply_heartbeat_plan(self) -> bool:
@@ -80,6 +81,20 @@ class ContinuityRuntime:
         else:
             self.projector.expected_intervals["heartbeat"] = expected
         return expected != before
+
+    def _detect_restore(self) -> None:
+        """Lageret er gået BAGLÆNS siden sidste tick (højeste indtagelses-id er faldet): et ældre snapshot er gendannet, eller de nyeste
+        rækker er slettet. Så er markøren i hukommelsen forkert (den står efter hændelser lageret har mistet), tilmeldingerne kan være
+        væk, og projektionen er blanket. Markøren genfindes i lagerets egen position, tilmeldingerne skrives igen (stabile nøgler:
+        findes de, er det en dublet), og en ny refresh er forfalden. En sletning er harmløs her: tombstones spærrer genindtagelsen."""
+        current = self.store.max_ingest_id()
+        if current < self._seen_ingest_max:
+            logger.warning("continuity-runtime: lageret er gået baglæns (%s -> %s); markør og tilmeldinger genfindes",
+                           self._seen_ingest_max, current)
+            self._cursor = None
+            self._enrolled.clear()
+            self.projector.needs_refresh = True
+        self._seen_ingest_max = current
 
     def _enroll(self) -> int:
         """Skriv ét tilmeldingsfaktum pr. kilde der forventes målt. Det er baselinen for en kilde der aldrig leverer en måling:
@@ -136,6 +151,7 @@ class ContinuityRuntime:
             return {"status": "disabled", "added": 0, "refreshed": False, "error": None}
         added = 0
         try:
+            self._detect_restore()
             for _ in range(MAX_BATCHES):
                 added += self.ingestor.catch_up(self.bus, limit=self._batch, since=self._cursor)
                 self._cursor = self.ingestor.last_bus_id
@@ -164,6 +180,7 @@ class ContinuityRuntime:
         except Exception as exc:  # et tick må aldrig vælte jobbet; fejlen bliver en status og en logline
             logger.warning("continuity-runtime tick fejlede: %s", exc, exc_info=True)
             return {"status": "error", "added": added, "refreshed": False, "error": type(exc).__name__}
+        self._seen_ingest_max = self.store.max_ingest_id()
         return {"status": "ok", "added": added, "refreshed": refreshed, "error": None}
 
 

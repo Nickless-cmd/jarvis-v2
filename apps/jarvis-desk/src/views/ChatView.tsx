@@ -48,6 +48,7 @@ import { useVoiceConversation } from '../hooks/useVoiceConversation'
 import { VoiceConversation } from '../components/chat/VoiceConversation'
 import { usePermission } from '../hooks/usePermission'
 import { useOnline } from '../hooks/useOnline'
+import { usePassiveFollow } from '../hooks/usePassiveFollow'
 import { useSteerTarget } from '../hooks/useSteerTarget'
 import { useBackgroundRun } from '../hooks/useBackgroundRun'
 import { useSendeKoe } from '../hooks/useSendeKoe'
@@ -64,7 +65,7 @@ import '../styles/transcript-ydelse.css'
 import { useRaekkeFn, useSenesteFn } from '../lib/stabileHandlinger'
 import { StickyPrompt } from '../components/transcript/StickyPrompt'
 import { readModelPrefs, readThinkingMode } from '../lib/composerPrefs'
-import { getContextInfo, getContextUsage, followRun, compactNow, warmSession, steerRun, cancelRun, cancelActiveRun } from '../lib/api'
+import { getContextInfo, getContextUsage, compactNow, warmSession, steerRun, cancelRun, cancelActiveRun } from '../lib/api'
 import { markInteraction } from '../lib/presenceSignal'
 import { PresenceDot } from '../components/shell/PresenceDot'
 import { DESK_CHROME } from '../lib/deskChrome'
@@ -103,14 +104,6 @@ import { fletGodkendelser, synligeRaekker } from '../lib/godkendelseIFolden'
 const CHAT_VINDUE_BASIS = 40
 const CHAT_VINDUE_TRIN = 30
 
-
-/** Genstarter af follow-strømmen UDEN fremgang før vi giver op (14/11-2026).
- *  `followRun` har sit eget loft på 7 forsøg pr. forbindelse, men hver ny
- *  `followRun` starter det forfra — så uden dette loft kunne et run der aldrig
- *  blev terminalt holde klienten i en uendelig løkke. Fem genstarter à ~30 s er
- *  rigeligt til at ride et netværksudfald af; derefter lader vi pollet afgøre
- *  sagen i stedet for at hamre serveren. */
-const MAX_FOLLOW_GENSTART = 5
 
 const mayPollRuns = (fuldFart: boolean) => maaPolle('chat-aktive-runs', 1500, {
   fuldFart, loftSynligMs: AKTIVE_RUNS_LOFT_SYNLIG_MS,
@@ -169,17 +162,6 @@ export function ChatView({
   // at "dumpe" det ind når det er færdigt). Egen reducer fodret af /follow-SSE'en.
   const [followState, followDispatch] = useRammeReducer(streamReducer, initialStreamState)
   const { steerRunId, followAskId, beginFollow } = useSteerTarget(sessionId, bgActive, bgRunId, observedRunId, followState.activeRunId)
-  const followCtrlRef = useRef<ReturnType<typeof followRun> | null>(null)
-  const [followRetry, setFollowRetry] = useState(0)
-  // Loftet der manglede (14/11-2026). `followRetry` blev hævet på HVER fejl, og
-  // hver ny `followRun` starter sit eget `attempt`-loft på nul — så
-  // `MAX_GENOPTAG` inde i `followRun` kunne aldrig bide. Et run der aldrig blev
-  // terminalt holdt dermed klienten i en uendelig genåbnings-løkke; målt i
-  // journalen som attach/detach flere gange i sekundet på et KONSTANT
-  // `from_idx`. Tælleren nulstilles af ÆGTE fremgang — en modtaget ramme der
-  // ikke er ping — så et langt, sundt run stadig må genoptage mange gange.
-  const followForsoegRef = useRef(0)
-  const followScopeRef = useRef<typeof beginFollow | null>(null)
 
   // Debounced refresh (Bjørn 2026-06-29): vi havde FIRE stablede sessions.refresh()-
   // timere (700/2200ms efter eget done + 600/2000ms efter et fulgt run sluttede).
@@ -292,78 +274,14 @@ export function ChatView({
     return undefined
   }, [stream.status])
 
-  // Follow-stream GENAKTIVERET (2026-06-19): den server-autoritative /live-
-  // endpoint (server_authoritative_runs flag) er præcis translate-i-ENDPOINT-
-  // redesignet kommentaren ventede på — frames læses fra run_event_log (translate
-  // sker i den detached run-sti, IKKE i follow-endpointet), så den gamle
-  // run-livscyklus-bug + abort-støj er væk. bgActive-guarden (stream.status !==
-  // 'working') sikrer vi ALDRIG følger vores eget aktive send → ingen dobbelt-
-  // render. followRun håndterer 204 (intet aktivt run) + abort rent.
-  const FOLLOW_ENABLED = true
-  useEffect(() => {
-    if (!FOLLOW_ENABLED || !bgActive || !sessionId || !settings) return
-    if (followCtrlRef.current) return // følger allerede
-    // Nyt run i sessionen = frisk chance. Samme run = tælleren fortsætter, så
-    // en række der aldrig bliver terminal ikke kan holdes i live af os selv.
-    if (followScopeRef.current !== beginFollow) {
-      followScopeRef.current = beginFollow
-      followForsoegRef.current = 0
-    }
-    const cfg = { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }
-    let alive = true
-    let stopped = false
-    const observeSteer = beginFollow()
-    let retryTimer: ReturnType<typeof setTimeout> | null = null
-    // Abonnementet er bundet til bgRunId: et andet id end det followState
-    // sidst viste er en NY tur og må ikke arve forrige turs blokke/lås.
-    if (bgRunId) followDispatch({ type: 'system_event', kind: 'follow_start', payload: { run_id: bgRunId } } as never)
-    followCtrlRef.current = followRun(
-      cfg, sessionId,
-      (ev) => {
-        if (!alive) return
-        if (!observeSteer(ev, followCtrlRef.current?.getRunId?.())) return
-        if (ev.type === 'message_stop') stopped = true
-        // Ægte fremgang: nulstil genstarts-loftet. Pings tæller ikke — de er
-        // keepalive og beviser ikke at runnet rører sig.
-        if (ev.type !== 'ping' && ev.type !== 'message_start') followForsoegRef.current = 0
-        followDispatch(ev)
-      },
-      (reason) => {
-        if (!alive) return
-        observeSteer(null)
-        followCtrlRef.current = null
-        // Et fulgt (cross-device/autonomt) run er afsluttet → hent den
-        // persisterede + rensede besked ind i den ÅBNE transcript. Uden dette
-        // står visningen tom indtil bruger skifter session (sessions.refresh i
-        // pollet kan misse det sidste run hvis bgActive lige er droppet). Én
-        // debounced refresh (var 2 stablede timere) dækker persist-latency.
-        if (reason === 'terminal' || reason === 'reconcile' || reason === 'idle') {
-          debouncedRefresh(2000)
-        }
-        // En tabt passiv SSE må ikke stå stille resten af runnet. Et normalt
-        // message_stop afventer næste run-id; et netværksbrud prøver igen —
-        // men kun indtil loftet. Uden det blev hver fejl til en ny `followRun`
-        // med et nulstillet `attempt`, altså en løkke uden ende.
-        if (reason === 'error' && !stopped) {
-          if (followForsoegRef.current >= MAX_FOLLOW_GENSTART) {
-            // Vi kommer ingen vegne. Stop med at hamre; hent det persisterede
-            // indhold, så visningen ikke står tom, og lad pollet afgøre sagen.
-            debouncedRefresh(2000)
-            return
-          }
-          followForsoegRef.current += 1
-          retryTimer = setTimeout(() => setFollowRetry((n) => n + 1), 1000)
-        }
-      },
-      bgRunId,
-    )
-    return () => {
-      alive = false
-      if (retryTimer) clearTimeout(retryTimer)
-      followCtrlRef.current?.abort()
-      followCtrlRef.current = null
-    }
-  }, [bgActive, bgRunId, followRetry, sessionId, settings, beginFollow])
+  usePassiveFollow(settings, sessionId, bgActive, bgRunId, beginFollow,
+    followDispatch,
+    (reason, exhausted) => {
+      if (exhausted || reason === 'terminal' || reason === 'idle' || reason === 'reconcile') {
+        debouncedRefresh(2000)
+      }
+    },
+  )
 
   // Én scroll-koordinator (spec'ens punkt 1a, 29/9-2026). Før skrev fire steder i
   // dette view til `scrollTop`, hver med sin egen opfattelse af hvem der bestemte:

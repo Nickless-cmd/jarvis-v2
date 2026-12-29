@@ -60,9 +60,10 @@ import { erKodeSamtale } from '../lib/sessionGroups'
 import { erDesk } from '../lib/vaert'
 import { onHighlight } from '../lib/fileTreeHighlight'
 import { useRefPanelLytting } from '../lib/refAabn'
-import { getWorkspaceTrust, setWorkspaceTrust, getContextInfo, getContextUsage, compactNow, followRun, warmSession, steerRun, cancelRun, cancelActiveRun } from '../lib/api'
+import { getWorkspaceTrust, setWorkspaceTrust, getContextInfo, getContextUsage, compactNow, warmSession, steerRun, cancelRun, cancelActiveRun } from '../lib/api'
 import { streamReducer, initialStreamState, liveBlokke } from '../lib/streamReducer'
 import { useOnline } from '../hooks/useOnline'
+import { usePassiveFollow } from '../hooks/usePassiveFollow'
 import { useSteerTarget } from '../hooks/useSteerTarget'
 import { useBackgroundRun } from '../hooks/useBackgroundRun'
 import { useSendeKoe } from '../hooks/useSendeKoe'
@@ -103,14 +104,6 @@ async function pickFolder(): Promise<string | null> {
   if (!bridge?.pickFolder) return null
   return bridge.pickFolder()
 }
-
-/** Genstarter af follow-strømmen UDEN fremgang før vi giver op (16/11-2026).
- *  Samme loft som ChatView: `followRun` har sit eget loft på 7 forsøg pr.
- *  forbindelse, men hver ny `followRun` starter det forfra — så uden dette loft
- *  kunne et run der aldrig blev terminalt holde klienten i en uendelig løkke.
- *  Code mode havde slet ikke mekanismen: et enkelt netværksbrud midt i et run
- *  efterlod den passive klient død resten af runnet. */
-const MAX_FOLLOW_GENSTART = 5
 
 const mayPollRuns = (fuldFart: boolean) => maaPolle('kode-aktive-runs', 1500, {
   fuldFart, loftSynligMs: AKTIVE_RUNS_LOFT_SYNLIG_MS,
@@ -200,13 +193,6 @@ export function CodeView({
   )
   const [followState, followDispatch] = useRammeReducer(streamReducer, initialStreamState)
   const { steerRunId, followAskId, beginFollow } = useSteerTarget(sessionId, bgActive, bgRunId, observedRunId, followState.activeRunId)
-  const followCtrlRef = useRef<ReturnType<typeof followRun> | null>(null)
-  // Genstarter af follow-strømmen (16/11-2026, portet fra ChatView): tælleren
-  // hæves kun ved et ægte netværksbrud og nulstilles af ÆGTE fremgang, så et
-  // langt, sundt run stadig må genoptage mange gange.
-  const [followRetry, setFollowRetry] = useState(0)
-  const followForsoegRef = useRef(0)
-  const followScopeRef = useRef<typeof beginFollow | null>(null)
 
   // Hjælper: indlæs gemte session-stats fra localStorage.
   function _loadStats(sid: string | null): { tokens: number; toolCalls: number } {
@@ -555,7 +541,7 @@ export function CodeView({
   // siden af. Mekanik: poll active-runs (6s-latch så korte runs ikke forsvinder
   // mellem to polls) → bgActive; følg /live → followState (token-stream); hent den
   // persisterede besked ind via sessions.refresh under+efter runnet.
-  // (bgActive/followState/followCtrlRef deklareres tidligere — miljø-feltet
+  // (bgActive/followState deklareres tidligere — miljø-feltet
   // bruger dem allerede.)
   // Egen sekund-tæller til liveness-linjen: stream.elapsedMs er 0 ved et cross-
   // device run (vi streamer ikke selv), så den ville stå på 00:00. Tæl fra da
@@ -569,69 +555,20 @@ export function CodeView({
     const t = setInterval(() => setBgElapsedMs(Date.now() - bgStartRef.current), 1000)
     return () => clearInterval(t)
   }, [bgActive])
-  useEffect(() => {
-    if (!bgActive || !sessionId || !settings) return
-    if (followCtrlRef.current) return // følger allerede
-    // Nyt run i sessionen = frisk chance. Samme run = tælleren fortsætter, så
-    // en række der aldrig bliver terminal ikke kan holdes i live af os selv.
-    if (followScopeRef.current !== beginFollow) {
-      followScopeRef.current = beginFollow
-      followForsoegRef.current = 0
-    }
-    const cfg = { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }
-    let alive = true
-    let stopped = false
-    const observeSteer = beginFollow()
-    let retryTimer: ReturnType<typeof setTimeout> | null = null
-    // Abonnementet er bundet til bgRunId: et andet id end det followState
-    // sidst viste er en NY tur og må ikke arve forrige turs blokke/lås.
-    // Uden dette læste reduceren det nye run-id som en RUNDE i samme tur, og
-    // ny tekst blev lagt oven i den forrige besked (Bjørn 16/11-2026).
-    if (bgRunId) followDispatch({ type: 'system_event', kind: 'follow_start', payload: { run_id: bgRunId } } as never)
-    followCtrlRef.current = followRun(
-      cfg, sessionId,
-      (ev) => {
-        if (!alive) return
-        if (!observeSteer(ev, followCtrlRef.current?.getRunId?.())) return
-        if (ev.type === 'message_stop') stopped = true
-        // Ægte fremgang: nulstil genstarts-loftet. Pings tæller ikke — de er
-        // keepalive og beviser ikke at runnet rører sig.
-        if (ev.type !== 'ping' && ev.type !== 'message_start') followForsoegRef.current = 0
-        // Akkumulér tool_use på EVENT-niveau (uafhængigt af blocks-reset pr. tur)
-        // så miljø-feltet fanger ALLE tool-kald i et agentisk mobil-run.
-        if (ev && ev.type === 'content_block_start') {
-          const cb = (ev as { content_block?: { type?: string; name?: string; input?: Record<string, unknown> } }).content_block
-          if (cb && cb.type === 'tool_use') {
-            setBgTools((prev) => [...prev, { name: cb.name || '', input: cb.input || {} }].slice(-50))
-          }
-        }
-        followDispatch(ev)
-      },
-      (reason) => {
-        if (!alive) return
-        observeSteer(null)
-        followCtrlRef.current = null
-        setTimeout(() => { void sessions.refresh() }, 600)
-        setTimeout(() => { void sessions.refresh() }, 2000)
-        // En tabt passiv SSE må ikke stå stille resten af runnet. Et normalt
-        // message_stop afventer næste run-id; et netværksbrud prøver igen —
-        // men kun indtil loftet, ellers blev hver fejl til en ny `followRun`
-        // med et nulstillet `attempt`, altså en løkke uden ende.
-        if (reason === 'error' && !stopped) {
-          if (followForsoegRef.current >= MAX_FOLLOW_GENSTART) return
-          followForsoegRef.current += 1
-          retryTimer = setTimeout(() => setFollowRetry((n) => n + 1), 1000)
-        }
-      },
-      bgRunId,
-    )
-    return () => {
-      alive = false
-      if (retryTimer) clearTimeout(retryTimer)
-      followCtrlRef.current?.abort()
-      followCtrlRef.current = null
-    }
-  }, [bgActive, bgRunId, followRetry, sessionId, settings, beginFollow])
+  usePassiveFollow(settings, sessionId, bgActive, bgRunId, beginFollow,
+    ev => {
+      // Miljøfeltet viser også kald fra tidligere runder i den fulgte tur.
+      if (ev.type === 'content_block_start' && ev.content_block.type === 'tool_use') {
+        const { name, input } = ev.content_block
+        setBgTools(prev => [...prev, { name: name || '', input: input || {} }].slice(-50))
+      }
+      followDispatch(ev)
+    },
+    () => {
+      setTimeout(() => { void sessions.refresh() }, 600)
+      setTimeout(() => { void sessions.refresh() }, 2000)
+    },
+  )
 
   // Retain the live row while its unchanged pacer catches up after stream stop.
   const [pacedRunId, setPacedRunId] = useState<string | null>(null)

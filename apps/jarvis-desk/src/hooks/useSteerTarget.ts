@@ -11,7 +11,7 @@ export function useSteerTarget(session: string | null | undefined, bgActive: boo
   polled: string | null, localOrPolled: string | null, followed: string | null) {
   const scope = useMemo(() => ({ session, bgActive, polled }), [session, bgActive, polled])
   const [observed, set] = useState<{ scope: typeof scope; run: string | null; askId?: string }>()
-  const beginFollow = useCallback(() => {
+  const beginFollow = useCallback((resuming = false) => {
     // A passive reducer can retain old blocks through reconnects. Only a
     // question seen on this bound subscription may open the answer form.
     let boundRun = scope.polled
@@ -28,6 +28,14 @@ export function useSteerTarget(session: string | null | undefined, bgActive: boo
         askId = undefined
         set({ scope, run: null })
         return !conflicting
+      }
+      // A resumed stream can start mid-block with no new message_start.
+      // Only a matching subscription can restore steering. Questions still
+      // need their own tool block on this connection.
+      if (resuming && !conflicting && validId(boundRun) && header === boundRun &&
+          (ev.type === 'content_block_delta' || ev.type === 'content_block_start')) {
+        resuming = false
+        set({ scope, run: boundRun, askId })
       }
       if (!conflicting && validId(boundRun) && ev.type === 'content_block_start') {
         const block = ev.content_block

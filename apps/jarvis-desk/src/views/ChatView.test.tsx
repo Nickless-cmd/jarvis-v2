@@ -537,9 +537,10 @@ describe('ChatView integration', () => {
     let onDone: Parameters<typeof api.followRun>[3] | undefined
     vi.mocked(api.getActiveRunSessions).mockResolvedValue([{ session_id: 's1', run_id: 'run-1', status: 'working' }])
     vi.mocked(api.followRun).mockClear()
+    let offset = 0
     vi.mocked(api.followRun).mockImplementation((_cfg, _sid, _onEvent, done) => {
       onDone = done
-      return { abort: vi.fn(), getOffset: () => 0, getRunId: () => 'run-1' }
+      return { abort: vi.fn(), getOffset: () => offset, getRunId: () => 'run-1' }
     })
     try {
       render(
@@ -550,8 +551,17 @@ describe('ChatView integration', () => {
         </SessionProvider></SettingsProvider>,
       )
       await waitFor(() => expect(api.followRun).toHaveBeenCalledTimes(1))
-      act(() => onDone?.('error'))
+      act(() => {
+        const send: Parameters<typeof api.followRun>[2] = ev => {
+          offset++
+          vi.mocked(api.followRun).mock.calls[0]![2](ev)
+        }
+        send({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
+        send({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Hej' } })
+        onDone?.('error')
+      })
       await waitFor(() => expect(api.followRun).toHaveBeenCalledTimes(2), { timeout: 4000 })
+      expect(vi.mocked(api.followRun).mock.calls[1]?.[5]).toEqual({ fromIndex: 2 })
     } finally {
       vi.mocked(api.getActiveRunSessions).mockResolvedValue([])
       vi.mocked(api.followRun).mockImplementation(() => ({ abort: vi.fn(), getOffset: () => 0, getRunId: () => null }))

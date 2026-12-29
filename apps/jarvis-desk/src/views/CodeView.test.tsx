@@ -654,6 +654,14 @@ describe('CodeView — cross-device: to runs på samme session', () => {
   })
 
   it('reconnect midt i SAMME run genstarter ikke turen (samme run-id = no-op)', async () => {
+    vi.mocked(api.followRun).mockImplementationOnce((_cfg, _sid, onEvent, onDone, runId) => {
+      let offset = 0
+      kald.push({
+        onEvent: ev => { offset++; onEvent(ev as Parameters<typeof onEvent>[0]) },
+        onDone: onDone as FollowKald['onDone'], runId,
+      })
+      return { abort: vi.fn(), getOffset: () => offset, getRunId: () => runId || null }
+    })
     vi.mocked(api.getActiveRunSessions).mockResolvedValue([{ session_id: 's1', run_id: 'run-A', status: 'working' }])
     wrap(<CodeView sessionId="s1" userName="B" role="owner" />)
     await waitFor(() => expect(kald.length).toBe(1), { timeout: 3000 })
@@ -667,7 +675,8 @@ describe('CodeView — cross-device: to runs på samme session', () => {
     vi.mocked(api.getActiveRunSessions).mockResolvedValue([{ session_id: 's1', run_id: 'run-A', status: 'working' }])
     await act(() => new Promise<void>((r) => setTimeout(r, 1500)))
 
-    if (kald.length > 1) expect(kaldet(1).runId).toBe('run-A')
+    expect(kaldet(1).runId).toBe('run-A')
+    expect(vi.mocked(api.followRun).mock.lastCall?.[5]).toEqual({ fromIndex: 3 })
     expect(document.body.textContent).toContain('Svar fra tur A.')
   })
 

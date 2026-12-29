@@ -392,6 +392,13 @@ def create_app() -> FastAPI:
             except Exception as _exc:
                 logger.warning("cluster_family_scheduler failed at boot: %s", _exc)
             start_notification_bridge()
+            try:
+                # Continuity-v1: indtager bussen i continuity.db. Skriver kun dér; handoff, lokalt svar og
+                # notifikationer er egne kontakter (FRA), og kontakten `ingest` kan slukke indtagelsen.
+                from core.services.continuity_runtime import start_continuity_runtime
+                start_continuity_runtime()
+            except Exception:
+                logger.warning("continuity-runtime kunne ikke starte", exc_info=True)
             start_scheduled_tasks_service()
             start_recurring_tasks_service()
             start_mood_listener()
@@ -888,6 +895,8 @@ def create_app() -> FastAPI:
                  _senere("core.services.routine_runtime", "stop_routine_runtime")),
                 ("stop_heartbeat_scheduler", stop_heartbeat_scheduler),
                 ("stop_notification_bridge", stop_notification_bridge),
+                ("stop_continuity_runtime",
+                 _senere("core.services.continuity_runtime", "stop_continuity_runtime")),
                 ("stop_scheduled_tasks_service", stop_scheduled_tasks_service),
                 ("stop_discord_gateway_supervisor",
                  _senere("core.services.discord_gateway_supervisor",

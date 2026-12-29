@@ -2,6 +2,17 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/flade_llm_probe.py`
+_Live LLM-probe for acceptscenarie 82 (adoption negative controls)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_post` | `(model, user, base=…)` | — | [src](../../../core/services/flade_llm_probe.py#L52) |
+| function | `_parse` | `(txt)` | — | [src](../../../core/services/flade_llm_probe.py#L64) |
+| function | `klassificer` | `(model, holdout=…, batch=…, call=…)` | Returnerer ({id: svar}, antal_modelkald). Modellen ser kun id + tekst. | [src](../../../core/services/flade_llm_probe.py#L78) |
+| function | `_int` | `(v)` | — | [src](../../../core/services/flade_llm_probe.py#L95) |
+| function | `maal` | `(svar, holdout=…)` | Score direkte + pipeline. Manglende svar tæller som fejl (ikke udeladt). | [src](../../../core/services/flade_llm_probe.py#L102) |
+
 ## `core/services/flade_log_reader.py`
 _Read the current and previous bounded JSONL telemetry files._
 
@@ -521,12 +532,4 @@ _Loop-cluster gate — agentisk loop-kontrol, GRADERET._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `loop_gate` | `(ctx)` | ctx: {round, max_rounds, consecutive_empty, max_empty, consecutive_tool_only, | [src](../../../core/services/gate_loop.py#L25) |
-
-## `core/services/gate_memory.py`
-_Memory-cluster gate — promotion til identitets-filer, GRADERET._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_candidate_text` | `(candidate)` | — | [src](../../../core/services/gate_memory.py#L25) |
-| function | `memory_promotion_gate` | `(ctx)` | ctx: {candidate, kind: 'user_md'|'memory_md'}. Returnér ét GRADERET Verdict. | [src](../../../core/services/gate_memory.py#L32) |
 

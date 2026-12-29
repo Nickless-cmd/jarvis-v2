@@ -135,6 +135,8 @@ class Ingestor:
         self._pending: deque[Observation] = deque()
         self._lost: dict[str, dict[str, Any]] = {}
         self.degraded = False
+        self.last_bus_id = 0
+        self.last_batch = 0
 
     @property
     def pending_count(self) -> int:
@@ -259,14 +261,20 @@ class Ingestor:
         self.degraded = False
         return confirmed
 
-    def catch_up(self, bus: Any, *, limit: int = 200) -> int:
-        """Genlæs eventbussen fra den sidst indtagne position. Idempotent via dedupe-nøglen."""
-        cursor = max(
+    def catch_up(self, bus: Any, *, limit: int = 200, since: int | None = None) -> int:
+        """Genlæs eventbussen fra den sidst indtagne position. Idempotent via dedupe-nøglen.
+
+        ``since`` er kaldens egen markør (et kørende job husker den); uden den genfindes positionen i lageret.
+        ``last_bus_id`` og ``last_batch`` fortæller kalderen hvor langt bussen er læst."""
+        cursor = since if since is not None else max(
             (o.seq or 0 for _, o in self.store.observations(limit=100_000) if o.dedupe_key.startswith("bus:")),
             default=0,
         )
         added = 0
-        for event in bus.recent_since_id(cursor, limit=limit):
+        events = bus.recent_since_id(cursor, limit=limit)
+        self.last_batch = len(events)
+        self.last_bus_id = max([cursor] + [int(e["id"]) for e in events if "id" in e])
+        for event in events:
             raw = bus_event_to_raw(event)
             if raw is not None and self.ingest(raw) == "added":
                 added += 1

@@ -194,17 +194,17 @@ _Continuity-v1 inkrement 2: indtagelse, kilde-register og degraderet tilstand._
 | function | `bus_event_to_raw` | `(event)` | Map en eventbus-hændelse til en rå observation, eller None for det vi ikke kender. | [src](../../../core/services/continuity_ingest.py#L100) |
 | class | `Ingestor` | `` | — | [src](../../../core/services/continuity_ingest.py#L120) |
 | method | `Ingestor.__init__` | `(self, store, registry, *, clock, queue_limit=…, switches=…)` | — | [src](../../../core/services/continuity_ingest.py#L121) |
-| method | `Ingestor.pending_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L140) |
-| method | `Ingestor.lost_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L144) |
-| method | `Ingestor._build` | `(self, raw, spec)` | — | [src](../../../core/services/continuity_ingest.py#L148) |
-| method | `Ingestor.ingest` | `(self, raw)` | — | [src](../../../core/services/continuity_ingest.py#L166) |
-| method | `Ingestor._commit` | `(self, obs)` | — | [src](../../../core/services/continuity_ingest.py#L180) |
-| method | `Ingestor._switch_source` | `(self, name, on, by)` | — | [src](../../../core/services/continuity_ingest.py#L197) |
-| method | `Ingestor.disable_source` | `(self, name, *, by)` | Sluk én kilde. Ejeren eller en vagt må; hullet bliver eksplicit i dækningen. | [src](../../../core/services/continuity_ingest.py#L216) |
-| method | `Ingestor.enable_source` | `(self, name, *, by)` | Tænd én kilde igen. KUN ejeren selv; hullet lukkes af genaktiveringen. | [src](../../../core/services/continuity_ingest.py#L220) |
-| method | `Ingestor._enqueue` | `(self, obs)` | — | [src](../../../core/services/continuity_ingest.py#L224) |
-| method | `Ingestor.drain` | `(self)` | Tøm køen i rækkefølge, og skriv derefter de tabte intervaller. Returnerer antal bekræftede. | [src](../../../core/services/continuity_ingest.py#L235) |
-| method | `Ingestor.catch_up` | `(self, bus, *, limit=…)` | Genlæs eventbussen fra den sidst indtagne position. Idempotent via dedupe-nøglen. | [src](../../../core/services/continuity_ingest.py#L262) |
+| method | `Ingestor.pending_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L142) |
+| method | `Ingestor.lost_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L146) |
+| method | `Ingestor._build` | `(self, raw, spec)` | — | [src](../../../core/services/continuity_ingest.py#L150) |
+| method | `Ingestor.ingest` | `(self, raw)` | — | [src](../../../core/services/continuity_ingest.py#L168) |
+| method | `Ingestor._commit` | `(self, obs)` | — | [src](../../../core/services/continuity_ingest.py#L182) |
+| method | `Ingestor._switch_source` | `(self, name, on, by)` | — | [src](../../../core/services/continuity_ingest.py#L199) |
+| method | `Ingestor.disable_source` | `(self, name, *, by)` | Sluk én kilde. Ejeren eller en vagt må; hullet bliver eksplicit i dækningen. | [src](../../../core/services/continuity_ingest.py#L218) |
+| method | `Ingestor.enable_source` | `(self, name, *, by)` | Tænd én kilde igen. KUN ejeren selv; hullet lukkes af genaktiveringen. | [src](../../../core/services/continuity_ingest.py#L222) |
+| method | `Ingestor._enqueue` | `(self, obs)` | — | [src](../../../core/services/continuity_ingest.py#L226) |
+| method | `Ingestor.drain` | `(self)` | Tøm køen i rækkefølge, og skriv derefter de tabte intervaller. Returnerer antal bekræftede. | [src](../../../core/services/continuity_ingest.py#L237) |
+| method | `Ingestor.catch_up` | `(self, bus, *, limit=…, since=…)` | Genlæs eventbussen fra den sidst indtagne position. Idempotent via dedupe-nøglen. | [src](../../../core/services/continuity_ingest.py#L264) |
 
 ## `core/services/continuity_kernel.py`
 _Bounded Continuity Kernel — existence feel between ticks._
@@ -304,6 +304,19 @@ _Continuity-v1 inkrement 2: rene datatyper for lokal kontinuitet._
 | class | `Audience` | `` | — | [src](../../../core/services/continuity_records.py#L174) |
 | method | `Audience.__post_init__` | `(self)` | — | [src](../../../core/services/continuity_records.py#L180) |
 
+## `core/services/continuity_runtime.py`
+_Continuity-v1 inkrement 5: Ingestor og Projector koblet på driften._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ContinuityRuntime` | `` | — | [src](../../../core/services/continuity_runtime.py#L32) |
+| method | `ContinuityRuntime.__init__` | `(self, store, bus, *, clock, batch=…, refresh_every=…)` | — | [src](../../../core/services/continuity_runtime.py#L33) |
+| method | `ContinuityRuntime.tick` | `(self)` | — | [src](../../../core/services/continuity_runtime.py#L48) |
+| function | `_build` | `()` | — | [src](../../../core/services/continuity_runtime.py#L73) |
+| function | `_loop` | `(job, interval_s)` | — | [src](../../../core/services/continuity_runtime.py#L82) |
+| function | `start_continuity_runtime` | `(*, interval_s=…)` | Start jobbet. False hvis det allerede kører. | [src](../../../core/services/continuity_runtime.py#L88) |
+| function | `stop_continuity_runtime` | `()` | — | [src](../../../core/services/continuity_runtime.py#L101) |
+
 ## `core/services/continuity_shadow.py`
 _Continuity-v1 inkrement 4: skygge-sammenligning af det gamle og det nye udvalg (spec §11)._
 
@@ -358,19 +371,19 @@ _Continuity-v1 inkrement 5: uafhængige afbrydere og rollback (spec §11)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_kv_get` | `(key, default)` | — | [src](../../../core/services/continuity_switches.py#L57) |
-| function | `_kv_set` | `(key, value)` | — | [src](../../../core/services/continuity_switches.py#L67) |
-| class | `SetResult` | `` | — | [src](../../../core/services/continuity_switches.py#L74) |
-| class | `Switches` | `` | — | [src](../../../core/services/continuity_switches.py#L79) |
-| method | `Switches.__init__` | `(self, store, *, clock, kv_get=…, kv_set=…)` | — | [src](../../../core/services/continuity_switches.py#L80) |
-| method | `Switches._stamp` | `(self)` | — | [src](../../../core/services/continuity_switches.py#L92) |
-| method | `Switches._log` | `(self, path, action, by, reason, evidence)` | — | [src](../../../core/services/continuity_switches.py#L95) |
-| method | `Switches.is_on` | `(self, path)` | — | [src](../../../core/services/continuity_switches.py#L103) |
-| method | `Switches.set` | `(self, path, on, *, by, reason=…)` | — | [src](../../../core/services/continuity_switches.py#L107) |
-| method | `Switches.rollback` | `(self, paths, *, reason, evidence_refs=…)` | Sluk de navngivne stier med det samme. Intet slettes; beviser og kø bevares. Idempotent. | [src](../../../core/services/continuity_switches.py#L118) |
-| method | `Switches.source_enabled` | `(self, name)` | — | [src](../../../core/services/continuity_switches.py#L132) |
-| method | `Switches.set_source` | `(self, name, on, *, by, reason=…)` | — | [src](../../../core/services/continuity_switches.py#L137) |
-| method | `Switches.log` | `(self)` | — | [src](../../../core/services/continuity_switches.py#L152) |
+| function | `_kv_get` | `(key, default)` | — | [src](../../../core/services/continuity_switches.py#L59) |
+| function | `_kv_set` | `(key, value)` | — | [src](../../../core/services/continuity_switches.py#L69) |
+| class | `SetResult` | `` | — | [src](../../../core/services/continuity_switches.py#L76) |
+| class | `Switches` | `` | — | [src](../../../core/services/continuity_switches.py#L81) |
+| method | `Switches.__init__` | `(self, store, *, clock, kv_get=…, kv_set=…)` | — | [src](../../../core/services/continuity_switches.py#L82) |
+| method | `Switches._stamp` | `(self)` | — | [src](../../../core/services/continuity_switches.py#L94) |
+| method | `Switches._log` | `(self, path, action, by, reason, evidence)` | — | [src](../../../core/services/continuity_switches.py#L97) |
+| method | `Switches.is_on` | `(self, path)` | — | [src](../../../core/services/continuity_switches.py#L105) |
+| method | `Switches.set` | `(self, path, on, *, by, reason=…)` | — | [src](../../../core/services/continuity_switches.py#L109) |
+| method | `Switches.rollback` | `(self, paths, *, reason, evidence_refs=…)` | Sluk de navngivne stier med det samme. Intet slettes; beviser og kø bevares. Idempotent. | [src](../../../core/services/continuity_switches.py#L120) |
+| method | `Switches.source_enabled` | `(self, name)` | — | [src](../../../core/services/continuity_switches.py#L134) |
+| method | `Switches.set_source` | `(self, name, on, *, by, reason=…)` | — | [src](../../../core/services/continuity_switches.py#L139) |
+| method | `Switches.log` | `(self)` | — | [src](../../../core/services/continuity_switches.py#L154) |
 
 ## `core/services/continuity_views.py`
 _Continuity-v1 inkrement 2: autoriserede visninger pr. modtager (R4)._
@@ -655,23 +668,4 @@ _Daemon for periodic counterfactual reflection cycles._
 | function | `_loop` | `()` | — | [src](../../../core/services/counterfactual_engine_runtime.py#L70) |
 | function | `start_counterfactual_runtime` | `()` | Start the periodic-evaluation daemon. Idempotent — safe to call multiple times. | [src](../../../core/services/counterfactual_engine_runtime.py#L80) |
 | function | `stop_counterfactual_runtime` | `()` | Signal the loop to exit. | [src](../../../core/services/counterfactual_engine_runtime.py#L93) |
-
-## `core/services/counterfactual_predictions.py`
-_Counterfactual → world-model prediction binding._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_extract_direction` | `(prediction)` | Læs forventet retning ud af en forudsigelse. | [src](../../../core/services/counterfactual_predictions.py#L85) |
-| function | `_confidence_band` | `(numeric)` | Map a 0..1 confidence to the world-model band strings. | [src](../../../core/services/counterfactual_predictions.py#L110) |
-| function | `_event_kind_is_observable` | `(kind)` | Findes mindst én række af ``kind`` i eventbus'en? | [src](../../../core/services/counterfactual_predictions.py#L128) |
-| function | `_event_kind_baseline_count` | `(kind, *, days=…)` | Hvor mange hændelser af ``kind`` findes i baseline-vinduet? | [src](../../../core/services/counterfactual_predictions.py#L166) |
-| function | `find_archived_prediction` | `(prediction_id)` | Slå en arkiveret forudsigelse op på dens oprindelige ID. | [src](../../../core/services/counterfactual_predictions.py#L211) |
-| function | `bind_counterfactual_to_prediction` | `(*, cf_id, trigger_type, anchor=…, confidence=…, source=…, event_kind=…, expected_direction=…)` | Record a world-model prediction linked to a counterfactual. | [src](../../../core/services/counterfactual_predictions.py#L238) |
-| function | `list_open_counterfactual_predictions` | `()` | Return all open predictions whose source=='counterfactual'. | [src](../../../core/services/counterfactual_predictions.py#L369) |
-| function | `_is_horizon_expired` | `(prediction, now)` | Check if a prediction's horizon has passed (with grace period). | [src](../../../core/services/counterfactual_predictions.py#L387) |
-| function | `_extract_event_kind` | `(prediction)` | Pull the event_kind tag out of a prediction. | [src](../../../core/services/counterfactual_predictions.py#L397) |
-| function | `_frequency_verdict` | `(*, event_kind, created_at, expected_direction=…)` | Compare event_kind frequency before vs after the prediction's birth. | [src](../../../core/services/counterfactual_predictions.py#L417) |
-| function | `sweep_expired_counterfactual_predictions` | `(*, now=…)` | Auto-resolve counterfactual predictions whose horizon has expired. | [src](../../../core/services/counterfactual_predictions.py#L524) |
-| function | `build_counterfactual_predictions_surface` | `()` | Mission Control surface — read-only meta-projection. | [src](../../../core/services/counterfactual_predictions.py#L619) |
-| function | `_emit_counterfactual_predictions_event` | `(kind, payload=…)` | Defensive scoped event emitter. | [src](../../../core/services/counterfactual_predictions.py#L634) |
 

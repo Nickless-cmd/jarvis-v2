@@ -59,9 +59,10 @@ def switches(store, kv):
 # ── standard og uafhængighed ────────────────────────────────────────────────
 
 def test_ny_adfaerd_starter_slukket_og_notifikationer_er_en_hovedkontakt_der_ikke_taender_noget(switches):
-    assert PATHS == ("handoff", "local_voice", "notices")
+    assert PATHS == ("handoff", "local_voice", "notices", "ingest")
     assert (switches.is_on("handoff"), switches.is_on("local_voice")) == (False, False)
     assert switches.is_on("notices") is True  # hovedkontakten; hver ejers kategorier er stadig FRA
+    assert switches.is_on("ingest") is True  # indtagelsen skriver kun til lageret og udtrykker intet
 
 
 def test_at_taende_en_sti_kraever_ejeren_selv_men_en_vagt_maa_slukke(switches):

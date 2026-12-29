@@ -32,6 +32,8 @@ _KEYS: dict[str, tuple[str, bool]] = {
     "handoff": ("continuity_handoff_enabled", False),
     "local_voice": ("continuity_local_voice_enabled", False),
     "notices": ("continuity_notices_enabled", True),
+    # Selve indtagelsen i baggrundsjobbet. TIL som standard: den skriver kun til continuity.db og udtrykker intet.
+    "ingest": ("continuity_ingest_enabled", True),
 }
 PATHS = tuple(_KEYS)
 

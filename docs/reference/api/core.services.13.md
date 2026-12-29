@@ -2,6 +2,21 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/decision_gate.py`
+_Decision gate — pre-execution decision conflict detection._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_scope_tillader` | `(decision, tool_name)` | Gælder beslutningen dette værktøj? Manglende scope = alle værktøjer. | [src](../../../core/services/decision_gate.py#L35) |
+| function | `check_decision_gate` | `(tool_name, tool_args=…, user_message=…)` | Check if a tool call conflicts with active decisions. | [src](../../../core/services/decision_gate.py#L73) |
+| function | `_aldrig_maalt_er_svag` | `(decision_id, brud)` | Har en beslutning uden måling et brud-mønster i vinduet? | [src](../../../core/services/decision_gate.py#L201) |
+| function | `directive_har_maal` | `(directive)` | Kan `_detect_conflict` overhovedet finde et mål i dette direktiv? | [src](../../../core/services/decision_gate.py#L211) |
+| function | `ejeren_har_sagt_alligevel` | `(user_message)` | Har BRUGEREN sagt «alligevel» i sin egen besked? | [src](../../../core/services/decision_gate.py#L233) |
+| function | `evaluate_decision_conflict` | `(tool_name, tool_args=…, user_message=…)` | Graderet decision-conflict. Returnerer (severity, reason): | [src](../../../core/services/decision_gate.py#L249) |
+| function | `_build_context` | `(tool_name, tool_args, user_message)` | Build conflict context from the proposed action, not the whole request. | [src](../../../core/services/decision_gate.py#L374) |
+| function | `_helt_ord` | `(maal, tekst)` | Delstreng var for loest: «findes» ramte ogsaa «genfindes» og «befindes». | [src](../../../core/services/decision_gate.py#L441) |
+| function | `_detect_conflict` | `(directive, context, decision)` | Detect if the context conflicts with a decision directive. | [src](../../../core/services/decision_gate.py#L446) |
+
 ## `core/services/decision_ghosts.py`
 _Decision Ghosts — de veje der blev fravalgt, og dem der holdt._
 
@@ -621,23 +636,4 @@ _Direct-message delivery; gateway state remains owned by discord_gateway._
 | function | `_open_dm_and_send` | `(recipient_discord_id, text, timeout, max_retries=…, retry_delay=…, file_path=…)` | Open DM channel with a Discord user and queue a message. Gateway-process only. | [src](../../../core/services/discord_direct_message.py#L35) |
 | function | `send_dm_to_owner` | `(text, timeout=…, file_path=…)` | Send a DM directly to the owner via owner_discord_id. | [src](../../../core/services/discord_direct_message.py#L141) |
 | function | `send_dm_to_user` | `(recipient_discord_id, text, timeout=…, file_path=…)` | DM a known Discord user by ID. | [src](../../../core/services/discord_direct_message.py#L188) |
-
-## `core/services/discord_dm_attachments.py`
-_Owner-stamped journal and fenced file storage for private Discord DMs._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_root` | `()` | — | [src](../../../core/services/discord_dm_attachments.py#L22) |
-| function | `_locked` | `()` | — | [src](../../../core/services/discord_dm_attachments.py#L28) |
-| function | `_download_slot` | `()` | At most four concurrent buffered downloads across local processes. | [src](../../../core/services/discord_dm_attachments.py#L41) |
-| function | `_ensure` | `(conn)` | — | [src](../../../core/services/discord_dm_attachments.py#L61) |
-| function | `_flags_enabled` | `(conn)` | — | [src](../../../core/services/discord_dm_attachments.py#L71) |
-| function | `_path` | `(root, attachment_id)` | — | [src](../../../core/services/discord_dm_attachments.py#L80) |
-| function | `_sync_dir` | `(root)` | — | [src](../../../core/services/discord_dm_attachments.py#L86) |
-| function | `_remove_pending` | `(conn, root, *, session_id, owner)` | — | [src](../../../core/services/discord_dm_attachments.py#L94) |
-| function | `ingest` | `(dm, *, url, filename, mime_type, size_bytes, session_id, channel_type, headers=…)` | — | [src](../../../core/services/discord_dm_attachments.py#L111) |
-| function | `_store_downloaded` | `(dm, aid, data, safe_name, safe_mime, *, connect)` | — | [src](../../../core/services/discord_dm_attachments.py#L151) |
-| function | `delete_session` | `(session_id, owner, *, expected_generation=…)` | — | [src](../../../core/services/discord_dm_attachments.py#L191) |
-| function | `recover` | `()` | Resume interrupted stage/deletion jobs without touching legacy files. | [src](../../../core/services/discord_dm_attachments.py#L218) |
-| function | `purge_owner_and_call` | `(owner, delete_account)` | Fence new DM files while purging this canonical owner's journal. | [src](../../../core/services/discord_dm_attachments.py#L242) |
 

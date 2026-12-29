@@ -48,6 +48,7 @@ from core.runtime.settings import load_settings
 from core.runtime.provider_router import load_provider_router_registry
 
 from core.services.visible_model_types import (
+    CLEAN_PROVIDER_FINISH_REASONS,
     VisibleModelDelta,
     VisibleModelReasoningDelta,
     VisibleModelRateLimited,
@@ -327,6 +328,8 @@ def _stream_openai_compatible_model(
         chat_messages, target_profile=_profile, has_tools=True, strict=False,
     )
     chat_messages = _adapted.messages
+    from core.services import turn_spans as _turn_spans
+    _turn_spans.note_request(chat_messages)  # den endelige request i STREAM-grenen, efter profil-tilpasning
     _continuity = _adapted.report
     if _adapted.unresolved_capabilities:
         logger.warning(
@@ -434,6 +437,10 @@ def _stream_openai_compatible_model(
                     full_text = str(ev.get("full_text") or "")
                     _reasoning = str(ev.get("reasoning_content") or "")
                     _finish_reason = str(ev.get("finish_reason") or "").strip()
+                    # Providerens OPRINDELIGE udfald, før fortsættelses-koden nedenfor
+                    # omskriver ``_finish_reason`` til «stop» til UI. Det er dette, ikke
+                    # UI-udfaldet, der afgør om en leverance kan kvitteres.
+                    _provider_finish_reason = _finish_reason
                     # I1-heal (port fra ollama-stien linje 1854, 2026-06-30 — DEN ægte
                     # cutoff-rod): deepseek-v4-flash/v4-pro/reasoner (thinking) lægger NOGLE
                     # GANGE hele svaret i reasoning_content mens content er TOM. reasoning-
@@ -532,6 +539,10 @@ def _stream_openai_compatible_model(
                             cache_hit_tokens=int(ev.get("cache_hit_tokens") or 0),
                             cache_miss_tokens=int(ev.get("cache_miss_tokens") or 0),
                             finish_reason=_finish_reason,
+                            provider_finish_reason=_provider_finish_reason,
+                            completion_confirmed=(
+                                _provider_finish_reason in CLEAN_PROVIDER_FINISH_REASONS
+                            ),
                             # Hvad udbyderen FAKTISK svarede med. Tom = den sagde
                             # det ikke; det er uvidenhed, ikke «ingen model».
                             observed_model=str(ev.get("observed_model") or ""),
@@ -626,6 +637,8 @@ def _run_openai_compatible_visible(
         chat_messages, target_profile=_profile, has_tools=True, strict=False,
     )
     chat_messages = _adapted.messages
+    from core.services import turn_spans as _turn_spans
+    _turn_spans.note_request(chat_messages)  # den endelige request, efter profil-tilpasning
     if _adapted.unresolved_capabilities:
         logger.warning(
             "visible-execute uafklarede capabilities for %s: %s",
@@ -1182,6 +1195,7 @@ def _stream_openai_model(
     from core.services.visible_model_fence_seam import RoutineFenceDenied, assert_request_allowed
     parts: list[str] = []
     usage: dict = {}
+    saw_completed = False  # providerens egen terminale markør (response.completed)
 
     assert_request_allowed(session_id=session_id)
     try:
@@ -1197,6 +1211,7 @@ def _stream_openai_model(
                     parts.append(delta)
                     yield VisibleModelDelta(delta=delta)
                 elif event_type == "response.completed":
+                    saw_completed = True
                     usage = dict(event.get("response", {}).get("usage", {}))
                 elif event_type == "error":
                     raise RuntimeError(
@@ -1236,6 +1251,8 @@ def _stream_openai_model(
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,
             ),
+            provider_finish_reason="completed" if saw_completed else "",
+            completion_confirmed=saw_completed,
         )
     )
 

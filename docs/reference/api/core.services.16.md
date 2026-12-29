@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/fact_gate.py`
+_Fact-Gate — blocking output gate for unverifiable factual claims._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_has_tool_evidence` | `(text, pattern, required, tool_names)` | Tjek om påstanden i text har tool-evidens. | [src](../../../core/services/fact_gate.py#L78) |
+| function | `fact_gate_enforce` | `(text, tool_names=…)` | Detekterende gate — kald FØR append_chat_message. | [src](../../../core/services/fact_gate.py#L104) |
+| function | `blocking_categories` | `()` | Returnér liste af aktive blokerbare kategorier. | [src](../../../core/services/fact_gate.py#L174) |
+
 ## `core/services/fcm_gateway.py`
 _FCM HTTP v1 gateway — data-only push rendered once by the mobile app._
 
@@ -511,18 +520,4 @@ _Revision scope pilot: verify the current principal and assistant source._
 |---|---|---|---|---|
 | function | `enabled` | `()` | — | [src](../../../core/services/flade_revision_authority.py#L12) |
 | function | `require_source` | `(session_id, message_id, workspace, owner)` | Require current verified principal, stamped session and assistant message. | [src](../../../core/services/flade_revision_authority.py#L28) |
-
-## `core/services/flade_revision_db.py`
-_Pilot revisions tied to a persisted assistant surface and live DB authority._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_unavailable` | `()` | — | [src](../../../core/services/flade_revision_db.py#L20) |
-| function | `_source` | `(conn, session_id, message_id, owner, workspace)` | — | [src](../../../core/services/flade_revision_db.py#L26) |
-| function | `_surface` | `(source, session_id, typ, instans)` | — | [src](../../../core/services/flade_revision_db.py#L39) |
-| function | `_schema` | `(conn)` | — | [src](../../../core/services/flade_revision_db.py#L80) |
-| function | `_authorized` | `(owner, workspace, session_id, message_id, typ, instans)` | — | [src](../../../core/services/flade_revision_db.py#L96) |
-| function | `_history` | `(conn, scope, digest, key, typ)` | — | [src](../../../core/services/flade_revision_db.py#L132) |
-| function | `read` | `(typ, flade_id, *, owner, workspace, session_id, message_id, instans)` | — | [src](../../../core/services/flade_revision_db.py#L162) |
-| function | `save` | `(typ, flade_id, state, *, owner, workspace, session_id, message_id, instans, expected_base_revision, spec)` | — | [src](../../../core/services/flade_revision_db.py#L172) |
 

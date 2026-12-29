@@ -2,6 +2,17 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/nexus_revision_binding.py`
+_Fælles revisions-binding for Nexus exec- og test-operationer._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `BindingError` | `` | Revisions-bindingen afviste kaldet (samme koder i exec og test). | [src](../../../core/services/nexus_revision_binding.py#L17) |
+| method | `BindingError.__init__` | `(self, code, reason=…)` | — | [src](../../../core/services/nexus_revision_binding.py#L20) |
+| function | `parse_expected` | `(params)` | Læs og validér expected_commit/expected_tree/require_clean_tree fra params. | [src](../../../core/services/nexus_revision_binding.py#L26) |
+| function | `_matches` | `(actual, expected)` | — | [src](../../../core/services/nexus_revision_binding.py#L44) |
+| function | `verify` | `(expected, *, revision, tree, dirty)` | Afvis når det faktiske snapshot ikke matcher det forventede. | [src](../../../core/services/nexus_revision_binding.py#L48) |
+
 ## `core/services/nexus_sender_proof.py`
 _Afsender-bevis: en signatur der binder en besked til den principal der skrev den._
 
@@ -703,20 +714,4 @@ _Trim af fulde værktøjsresultater i `runtime_action_outcomes.result_json` — 
 | function | `_trim_value` | `(value)` | — | [src](../../../core/services/outcome_payload_trim.py#L53) |
 | function | `_trimmed_json` | `(raw)` | Den afkortede JSON, eller None når rækken skal blive som den er. | [src](../../../core/services/outcome_payload_trim.py#L65) |
 | function | `trim_old_outcome_payloads` | `(*, full_days=…, max_rows=…, batch=…)` | Afkort ``result_json`` i rækker ældre end ``full_days`` (standard 7). Returnerer | [src](../../../core/services/outcome_payload_trim.py#L81) |
-
-## `core/services/outcome_projector.py`
-_`OutcomeProjector` — ét terminalt udfald pr. run, uden at opfinde sandhed._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `SurfaceEvent` | `` | En besked til brugeren med sin EGEN herkomst. | [src](../../../core/services/outcome_projector.py#L60) |
-| class | `RunOutcome` | `` | — | [src](../../../core/services/outcome_projector.py#L75) |
-| class | `DoubleTerminal` | `` | Et run fik to terminale udfald. Så kan ingen rapportere på det. | [src](../../../core/services/outcome_projector.py#L85) |
-| function | `project` | `(settlements, *, terminal_event_id=…, recovered=…, stop_reason=…)` | Ét udfald ud af de afregnede forsøg. Ren funktion. | [src](../../../core/services/outcome_projector.py#L89) |
-| function | `_fejltekst` | `(s, stop_reason)` | Sig hvad der skete. Ingen undskyldninger, ingen opdigtet forklaring. | [src](../../../core/services/outcome_projector.py#L155) |
-| class | `OutcomeLedger` | `` | Nøjagtig ét terminalt udfald pr. run, nøglet på den terminale hændelse. | [src](../../../core/services/outcome_projector.py#L168) |
-| method | `OutcomeLedger.__init__` | `(self)` | — | [src](../../../core/services/outcome_projector.py#L176) |
-| method | `OutcomeLedger.record` | `(self, run_id, outcome)` | — | [src](../../../core/services/outcome_projector.py#L179) |
-| method | `OutcomeLedger.outcome` | `(self, run_id)` | — | [src](../../../core/services/outcome_projector.py#L195) |
-| method | `OutcomeLedger.is_terminal` | `(self, run_id)` | — | [src](../../../core/services/outcome_projector.py#L198) |
 

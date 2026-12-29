@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/scheduled_task_runner.py`
+_Scheduled reminder due-runner — canonical gateway registration or notify-only delivery._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_parse_aware_dt` | `(raw)` | — | [src](../../../core/services/scheduled_task_runner.py#L38) |
+| function | `dispatch_due_reminder` | `(task, *, now=…, notification_transport=…)` | Process a single due reminder row via canonical registration or notify-only. | [src](../../../core/services/scheduled_task_runner.py#L48) |
+| function | `fire_scheduled_task` | `(task, *, runner=…, notification_transport=…)` | Compatibility entry point; never runs injected starters or legacy enqueue. | [src](../../../core/services/scheduled_task_runner.py#L288) |
+
 ## `core/services/scheduled_tasks.py`
 _Scheduled reminders service — Unified Inbox M2/M3 exact-home reminder lifecycle._
 
@@ -743,33 +752,4 @@ _Self-wakeup — Jarvis' equivalent of Claude Code's ScheduleWakeup._
 | function | `_exec_cancel_self_wakeup` | `(args)` | — | [src](../../../core/services/self_wakeup.py#L1258) |
 | function | `_exec_mark_wakeup_consumed` | `(args)` | — | [src](../../../core/services/self_wakeup.py#L1262) |
 | function | `_exec_add_wakeup_extra` | `(args)` | — | [src](../../../core/services/self_wakeup.py#L1266) |
-
-## `core/services/self_wakeup_inbox_adapter.py`
-_M2 self-wakeup source adapter for the unified inbox architecture._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `canonical_registration_text` | `(record)` | Return immutable canonical registration text for `wake_gateway`. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L43) |
-| function | `normalize_wakeup_channel` | `(channel)` | Return `(normalized_channel, delivery_only)` or `None` if unsupported. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L71) |
-| function | `_durable_user_role` | `(owner_id)` | Read-only fresh durable `(role, workspace)` check from SQLite `users`. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L85) |
-| function | `capture_current_scope_strict` | `()` | Capture exact authenticated Chat/Code home and verify fresh durable role. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L103) |
-| function | `capture_booking_context` | `(*, session_id=…, user_id=…, workspace_name=…, role=…)` | Validate current authenticated booking context and deny any conflict. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L124) |
-| function | `build_immutable_authority` | `(*, scope, wakeup_id, fire_at_iso, expires_at_iso, wake_allowed, task_id=…)` | Construct the immutable M1 `SourceAuthority` persisted at booking. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L193) |
-| function | `parse_record_binding` | `(record)` | Parse and integrity-check persisted immutable M1 binding. Never guesses. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L230) |
-| function | `record_matches_scope` | `(record, scope)` | Return True iff record has a valid immutable binding matching `scope`. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L275) |
-| function | `is_record_expired` | `(record, *, now=…)` | Return True iff the record's persisted `expires_at` has elapsed. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L283) |
-| function | `verify_record_fresh_authority` | `(record, *, require_due=…, require_wake_allowed=…)` | Fresh read-only check of immutable binding, durable role, scope, expiry. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L297) |
-| function | `resolve` | `(source_id, occurrence_id)` | Read-only M1 source authority resolver for `self_wakeup`. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L340) |
-| function | `wake_gate` | `(auth)` | Read-only M1 wake gate preventing duplicate wake or revoked-role start. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L385) |
-| function | `_receipt_key` | `(post)` | — | [src](../../../core/services/self_wakeup_inbox_adapter.py#L413) |
-| function | `_same_receipt` | `(saved, key)` | — | [src](../../../core/services/self_wakeup_inbox_adapter.py#L433) |
-| function | `_read_fresh_m1_claim` | `(post, event)` | Verify fresh durable matching M1 claim via pure SELECT (no DDL under lock). | [src](../../../core/services/self_wakeup_inbox_adapter.py#L439) |
-| function | `_extract_terminal_outcome` | `(post)` | Use only the canonical persisted M1 settlement, never caller hints. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L476) |
-| function | `source_event` | `(post, event)` | Explicit fixed M1 lifecycle callback (`accepted` and `terminal`). | [src](../../../core/services/self_wakeup_inbox_adapter.py#L483) |
-| function | `active_canonical_claim_reason` | `(record)` | Pure SELECT check for an active canonical M1 automatic/decision claim. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L671) |
-| function | `_read_fresh_decision_fence` | `(post, action)` | Verify fresh durable manual decision fence via pure SELECT (no DDL). | [src](../../../core/services/self_wakeup_inbox_adapter.py#L716) |
-| function | `source_decision` | `(post, action, *, reason=…, bevis=…)` | Canonical M1/M2 manual decision handler (`done` / `drop`) for `self_wakeup`. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L773) |
-| function | `build_execution_prompt` | `(post)` | Read-only runtime prompt builder re-reading live wakeup state (incl. extra). | [src](../../../core/services/self_wakeup_inbox_adapter.py#L1001) |
-| function | `register_self_wakeup_occurrence` | `(record)` | Register the single canonical inbox projection via `wake_gateway`. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L1049) |
-| function | `handle_operator_wakeup_fired` | `(payload, *, callback_authenticated=…, authenticated_owner_id=…, authenticated_workspace=…, authenticated_role=…)` | Verified API operator callback helper — gateway registration only. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L1093) |
 

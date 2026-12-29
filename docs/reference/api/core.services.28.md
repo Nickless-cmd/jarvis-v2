@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/prompt_dynamic_tail_layout.py`
+_Cache-aware ordering for the visible prompt's dynamic tail._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `move_stable_blocks_first` | `(blocks)` | Flyt de byte-stabile hale-blokke foran de volatile — samme bytes, ny rækkefølge. | [src](../../../core/services/prompt_dynamic_tail_layout.py#L44) |
+| function | `move_query_memory_to_tail_end` | `(tail)` | Move the contiguous query-selected memory group to the absolute end. | [src](../../../core/services/prompt_dynamic_tail_layout.py#L62) |
+
 ## `core/services/prompt_evolution.py`
 _Prompt evolution — versioning + rollback safety net for workspace prompts._
 
@@ -555,12 +563,4 @@ _Provider selvhelbredelse (spec Fase C). To sikre auto-handlinger:_
 | function | `_current_down_providers` | `()` | Providers der lige nu er uopnåelige (proaktiv ping). Self-safe → []. | [src](../../../core/services/provider_self_heal.py#L66) |
 | function | `tick_provider_self_heal_daemon` | `()` | Fase C daemon-tick: 60min self-heal. Samler nede providers og eskalerer til Bjørn | [src](../../../core/services/provider_self_heal.py#L76) |
 | function | `handle_model_drift` | `(*, provider, model, status_code)` | 404 på en model = model-drift → fjern auto fra pool + log. Returnér True hvis fjernet. | [src](../../../core/services/provider_self_heal.py#L91) |
-
-## `core/services/ptc_bash_read.py`
-_PTC-only adapter. No shell text, session flags or working directory from JS._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `project` | `(role, scope, session_id, *, for_prompt=…)` | Fail closed on incomplete session, workspace or operator state. | [src](../../../core/services/ptc_bash_read.py#L27) |
-| function | `command` | `(args, root)` | — | [src](../../../core/services/ptc_bash_read.py#L78) |
 

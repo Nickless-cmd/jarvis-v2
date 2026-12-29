@@ -51,7 +51,7 @@ def test_utilgaengelig_og_en_frisk_proeve_giver_et_syv_minutters_hul_uden_opfund
         "2026-12-28T12:00:00Z", "2026-12-28T12:07:00Z", "unavailable")
     assert gap["reason"] == "unavailable"  # ingen opfundet årsag
     assert len(gap["evidence_ids"]) == 2
-    assert v["last_good"]["watched_link"] == "2026-12-28T12:07:00Z"
+    assert v["last_good"]["watched_link"] == {"at": "2026-12-28T12:07:00Z", "scope": "shared"}
 
 
 def test_en_angivet_aarsag_bevares_men_opfindes_aldrig():
@@ -65,7 +65,7 @@ def test_forsaeldet_kilde_uden_proeve_rapporteres_som_hul_ikke_som_stilhed():
     (gap,) = v["unknown_intervals"]
     assert (gap["start"], gap["end"], gap["state"], gap["reason"]) == (
         "2026-12-28T11:00:00Z", None, "unknown", "no_samples")
-    assert v["last_good"]["watched_link"] == "2026-12-28T11:00:00Z"
+    assert v["last_good"]["watched_link"]["at"] == "2026-12-28T11:00:00Z"
 
 
 def test_frisk_kilde_inden_for_dobbelt_interval_har_intet_hul():
@@ -169,7 +169,8 @@ def test_lukning_uden_evidens_afvises_og_forpligtelsen_forbliver_aaben():
                                     fields={"obligation_id": "ob_review"})])
     assert v["obligations"][0]["state"] == "open"
     assert v["rejected_transitions"] == [
-        {"obs_id": v["rejected_transitions"][0]["obs_id"], "reason": "no_completion_evidence"}]
+        {"obs_id": v["rejected_transitions"][0]["obs_id"], "scope": "shared",
+         "reason": "no_completion_evidence"}]
 
 
 def test_lukning_med_evidens_lukker_og_gemmer_beviset():

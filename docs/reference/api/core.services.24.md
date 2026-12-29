@@ -2,6 +2,35 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/nexus_delegated_authority.py`
+_Authoritative Nexus delegated authority service (multi-hop scoped grants)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `DelegationError` | `` | Fail-closed authority refusal with stable machine-readable code. | [src](../../../core/services/nexus_delegated_authority.py#L51) |
+| method | `DelegationError.__init__` | `(self, code, message)` | — | [src](../../../core/services/nexus_delegated_authority.py#L54) |
+| function | `_audit` | `(event_name, payload)` | — | [src](../../../core/services/nexus_delegated_authority.py#L59) |
+| function | `_parse_iso` | `(value, field_name)` | — | [src](../../../core/services/nexus_delegated_authority.py#L70) |
+| function | `_path_inside_any` | `(path, roots)` | — | [src](../../../core/services/nexus_delegated_authority.py#L83) |
+| function | `_roots_are_subset` | `(child_roots, parent_roots)` | — | [src](../../../core/services/nexus_delegated_authority.py#L95) |
+| function | `_normalize_list` | `(values, field_name)` | — | [src](../../../core/services/nexus_delegated_authority.py#L104) |
+| function | `_check_side_effect` | `(value)` | — | [src](../../../core/services/nexus_delegated_authority.py#L117) |
+| function | `_validate_delegation_bounds` | `(*, can_delegate, max_depth, max_fanout)` | — | [src](../../../core/services/nexus_delegated_authority.py#L124) |
+| function | `_walk_and_validate_chain_in_tx` | `(conn, grant_id, *, now, require_can_delegate_on_all=…)` | Walk leaf -> root and return ``[root, ..., leaf]`` after full validation. | [src](../../../core/services/nexus_delegated_authority.py#L149) |
+| function | `_intersect_chain_scope` | `(chain)` | — | [src](../../../core/services/nexus_delegated_authority.py#L254) |
+| function | `issue_root_grant` | `(*, issuer_principal, issuer_role, subject_principal, allowed_operations=…, allowed_tools=…, workspace_roots=…, max_side_effect=…, can_delegate=…, max_depth=…, max_fanout=…, permitted_delegates=…, budget_tokens=…, expires_at, not_before=…, tenant=…, audience=…, policy_version=…, approval_ref=…, payload_hash=…)` | Issue a root ``owner_direct`` grant. Strictly owner-only. | [src](../../../core/services/nexus_delegated_authority.py#L284) |
+| function | `delegate_grant` | `(*, caller_principal, params, now=…)` | Issue a strictly narrowed child grant (``authority_kind='delegated'``). | [src](../../../core/services/nexus_delegated_authority.py#L384) |
+| function | `verify_grant` | `(*, grant_id, subject_principal=…, operation=…, tool_name=…, side_effect=…, workspace_path=…, tenant=…, audience=…, recipient_capabilities=…, operation_capability=…, now=…)` | Verify complete ancestor chain and return effective provenance envelope. | [src](../../../core/services/nexus_delegated_authority.py#L603) |
+| function | `revoke_grant` | `(*, grant_id, actor_principal, actor_role=…, reason=…)` | Revoke ``grant_id`` and cascade to all descendants + active reservations atomically. | [src](../../../core/services/nexus_delegated_authority.py#L697) |
+| function | `reserve_root_budget` | `(*, grant_id, subject_principal, effect_key, budget_tokens, operation=…, payload_hash=…, now=…)` | Atomically reserve shared root budget, serialized with revocation and idempotent by effect_key. | [src](../../../core/services/nexus_delegated_authority.py#L769) |
+| function | `settle_root_budget` | `(*, effect_key, actual_tokens)` | Settle an active reservation to actual usage (idempotent once settled). | [src](../../../core/services/nexus_delegated_authority.py#L841) |
+| function | `list_grants_for_caller` | `(mandate, params)` | — | [src](../../../core/services/nexus_delegated_authority.py#L873) |
+| function | `read_grant_for_caller` | `(mandate, params)` | — | [src](../../../core/services/nexus_delegated_authority.py#L879) |
+| function | `verify_grant_for_caller` | `(mandate, params)` | — | [src](../../../core/services/nexus_delegated_authority.py#L890) |
+| function | `delegate_grant_for_caller` | `(mandate, params)` | — | [src](../../../core/services/nexus_delegated_authority.py#L909) |
+| function | `revoke_grant_for_caller` | `(mandate, params)` | — | [src](../../../core/services/nexus_delegated_authority.py#L914) |
+| function | `_caller_principal` | `(mandate)` | — | [src](../../../core/services/nexus_delegated_authority.py#L926) |
+
 ## `core/services/nexus_exec_transport.py`
 _SSH-transport mellem gatewayen (CT105) og exec-workeren på Nexus._
 
@@ -760,15 +789,4 @@ _Authoritative review store for Nexus (table `nexus_reviews` in jarvis.db)._
 | function | `get_review` | `(principal_id, review_id)` | — | [src](../../../core/services/nexus_review_store.py#L100) |
 | function | `claim_review` | `(principal_id, review_id)` | requested -> claimed. Unknown/foreign -> ReviewStoreError('not found'). | [src](../../../core/services/nexus_review_store.py#L111) |
 | function | `decide_review` | `(principal_id, review_id, decision, rationale)` | requested|claimed -> decided (a requested review is claimed implicitly). | [src](../../../core/services/nexus_review_store.py#L127) |
-
-## `core/services/nexus_revision_binding.py`
-_Fælles revisions-binding for Nexus exec- og test-operationer._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `BindingError` | `` | Revisions-bindingen afviste kaldet (samme koder i exec og test). | [src](../../../core/services/nexus_revision_binding.py#L17) |
-| method | `BindingError.__init__` | `(self, code, reason=…)` | — | [src](../../../core/services/nexus_revision_binding.py#L20) |
-| function | `parse_expected` | `(params)` | Læs og validér expected_commit/expected_tree/require_clean_tree fra params. | [src](../../../core/services/nexus_revision_binding.py#L26) |
-| function | `_matches` | `(actual, expected)` | — | [src](../../../core/services/nexus_revision_binding.py#L44) |
-| function | `verify` | `(expected, *, revision, tree, dirty)` | Afvis når det faktiske snapshot ikke matcher det forventede. | [src](../../../core/services/nexus_revision_binding.py#L48) |
 

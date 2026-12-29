@@ -28,11 +28,10 @@ from core.services.continuity_records import (
     Episode,
     Observation,
     Revision,
-    parse_scope,
     parse_utc,
     utc_iso,
 )
-from core.services.continuity_store import ContinuityStore
+from core.services.continuity_store import PRIVACY_ALL, ContinuityStore
 
 logger = logging.getLogger(__name__)
 
@@ -144,7 +143,7 @@ def build_episodes(ordered: list[Observation], now: datetime) -> list[Episode]:
 
 def build_coverage(
     ordered: list[Observation], now: datetime, expected_intervals: dict[str, int],
-) -> tuple[list[CoverageInterval], dict[str, str]]:
+) -> tuple[list[CoverageInterval], dict[str, dict[str, str]]]:
     """Intervaller der IKKE er observeret, plus sidste gode observation pr. kilde.
 
     Et hul er enten udtrykkeligt (``source.unavailable``/``.disabled``/``.backfill``) eller
@@ -156,7 +155,7 @@ def build_coverage(
             by_source.setdefault(obs.source, []).append(obs)
 
     intervals: list[CoverageInterval] = []
-    last_good: dict[str, str] = {}
+    last_good: dict[str, dict[str, str]] = {}
     for source, events in by_source.items():
         expected = expected_intervals.get(source)
         scope = events[0].scope
@@ -192,7 +191,7 @@ def build_coverage(
                     ))
                 skip_gap_check = False
                 last_sample = obs
-                last_good[source] = obs.occurred_at
+                last_good[source] = {"at": obs.occurred_at, "scope": obs.scope}
             elif obs.kind.endswith(".unavailable"):
                 if open_iv is None:
                     open_iv = {"state": "unavailable", "start": obs.occurred_at,
@@ -268,7 +267,8 @@ def build_obligations(
             elif obs.kind == "obligation.closed":
                 evidence = obs.evidence_ref or str(obs.fields.get("evidence") or "")
                 if not evidence:
-                    rejected.append({"obs_id": obs.obs_id, "reason": "no_completion_evidence"})
+                    rejected.append({"obs_id": obs.obs_id, "scope": obs.scope,
+                                     "reason": "no_completion_evidence"})
                     continue
                 ob["state"] = "closed"
                 ob["completion_evidence"] = [evidence]
@@ -319,7 +319,7 @@ def _attention_items(
             "deadline": None,
             "relevance": 1 if ep.subject in active_subjects else 0,
             "since": ep.opened_at if ep.closed_at is None else ep.closed_at,
-            "subject": ep.subject,
+            "subject": ep.subject, "scope": ep.scope,
         })
     for ob in obligations:
         if ob["state"] != "open":
@@ -328,7 +328,7 @@ def _attention_items(
             "key": f"obligation:{ob['obligation_id']}",
             "class": "watch" if ob["type"] == "watch" else "commitment",
             "deadline": ob["due_at"], "relevance": 0, "since": ob["opened_at"],
-            "subject": ob["obligation_id"],
+            "subject": ob["obligation_id"], "scope": ob["scope"],
         })
     return items
 
@@ -352,14 +352,11 @@ def compute_values(
         "rejected_transitions": rejected,
         "optional_groups": build_optional_groups(ordered),
         "attention": rank_attention(_attention_items(episodes, obligations, active_subjects), now),
-        "uncertain_ordering": sorted(o.obs_id for o in ordered if is_time_uncertain(o, now)),
+        "uncertain_ordering": sorted(
+            ({"obs_id": o.obs_id, "scope": o.scope} for o in ordered if is_time_uncertain(o, now)),
+            key=lambda item: item["obs_id"],
+        ),
     }
-
-
-def partition_owner(partition: str) -> str:
-    """Hvem en partitions rettigheder tilhører: ``shared`` for fælles, ellers ejerens id."""
-    parsed = parse_scope(partition)
-    return parsed[0] if parsed and parsed[0] else "shared"
 
 
 def _collect_evidence(values: dict[str, Any]) -> tuple[str, ...]:
@@ -385,7 +382,8 @@ class Projector:
         self.partition = partition
         self.active_subjects = active_subjects
         self.expected_intervals = dict(expected_intervals or {})
-        self._privacy_owner = partition_owner(partition)
+        # En revision rummer data fra flere ejere: den binder sig til SUMMEN af rettighedsgenerationer.
+        self._privacy_owner = PRIVACY_ALL
         self._lease_generation: int | None = None
         self._after_read: Callable[[], None] | None = None
         self.needs_refresh = False
@@ -446,6 +444,7 @@ class Projector:
                 effective_at=self.now_iso(), rule_version=RULE_VERSION, source_positions=positions,
                 values=values, evidence_ids=_collect_evidence(values),
                 previous_revision=current.revision if current else None,
+                privacy_generation=privacy,
             )
             result = self.store.publish(
                 rev, lease_generation=generation, holder=holder,

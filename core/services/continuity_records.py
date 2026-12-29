@@ -151,6 +151,9 @@ class Revision:
     values: dict[str, Any]
     evidence_ids: tuple[str, ...]
     previous_revision: int | None
+    # Rettighedsgenerationen revisionen er bygget under. En visning af en revision hvis
+    # generation er overhalet er forældet og udleveres ikke (spec §7, tilbagekaldelse).
+    privacy_generation: int = 0
 
 
 @dataclass(frozen=True, slots=True)

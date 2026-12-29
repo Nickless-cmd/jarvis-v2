@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS revisions (
     values_json TEXT NOT NULL,
     evidence_json TEXT NOT NULL,
     previous_revision INTEGER,
+    privacy_generation INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (partition, revision)
 );
 CREATE TABLE IF NOT EXISTS current_revision (
@@ -74,6 +75,9 @@ CREATE TABLE IF NOT EXISTS current_revision (
     revision INTEGER NOT NULL
 );
 """
+
+#: Særligt «ejer»-navn: summen af alle rettighedsgenerationer.
+PRIVACY_ALL = "ALL"
 
 AddResult = Literal["added", "duplicate", "conflict", "tombstoned"]
 PublishResult = Literal["published", "stale_writer", "superseded_rights", "conflict"]
@@ -247,10 +251,15 @@ class ContinuityStore:
                 or parse_utc(lease["expires_at"]) <= now
             ):
                 return "stale_writer"
-            current_privacy = conn.execute(
-                "SELECT COALESCE(SUM(privacy_generation), 0) AS g FROM generations "
-                "WHERE owner_id IN (?, '*')", (privacy_owner,),
-            ).fetchone()["g"]
+            if privacy_owner == PRIVACY_ALL:
+                current_privacy = conn.execute(
+                    "SELECT COALESCE(SUM(privacy_generation), 0) AS g FROM generations"
+                ).fetchone()["g"]
+            else:
+                current_privacy = conn.execute(
+                    "SELECT COALESCE(SUM(privacy_generation), 0) AS g FROM generations "
+                    "WHERE owner_id IN (?, '*')", (privacy_owner,),
+                ).fetchone()["g"]
             if int(current_privacy) != int(privacy_generation):
                 return "superseded_rights"
             pointer = conn.execute(
@@ -261,12 +270,14 @@ class ContinuityStore:
                 return "conflict"
             conn.execute(
                 "INSERT INTO revisions (partition, revision, effective_at, rule_version, positions_json, "
-                "values_json, evidence_json, previous_revision) VALUES (?,?,?,?,?,?,?,?)",
+                "values_json, evidence_json, previous_revision, privacy_generation) "
+                "VALUES (?,?,?,?,?,?,?,?,?)",
                 (
                     rev.partition, rev.revision, rev.effective_at, rev.rule_version,
                     json.dumps({k: list(v) for k, v in rev.source_positions.items()}, sort_keys=True),
                     json.dumps(rev.values, ensure_ascii=False, sort_keys=True),
                     json.dumps(list(rev.evidence_ids)), rev.previous_revision,
+                    int(privacy_generation),
                 ),
             )
             conn.execute(
@@ -292,6 +303,7 @@ class ContinuityStore:
             values=json.loads(row["values_json"]),
             evidence_ids=tuple(json.loads(row["evidence_json"])),
             previous_revision=row["previous_revision"],
+            privacy_generation=int(row["privacy_generation"]),
         )
 
     # ── tombstones og generationer ───────────────────────────────────────────
@@ -304,13 +316,21 @@ class ContinuityStore:
             )
 
     def privacy_generation(self, owner_id: str) -> int:
-        """Ejerens egen generation plus den globale («*»): en global bump rammer alle."""
+        """Ejerens egen generation plus den globale («*»): en global bump rammer alle.
+
+        ``PRIVACY_ALL`` giver summen af ALLE generationer: en fælles revision rummer data fra
+        flere ejere og må derfor blive forældet når én af dem tilbagekalder."""
         with self._read() as conn:
-            rows = conn.execute(
-                "SELECT COALESCE(SUM(privacy_generation), 0) AS g FROM generations "
-                "WHERE owner_id IN (?, '*')",
-                (owner_id,),
-            ).fetchone()
+            if owner_id == PRIVACY_ALL:
+                rows = conn.execute(
+                    "SELECT COALESCE(SUM(privacy_generation), 0) AS g FROM generations"
+                ).fetchone()
+            else:
+                rows = conn.execute(
+                    "SELECT COALESCE(SUM(privacy_generation), 0) AS g FROM generations "
+                    "WHERE owner_id IN (?, '*')",
+                    (owner_id,),
+                ).fetchone()
         return int(rows["g"])
 
     def bump_privacy_generation(self, owner_id: str) -> int:

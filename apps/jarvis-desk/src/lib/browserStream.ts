@@ -28,14 +28,21 @@ export type StreamInput =
   | { t: 'nav'; action: 'back' | 'forward' | 'reload' | 'goto'; url?: string }
   | { t: 'tab'; action: 'new' | 'switch' | 'close'; index?: number; url?: string }
 
-export type BrowserControl = { mode: 'agent' | 'user' | 'stopped'; version: string; canStop?: boolean }
+export type BrowserControl = { mode: 'agent' | 'user' | 'stopped'; version: string; canStop?: boolean; fieldInput?: boolean }
 export type ControlAction = 'take' | 'release' | 'stop'
 
 export type TextTarget = Pick<StreamFane, 'id' | 'url'> & { version: string }
 
+export type FieldReply = 'ready' | 'inserted' | 'invalid' | 'unknown'
+export interface FieldEdit {
+  insert: (text: string) => void
+  close: () => void
+}
+
 export interface BrowserStream {
+  selectField: (target: TextTarget, receive: (reply: FieldReply) => void) => FieldEdit
   control: (action: ControlAction, version: string) => boolean
-  send: (msg: StreamInput, target?: TextTarget) => void
+  send: (msg: StreamInput) => void
   close: () => void
 }
 
@@ -59,6 +66,8 @@ export function openBrowserStream(
   let state: BrowserControl | undefined
   let active: StreamFane | undefined
   let closed = false
+  let nextRequest = 0
+  let edit: { request: number; version: string; receive: (reply: FieldReply) => void } | undefined
   ws.binaryType = 'blob'
   ws.onopen = () => handlers.onStatus('open')
   ws.onclose = () => { closed = true; handlers.onStatus('closed') }
@@ -68,10 +77,19 @@ export function openBrowserStream(
     if (typeof ev.data === 'string') {
       try {
         const m = JSON.parse(ev.data) as Partial<BrowserControl & Activity> & { type?: string; tabs?: StreamFane[] }
+        if (m.type === 'field') {
+          const { request, status } = m as { request?: unknown; status?: unknown }
+          if (edit && request === edit.request && edit.version === m.version && m.version === state?.version &&
+              (status === 'ready' || status === 'invalid' || status === 'inserted' || status === 'unknown')) {
+            edit.receive(status)
+          }
+          return
+        }
         if (m.type === 'control' && (m.mode === 'user' || m.mode === 'agent' || m.mode === 'stopped') &&
             typeof m.version === 'string' && m.version) {
           state = { mode: m.mode, version: m.version }
           if (m.canStop === true) state.canStop = true
+          if (m.fieldInput === true) state.fieldInput = true
           handlers.onControl(state)
         }
         if (m.type === 'activity' && state?.mode === 'agent' && state.version === m.version && validActivity(m)) {
@@ -94,9 +112,38 @@ export function openBrowserStream(
       ws.send(JSON.stringify({ t: 'control', action, version }))
       return true
     },
-    send: (msg, target) => {
-      // A newer WS event may already have arrived before React dismisses the keyboard.
-      if (target && (target.version !== state?.version || target.id !== active?.id || target.url !== active.url)) return
+    selectField: (target, receive) => {
+      const request = ++nextRequest
+      const { version } = target
+      const send = (action: 'select' | 'insert' | 'cancel', text?: string) => {
+        if (closed || ws.readyState !== WebSocket.OPEN || state?.mode !== 'user' ||
+            !state.fieldInput || version !== state.version || request !== edit?.request ||
+            active?.id !== target.id || active.url !== target.url) return false
+        ws.send(JSON.stringify({ t: 'field', action, request, version, text }))
+        return true
+      }
+      let phase: 'select' | 'ready' | 'insert' | 'done' = 'select'
+      edit = { request, version, receive: status => {
+        if (phase === 'done' || (status === 'ready' && phase !== 'select') ||
+            (status === 'inserted' && phase !== 'insert')) return
+        phase = status === 'ready' ? 'ready' : 'done'
+        receive(status)
+      } }
+      if (!send('select')) edit.receive('invalid')
+      return {
+        insert: text => {
+          if (phase !== 'ready') return
+          phase = 'insert'
+          if (!send('insert', text)) receive('invalid')
+        },
+        close: () => {
+          if (edit?.request !== request) return
+          if (phase === 'select' || phase === 'ready') send('cancel')
+          edit = undefined
+        },
+      }
+    },
+    send: msg => {
       if (!closed && state?.mode === 'user' && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ ...msg, version: state.version }))
       }

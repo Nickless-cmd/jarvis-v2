@@ -41,7 +41,7 @@ class Socket {
   close = vi.fn()
   constructor() { Socket.latest = this }
   state(mode: string, version: string) {
-    act(() => this.onmessage({ data: JSON.stringify({ type: 'control', mode, version }) }))
+    act(() => this.onmessage({ data: JSON.stringify({ type: 'control', mode, version, fieldInput: true }) }))
   }
 }
 
@@ -183,34 +183,50 @@ function keyboardPanel() {
   const tab = (id: number, url = 'https://test.invalid') => act(() => socket.onmessage({
     data: JSON.stringify({ type: 'tabs', tabs: [{ id, aktiv: true, url, titel: 'Fane' }] }),
   }))
-  const open = () => {
+  const reply = (status: string, request = 1, version = 'b') => act(() => socket.onmessage({
+    data: JSON.stringify({ type: 'field', request, status, version }),
+  }))
+  const edits = () => socket.send.mock.calls.map(([s]) => JSON.parse(s)).filter(m => m.text != null)
+  const open = (confirm = true) => {
     fireEvent.click(screen.getByRole('button', { name: 'Åbn tastatur' }))
     const field = screen.getByLabelText('Tekst til det valgte felt')
     fireEvent.change(field, { target: { value: 'Rødgrød 🍓' } })
+    if (confirm) {
+      const current = JSON.parse(socket.send.mock.lastCall![0])
+      reply('ready', current.request, current.version)
+    }
     return field
   }
   tab(1)
   socket.state('agent', 'a')
   expect(screen.queryByLabelText('Åbn tastatur')).toBeNull()
   socket.state('user', 'b')
-  return { tab, socket, open }
+  return { tab, socket, open, reply, edits }
 }
 
 it('inserts text once on explicit request, without submitting the remote page', () => {
-  const { open, socket } = keyboardPanel()
-  const field = open()
+  const { open, reply, edits } = keyboardPanel()
+  const field = open(false)
+  expect(screen.getByText('Indsæt')).toBeDisabled()
+  reply('ready', 99)
+  reply('ready', 1, 'stale')
+  expect(screen.getByText('Indsæt')).toBeDisabled()
+  reply('ready')
   expect(field).toHaveFocus()
   fireEvent.keyDown(field, { key: 'Enter', isComposing: true })
-  expect(socket.send).not.toHaveBeenCalled()
+  expect(edits()).toEqual([])
   fireEvent.click(screen.getByText('Indsæt'))
-  expect(socket.send.mock.calls.map(([s]) => JSON.parse(s))).toEqual([
-    { t: 'text', text: 'Rødgrød 🍓', version: 'b' },
+  fireEvent.keyDown(field, { key: 'Enter' })
+  expect(edits()).toEqual([
+    { t: 'field', action: 'insert', request: 1, text: 'Rødgrød 🍓', version: 'b' },
   ])
+  expect(field).toBeInTheDocument()
+  reply('inserted')
   expect(screen.queryByLabelText('Tekst til det valgte felt')).toBeNull()
 })
 
 it('discards local typing on cancel, context changes and disconnect', () => {
-  const { tab, socket, open } = keyboardPanel()
+  const { tab, socket, open, edits } = keyboardPanel()
   const input = () => screen.queryByLabelText('Tekst til det valgte felt')
   open()
   fireEvent.click(screen.getByText('Annullér'))
@@ -233,24 +249,29 @@ it('discards local typing on cancel, context changes and disconnect', () => {
   open()
   act(() => socket.onclose())
   expect(input()).toBeNull()
-  expect(socket.send).not.toHaveBeenCalled()
+  expect(edits()).toEqual([])
 })
 
 it('rejects a stale insertion before React has rendered a tab or ownership update', () => {
-  const { open, socket } = keyboardPanel()
+  const { open, socket, edits } = keyboardPanel()
   open()
   const insert = screen.getByText('Indsæt')
   act(() => {
     socket.onmessage({ data: JSON.stringify({ type: 'control', mode: 'user', version: 'new' }) })
     insert.click()
   })
-  expect(socket.send).not.toHaveBeenCalled()
+  expect(edits()).toEqual([])
 })
 
 
 it('rejects a tab change before React dismisses the keyboard and limits long input', () => {
-  const { open, socket } = keyboardPanel()
-  const field = open()
+  const { open, reply, edits, socket } = keyboardPanel()
+  const field = open(false)
+  expect(screen.getByText('Indsæt')).toBeDisabled()
+  reply('ready', 99)
+  reply('ready', 1, 'stale')
+  expect(screen.getByText('Indsæt')).toBeDisabled()
+  reply('ready')
   const insert = screen.getByText('Indsæt')
   fireEvent.change(field, { target: { value: 'x'.repeat(2001) } })
   expect(insert).toBeDisabled()
@@ -261,7 +282,22 @@ it('rejects a tab change before React dismisses the keyboard and limits long inp
     socket.onmessage({ data: JSON.stringify({ type: 'tabs', tabs: [{ id: 2, aktiv: true, url: 'https://test.invalid' }] }) })
     insert.click()
   })
-  expect(socket.send).not.toHaveBeenCalled()
+  expect(edits()).toEqual([])
+})
+
+it('does not retry a refused or unconfirmed insertion', () => {
+  const { open, edits, reply } = keyboardPanel()
+  const field = open()
+  fireEvent.keyDown(field, { key: 'Enter' })
+  reply('unknown')
+  fireEvent.keyDown(field, { key: 'Enter' })
+  expect(screen.getByText('Indsæt')).toBeDisabled()
+  expect(edits()).toHaveLength(1)
+  fireEvent.click(screen.getByText('Luk'))
+  open(false)
+  reply('invalid', 2)
+  expect(screen.getByText('Indsæt')).toBeDisabled()
+  expect(edits()).toHaveLength(1)
 })
 
 it('never paints a delayed older frame over the page the user is editing', async () => {
@@ -286,4 +322,26 @@ it('never paints a delayed older frame over the page the user is editing', async
   expect(newer.close).toHaveBeenCalledOnce()
   await act(async () => decodes[2]!(next))
   expect(drawImage).toHaveBeenCalledTimes(2)
+})
+
+it('hides typing on older servers without field confirmation', () => {
+  const { socket } = keyboardPanel()
+  act(() => socket.onmessage({ data: JSON.stringify({ type: 'control', mode: 'user', version: 'legacy' }) }))
+  expect(screen.queryByLabelText('Åbn tastatur')).toBeNull()
+})
+
+it('does not send the same text twice on timeout and ignores late replies', () => {
+  vi.useFakeTimers()
+  try {
+    const { open, edits, reply } = keyboardPanel()
+    const field = open()
+    fireEvent.click(screen.getByText('Indsæt'))
+    act(() => { vi.advanceTimersByTime(15000) })
+    reply('inserted')
+    expect(screen.getByText(/Ingen bekræftelse/)).toBeInTheDocument()
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(edits()).toHaveLength(1)
+  } finally {
+    vi.useRealTimers()
+  }
 })

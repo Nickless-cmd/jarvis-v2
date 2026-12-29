@@ -569,7 +569,7 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
           >
             <MousePointer2 size={14} />
           </button>
-          {webTilstand && !watching && !unavailable && control && aktiv && (
+          {webTilstand && !watching && !unavailable && control?.fieldInput && aktiv && (
             <BrowserKeyboard key={JSON.stringify([browserDraft?.key, control.version, aktiv.id, aktiv.url])}
               stream={strom} target={{ version: control.version, id: aktiv.id, url: aktiv.url }} />
           )}

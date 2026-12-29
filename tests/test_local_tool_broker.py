@@ -61,6 +61,18 @@ def test_collect_results_baerer_kind_videre():
     assert ud["c-batch"] == ("svar", False, "ok")
 
 
+def test_fire_kodekald_kobles_efter_id_ved_omvendt_svarorden():
+    ids = [f"code-{i}" for i in range(4)]
+    for cid in ids:
+        ltb.register(cid, session_id="code-session", name="read_file")
+    assert not ltb.resolve(ids[2], "fremmed", session_id="other-session")
+    for cid in reversed(ids):
+        assert ltb.resolve(cid, f"result:{cid}", session_id="code-session")
+    result = ltb.collect_results(ids, timeout=0.01)
+    assert list(result) == ids
+    assert result == {cid: (f"result:{cid}", False, "ok") for cid in ids}
+
+
 # ── ID-parring: sessionen hoerer til kaldet ─────────────────────────────────
 
 def test_svar_fra_forkert_session_afgoer_ikke_kaldet():

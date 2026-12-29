@@ -2,6 +2,26 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/cross_session_threads.py`
+_Cross-Session Threads — sustained thought lines across sessions._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_storage_path` | `()` | — | [src](../../../core/services/cross_session_threads.py#L26) |
+| function | `_load` | `()` | — | [src](../../../core/services/cross_session_threads.py#L31) |
+| function | `_save` | `(items)` | — | [src](../../../core/services/cross_session_threads.py#L45) |
+| function | `create_thread` | `(*, topic, synopsis=…, status=…, opened_in_session=…)` | — | [src](../../../core/services/cross_session_threads.py#L57) |
+| function | `pause_thread` | `(thread_id, *, note=…)` | — | [src](../../../core/services/cross_session_threads.py#L83) |
+| function | `resume_thread` | `(thread_id, *, new_synopsis=…)` | — | [src](../../../core/services/cross_session_threads.py#L96) |
+| function | `close_thread` | `(thread_id, *, reason=…)` | — | [src](../../../core/services/cross_session_threads.py#L112) |
+| function | `delete_threads_by_session` | `(session_id)` | Slet tråde åbnet i en session — bruges af eval-harnessens idempotente seeding. | [src](../../../core/services/cross_session_threads.py#L125) |
+| function | `update_synopsis` | `(thread_id, new_synopsis)` | — | [src](../../../core/services/cross_session_threads.py#L141) |
+| function | `list_threads` | `(*, status=…)` | — | [src](../../../core/services/cross_session_threads.py#L152) |
+| function | `get_thread` | `(thread_id)` | — | [src](../../../core/services/cross_session_threads.py#L159) |
+| function | `build_cross_session_threads_surface` | `()` | — | [src](../../../core/services/cross_session_threads.py#L166) |
+| function | `_surface_summary` | `(counts)` | — | [src](../../../core/services/cross_session_threads.py#L205) |
+| function | `build_cross_session_threads_prompt_section` | `()` | Surface active + paused threads so Jarvis can resume them. | [src](../../../core/services/cross_session_threads.py#L218) |
+
 ## `core/services/cross_signal_analysis.py`
 _Cross-Signal Analysis — find patterns across cognitive signals._
 
@@ -550,39 +570,4 @@ _Udgående DeepSeek Anthropic Messages-adapter (``/v1/messages``) med native rea
 | method | `DeepSeekMessagesFollowupAdapter.__init__` | `(self, *, provider_id=…, base_url=…, api_key_env=…)` | — | [src](../../../core/services/deepseek_messages_adapter.py#L438) |
 | method | `DeepSeekMessagesFollowupAdapter._serialize_exchanges` | `(self, exchanges)` | Omsæt ``ToolExchange``-liste til beskeder der bevarer native ``thinking``-blokke. | [src](../../../core/services/deepseek_messages_adapter.py#L449) |
 | method | `DeepSeekMessagesFollowupAdapter.stream_followup` | `(self, *, model, base_messages, exchanges, tool_definitions=…, round_index=…, thinking_mode=…, temperature=…, top_p=…, tool_choice=…, run_id=…, session_id=…, autonomous=…, trailing_messages=…)` | — | [src](../../../core/services/deepseek_messages_adapter.py#L504) |
-
-## `core/services/deepseek_messages_wire.py`
-_Wire-protokol, serialisering og response-parsing til DeepSeek Anthropic Messages (``/v1/messages``)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `MessagesValidationError` | `` | Lokal valideringsfejl i Messages-beskedlisten før afsendelse. | [src](../../../core/services/deepseek_messages_wire.py#L44) |
-| class | `DeepSeekMessagesConfig` | `` | Konfiguration arvet fra DSH ``llm-deepseek-api-key`` og ``real-model.patch.yml``. | [src](../../../core/services/deepseek_messages_wire.py#L49) |
-| class | `MessagesUsage` | `` | Normaliseret tokenforbrug fra DeepSeek Anthropic Messages-svaret. | [src](../../../core/services/deepseek_messages_wire.py#L65) |
-| method | `MessagesUsage.total_input_tokens` | `(self)` | — | [src](../../../core/services/deepseek_messages_wire.py#L80) |
-| method | `MessagesUsage.as_dict` | `(self)` | — | [src](../../../core/services/deepseek_messages_wire.py#L87) |
-| class | `MessagesResponse` | `` | Struktureret svar fra et DeepSeek ``/v1/messages``-kald. | [src](../../../core/services/deepseek_messages_wire.py#L100) |
-| method | `MessagesResponse.as_dict` | `(self)` | — | [src](../../../core/services/deepseek_messages_wire.py#L120) |
-| class | `ComposedMessagesRequest` | `` | Komplet, klar-til-afsendelse DeepSeek Messages-forespørgsel. | [src](../../../core/services/deepseek_messages_wire.py#L142) |
-| method | `ComposedMessagesRequest.redacted_headers` | `(self)` | — | [src](../../../core/services/deepseek_messages_wire.py#L153) |
-| function | `redact_headers` | `(headers)` | Returnér kopi af headers hvor auth-værdier altid er redakteret. | [src](../../../core/services/deepseek_messages_wire.py#L157) |
-| function | `resolve_messages_url` | `(base_url=…)` | Udled fuld ``/v1/messages``-URL fra argument, ``DEEPSEEK_BASE_URL`` eller default. | [src](../../../core/services/deepseek_messages_wire.py#L165) |
-| function | `resolve_api_key` | `(api_key=…, *, api_key_env=…, runtime_key_name=…)` | Hent DeepSeek API-nøgle fra eksplicit arg, miljøvariabel eller runtime.json. | [src](../../../core/services/deepseek_messages_wire.py#L181) |
-| function | `build_headers` | `(api_key, *, anthropic_version=…, stream=…, extra_headers=…)` | Byg HTTP-headers til DeepSeek Messages API med ``x-api-key`` (aldrig Bearer). | [src](../../../core/services/deepseek_messages_wire.py#L210) |
-| function | `build_thinking_params` | `(model, *, thinking_mode=…, reasoning_effort=…)` | Oversæt Jarvis ``thinking_mode`` eller DSH ``reasoning_effort`` til Messages-felter. | [src](../../../core/services/deepseek_messages_wire.py#L233) |
-| function | `normalize_tools_for_messages` | `(tool_definitions)` | Konvertér værktøjsskemaer til Anthropic Messages-form (``name, description, input_schema``). | [src](../../../core/services/deepseek_messages_wire.py#L261) |
-| function | `verify_toolbox_schema_parity` | `(messages_tools, toolbox_definitions=…)` | Verificér at Messages-værktøjsskemaer matcher ``ptc_toolbox``-sektionens erklæringer. | [src](../../../core/services/deepseek_messages_wire.py#L302) |
-| function | `_parse_tool_arguments` | `(raw_args)` | — | [src](../../../core/services/deepseek_messages_wire.py#L365) |
-| function | `_serialize_tool_choice` | `(tool_choice)` | — | [src](../../../core/services/deepseek_messages_wire.py#L382) |
-| function | `_normalize_assistant_content_blocks` | `(msg)` | Byg native Messages content-blokke for en assistant-tur med bevaret ``thinking``. | [src](../../../core/services/deepseek_messages_wire.py#L405) |
-| function | `_append_or_merge_user_blocks` | `(out, new_blocks)` | Appendér user-blokke, og flet sammen med foregående user-besked (Messages-krav). | [src](../../../core/services/deepseek_messages_wire.py#L482) |
-| function | `_validate_tool_pairing` | `(wire_messages)` | Fejl lokalt på dublerede/manglende ``tool_use.id`` eller uparrede ``tool_result``. | [src](../../../core/services/deepseek_messages_wire.py#L504) |
-| function | `serialize_messages_for_api` | `(messages, *, validate_tool_pairing=…)` | Serialisér beskeder til DeepSeek Anthropic Messages wire-form ``(system, messages)``. | [src](../../../core/services/deepseek_messages_wire.py#L563) |
-| function | `compose_messages_request` | `(*, messages, model=…, provider=…, base_url=…, api_key=…, api_key_env=…, anthropic_version=…, tools=…, tool_choice=…, thinking_mode=…, reasoning_effort=…, max_tokens=…, temperature=…, top_p=…, stop_sequences=…, stream=…, source_profile=…, strict_capabilities=…, validate_tool_pairing=…, extra_headers=…, resolve_secret=…)` | Komponér en komplet DeepSeek Messages-forespørgsel gennem ``provider_adapter``. | [src](../../../core/services/deepseek_messages_wire.py#L632) |
-| function | `_parse_usage` | `(raw_usage)` | — | [src](../../../core/services/deepseek_messages_wire.py#L749) |
-| function | `_tool_use_to_jarvis_tool_call` | `(block)` | — | [src](../../../core/services/deepseek_messages_wire.py#L765) |
-| function | `_compute_messages_cost_usd` | `(provider, model, usage)` | — | [src](../../../core/services/deepseek_messages_wire.py#L784) |
-| function | `parse_messages_response` | `(data, *, provider=…, http_status=…)` | Parse et komplet JSON-svar fra ``/v1/messages`` til :class:`MessagesResponse`. | [src](../../../core/services/deepseek_messages_wire.py#L807) |
-| function | `build_replay_assistant_message` | `(response)` | Byg assistant-besked klar til næste tur med native ``thinking``- og ``tool_use``-blokke. | [src](../../../core/services/deepseek_messages_wire.py#L873) |
-| function | `map_stop_reason_to_finish_reason` | `(stop_reason)` | Oversæt Anthropic ``stop_reason`` til Jarvis' ``finish_reason``-konvention. | [src](../../../core/services/deepseek_messages_wire.py#L901) |
 

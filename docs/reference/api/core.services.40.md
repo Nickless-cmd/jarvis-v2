@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/visible_run_cost.py`
+_Bogfoer en koersels omkostning — ét sted._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `bogfoer_koerslens_omkostning` | `(run, *, input_tokens, output_tokens, cache_hit_tokens, cache_miss_tokens, cost_usd=…)` | Skriv koerslens raekke i hovedbogen. | [src](../../../core/services/visible_run_cost.py#L37) |
+
 ## `core/services/visible_run_firstpass.py`
 _Ventetiden foer modellens FOERSTE element — livstegn, sandhed og et loft._
 
@@ -480,26 +487,4 @@ _Streaming tool-echo backstop, extracted from the v2 translator._
 | method | `ToolEchoFilter._is_echo_line` | `(self, line)` | — | [src](../../../core/services/visible_tool_echo.py#L36) |
 | method | `ToolEchoFilter.feed` | `(self, text)` | — | [src](../../../core/services/visible_tool_echo.py#L40) |
 | method | `ToolEchoFilter.flush` | `(self)` | — | [src](../../../core/services/visible_tool_echo.py#L89) |
-
-## `core/services/visible_tool_exec.py`
-_Shared tool-exec pump for the visible run (Boy-Scout extraction, 2026-07-19)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_vis_argumenter` | `(navn, args)` | Argumenterne klienten faar — plus en sti den maa HENTE billedet paa. | [src](../../../core/services/visible_tool_exec.py#L57) |
-| function | `_oploes_tc` | `(tc, parse_args)` | Opløs det egentlige værktøjsnavn og indre argumenter, inkl. `call_loaded_tool`. | [src](../../../core/services/visible_tool_exec.py#L87) |
-| function | `_logisk_operation` | `(tc, *, run=…, tool_scope=…)` | Identiteten på det ARBEJDE et kald udfører — bundet til owner/workspace, | [src](../../../core/services/visible_tool_exec.py#L97) |
-| function | `_operations_kontekst` | `(tc, *, run=…, tool_scope=…)` | Udled `(operation_key, scope_dict, effect_class, tool_name, idempotency_key)`. | [src](../../../core/services/visible_tool_exec.py#L105) |
-| function | `_noter_disposition` | `(plan, call_id, status, reason=…)` | Én disposition pr. bestilt kald — den FØRSTE skrivning vinder. | [src](../../../core/services/visible_tool_exec.py#L188) |
-| class | `_RoundExecPlan` | `` | Rundeejet execution-plan med fremadgående faser og præcis én disposition pr. kald. | [src](../../../core/services/visible_tool_exec.py#L206) |
-| method | `_RoundExecPlan.__init__` | `(self, *, run_id, round_key, existing=…)` | — | [src](../../../core/services/visible_tool_exec.py#L214) |
-| method | `_RoundExecPlan.bind_operation` | `(self, call_id, op_key)` | — | [src](../../../core/services/visible_tool_exec.py#L239) |
-| method | `_RoundExecPlan.registrer` | `(self, tc, idx)` | Tildel stabil identitet og registrér kaldet én gang ved rundens fødsel. | [src](../../../core/services/visible_tool_exec.py#L244) |
-| method | `_RoundExecPlan.fremryk` | `(self, call_id, fase)` | Fremryk fase — kun fremad, aldrig baglæns. | [src](../../../core/services/visible_tool_exec.py#L264) |
-| method | `_RoundExecPlan.er_dispatchet` | `(self, call_id)` | — | [src](../../../core/services/visible_tool_exec.py#L275) |
-| method | `_RoundExecPlan.har_disposition` | `(self, call_id)` | — | [src](../../../core/services/visible_tool_exec.py#L279) |
-| method | `_RoundExecPlan.saet_disposition` | `(self, call_id, status, reason=…, *, result=…)` | Skriv disposition én gang (første skrivning vinder) og gem resultat. | [src](../../../core/services/visible_tool_exec.py#L282) |
-| method | `_RoundExecPlan._syntetisk_resultat` | `(self, cid, status, reason, parse_args)` | — | [src](../../../core/services/visible_tool_exec.py#L297) |
-| method | `_RoundExecPlan.luk` | `(self, parse_args)` | Luk planen: verificér at hvert bestilt ID har præcis én disposition og ét resultat. | [src](../../../core/services/visible_tool_exec.py#L372) |
-| function | `run_tool_batch` | `(tool_calls, *, run, loop, tool_scope, step_counter, heartbeat_interval_s, heartbeat_phase, out, heartbeat_extra=…, exec_start=…, er_afbrudt=…, _dybde=…, round_key=…, _exec_plan=…)` | Announce → execute → heartbeat pump for one tool batch. | [src](../../../core/services/visible_tool_exec.py#L429) |
 

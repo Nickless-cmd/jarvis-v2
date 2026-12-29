@@ -2,6 +2,36 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/ptc_bridge.py`
+_PT-004: broen mellem den indhegnede runtime og hostens værktøjs-gateway._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `FrameError` | `` | En ramme der ikke kan genbygges. Bærer den navngivne grund. | [src](../../../core/services/ptc_bridge.py#L95) |
+| method | `FrameError.__init__` | `(self, message, *, call_id=…)` | — | [src](../../../core/services/ptc_bridge.py#L98) |
+| class | `_LosslessViolation` | `` | Markør for en værdi som ``json.loads`` så, men som ikke er tabsfri JSON. | [src](../../../core/services/ptc_bridge.py#L103) |
+| method | `_LosslessViolation.__init__` | `(self, reason)` | — | [src](../../../core/services/ptc_bridge.py#L108) |
+| class | `Call` | `` | Ét værktøjskald som programmet har bedt om. | [src](../../../core/services/ptc_bridge.py#L113) |
+| class | `DispatchResult` | `` | Hvad værten svarede. ``ok=False`` bliver en rejection i programmet. | [src](../../../core/services/ptc_bridge.py#L122) |
+| class | `BridgeOutcome` | `` | Resultatet af én bro-kørsel, uafhængigt af programmets eget udfald. | [src](../../../core/services/ptc_bridge.py#L131) |
+| method | `BridgeOutcome.call_count` | `(self)` | — | [src](../../../core/services/ptc_bridge.py#L149) |
+| function | `_finite_int` | `(value)` | Kun ægte heltal. ``True``/``1.0``/``nan`` er ikke en call-id. | [src](../../../core/services/ptc_bridge.py#L153) |
+| function | `_extract_call_id_prefix` | `(data)` | Udtræk et gyldigt call-id fra starten af en afvist/for stor ramme. | [src](../../../core/services/ptc_bridge.py#L162) |
+| function | `_parse_json_int` | `(raw_num)` | Afvis ``-0`` og heltal uden for JS' sikre heltalsområde under parsing. | [src](../../../core/services/ptc_bridge.py#L170) |
+| function | `_parse_json_float` | `(raw_num)` | Afvis ikke-endelige kommatal og ``-0.0`` under parsing. | [src](../../../core/services/ptc_bridge.py#L182) |
+| function | `_parse_json_constant` | `(raw_const)` | Afvis ikke-standard JSON-konstanter som ``NaN`` og ``Infinity``. | [src](../../../core/services/ptc_bridge.py#L194) |
+| function | `_validate_lossless_value` | `(root)` | Validér iterativt at ``root`` kan overføres tabsfrit som JSON til/fra JS. | [src](../../../core/services/ptc_bridge.py#L201) |
+| function | `parse_frame` | `(line)` | Validér og GENBYG én ramme. Kaster ``FrameError`` ved ugyldig ramme. | [src](../../../core/services/ptc_bridge.py#L259) |
+| function | `_safe_error_text` | `(text)` | Gør en fejltekst garanteret gyldig UTF-8 så fejlsvar aldrig kan kaste. | [src](../../../core/services/ptc_bridge.py#L315) |
+| function | `_encode_error_reply` | `(call_id, message)` | Byg et garanteret gyldigt JSON-fejlsvar inden for ``MAX_REPLY_BYTES``. | [src](../../../core/services/ptc_bridge.py#L325) |
+| function | `_serialize_reply` | `(call_id, result)` | Serialisér ét svar tabsfrit før kølægning; returnerer altid gyldig JSON-line. | [src](../../../core/services/ptc_bridge.py#L347) |
+| function | `encode_reply` | `(call_id, result)` | Byg ét svar. Felterne er eksplicitte, så intet fra et kald lækker med. | [src](../../../core/services/ptc_bridge.py#L376) |
+| function | `_reject_oversized_line` | `(head, outcome, limit)` | Registrér en linje over buffer-loftet og svar deterministisk ved gyldigt id. | [src](../../../core/services/ptc_bridge.py#L381) |
+| function | `accept_frame` | `(line, outcome, er_afbrudt)` | Tolk én linje: ``(behold, kald, øjeblikkeligt svar)``. | [src](../../../core/services/ptc_bridge.py#L392) |
+| function | `_handle_line` | `(line, dispatch, outcome, er_afbrudt)` | Synkron variant af én linje — bruges af tests og som serialiseret sti. | [src](../../../core/services/ptc_bridge.py#L434) |
+| function | `_drain_replies` | `(replies, outcome)` | Tøm svar-køen i LÆSER-tråden, så kun én tråd rører ``outcome``. | [src](../../../core/services/ptc_bridge.py#L450) |
+| function | `run_bridge` | `(proc, sinks, *, control_fd, in_fd, dispatch, deadline, er_afbrudt=…, max_parallel=…)` | Kør den interaktive transport indtil processen er færdig eller fristen ramt. | [src](../../../core/services/ptc_bridge.py#L466) |
+
 ## `core/services/ptc_dispatch.py`
 _PT-005: ejeren af ``dispatch`` — subkald gennem den EKSISTERENDE gateway._
 
@@ -742,25 +772,4 @@ _Reflection signal tracking — migrated onto signal_tracking_framework._
 | function | `_goal_domain_key` | `(canonical_key)` | — | [src](../../../core/services/reflection_signal_tracking.py#L312) |
 | function | `_domain_title` | `(domain_key)` | — | [src](../../../core/services/reflection_signal_tracking.py#L316) |
 | function | `_history_transition_label` | `(*, signal_type, status)` | — | [src](../../../core/services/reflection_signal_tracking.py#L324) |
-
-## `core/services/reflection_to_plan.py`
-_Reflection → Plan — konvertér reflection/tanke til eksekverbar plan._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_now_iso` | `()` | — | [src](../../../core/services/reflection_to_plan.py#L41) |
-| function | `_ensure_tables` | `()` | — | [src](../../../core/services/reflection_to_plan.py#L45) |
-| function | `_build_planning_prompt` | `(reflection_text, source_kind, available_tools)` | — | [src](../../../core/services/reflection_to_plan.py#L74) |
-| function | `_extract_plan_json` | `(raw)` | — | [src](../../../core/services/reflection_to_plan.py#L104) |
-| function | `_available_tools` | `()` | Get list of tool names from simple_tools registry. | [src](../../../core/services/reflection_to_plan.py#L130) |
-| function | `create_reflective_plan` | `(*, reflection_text, source_kind=…, source_id=…, min_length=…)` | Generate a plan from a reflection using LLM. | [src](../../../core/services/reflection_to_plan.py#L139) |
-| function | `accept_reflective_plan` | `(*, plan_id)` | Mark plan as accepted. Returns plan dict or None if not found. | [src](../../../core/services/reflection_to_plan.py#L248) |
-| function | `complete_reflective_plan` | `(*, plan_id, outcome_note=…)` | — | [src](../../../core/services/reflection_to_plan.py#L276) |
-| function | `reject_reflective_plan` | `(*, plan_id, reason=…)` | — | [src](../../../core/services/reflection_to_plan.py#L303) |
-| function | `_row_to_plan` | `(row)` | — | [src](../../../core/services/reflection_to_plan.py#L322) |
-| function | `list_reflective_plans` | `(*, status=…, limit=…)` | — | [src](../../../core/services/reflection_to_plan.py#L331) |
-| function | `build_reflection_to_plan_surface` | `()` | — | [src](../../../core/services/reflection_to_plan.py#L351) |
-| function | `plan_from_inner_voice_thought` | `(*, thought, voice_id=…)` | Convenience: convert inner_voice thought to plan if substantive enough. | [src](../../../core/services/reflection_to_plan.py#L372) |
-| function | `plan_from_blind_spot` | `(*, description, blind_spot_id=…)` | — | [src](../../../core/services/reflection_to_plan.py#L382) |
-| function | `plan_from_self_review` | `(*, lessons, review_id=…)` | — | [src](../../../core/services/reflection_to_plan.py#L391) |
 

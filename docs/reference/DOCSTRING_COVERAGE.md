@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13262/23983 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13268/23997 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13262/23983 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9081 | 16505 | 55% |
+| `core.services` | 9087 | 16519 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 13262/23983 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3307)
+## Undocumented public functions (3310)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L241)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -1268,6 +1268,9 @@ Generated from source. 13262/23983 functions/methods documented (55%). The list 
 - `core/services/contextual_resolution.py` :: `contextual_resolution_enabled` (L183)
 - `core/services/contextual_resolution.py` :: `set_contextual_resolution_enabled` (L187)
 - `core/services/contextual_resolution_continuity.py` :: `ensure_tables` (L98)
+- `core/services/continuity_projector.py` :: `Projector.now_iso` (L377)
+- `core/services/continuity_projector.py` :: `build_optional_groups` (L273)
+- `core/services/continuity_projector.py` :: `compute_values` (L330)
 - `core/services/continuity_records.py` :: `Observation.obs_id` (L97)
 - `core/services/continuity_records.py` :: `make_owner_scope` (L46)
 - `core/services/continuity_records.py` :: `utc_iso` (L42)

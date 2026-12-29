@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/nexus_exec_transport.py`
+_SSH-transport mellem gatewayen (CT105) og exec-workeren på Nexus._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `principal_target` | `(principal)` | Returnér (SSH-bruger, worker-script) for en agent-principal, ellers None. | [src](../../../core/services/nexus_exec_transport.py#L43) |
+| function | `make_exec_worker` | `(*, host=…, user=…, remote_script=…, python=…, timeout_s=…)` | Returnér en gateway-worker der kalder exec-workeren på Nexus over SSH. | [src](../../../core/services/nexus_exec_transport.py#L48) |
+| function | `make_principal_worker` | `(*, host=…, python=…, timeout_s=…)` | Returnér en worker der vælger SSH-bruger og worker ud fra sessionens principal. | [src](../../../core/services/nexus_exec_transport.py#L66) |
+
 ## `core/services/nexus_exec_worker.py`
 _Exec-worker til Nexus — kører én kommando i en bubblewrap-sandkasse._
 
@@ -762,16 +771,4 @@ _Fælles revisions-binding for Nexus exec- og test-operationer._
 | function | `parse_expected` | `(params)` | Læs og validér expected_commit/expected_tree/require_clean_tree fra params. | [src](../../../core/services/nexus_revision_binding.py#L26) |
 | function | `_matches` | `(actual, expected)` | — | [src](../../../core/services/nexus_revision_binding.py#L44) |
 | function | `verify` | `(expected, *, revision, tree, dirty)` | Afvis når det faktiske snapshot ikke matcher det forventede. | [src](../../../core/services/nexus_revision_binding.py#L48) |
-
-## `core/services/nexus_sender_proof.py`
-_Afsender-bevis: en signatur der binder en besked til den principal der skrev den._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_master_key` | `()` | Husets master-secret. Samme vej som recall-ownership bruger. | [src](../../../core/services/nexus_sender_proof.py#L53) |
-| function | `_signing_key` | `(principal_id)` | Én nøgle pr. principal, afledt — aldrig delt mellem principaler. | [src](../../../core/services/nexus_sender_proof.py#L63) |
-| function | `key_id` | `(principal_id)` | Et offentligt, ikke-hemmeligt id for nøglen, så en post kan siges at | [src](../../../core/services/nexus_sender_proof.py#L69) |
-| function | `_canonical` | `(record)` | — | [src](../../../core/services/nexus_sender_proof.py#L75) |
-| function | `sign_record` | `(record)` | Tilføj `sender_signature` og `sender_key_id` til en post. Muterer og returnerer den. | [src](../../../core/services/nexus_sender_proof.py#L80) |
-| function | `verify_record` | `(record)` | Genberegn signaturen og sig hvad posten faktisk er. | [src](../../../core/services/nexus_sender_proof.py#L98) |
 

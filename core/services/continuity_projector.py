@@ -1,0 +1,378 @@
+"""Continuity-v1 inkrement 2: deterministisk projektion af observationer til tilstand.
+
+``compute_values`` er en REN funktion af observationerne i en deterministisk rækkefølge
+(forekomsttid, kilde, generation, sekvens, nøgle) — ikke i indtagelsesrækkefølge. Derfor er
+replay lig den inkrementelle kørsel pr. konstruktion, og en sen observation havner på den
+rigtige episode (spec §2 og R2). Ingen modelkald, ingen netværk, intet ur uden for ``now``.
+
+Regler er versionerede (``RULE_VERSION``) og matcher på observationens ``kind``-suffiks, ikke
+på hårdkodede kilder: ``.down/.failed/.opened/.degraded/.offline`` åbner en episode,
+``.up/.recovered/.closed/.restored/.online`` lukker den. ``source.*`` styrer dækning,
+``obligation.*``/``task.*``/``review.*`` forpligtelser og ``group.optional`` valgfrie grupper.
+
+Kernen: et interval uden målinger omsættes ALDRIG til en påstand om stilhed. Et hul står som
+hul, med sidste gode observation og uden opfundet årsag (spec §3, §4).
+"""
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Callable, Iterable
+from dataclasses import asdict
+from datetime import datetime, timedelta
+from typing import Any
+
+from core.services.continuity_records import (
+    CoverageInterval,
+    Episode,
+    Observation,
+    parse_utc,
+    utc_iso,
+)
+from core.services.continuity_store import ContinuityStore
+
+RULE_VERSION = "continuity.rules.v1"
+
+OPEN_SUFFIXES = (".down", ".failed", ".opened", ".degraded", ".offline")
+CLOSE_SUFFIXES = (".up", ".recovered", ".closed", ".restored", ".online")
+#: Kinds der hører til andre regler selv om de ender som en episode-åbner/-lukker
+#: (``obligation.opened`` ender på ``.opened``).
+_RESERVED_PREFIXES = ("obligation.", "task.", "review.", "group.", "source.")
+
+#: Så meget må en kildes tid ligge foran vores ur, før den regnes for usikker.
+MAX_FUTURE_SKEW_S = 300
+_EARLIEST_SANE_YEAR = 2020
+
+#: Et hul opstår når en kilde har været stille i mere end dette antal gange sit forventede interval.
+STALE_FACTOR = 2
+
+#: Rangering af opmærksomhed (spec §4): akutte alarmer, åbne forpligtelser, eksplicitte
+#: overvågninger, væsentlige ændringer og rutinemæssig baggrund.
+ATTENTION_CLASSES = ("alert", "commitment", "watch", "change", "background")
+
+#: Hvad en klasse må udløse. Alder kan løfte en forsømt post inden for sin klasse, men
+#: ALDRIG ændre dens autoritet (spec §4: «Age can surface a neglected item, but never expand
+#: its authority»).
+_AUTHORITY = {"alert": "notify", "commitment": "none", "watch": "none", "change": "none",
+              "background": "none"}
+
+
+def _sort_key(obs: Observation) -> tuple:
+    return (
+        parse_utc(obs.occurred_at), obs.source, obs.source_generation,
+        obs.seq if obs.seq is not None else -1, obs.dedupe_key,
+    )
+
+
+def is_time_uncertain(obs: Observation, now: datetime) -> bool:
+    """Ur i fremtiden, før 2020 eller markeret af indtagelsen: tiden kan ikke bruges til varigheder."""
+    occurred = parse_utc(obs.occurred_at)
+    return (
+        obs.time_uncertain
+        or occurred > now + timedelta(seconds=MAX_FUTURE_SKEW_S)
+        or occurred.year < _EARLIEST_SANE_YEAR
+    )
+
+
+def _kind_role(kind: str) -> str | None:
+    if kind.startswith(_RESERVED_PREFIXES):
+        return None
+    if kind.endswith(OPEN_SUFFIXES):
+        return "open"
+    if kind.endswith(CLOSE_SUFFIXES):
+        return "close"
+    return None
+
+
+def _episode_id(subject: str, first_obs_id: str) -> str:
+    return "ep_" + hashlib.sha256(f"{subject}|{first_obs_id}".encode("utf-8")).hexdigest()[:12]
+
+
+# ── episoder ────────────────────────────────────────────────────────────────
+
+def build_episodes(ordered: list[Observation], now: datetime) -> list[Episode]:
+    """Episoder pr. (emne, scope) i forekomstrækkefølge."""
+    open_by_key: dict[tuple[str, str], dict[str, Any]] = {}
+    last_closed: dict[tuple[str, str], str] = {}
+    episodes: list[dict[str, Any]] = []
+    for obs in ordered:
+        role = _kind_role(obs.kind)
+        if role is None:
+            continue
+        key = (obs.subject, obs.scope)
+        current = open_by_key.get(key)
+        uncertain = is_time_uncertain(obs, now)
+        if role == "open":
+            if current is None:
+                current = {
+                    "episode_id": _episode_id(obs.subject, obs.obs_id), "subject": obs.subject,
+                    "scope": obs.scope, "opened_at": obs.occurred_at, "closed_at": None,
+                    "count": 0, "duration_s": None, "evidence_ids": [],
+                    "previous_episode_id": last_closed.get(key), "time_uncertain": False,
+                }
+                open_by_key[key] = current
+                episodes.append(current)
+            current["count"] += 1
+            current["evidence_ids"].append(obs.obs_id)
+            current["time_uncertain"] = current["time_uncertain"] or uncertain
+        elif current is not None:  # genoprettelse uden åben episode opfinder ingen
+            current["closed_at"] = obs.occurred_at
+            current["evidence_ids"].append(obs.obs_id)
+            current["time_uncertain"] = current["time_uncertain"] or uncertain
+            current["duration_s"] = None if current["time_uncertain"] else int(
+                (parse_utc(obs.occurred_at) - parse_utc(current["opened_at"])).total_seconds()
+            )
+            last_closed[key] = current["episode_id"]
+            del open_by_key[key]
+    return [
+        Episode(
+            episode_id=e["episode_id"], subject=e["subject"], scope=e["scope"],
+            opened_at=e["opened_at"], closed_at=e["closed_at"], count=e["count"],
+            duration_s=e["duration_s"], evidence_ids=tuple(e["evidence_ids"]),
+            previous_episode_id=e["previous_episode_id"], time_uncertain=e["time_uncertain"],
+        )
+        for e in episodes
+    ]
+
+
+# ── dækning ─────────────────────────────────────────────────────────────────
+
+def build_coverage(
+    ordered: list[Observation], now: datetime, expected_intervals: dict[str, int],
+) -> tuple[list[CoverageInterval], dict[str, str]]:
+    """Intervaller der IKKE er observeret, plus sidste gode observation pr. kilde.
+
+    Et hul er enten udtrykkeligt (``source.unavailable``/``.disabled``/``.backfill``) eller
+    udledt af et forventet interval uden prøver. Det udledte hul får årsagen ``no_samples`` og
+    aldrig en opfundet forklaring. En deaktiveret kilde er et valg og fyldes aldrig ud."""
+    by_source: dict[str, list[Observation]] = {}
+    for obs in ordered:
+        if obs.kind.startswith("source.") or obs.kind.endswith(".sample"):
+            by_source.setdefault(obs.source, []).append(obs)
+
+    intervals: list[CoverageInterval] = []
+    last_good: dict[str, str] = {}
+    for source, events in by_source.items():
+        expected = expected_intervals.get(source)
+        scope = events[0].scope
+        open_iv: dict[str, Any] | None = None
+        last_sample: Observation | None = None
+        skip_gap_check = False
+
+        def _close(at: str, evidence: str) -> None:
+            nonlocal open_iv
+            if open_iv is not None:
+                intervals.append(CoverageInterval(
+                    source=source, scope=scope, start=open_iv["start"], end=at,
+                    state=open_iv["state"], reason=open_iv["reason"],
+                    evidence_ids=tuple(open_iv["evidence"]) + (evidence,),
+                ))
+                open_iv = None
+
+        for obs in events:
+            if obs.kind.endswith(".sample"):
+                if open_iv is not None and open_iv["state"] == "unavailable":
+                    _close(obs.occurred_at, obs.obs_id)
+                    skip_gap_check = True
+                if (
+                    expected and last_sample is not None and not skip_gap_check
+                    and open_iv is None
+                    and (parse_utc(obs.occurred_at) - parse_utc(last_sample.occurred_at)).total_seconds()
+                    > STALE_FACTOR * expected
+                ):
+                    intervals.append(CoverageInterval(
+                        source=source, scope=scope, start=last_sample.occurred_at, end=obs.occurred_at,
+                        state="unknown", reason="no_samples",
+                        evidence_ids=(last_sample.obs_id, obs.obs_id),
+                    ))
+                skip_gap_check = False
+                last_sample = obs
+                last_good[source] = obs.occurred_at
+            elif obs.kind.endswith(".unavailable"):
+                if open_iv is None:
+                    open_iv = {"state": "unavailable", "start": obs.occurred_at,
+                               "reason": str(obs.fields.get("reason") or "unavailable"),
+                               "evidence": [obs.obs_id]}
+            elif obs.kind.endswith(".disabled"):
+                if open_iv is not None and open_iv["state"] != "disabled":
+                    _close(obs.occurred_at, obs.obs_id)
+                if open_iv is None:
+                    open_iv = {"state": "disabled", "start": obs.occurred_at,
+                               "reason": str(obs.fields.get("reason") or "disabled_by_owner"),
+                               "evidence": [obs.obs_id]}
+            elif obs.kind.endswith(".enabled"):
+                if open_iv is not None and open_iv["state"] == "disabled":
+                    _close(obs.occurred_at, obs.obs_id)
+            elif obs.kind.endswith(".backfill"):
+                intervals.append(CoverageInterval(
+                    source=source, scope=scope,
+                    start=str(obs.fields.get("start") or obs.occurred_at),
+                    end=str(obs.fields.get("end") or obs.occurred_at),
+                    state="backfilled", reason=str(obs.fields.get("reason") or "backfilled"),
+                    evidence_ids=(obs.obs_id,),
+                ))
+
+        if open_iv is not None:
+            intervals.append(CoverageInterval(
+                source=source, scope=scope, start=open_iv["start"], end=None,
+                state=open_iv["state"], reason=open_iv["reason"],
+                evidence_ids=tuple(open_iv["evidence"]),
+            ))
+        elif (
+            expected and last_sample is not None
+            and (now - parse_utc(last_sample.occurred_at)).total_seconds() > STALE_FACTOR * expected
+        ):
+            intervals.append(CoverageInterval(
+                source=source, scope=scope, start=last_sample.occurred_at, end=None,
+                state="unknown", reason="no_samples", evidence_ids=(last_sample.obs_id,),
+            ))
+    intervals.sort(key=lambda i: (parse_utc(i.start), i.source, i.state))
+    return intervals, last_good
+
+
+# ── forpligtelser ───────────────────────────────────────────────────────────
+
+def build_obligations(
+    ordered: list[Observation],
+) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """Åbne forpligtelser forbliver åbne indtil en GYLDIG lukning med evidens.
+
+    Udførelse og gennemgang er uafhængige facetter: en gennemført test lader gennemgangen stå."""
+    obligations: dict[str, dict[str, Any]] = {}
+    rejected: list[dict[str, str]] = []
+    for obs in ordered:
+        oid = str(obs.fields.get("obligation_id") or "")
+        if obs.kind == "obligation.opened" and oid and oid not in obligations:
+            kind = str(obs.fields.get("type") or "task")
+            obligations[oid] = {
+                "obligation_id": oid, "scope": obs.scope, "type": kind,
+                "originating_request": str(obs.fields.get("request") or ""),
+                "responsible": str(obs.fields.get("responsible") or ""),
+                "due_at": obs.fields.get("due_at"), "opened_at": obs.occurred_at,
+                "facets": {"execution": "open", **({"review": "pending"} if kind == "review" else {})},
+                "state": "open", "completion_evidence": [], "evidence_ids": [obs.obs_id],
+            }
+        elif oid in obligations and obligations[oid]["state"] == "open":
+            ob = obligations[oid]
+            if obs.kind == "task.completed":
+                ob["facets"]["execution"] = "completed"
+                ob["evidence_ids"].append(obs.obs_id)
+            elif obs.kind == "review.completed":
+                ob["facets"]["review"] = "done"
+                ob["evidence_ids"].append(obs.obs_id)
+            elif obs.kind == "obligation.closed":
+                evidence = obs.evidence_ref or str(obs.fields.get("evidence") or "")
+                if not evidence:
+                    rejected.append({"obs_id": obs.obs_id, "reason": "no_completion_evidence"})
+                    continue
+                ob["state"] = "closed"
+                ob["completion_evidence"] = [evidence]
+                ob["evidence_ids"].append(obs.obs_id)
+    return sorted(obligations.values(), key=lambda o: (o["opened_at"], o["obligation_id"])), rejected
+
+
+def build_optional_groups(ordered: list[Observation]) -> list[dict[str, Any]]:
+    groups = {}
+    for obs in ordered:
+        if obs.kind == "group.optional":
+            name = str(obs.fields.get("group") or obs.dedupe_key)
+            groups.setdefault((obs.scope, name), {
+                "group": name, "scope": obs.scope, "evidence_ids": [],
+            })["evidence_ids"].append(obs.obs_id)
+    return sorted(groups.values(), key=lambda g: (g["group"], g["scope"]))
+
+
+# ── opmærksomhed ────────────────────────────────────────────────────────────
+
+def rank_attention(items: Iterable[dict[str, Any]], now: datetime) -> list[dict[str, Any]]:
+    """Klasse, så deadline (tidligst først, ingen sidst), så relevans, så alder (ældst først).
+
+    Hver post får den autoritet klassen tillader. Alder ændrer aldrig klassen eller
+    autoriteten: en gammel baggrundspost overhaler aldrig en alarm."""
+    far = "9999-12-31T23:59:59Z"
+
+    def key(item: dict[str, Any]) -> tuple:
+        return (
+            ATTENTION_CLASSES.index(item["class"]),
+            parse_utc(item.get("deadline") or far),
+            -int(item.get("relevance") or 0),
+            parse_utc(item["since"]),
+            item["key"],
+        )
+
+    return [{**item, "authority": _AUTHORITY[item["class"]]} for item in sorted(items, key=key)]
+
+
+def _attention_items(
+    episodes: list[Episode], obligations: list[dict[str, Any]], active_subjects: frozenset[str],
+) -> list[dict[str, Any]]:
+    items = []
+    for ep in episodes:
+        items.append({
+            "key": f"episode:{ep.episode_id}",
+            "class": "alert" if ep.closed_at is None else "change",
+            "deadline": None,
+            "relevance": 1 if ep.subject in active_subjects else 0,
+            "since": ep.opened_at if ep.closed_at is None else ep.closed_at,
+            "subject": ep.subject,
+        })
+    for ob in obligations:
+        if ob["state"] != "open":
+            continue
+        items.append({
+            "key": f"obligation:{ob['obligation_id']}",
+            "class": "watch" if ob["type"] == "watch" else "commitment",
+            "deadline": ob["due_at"], "relevance": 0, "since": ob["opened_at"],
+            "subject": ob["obligation_id"],
+        })
+    return items
+
+
+def compute_values(
+    observations: Iterable[Observation],
+    *,
+    now: datetime,
+    active_subjects: frozenset[str] = frozenset(),
+    expected_intervals: dict[str, int] | None = None,
+) -> dict[str, Any]:
+    ordered = sorted(observations, key=_sort_key)
+    episodes = build_episodes(ordered, now)
+    gaps, last_good = build_coverage(ordered, now, expected_intervals or {})
+    obligations, rejected = build_obligations(ordered)
+    return {
+        "episodes": [asdict(e) | {"evidence_ids": list(e.evidence_ids)} for e in episodes],
+        "unknown_intervals": [asdict(g) | {"evidence_ids": list(g.evidence_ids)} for g in gaps],
+        "last_good": last_good,
+        "obligations": obligations,
+        "rejected_transitions": rejected,
+        "optional_groups": build_optional_groups(ordered),
+        "attention": rank_attention(_attention_items(episodes, obligations, active_subjects), now),
+        "uncertain_ordering": sorted(o.obs_id for o in ordered if is_time_uncertain(o, now)),
+    }
+
+
+class Projector:
+    def __init__(
+        self,
+        store: ContinuityStore,
+        *,
+        clock: Callable[[], datetime],
+        partition: str,
+        active_subjects: frozenset[str] = frozenset(),
+        expected_intervals: dict[str, int] | None = None,
+    ) -> None:
+        self.store = store
+        self._clock = clock
+        self.partition = partition
+        self.active_subjects = active_subjects
+        self.expected_intervals = dict(expected_intervals or {})
+
+    def compute(self) -> dict[str, Any]:
+        """Tilstand udledt af ALLE observationer lige nu. Ingen publicering (task 5)."""
+        observations = [o for _, o in self.store.observations(limit=100_000)]
+        return compute_values(
+            observations, now=self._clock(), active_subjects=self.active_subjects,
+            expected_intervals=self.expected_intervals,
+        )
+
+    def now_iso(self) -> str:
+        return utc_iso(self._clock())

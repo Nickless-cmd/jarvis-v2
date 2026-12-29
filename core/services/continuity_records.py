@@ -110,6 +110,9 @@ class Episode:
     duration_s: int | None
     evidence_ids: tuple[str, ...]
     previous_episode_id: str | None = None
+    # En åbning eller lukning har usikker tid (ur i fremtiden, før 2020 eller markeret af
+    # indtagelsen). Varigheden er da ukendt i stedet for opfundet.
+    time_uncertain: bool = False
 
 
 @dataclass(frozen=True, slots=True)

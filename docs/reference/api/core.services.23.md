@@ -2,6 +2,78 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/mermaid_render.py`
+_Mermaid → PNG bag én defensiv servergrænse._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `MermaidFejl` | `` | — | [src](../../../core/services/mermaid_render.py#L90) |
+| method | `MermaidFejl.__init__` | `(self, message, *, retry_after=…)` | — | [src](../../../core/services/mermaid_render.py#L96) |
+| class | `MermaidUgyldig` | `` | — | [src](../../../core/services/mermaid_render.py#L101) |
+| class | `MermaidOptaget` | `` | — | [src](../../../core/services/mermaid_render.py#L106) |
+| class | `MermaidUtilgaengelig` | `` | — | [src](../../../core/services/mermaid_render.py#L112) |
+| class | `MermaidTimeout` | `` | — | [src](../../../core/services/mermaid_render.py#L118) |
+| class | `MermaidAnnulleret` | `` | — | [src](../../../core/services/mermaid_render.py#L124) |
+| function | `find_chrome` | `()` | — | [src](../../../core/services/mermaid_render.py#L130) |
+| function | `find_mermaid` | `()` | — | [src](../../../core/services/mermaid_render.py#L137) |
+| function | `_asset_hash` | `(path)` | — | [src](../../../core/services/mermaid_render.py#L148) |
+| function | `_minimal_env` | `()` | — | [src](../../../core/services/mermaid_render.py#L165) |
+| function | `_scope_argv` | `(unit)` | — | [src](../../../core/services/mermaid_render.py#L175) |
+| function | `_prlimit_argv` | `(cpu_seconds)` | — | [src](../../../core/services/mermaid_render.py#L188) |
+| function | `_bwrap_base_argv` | `()` | — | [src](../../../core/services/mermaid_render.py#L199) |
+| function | `_sandbox_probe` | `(*, force=…)` | — | [src](../../../core/services/mermaid_render.py#L229) |
+| function | `_sandbox_probe_locked` | `(*, force=…)` | Faktisk isoleret renderprøve — ikke kun /usr/bin/true i bwrap. | [src](../../../core/services/mermaid_render.py#L241) |
+| function | `readiness` | `()` | — | [src](../../../core/services/mermaid_render.py#L281) |
+| function | `tilgaengelig` | `()` | — | [src](../../../core/services/mermaid_render.py#L303) |
+| function | `_json_for_html_script` | `(value)` | — | [src](../../../core/services/mermaid_render.py#L311) |
+| function | `_csp_hash` | `(script)` | — | [src](../../../core/services/mermaid_render.py#L320) |
+| function | `_side` | `(kilde)` | — | [src](../../../core/services/mermaid_render.py#L325) |
+| function | `_svg_side` | `(svg)` | — | [src](../../../core/services/mermaid_render.py#L351) |
+| function | `rens_gantt_kolonner` | `(kilde)` | Uescapede koloner i gantt-titler/sektioner/opgavenavne → fuldbredde. | [src](../../../core/services/mermaid_render.py#L401) |
+| function | `_utf8_len` | `(value)` | — | [src](../../../core/services/mermaid_render.py#L483) |
+| function | `valider_kilde` | `(kilde)` | Rå bytes først, så normalisering; begge under samme loft. | [src](../../../core/services/mermaid_render.py#L490) |
+| class | `_SvgValidator` | `` | — | [src](../../../core/services/mermaid_render.py#L522) |
+| method | `_SvgValidator.__init__` | `(self)` | — | [src](../../../core/services/mermaid_render.py#L523) |
+| method | `_SvgValidator._check` | `(self, tag, attrs)` | — | [src](../../../core/services/mermaid_render.py#L529) |
+| method | `_SvgValidator.handle_starttag` | `(self, tag, attrs)` | — | [src](../../../core/services/mermaid_render.py#L553) |
+| method | `_SvgValidator.handle_startendtag` | `(self, tag, attrs)` | — | [src](../../../core/services/mermaid_render.py#L564) |
+| method | `_SvgValidator.handle_endtag` | `(self, tag)` | — | [src](../../../core/services/mermaid_render.py#L572) |
+| method | `_SvgValidator.handle_data` | `(self, data)` | — | [src](../../../core/services/mermaid_render.py#L584) |
+| function | `_maal` | `(svg)` | — | [src](../../../core/services/mermaid_render.py#L594) |
+| function | `valider_svg` | `(svg)` | — | [src](../../../core/services/mermaid_render.py#L612) |
+| function | `valider_png` | `(png)` | — | [src](../../../core/services/mermaid_render.py#L636) |
+| function | `_strict_json_object` | `(text)` | — | [src](../../../core/services/mermaid_render.py#L677) |
+| function | `_parse_result_dom` | `(dom)` | — | [src](../../../core/services/mermaid_render.py#L692) |
+| function | `_emit` | `(kind, payload)` | Metadata-only lifecycle; aldrig kilde/SVG/token/sti/stderr. | [src](../../../core/services/mermaid_render.py#L723) |
+| function | `_lock_dir` | `()` | — | [src](../../../core/services/mermaid_render.py#L735) |
+| class | `_Permit` | `` | — | [src](../../../core/services/mermaid_render.py#L751) |
+| method | `_Permit.__init__` | `(self, fds)` | — | [src](../../../core/services/mermaid_render.py#L752) |
+| method | `_Permit.release` | `(self)` | — | [src](../../../core/services/mermaid_render.py#L755) |
+| method | `_Permit.__enter__` | `(self)` | — | [src](../../../core/services/mermaid_render.py#L764) |
+| method | `_Permit.__exit__` | `(self, *exc)` | — | [src](../../../core/services/mermaid_render.py#L767) |
+| function | `_try_lock` | `(path)` | — | [src](../../../core/services/mermaid_render.py#L771) |
+| function | `_acquire_permit` | `(principal)` | Host-global fail-fast admission: 2 jobs, 1 pr. principal, kø=0. | [src](../../../core/services/mermaid_render.py#L784) |
+| function | `_rate_check` | `(principal, kind, limit)` | — | [src](../../../core/services/mermaid_render.py#L803) |
+| function | `_reset_rate_for_tests` | `()` | — | [src](../../../core/services/mermaid_render.py#L821) |
+| class | `_StageResult` | `` | — | [src](../../../core/services/mermaid_render.py#L827) |
+| function | `_dir_size` | `(path)` | — | [src](../../../core/services/mermaid_render.py#L833) |
+| function | `_kill_job` | `(proc, unit)` | TERM hele jobbet, kort grace, derefter KILL; reap altid direkte barn. | [src](../../../core/services/mermaid_render.py#L847) |
+| function | `_run_bounded` | `(argv, *, unit, deadline, cancel_event, job_dir, stdout_cap=…, stderr_cap=…)` | — | [src](../../../core/services/mermaid_render.py#L893) |
+| function | `_browser_argv` | `(*, chrome, mermaid, job_dir, unit, deadline, stage_args)` | — | [src](../../../core/services/mermaid_render.py#L973) |
+| function | `_run_stage` | `(*, html_text, stage_args, deadline, cancel_event, output_name=…, _skip_probe=…)` | — | [src](../../../core/services/mermaid_render.py#L1008) |
+| function | `_render_svg_locked` | `(normalized, *, deadline, cancel_event, _skip_probe=…)` | — | [src](../../../core/services/mermaid_render.py#L1049) |
+| function | `_rasterise_locked` | `(svg, *, bredde, maks_hoejde, deadline, cancel_event, _skip_probe=…)` | — | [src](../../../core/services/mermaid_render.py#L1066) |
+| class | `_CacheEntry` | `` | — | [src](../../../core/services/mermaid_render.py#L1100) |
+| class | `_Flight` | `` | — | [src](../../../core/services/mermaid_render.py#L1108) |
+| function | `_cache_key` | `(principal, generation, normalized, bredde, maks_hoejde)` | — | [src](../../../core/services/mermaid_render.py#L1123) |
+| function | `_cache_get` | `(key)` | — | [src](../../../core/services/mermaid_render.py#L1132) |
+| function | `_cache_put` | `(key, entry)` | — | [src](../../../core/services/mermaid_render.py#L1147) |
+| function | `_clear_cache_for_tests` | `()` | — | [src](../../../core/services/mermaid_render.py#L1162) |
+| function | `_detach_flight` | `(key, flight)` | — | [src](../../../core/services/mermaid_render.py#L1172) |
+| function | `render_png` | `(kilde, *, principal, caller, generation=…, bredde=…, maks_hoejde=…, cancel_event=…)` | Én facade for API og tool: auth-principal ind, PNG ud. | [src](../../../core/services/mermaid_render.py#L1179) |
+| function | `render` | `(kilde, *, timeout=…)` | Kompatibilitetsvej; samme sandbox/admission/deadline som facaden. | [src](../../../core/services/mermaid_render.py#L1322) |
+| function | `rasteriser` | `(svg, *, bredde, maks_hoejde, timeout=…)` | Kompatibilitetsvej; samme sandbox/admission/deadline som facaden. | [src](../../../core/services/mermaid_render.py#L1330) |
+
 ## `core/services/message_feedback.py`
 _Ros og ris på Jarvis' svar — og hvad de bliver til._
 
@@ -656,13 +728,4 @@ _Authoritative Nexus delegated authority service (multi-hop scoped grants)._
 | function | `delegate_grant_for_caller` | `(mandate, params)` | — | [src](../../../core/services/nexus_delegated_authority.py#L909) |
 | function | `revoke_grant_for_caller` | `(mandate, params)` | — | [src](../../../core/services/nexus_delegated_authority.py#L914) |
 | function | `_caller_principal` | `(mandate)` | — | [src](../../../core/services/nexus_delegated_authority.py#L926) |
-
-## `core/services/nexus_exec_transport.py`
-_SSH-transport mellem gatewayen (CT105) og exec-workeren på Nexus._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `principal_target` | `(principal)` | Returnér (SSH-bruger, worker-script) for en agent-principal, ellers None. | [src](../../../core/services/nexus_exec_transport.py#L43) |
-| function | `make_exec_worker` | `(*, host=…, user=…, remote_script=…, python=…, timeout_s=…)` | Returnér en gateway-worker der kalder exec-workeren på Nexus over SSH. | [src](../../../core/services/nexus_exec_transport.py#L48) |
-| function | `make_principal_worker` | `(*, host=…, python=…, timeout_s=…)` | Returnér en worker der vælger SSH-bruger og worker ud fra sessionens principal. | [src](../../../core/services/nexus_exec_transport.py#L66) |
 

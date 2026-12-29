@@ -172,6 +172,27 @@ _Bounded Continuity Kernel — existence feel between ticks._
 | function | `format_continuity_for_prompt` | `()` | Format continuity info for heartbeat prompt injection. | [src](../../../core/services/continuity_kernel.py#L170) |
 | function | `build_continuity_kernel_surface` | `()` | Build MC surface for continuity kernel. | [src](../../../core/services/continuity_kernel.py#L179) |
 
+## `core/services/continuity_projector.py`
+_Continuity-v1 inkrement 2: deterministisk projektion af observationer til tilstand._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_sort_key` | `(obs)` | — | [src](../../../core/services/continuity_projector.py#L59) |
+| function | `is_time_uncertain` | `(obs, now)` | Ur i fremtiden, før 2020 eller markeret af indtagelsen: tiden kan ikke bruges til varigheder. | [src](../../../core/services/continuity_projector.py#L66) |
+| function | `_kind_role` | `(kind)` | — | [src](../../../core/services/continuity_projector.py#L76) |
+| function | `_episode_id` | `(subject, first_obs_id)` | — | [src](../../../core/services/continuity_projector.py#L86) |
+| function | `build_episodes` | `(ordered, now)` | Episoder pr. (emne, scope) i forekomstrækkefølge. | [src](../../../core/services/continuity_projector.py#L92) |
+| function | `build_coverage` | `(ordered, now, expected_intervals)` | Intervaller der IKKE er observeret, plus sidste gode observation pr. kilde. | [src](../../../core/services/continuity_projector.py#L139) |
+| function | `build_obligations` | `(ordered)` | Åbne forpligtelser forbliver åbne indtil en GYLDIG lukning med evidens. | [src](../../../core/services/continuity_projector.py#L234) |
+| function | `build_optional_groups` | `(ordered)` | — | [src](../../../core/services/continuity_projector.py#L273) |
+| function | `rank_attention` | `(items, now)` | Klasse, så deadline (tidligst først, ingen sidst), så relevans, så alder (ældst først). | [src](../../../core/services/continuity_projector.py#L286) |
+| function | `_attention_items` | `(episodes, obligations, active_subjects)` | — | [src](../../../core/services/continuity_projector.py#L305) |
+| function | `compute_values` | `(observations, *, now, active_subjects=…, expected_intervals=…)` | — | [src](../../../core/services/continuity_projector.py#L330) |
+| class | `Projector` | `` | — | [src](../../../core/services/continuity_projector.py#L353) |
+| method | `Projector.__init__` | `(self, store, *, clock, partition, active_subjects=…, expected_intervals=…)` | — | [src](../../../core/services/continuity_projector.py#L354) |
+| method | `Projector.compute` | `(self)` | Tilstand udledt af ALLE observationer lige nu. Ingen publicering (task 5). | [src](../../../core/services/continuity_projector.py#L369) |
+| method | `Projector.now_iso` | `(self)` | — | [src](../../../core/services/continuity_projector.py#L377) |
+
 ## `core/services/continuity_records.py`
 _Continuity-v1 inkrement 2: rene datatyper for lokal kontinuitet._
 
@@ -185,12 +206,12 @@ _Continuity-v1 inkrement 2: rene datatyper for lokal kontinuitet._
 | method | `Observation.__post_init__` | `(self)` | — | [src](../../../core/services/continuity_records.py#L83) |
 | method | `Observation.obs_id` | `(self)` | — | [src](../../../core/services/continuity_records.py#L97) |
 | class | `Episode` | `` | — | [src](../../../core/services/continuity_records.py#L103) |
-| class | `CoverageInterval` | `` | — | [src](../../../core/services/continuity_records.py#L116) |
-| method | `CoverageInterval.__post_init__` | `(self)` | — | [src](../../../core/services/continuity_records.py#L125) |
-| class | `Obligation` | `` | — | [src](../../../core/services/continuity_records.py#L131) |
-| class | `Revision` | `` | — | [src](../../../core/services/continuity_records.py#L142) |
-| class | `Audience` | `` | — | [src](../../../core/services/continuity_records.py#L154) |
-| method | `Audience.__post_init__` | `(self)` | — | [src](../../../core/services/continuity_records.py#L160) |
+| class | `CoverageInterval` | `` | — | [src](../../../core/services/continuity_records.py#L119) |
+| method | `CoverageInterval.__post_init__` | `(self)` | — | [src](../../../core/services/continuity_records.py#L128) |
+| class | `Obligation` | `` | — | [src](../../../core/services/continuity_records.py#L134) |
+| class | `Revision` | `` | — | [src](../../../core/services/continuity_records.py#L145) |
+| class | `Audience` | `` | — | [src](../../../core/services/continuity_records.py#L157) |
+| method | `Audience.__post_init__` | `(self)` | — | [src](../../../core/services/continuity_records.py#L163) |
 
 ## `core/services/continuity_store.py`
 _Continuity-v1 inkrement 2: SQLite-lageret for lokal kontinuitet._
@@ -673,24 +694,4 @@ _Kontekst fra ANDRE sessioner — Fase 10, kriterium 1._
 | method | `Afgraenset.herkomst` | `(self)` | Én linje modellen kan læse, med alt kriteriet kræver. | [src](../../../core/services/cross_session_gate.py#L136) |
 | function | `_digest` | `(poster)` | — | [src](../../../core/services/cross_session_gate.py#L159) |
 | function | `afgraens` | `(poster, *, kilde, maks_antal=…, maks_tegn=…, niveau=…, fundet_i_alt=…)` | Anvend niveau og budgetter, og før regnskab over alt der røg. | [src](../../../core/services/cross_session_gate.py#L167) |
-
-## `core/services/cross_session_threads.py`
-_Cross-Session Threads — sustained thought lines across sessions._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_storage_path` | `()` | — | [src](../../../core/services/cross_session_threads.py#L26) |
-| function | `_load` | `()` | — | [src](../../../core/services/cross_session_threads.py#L31) |
-| function | `_save` | `(items)` | — | [src](../../../core/services/cross_session_threads.py#L45) |
-| function | `create_thread` | `(*, topic, synopsis=…, status=…, opened_in_session=…)` | — | [src](../../../core/services/cross_session_threads.py#L57) |
-| function | `pause_thread` | `(thread_id, *, note=…)` | — | [src](../../../core/services/cross_session_threads.py#L83) |
-| function | `resume_thread` | `(thread_id, *, new_synopsis=…)` | — | [src](../../../core/services/cross_session_threads.py#L96) |
-| function | `close_thread` | `(thread_id, *, reason=…)` | — | [src](../../../core/services/cross_session_threads.py#L112) |
-| function | `delete_threads_by_session` | `(session_id)` | Slet tråde åbnet i en session — bruges af eval-harnessens idempotente seeding. | [src](../../../core/services/cross_session_threads.py#L125) |
-| function | `update_synopsis` | `(thread_id, new_synopsis)` | — | [src](../../../core/services/cross_session_threads.py#L141) |
-| function | `list_threads` | `(*, status=…)` | — | [src](../../../core/services/cross_session_threads.py#L152) |
-| function | `get_thread` | `(thread_id)` | — | [src](../../../core/services/cross_session_threads.py#L159) |
-| function | `build_cross_session_threads_surface` | `()` | — | [src](../../../core/services/cross_session_threads.py#L166) |
-| function | `_surface_summary` | `(counts)` | — | [src](../../../core/services/cross_session_threads.py#L205) |
-| function | `build_cross_session_threads_prompt_section` | `()` | Surface active + paused threads so Jarvis can resume them. | [src](../../../core/services/cross_session_threads.py#L218) |
 

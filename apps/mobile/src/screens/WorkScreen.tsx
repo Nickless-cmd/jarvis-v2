@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, AppState, BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { AppStateStatus } from 'react-native'
 import { SegmentedControl } from '../components/SegmentedControl'
 import { ErrorBanner } from '../components/ErrorBanner'
@@ -29,6 +29,9 @@ import { JobsPanel } from '../components/JobsPanel'
 export type WorkTab = 'tasks' | 'approve' | 'review' | 'new'
 
 interface Props {
+  active?: boolean
+  onExit?: () => void
+  onJobsClose?: () => void
   /** Plads til den svævende header. Måles i App og gives videre — et fast tal
       ville tie stille næste gang bjælken skifter højde. */
   topInset?: number
@@ -85,7 +88,7 @@ export function tælReviewVentende(reviews: WorkReview[]): number {
  * State bor på serveren — skærmen abonnerer, den ejer intet. Taber telefonen
  * forbindelsen, dør intet.
  */
-export function WorkScreen({ topInset = 72, syncSignal = 0, focusTab, focusSignal = 0,
+export function WorkScreen({ active, onExit, onJobsClose, topInset = 72, syncSignal = 0, focusTab, focusSignal = 0,
                             jobsSignal = 0, onPendingCount, onSyncDone }: Props) {
   const tokens = useTheme()
   const styles = useStyles(makestyles)
@@ -102,10 +105,23 @@ export function WorkScreen({ topInset = 72, syncSignal = 0, focusTab, focusSigna
   // `focusSignal` tæller op ved hvert tap, så to pushes i træk begge virker;
   // uden det ville en fane man selv havde skiftet væk fra aldrig komme igen.
   useEffect(() => {
-    if (focusSignal > 0 && focusTab) setTab(focusTab)
+    if (focusSignal > 0 && focusTab) {
+      setJobsAaben(false)
+      setAabenOpgave(null)
+      setTab(focusTab)
+    }
   }, [focusSignal, focusTab])
   const [jobsAaben, setJobsAaben] = useState(false)
   useEffect(() => { if (jobsSignal > 0) setJobsAaben(true) }, [jobsSignal])
+  useEffect(() => {
+    if (!active || !onExit) return
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (aabenOpgave) setAabenOpgave(null)
+      else onExit()
+      return true
+    })
+    return () => sub.remove()
+  }, [active, onExit, aabenOpgave])
   const [runs, setRuns] = useState<McRun[]>([])
   const [approvals, setApprovals] = useState<Approval[]>([])
   // En fejl baerer sin EGEN overskrift (6/9-2026). Banneret havde en fast
@@ -321,7 +337,7 @@ export function WorkScreen({ topInset = 72, syncSignal = 0, focusTab, focusSigna
 
   // Traaden ligger OVENPAA listen frem for at erstatte den: lukker man den,
   // staar man samme sted i listen som da man dykkede ned.
-  if (aabenOpgave) {
+  if (aabenOpgave && !jobsAaben) {
     return (
       <TaskThreadScreen
         run={aabenOpgave}
@@ -334,7 +350,7 @@ export function WorkScreen({ topInset = 72, syncSignal = 0, focusTab, focusSigna
   return (
     <View style={[styles.root, { paddingTop: topInset }]}>
       {config ? (
-        <JobsPanel aaben={jobsAaben} onClose={() => setJobsAaben(false)} config={config} />
+        <JobsPanel aaben={jobsAaben} onClose={() => { setJobsAaben(false); onJobsClose?.() }} config={config} />
       ) : null}
       <View style={styles.subTabs}>
         <SegmentedControl<WorkTab>
@@ -343,9 +359,9 @@ export function WorkScreen({ topInset = 72, syncSignal = 0, focusTab, focusSigna
             // Prik naar der er noget man ikke selv satte i gang: en autonom tur,
             // eller en der stoppede undervejs. Samme kontrakt som Godkend —
             // prikken siger «se her», ikke «her findes data».
-            { value: 'tasks', label: 'Tasks', badge: taelOpgaverDerKalder(runs) > 0 },
+            { value: 'tasks', label: 'Opgaver', badge: taelOpgaverDerKalder(runs) > 0 },
             { value: 'approve', label: 'Godkend', badge: venter > 0 },
-            { value: 'review', label: 'Review', badge: tælReviewVentende(reviews) > 0 },
+            { value: 'review', label: 'Ændringer', badge: tælReviewVentende(reviews) > 0 },
             { value: 'new', label: 'Ny' }
           ]}
           value={tab}
@@ -456,7 +472,7 @@ function NewTaskView({
 function ReviewView({ reviews }: { reviews: WorkReview[] }) {
   const styles = useStyles(makestyles)
   if (reviews.length === 0) {
-    return <Text style={styles.empty}>Ingen reviews endnu.</Text>
+    return <Text style={styles.empty}>Ingen ændringer til gennemgang.</Text>
   }
   return (
     <>

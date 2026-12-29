@@ -150,18 +150,18 @@ it('keeps the mounted input and draft through first key, back and resume without
 it('opens the actual profile sheet and closes it without changing conversation', async () => {
   const v = await render(<Host />)
   await fireEvent.press(v.getByTestId('topbar-mere'))
-  await fireEvent.press(v.getByRole('button', { name: /Sammenlign start.*Vælg/ }))
+  await fireEvent.press(v.getByRole('button', { name: /Startskærm/ }))
   expect(v.getByText('Hvordan skal jeg åbne?')).toBeTruthy()
   await fireEvent.press(v.getByLabelText('Luk'))
   expect(v.getByTestId('greeting-hero')).toBeTruthy()
 })
 
-it('åbner første opstart fra startsiden og viser hjælp efter et nej', async () => {
+it('åbner adgangene fra startsiden og viser hjælp efter et nej', async () => {
   const request = jest.requireMock('../lib/permissionRequests').bedOmTilladelse
   request.mockResolvedValueOnce(false)
   const v = await render(<Host />)
-  await fireEvent.press(v.getByTestId('home-setup'))
-  expect(v.getByText('Fortsæt til Jarvis')).toBeTruthy()
+  await fireEvent.press(v.getByText('Adgange'))
+  expect(v.getByText('Dine adgange')).toBeTruthy()
   await fireEvent.press(v.getByText('Kamera'))
   expect(request).not.toHaveBeenCalled()
   await fireEvent.press(v.getByText('Anmod om adgang'))
@@ -172,7 +172,7 @@ it('åbner første opstart fra startsiden og viser hjælp efter et nej', async (
   expect(v.getByText('Afvist · få hjælp')).toBeTruthy()
   expect(request).toHaveBeenCalledTimes(1)
   await fireEvent.press(v.getByLabelText('Luk'))
-  await fireEvent.press(v.getByTestId('home-setup'))
+  await fireEvent.press(v.getByText('Adgange'))
   await fireEvent.press(v.getByText('Kamera'))
   expect(v.getByText('Vis mig hvordan')).toBeTruthy()
   expect(request).toHaveBeenCalledTimes(1)
@@ -182,7 +182,6 @@ it('bevarer flere indstillinger bag en særskilt indgang', async () => {
   const v = await render(<Host />)
   await fireEvent.press(v.getByTestId('topbar-mere'))
   expect(v.queryByText('Arbejdsområde')).toBeNull()
-  await fireEvent.press(v.getByText('Samtaler og indstillinger'))
   await fireEvent.press(v.getByText('Samtaler'))
   expect(action).toHaveBeenCalledWith('menu')
 })
@@ -262,7 +261,7 @@ it('tilbyder by uden GPS både før og efter et afslag, uden en ny forespørgsel
   request.mockClear().mockResolvedValueOnce(false)
   const v = await render(<Host messages={[event()]} />)
   const location = async () => {
-    await fireEvent.press(v.getByTestId('home-setup'))
+    await fireEvent.press(v.getByText('Adgange'))
     await fireEvent.press(v.getByText('Placering'))
   }
   await location()
@@ -349,24 +348,26 @@ it('bevarer en ny Code-kladde når Chat kvitterer efter et skift', async () => {
   expect(screen.getByTestId('composer-input').props.value).toBe('Kør lokalt')
 })
 
-it('følger lygten op med en vejrkladde uden at sende eller anmode om adgang', async () => {
-  const request = jest.requireMock('../lib/permissionRequests').bedOmTilladelse
-  request.mockClear()
+it('åbner samtaler direkte og viser ingen prototypevalg', async () => {
+  action.mockClear()
+  const v = await render(<Host />)
+  expect(v.queryByText(/Prøv første opstart|Sammenlign start/)).toBeNull()
+  await fireEvent.press(v.getByLabelText('Menu'))
+  expect(action).toHaveBeenCalledWith('menu')
+  expect(v.queryByText('Hej, Anne')).toBeNull()
+})
+
+it('bevarer en kladde ved et aktivt valgt opfølgningsforslag uden at sende', async () => {
   send.mockClear()
   const messages: ChatMessage[] = [
-    { ...event(), id: 'u', role: 'user', content_json: '[]', content: 'Hvad var det med forlygten?' },
-    { ...event(), id: 'a', content_json: '[]', content: 'Du kan også vise mig et billede.' },
+    { ...event(), id: 'u', role: 'user', content_json: '[]', content: 'Hvad kan du?' },
+    { ...event(), id: 'a', content_json: '[]', content: 'Her er nogle muligheder.' },
   ]
   const v = await render(<Host messages={messages} showAnswer />)
   await fireEvent.press(v.getByText('Fortsæt samtalen'))
-  await fireEvent.press(v.getByText('Vis med kamera'))
-  expect(v.getByText('Anmod om adgang')).toBeTruthy()
-  await fireEvent.press(v.getByLabelText('Luk'))
   const input = v.getByTestId('composer-input')
   await fireEvent.changeText(input, 'På vej hjem.')
-  await fireEvent.press(v.getByText('Se vejret'))
-  expect(input.props.value).toBe('På vej hjem.\nHvordan ser vejret ud på cykelturen?')
-  expect(v.queryByLabelText('By')).toBeNull()
-  expect(request).not.toHaveBeenCalled()
+  await fireEvent.press(v.getByText('Min mail'))
+  expect(input.props.value).toBe('På vej hjem.\nHvilke mails skal jeg være opmærksom på?')
   expect(send).not.toHaveBeenCalled()
 })

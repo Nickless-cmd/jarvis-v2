@@ -85,6 +85,7 @@ function AppBody() {
   const [browserAaben, setBrowserAaben] = useState(false)
   const [compactSignal, setCompactSignal] = useState(0)
   const [workspaceSignal, setWorkspaceSignal] = useState(0)
+  const [returnFromJobs, setReturnFromJobs] = useState(false)
   const [jobsSignal, setJobsSignal] = useState(0)
   // Samtalens visning: ChatScreen ejer den (pr. samtale på serveren) og
   // melder den op; menuens valg sendes ned som et ønske — som komprimér/jobs.
@@ -271,6 +272,7 @@ function AppBody() {
             // Baggrundsjobs bor i Arbejde-rummet — een indgang, eet sted.
             // Foer aabnede punktet et panel inde i Snak, saa samme arbejde
             // fandtes to steder med hver sin liste.
+            setReturnFromJobs(mode === 'snak')
             setMode('arbejde')
             setJobsSignal((n) => n + 1)
           }}
@@ -284,7 +286,16 @@ function AppBody() {
           <ErrorBoundary label="chat">
             <ChatScreen
               kontekst={mode === 'snak' && kodeTilstand ? kontekst : null}
-              companion={{active:mode==='snak',work:()=>setMode('arbejde'),more:()=>setMereAaben(true),push:()=>void push.current?.refresh()}}
+              companion={{
+                active: mode === 'snak',
+                work: () => setMode('arbejde'),
+                pendingWork,
+                approvals: () => { setApproveFokus(n => n + 1); setMode('arbejde') },
+                jobs: () => { setReturnFromJobs(true); setMode('arbejde'); setJobsSignal(n => n + 1) },
+                browser: () => setBrowserAaben(true),
+                more: () => setMereAaben(true),
+                push: () => void push.current?.refresh(),
+              }}
               topInset={0}
               openPanelSignal={menuSignal}
               syncSignal={mode === 'snak' ? syncSignal : 0}
@@ -303,6 +314,8 @@ function AppBody() {
         <View style={mode === 'arbejde' ? styles.visible : styles.hidden}>
           <ErrorBoundary label="arbejde">
             <WorkScreen
+              active={mode === 'arbejde'}
+              onExit={() => setMode('snak')}
               topInset={0}
               syncSignal={mode === 'arbejde' ? syncSignal : 0}
               onPendingCount={setPendingWork}
@@ -310,6 +323,7 @@ function AppBody() {
               focusTab="approve"
               focusSignal={approveFokus}
               jobsSignal={jobsSignal}
+              onJobsClose={returnFromJobs ? () => setMode('snak') : undefined}
             />
           </ErrorBoundary>
         </View>
@@ -327,10 +341,11 @@ function AppBody() {
  * ville uret og batteriet forsvinde i lyst tema.
  */
 function Shell() {
+  const { scheme } = useTheme()
   const styles = useStyles(makestyles)
   return (
-    <SafeAreaView style={[styles.root, { backgroundColor: "#0b1011" }]}>
-      <StatusBar barStyle="light-content" />
+    <SafeAreaView style={styles.root}>
+      <StatusBar barStyle={scheme === 'light' ? 'dark-content' : 'light-content'} />
       <AppBody />
     </SafeAreaView>
   )

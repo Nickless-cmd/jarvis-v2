@@ -15,7 +15,8 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Camera, MapPin, Bell, Mic, X } from 'lucide-react-native'
-import { ActionRow, mint } from './CompanionStage'
+import { useTheme, useStyles, type Theme } from '../theme/ThemeContext'
+import { ActionRow } from './CompanionStage'
 import type { Tilladelse } from '../lib/onboarding'
 import { alleredeGivneTilladelser, bedOmTilladelse } from '../lib/permissionRequests'
 
@@ -37,6 +38,8 @@ export function Sheet({
   children: ReactNode
   back?: () => void
 }) {
+  const ui = useSheetStyles()
+  const { color } = useTheme()
   const { bottom } = useSafeAreaInsets()
   const visible = useRef(true)
   useEffect(() => {
@@ -96,16 +99,16 @@ export function Sheet({
             <>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                 <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={{ color: mint, fontSize: 13, fontWeight: '600' }}>{eyebrow}</Text>
+                  <Text style={{ color: color.accentText, fontSize: 13, fontWeight: '600' }}>{eyebrow}</Text>
                   {shortcut && (
                     <>
-                      <Text style={{ color: mint }}>·</Text>
+                      <Text style={{ color: color.accentText }}>·</Text>
                       <Pressable
                         style={{ flexShrink: 1, paddingVertical: 10 }}
                         onPress={shortcut.press}
                         accessibilityRole="button"
                       >
-                        <Text style={{ color: '#a7dccc', fontSize: 13 }}>{shortcut.label}</Text>
+                        <Text style={{ color: color.accentText, fontSize: 13 }}>{shortcut.label}</Text>
                       </Pressable>
                     </>
                   )}
@@ -116,7 +119,7 @@ export function Sheet({
                   onPress={close}
                   style={ui.close}
                 >
-                  <X size={21} color="#f2f6f5" />
+                  <X size={21} color={color.fg1} />
                 </Pressable>
               </View>
               <Text accessibilityRole="header" style={ui.h2}>
@@ -144,6 +147,8 @@ export function Choice({
   secondary?: boolean
   disabled?: boolean
 }) {
+  const ui = useSheetStyles()
+  const { color } = useTheme()
   return (
     <Pressable
       disabled={disabled}
@@ -151,11 +156,11 @@ export function Choice({
       onPress={action}
       style={({ pressed }) => [
         ui.button,
-        secondary && { backgroundColor: '#273333' },
+        secondary && { backgroundColor: color.bg3 },
         (pressed || disabled) && { opacity: 0.64 },
       ]}
     >
-      <Text style={{ fontWeight: '600', fontSize: 15, color: secondary ? '#dceae7' : '#102521' }}>
+      <Text style={{ fontWeight: '600', fontSize: 15, color: secondary ? color.fg1 : color.onAccent }}>
         {title}
       </Text>
     </Pressable>
@@ -210,6 +215,7 @@ export function Access({
   initial?: Tilladelse
   use?: (k: Tilladelse) => void
 }) {
+  const ui = useSheetStyles()
   const [selected, select] = useState<Tilladelse | undefined>(initial)
   const [granted, set] = useState<Tilladelse[]>([])
   const [refused, remember] = useState<Tilladelse[]>(refusals ?? [])
@@ -431,9 +437,10 @@ export function Access({
   )
 }
 
-export const ui = StyleSheet.create({
+export const useSheetStyles = () => useStyles(sheetStyles)
+const sheetStyles = ({ color: c }: Theme) => StyleSheet.create({
   sheet: {
-    backgroundColor: '#171e1f',
+    backgroundColor: c.bg1,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingHorizontal: 22,
@@ -445,7 +452,7 @@ export const ui = StyleSheet.create({
     height: 4,
     width: 40,
     borderRadius: 4,
-    backgroundColor: '#566361',
+    backgroundColor: c.fg3,
     marginBottom: 16,
   },
   close: {
@@ -454,31 +461,31 @@ export const ui = StyleSheet.create({
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#ffffff08',
-    borderColor: '#ffffff15',
+    backgroundColor: c.glassFill,
+    borderColor: c.glassLine,
     borderWidth: 1,
   },
   h2: {
     fontSize: 22,
     fontWeight: '600',
     letterSpacing: -0.6,
-    color: '#f2f6f5',
+    color: c.fg1,
     lineHeight: 29,
     marginVertical: 10,
   },
-  body: { fontSize: 15, lineHeight: 23, color: '#bfccca', marginVertical: 10 },
+  body: { fontSize: 15, lineHeight: 23, color: c.fg2, marginVertical: 10 },
   note: {
     fontSize: 13,
     lineHeight: 19,
-    color: '#b0c1be',
-    backgroundColor: '#ffffff08',
+    color: c.fg2,
+    backgroundColor: c.glassFill,
     padding: 13,
     borderRadius: 14,
     marginVertical: 14,
   },
-  link: { fontSize: 14, lineHeight: 21, color: '#a8beb9', paddingVertical: 12, textAlign: 'center' },
+  link: { fontSize: 14, lineHeight: 21, color: c.accentText, paddingVertical: 12, textAlign: 'center' },
   button: {
-    backgroundColor: mint,
+    backgroundColor: c.accent,
     borderRadius: 17,
     minHeight: 48,
     justifyContent: 'center',

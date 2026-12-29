@@ -1,3 +1,4 @@
+import { runLabel } from '../components/WorkTaskCard'
 import { useCallback, useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useAuth } from '../state/AuthContext'
@@ -86,7 +87,7 @@ export function TaskThreadScreen({
         </Pressable>
         <View style={styles.pille}>
           <Text style={styles.pilleTekst} numberOfLines={1}>
-            {r.lane === 'visible' ? 'CheifOne' : r.lane} · {r.status}
+            {r.lane === 'visible' ? 'Chat' : r.lane} · {runLabel(r.status)}
           </Text>
         </View>
       </View>
@@ -126,7 +127,7 @@ export function TaskThreadScreen({
           value={styring}
           onChangeText={setStyring}
           editable={aktiv && !sender}
-          placeholder={aktiv ? 'Arbejd på CheifOne' : 'Opgaven er afsluttet'}
+          placeholder={aktiv ? 'Giv Jarvis en ny instruks' : 'Opgaven er afsluttet'}
           placeholderTextColor={tokens.color.fg3}
         />
         <Pressable

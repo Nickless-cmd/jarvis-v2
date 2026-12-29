@@ -1,0 +1,71 @@
+import { useEffect, useRef, useState } from 'react'
+import { AppState } from 'react-native'
+import { apiFetch } from '../lib/apiClient'
+import type { ApiConfig } from '../lib/types'
+import type { Forecast } from './weather'
+
+type Reading = { temp_c?: number; description?: string; time?: string }
+type Response = Reading & { city?: string; feels_like_c?: number; hourly?: Reading[] }
+
+export function readForecast(data: Response, at: number): Forecast {
+  const city = typeof data?.city === 'string' && data.city.split(',')[0]?.trim()
+  if (!city || typeof data.temp_c !== 'number' || !Number.isFinite(data.temp_c)) {
+    throw new Error('Ugyldig vejrudsigt')
+  }
+  return {
+    at, city, now: data.temp_c,
+    description: typeof data.description === 'string' ? data.description : '',
+    feels: Number.isFinite(data.feels_like_c) ? data.feels_like_c : undefined,
+    hours: (Array.isArray(data.hourly) ? data.hourly : []).slice(0, 4).flatMap(row => {
+      const hour = typeof row?.time === 'string' && row.time.match(/[T ]([01]\d|2[0-3]):/)
+      if (!hour || !Number.isFinite(row.temp_c)) return []
+      return [{ time: hour[1]!, value: row.temp_c!, description: String(row.description ?? '') }]
+    }),
+  }
+}
+
+// Only refresh a city explicitly enabled for the home screen. Never use GPS,
+// a city inferred from a message, or the previous login's response.
+export function useHomeWeather(config: ApiConfig | null, city: string, visible: boolean) {
+  const [reading, set] = useState<{ config: ApiConfig; city: string; data?: Forecast; failed?: boolean }>()
+  const lastSuccess = useRef<{ config: ApiConfig; city: string; at: number } | null>(null)
+  const [retry, refresh] = useState(0)
+  const [now, tick] = useState(Date.now)
+  useEffect(() => {
+    if (!config || !city) { set(undefined); lastSuccess.current = null; return }
+    if (!visible) return
+    let alive = true
+    let pending = false
+    const previous = lastSuccess.current
+    let last = previous?.config === config && previous.city === city ? previous.at : 0
+    const update = () => {
+      const time = Date.now()
+      tick(time)
+      if (pending || time - last < 900000 || AppState.currentState !== 'active') return
+      last = time
+      pending = true
+      void apiFetch<Response>(config, '/companion/weather', { method: 'POST', body: { city } })
+        .then(result => {
+          if (!alive) return
+          const data = readForecast(result, Date.now())
+          lastSuccess.current = { config, city, at: data.at }
+          set({ config, city, data })
+        })
+        .catch(() => {
+          if (alive) set(prev => ({ config, city, failed: true,
+            data: prev?.config === config && prev.city === city ? prev.data : undefined }))
+        })
+        .finally(() => { pending = false })
+    }
+    update()
+    const timer = setInterval(update, 60000)
+    const sub = AppState.addEventListener('change', state => { if (state === 'active') update() })
+    return () => { alive = false; clearInterval(timer); sub.remove() }
+  }, [config, city, visible, retry])
+  const current = reading && reading.config === config && reading.city === city ? reading : undefined
+  return {
+    data: current?.data && now - current.data.at < 3600000 ? current.data : undefined,
+    failed: current?.failed,
+    retry: () => { lastSuccess.current = null; set(undefined); refresh(n => n + 1) },
+  }
+}

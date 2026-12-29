@@ -1,8 +1,9 @@
+import { useStyles, type Theme } from '../theme/ThemeContext'
 import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useI18n } from '../i18n/I18nContext'
 import type { Connectivity } from '../lib/useConnectivity'
-import { Choice, Sheet, ui } from './Sheet'
+import { Choice, Sheet, useSheetStyles } from './Sheet'
 
 export type Connection = { connectivity: Connectivity; reconnecting: boolean; outboxCount: number }
 
@@ -16,6 +17,8 @@ type Props = {
 
 // Keep the header and scroll anchor still when connectivity changes.
 export function CompanionFooter({ status, online, network, access, compact }: Props) {
+  const s = useStyles(styles)
+  const ui = useSheetStyles()
   const { t, resolvedLocale } = useI18n()
   const [detail, setDetail] = useState(false)
   const count = network?.outboxCount ?? 0
@@ -52,12 +55,12 @@ export function CompanionFooter({ status, online, network, access, compact }: Pr
   )
 }
 
-const s = StyleSheet.create({
+const styles = ({color}: Theme) => StyleSheet.create({
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 8 },
   dot: { width: 6, height: 6, borderRadius: 3 },
   status: { flexShrink: 1 },
-  normal: { fontSize: 12, color: '#99aaa8', lineHeight: 19 },
-  issue: { fontSize: 12, color: '#efcc9a', lineHeight: 19 },
-  access: { fontSize: 12, color: '#bed3ce', lineHeight: 19 },
+  normal: { fontSize: 12, color: color.fg2, lineHeight: 19 },
+  issue: { fontSize: 12, color: color.warn, lineHeight: 19 },
+  access: { fontSize: 12, color: color.accentText, lineHeight: 19 },
 })
 

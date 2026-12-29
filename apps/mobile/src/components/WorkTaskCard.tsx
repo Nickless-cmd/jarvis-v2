@@ -43,13 +43,22 @@ export function statusColor(status: string, t: Theme = tokens as unknown as Them
 }
 
 export function isActive(run: McRun): boolean {
+  if (['completed', 'succeeded', 'failed', 'error', 'cancelled', 'interrupted'].includes(run.status)) return false
   return !run.finished_at || run.status === 'running' || run.status === 'active'
 }
 
-function statusStep(run: McRun): 0 | 1 | 2 {
-  if (run.status === 'failed' || run.status === 'error' || run.status === 'cancelled' || run.status === 'interrupted') return 1
-  if (!isActive(run)) return 2
-  return 1
+export function runLabel(status: string) {
+  const labels: Record<string, string> = {
+    completed: 'Afsluttet', succeeded: 'Afsluttet', failed: 'Fejlede', error: 'Fejl',
+    interrupted: 'Afbrudt', cancelled: 'Annulleret', running: 'Arbejder', active: 'Arbejder',
+    pending: 'Venter', queued: 'I kø', waiting: 'Venter',
+  }
+  return labels[status] || status || 'Status ukendt'
+}
+
+function previewText(text: string) {
+  return text.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\*\*|__|`/g, '').replace(/^#{1,6}\s+/gm, '').replace(/\s+/g, ' ').trim()
 }
 
 interface Props {
@@ -75,9 +84,8 @@ export function WorkTaskCard({ run, now, busy, onSteer, onCancel, onOpen }: Prop
   const [steerText, setSteerText] = useState('')
   const source = sourceOf(run)
   const model = (run.model ?? '').trim()
-  const preview = (run.text_preview ?? '').trim()
+  const preview = previewText(run.text_preview || run.error || '')
   const active = isActive(run)
-  const step = statusStep(run)
   const canSteer = active && Boolean(onSteer)
   const canCancel = active && Boolean(onCancel)
   const submitSteer = () => {
@@ -88,7 +96,7 @@ export function WorkTaskCard({ run, now, busy, onSteer, onCancel, onOpen }: Prop
     setSteering(false)
   }
   return (
-    <View style={styles.card} accessibilityRole="summary" accessibilityLabel={`Kørsel ${run.status}`}>
+    <View style={styles.card} accessibilityRole="summary" accessibilityLabel={`Kørsel ${runLabel(run.status)}`}>
       {/* Hovedet aabner traaden (R6). Steer-feltet og knapperne nedenfor
           bliver siddende — man skal kunne styre uden at dykke ned. */}
       <Pressable
@@ -108,19 +116,11 @@ export function WorkTaskCard({ run, now, busy, onSteer, onCancel, onOpen }: Prop
         <View style={styles.spacer} />
         <Text style={styles.age}>{formatRelativeTime(run.started_at, now ?? new Date())}</Text>
       </View>
-      </Pressable>
       <Text style={styles.preview} numberOfLines={2}>
         {preview || 'Ingen opsummering endnu.'}
       </Text>
-      <View style={styles.timeline} accessibilityLabel="Status timeline">
-        {['Plan', 'Arbejder', 'Klar'].map((label, index) => (
-          <View key={label} style={styles.step}>
-            <View style={[styles.stepDot, index <= step && styles.stepDotOn]} />
-            <Text style={[styles.stepText, index <= step && styles.stepTextOn]}>{label}</Text>
-          </View>
-        ))}
-      </View>
-      <Text style={styles.status}>{active ? 'Nu arbejder' : run.status}</Text>
+      <Text style={[styles.status, { color: statusColor(run.status, tokens) }]}>{runLabel(run.status)}</Text>
+      </Pressable>
       {canSteer || canCancel ? (
         <View style={styles.actions}>
           {canSteer ? (
@@ -184,24 +184,8 @@ const makestyles = (tokens: Theme) => StyleSheet.create({
   model: { color: tokens.color.fg3, fontSize: 11, flexShrink: 1 },
   spacer: { flex: 1 },
   age: { color: tokens.color.fg3, fontSize: 11 },
-  preview: { color: tokens.color.fg1, fontSize: 13, lineHeight: 18 },
-  timeline: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spacing.sm,
-    paddingTop: tokens.spacing.xs
-  },
-  step: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  stepDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: tokens.color.bg3
-  },
-  stepDotOn: { backgroundColor: tokens.color.accent },
-  stepText: { color: tokens.color.fg3, fontSize: 11, fontWeight: '700' },
-  stepTextOn: { color: tokens.color.fg2 },
-  status: { color: tokens.color.fg3, fontSize: 11 },
+  preview: { marginTop: 7, color: tokens.color.fg1, fontSize: 13, lineHeight: 18 },
+  status: { fontSize: 12, marginTop: 6 },
   actions: {
     flexDirection: 'row',
     gap: tokens.spacing.sm,

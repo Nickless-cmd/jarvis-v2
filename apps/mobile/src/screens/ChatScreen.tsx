@@ -123,9 +123,10 @@ export function ChatScreen({
   const styles = useStyles(makestyles)
   const { config } = useAuth()
   const [changing, setChanging] = useState(false)
-  const shell = useCompanion(config, !!companion)
+  const shell = useCompanion(config, !!companion, companion?.active)
   const { begin, home } = shell
   const back = () => {
+    setSoegAaben(false)
     shell.back()
     if (kodeTilstand && !changing && !arbejder && !serverBusy && !pendingAttachments.length) onSkiftFlade?.(false)
   }
@@ -168,7 +169,7 @@ export function ChatScreen({
     if (syncSignal <= 0 || !config) return
     let alive = true
     void sessions
-      .refresh(config)
+      .refresh(config, art)
       .catch(() => {})
       .finally(() => {
         if (alive) onSyncDone?.()
@@ -412,6 +413,7 @@ export function ChatScreen({
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!modalStack.length) {
         if (!companion?.active || home || panelOpen) return false
+        if (soegAaben) { setSoegAaben(false); return true }
         back()
         return true
       }
@@ -894,7 +896,8 @@ export function ChatScreen({
     const count = s?.message_count ?? 0
     setLastSeen((prev) => ({ ...prev, [sessionId]: count }))
     void markSeen(sessionId, count)
-    if (config) sessions.select(config, sessionId).catch(() => undefined)
+    routed.current = true
+    if (config) sessions.select(config, sessionId).catch(() => Alert.alert('Kunne ikke åbne samtalen', 'Prøv igen fra menuen.'))
   }
 
   const handleNewSession = () => {
@@ -945,7 +948,7 @@ export function ChatScreen({
   const hasCard = canRetry || Boolean(synligApproval) || Boolean(genoptagelse?.message) || Boolean(pendingPauseAsk)
 
   return (
-    <View style={[styles.root,companion && {backgroundColor:"#0b1011"}]}>
+    <View style={styles.root}>
       {!startside && <>
       {!companion && <OfflineNotice connectivity={connectivity} reconnecting={stream.reconnecting} outboxCount={outboxCount} />}
       {sessions.sessionLoadError ? <Text accessibilityRole="alert">{sessions.sessionLoadError}</Text> : null}
@@ -963,9 +966,11 @@ export function ChatScreen({
           onClose={() => setSoegAaben(false)}
         />
         </View>
-        <CompanionFrame nav={companion} context={kontekst} state={{...shell,back}} name={displayName} code={kodeTilstand}
-          pending={changing || sessions.loading || !!sessions.sessionLoadError || hasCard || stream.state.blocks.length > 0}
+        <CompanionFrame nav={companion && { ...companion, browser: isOwner ? companion.browser : undefined }} context={kontekst} state={{...shell,back}} name={displayName} code={kodeTilstand}
+          loading={changing || (sessions.loading && !sessions.activeId)}
+          pending={kodeLaast || changing || sessions.loading || !!sessions.sessionLoadError || hasCard || stream.state.blocks.length > 0}
           bottom={composerHeight + liftPadding} busy={stream.state.status === 'working' || serverBusy}
+          hasSession={!!sessions.activeId} canStart={!(kodeTilstand && enhedsRegelLukker) && !changing && !pendingAttachments.length && !sessions.loading}
           subject={synligApproval ? 'Afventer din godkendelse' : pendingPauseAsk ? 'Jarvis venter på dit svar' :
             canRetry ? 'Svar afbrudt · åbn for at prøve igen' : sessions.sessions?.find(s => s.id === sessions.activeId)?.title}
           messages={sessions.messages} posts={notifikationer} error={notifFejl}
@@ -977,7 +982,7 @@ export function ChatScreen({
             if (!changing) onSkiftFlade?.(toCode)
           }} draft={tekst=>setIndsaet(p=>({tekst,n:p.n+1}))}
           action={key=>({
-            menu:()=>setPanelOpen(true), settings:()=>openRoute('settings'), search:()=>setSoegAaben(true),
+            menu:()=>setPanelOpen(true), newChat:()=>{ routed.current=true; sessions.newChat() }, settings:()=>openRoute('settings'), search:()=>{begin();setSoegAaben(true)},
             conversation:()=>setChatCfgOpen(true), model:()=>setModelPickerOpen(true),
             permissions:()=>setPermissionPickerOpen(true), workspace:()=>setWsAaben(true),
             gallery:()=>void handlePickGallery(), files:()=>void handlePickDocuments(),
@@ -1045,7 +1050,7 @@ export function ChatScreen({
           )}
         </Animated.View>
         </CompanionFrame>
-        {!showGreeting ? (
+        {!startside && !showGreeting ? (
           <ScrollToBottom
             visible={scrolledUp && !composerFocused && sessions.messages.length >= 2}
             bottom={composerBottomInset(liftPadding, composerHeight) + 84}
@@ -1139,10 +1144,10 @@ export function ChatScreen({
         >
         {!companion && <KantFade retning="op" navn="komponist"
           over={composerFocused ? 0 : 56} under={composerFocused ? 32 : 0} />}
-        <View style={[styles.komponistIndhold,companion && {paddingBottom:0,backgroundColor:'#0b1011'}]} pointerEvents="box-none">
+        <View style={[styles.komponistIndhold,companion && {paddingBottom:0,backgroundColor:tokens.color.bg0}]} pointerEvents="box-none">
         {!startside && <>
         <ResearchStatus research={stream.state.research} />
-        <KodeLaastBanner vis={kodeLaast} />
+        <KodeLaastBanner vis={kodeLaast && !changing && !sessions.loading} />
         <TilbagespolBanner
           fjernet={tilbagespolet?.fjernet ?? null}
           fejl={spolFejl}
@@ -1283,7 +1288,10 @@ export function ChatScreen({
           // `.klokke-fejl` i Klokke.tsx.
           activityFejl={notifFejl}
           onSkiftFlade={onSkiftFlade
-            ? (tilKode) => { onSkiftFlade(tilKode); setPanelOpen(false) }
+            ? (tilKode) => {
+              if (pendingAttachments.length) return Alert.alert('Send eller fjern vedhæftningerne først')
+              begin(); onSkiftFlade(tilKode); setPanelOpen(false)
+            }
             : undefined}
           sessions={sessions.sessions}
           activeId={sessions.activeId}

@@ -18,17 +18,17 @@ import {
   ArrowLeft,
   ArrowUpRight,
   ChevronRight,
-  Mail,
+  Bell, Briefcase, Globe, Activity, SquarePen,
   MapPin,
   MessageCircle,
   type LucideIcon,
 } from 'lucide-react-native'
+import { useTheme, useStyles, type Theme } from '../theme/ThemeContext'
 import { landscape } from './landscape'
 import { degrees, type Forecast } from './weather'
 
 const Wave = requireNativeComponent<ViewProps & { moving: boolean }>('JarvisCompanionWave')
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
-export const mint = '#84ecd0'
 const white = '#f2f6f5'
 
 export function useMotion() {
@@ -89,6 +89,8 @@ export function Header({
   busy?: boolean
 }) {
   const { width, height } = useWindowDimensions()
+  const s = useStyles(styles)
+  const { color } = useTheme()
   return (
     <View
       style={[
@@ -108,10 +110,10 @@ export function Header({
       >
         {home ? (
           <Svg width={21} height={21} viewBox="0 0 24 24">
-            <Path d="M3 6h18M3 12h13M3 18h8" stroke={white} strokeWidth={1.8} strokeLinecap="round" />
+            <Path d="M3 6h18M3 12h13M3 18h8" stroke={color.fg1} strokeWidth={1.8} strokeLinecap="round" />
           </Svg>
         ) : (
-          <ArrowLeft size={21} color={white} />
+          <ArrowLeft size={21} color={color.fg1} />
         )}
       </Pressable>
       <View style={s.pill} testID="topbar-segment">
@@ -127,7 +129,7 @@ export function Header({
             >
               <Text
                 maxFontSizeMultiplier={1.35}
-                style={[s.tabText, { color: selected ? 'white' : '#99a7a5' }]}
+                style={[s.tabText, { color: selected ? color.fg1 : color.fg2 }]}
               >
                 {label}
               </Text>
@@ -143,7 +145,7 @@ export function Header({
         hitSlop={5}
         testID="topbar-mere"
       >
-        <Text style={{ color: mint, fontWeight: '600', fontSize: 15 }}>{initial}</Text>
+        <Text style={{ color: color.accentText, fontWeight: '600', fontSize: 15 }}>{initial}</Text>
         {busy && <View style={s.busy} />}
       </Pressable>
     </View>
@@ -167,18 +169,20 @@ export function ActionRow({
   divider?: boolean
   small?: boolean
 }) {
+  const s = useStyles(styles)
+  const { color } = useTheme()
   return (
     <Pressable
       accessibilityRole="button"
       onPress={action}
       style={({ pressed }) => [
         s.line,
-        divider && { borderTopWidth: 1, borderTopColor: '#ffffff12' },
+        divider && { borderTopWidth: 1, borderTopColor: color.glassLine },
         { paddingVertical: small ? 12 : spacious ? 18 : 13, transform: [{ scale: pressed ? 0.97 : 1 }] },
       ]}
     >
       <View style={s.icon}>
-        <Icon size={21} strokeWidth={1.8} color="#8ce5cd" />
+        <Icon size={21} strokeWidth={1.8} color={color.accentText} />
       </View>
       <View style={{ flex: 1 }}>
         <Text numberOfLines={2} style={s.label}>
@@ -190,7 +194,7 @@ export function ActionRow({
           </Text>
         )}
       </View>
-      <ChevronRight color="#8f9b9b" size={17} />
+      <ChevronRight color={color.fg3} size={17} />
     </Pressable>
   )
 }
@@ -200,14 +204,16 @@ export function WeatherCard({
   weather,
   open,
   small,
-  age,
+  age, weatherStatus,
 }: {
   city?: string
   weather?: Forecast | null
   open: () => void
   small: boolean
   age?: number
+  weatherStatus?: string
 }) {
+  const s = useStyles(styles)
   const desc = weather?.description
   return (
     <Pressable
@@ -243,7 +249,7 @@ export function WeatherCard({
             ]
               .filter(Boolean)
               .join(' · ')
-          : 'Spørg Jarvis om vejret'}
+          : weatherStatus || (city ? 'Tryk for at vise vejret her' : 'Vælg en by til startskærmen')}
       </Text>
       <View style={s.open}>
         <ArrowUpRight size={16} color={white} />
@@ -265,16 +271,25 @@ interface StageProps {
   city?: string
   weather: Forecast | null
   age?: number
+  weatherStatus?: string
   onWeather: () => void
   news: string
   description: string
   inbox: () => void
   subject: string
   resume: () => void
-  setup?: () => void
-  compare?: () => void
+  work?: () => void
+  jobs?: () => void
+  browser?: () => void
+  approvals?: () => void
+  pendingWork?: number
+  newChat?: () => void
+  resumeTitle?: string
 }
 export function CompanionStage(p: StageProps) {
+  const s = useStyles(styles)
+  const { color, scheme } = useTheme()
+  const halo = scheme === 'light' ? '#e2f5ef' : '#112325'
   const { height, width: w } = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const h = Math.max(0, height - insets.top - insets.bottom)
@@ -343,8 +358,8 @@ export function CompanionStage(p: StageProps) {
         <Svg width="100%" height="100%">
           <Defs>
             <RadialGradient id="halo" cx="50%" cy="20%" rx="85%" ry="43%" fx="50%" fy="20%">
-              <Stop offset="0" stopColor="#112325" />
-              <Stop offset="1" stopColor="#0b1011" />
+              <Stop offset="0" stopColor={halo} />
+              <Stop offset="1" stopColor={color.bg0} />
             </RadialGradient>
           </Defs>
           <Rect width="100%" height="100%" fill="url(#halo)" />
@@ -421,33 +436,40 @@ export function CompanionStage(p: StageProps) {
                   {p.intro}
                 </Text>
               </View>
-              <WeatherCard city={p.city} small={small} weather={p.weather} open={p.onWeather} age={p.age} />
+              <WeatherCard weatherStatus={p.weatherStatus} city={p.city} small={small} weather={p.weather} open={p.onWeather} age={p.age} />
               <ActionRow
-                icon={Mail}
-                title={p.news}
-                detail={p.description}
-                action={p.inbox}
+                icon={Bell}
+                title={p.pendingWork && p.approvals ? 'Afventer dig' : p.news}
+                detail={p.pendingWork && p.approvals
+                  ? p.pendingWork === 1 ? '1 beslutning i Arbejde' : p.pendingWork + ' beslutninger i Arbejde'
+                  : p.description}
+                action={p.pendingWork && p.approvals ? p.approvals : p.inbox}
                 small={small}
                 spacious={!medium}
               />
               <View style={s.rule} />
               <ActionRow
                 icon={MessageCircle}
-                title="Fortsæt samtalen"
+                title={p.resumeTitle || 'Fortsæt samtalen'}
                 detail={p.subject}
                 action={p.resume}
                 small={small}
                 spacious={!medium}
               />
-              {p.setup && p.compare && (
-                <View style={[s.tail, { paddingTop: medium ? 0 : 8 }]}>
-                  <Pressable testID="home-setup" accessibilityRole="button" onPress={p.setup} hitSlop={4}>
-                    <Text style={s.link}>Prøv første opstart</Text>
-                  </Pressable>
-                  <Text style={{ color: '#99aaa8' }}>·</Text>
-                  <Pressable testID="home-compare" accessibilityRole="button" onPress={p.compare} hitSlop={4}>
-                    <Text style={s.link}>Sammenlign start</Text>
-                  </Pressable>
+              {p.work && (
+                <View style={s.tail}>
+                  {[
+                    { Icon: SquarePen, label: 'Ny samtale', press: p.newChat },
+                    { Icon: Briefcase, label: 'Arbejde', press: p.work },
+                    { Icon: Activity, label: 'Jobs', press: p.jobs },
+                    { Icon: Globe, label: 'Browser', press: p.browser },
+                  ].map(({ Icon, label, press }) => press && (
+                    <Pressable key={label} accessibilityRole="button" onPress={press}
+                      style={({ pressed }) => [s.link, pressed && { backgroundColor: color.accentGhost }]}>
+                      <Icon size={20} color={color.accentText} strokeWidth={1.8} />
+                      <Text style={{ color: color.fg2, fontSize: 12, textAlign: 'center' }}>{label}</Text>
+                    </Pressable>
+                  ))}
                 </View>
               )}
             </Animated.ScrollView>
@@ -463,8 +485,8 @@ export function CompanionStage(p: StageProps) {
           <Svg width="100%" height="100%">
             <Defs>
               <LinearGradient id="edge" x1="0%" x2="0%" y1="0%" y2="100%">
-                <Stop offset=".58" stopColor="#102122" />
-                <Stop offset="1" stopColor="#102122" stopOpacity={0} />
+                <Stop offset=".58" stopColor={halo} />
+                <Stop offset="1" stopColor={halo} stopOpacity={0} />
               </LinearGradient>
             </Defs>
             <Rect width="100%" height="100%" fill="url(#edge)" />
@@ -494,8 +516,8 @@ export function CompanionStage(p: StageProps) {
   )
 }
 
-const s = StyleSheet.create({
-  stage: { flex: 1, backgroundColor: '#0b1011' },
+const styles = ({ color: c }: Theme) => StyleSheet.create({
+  stage: { flex: 1, backgroundColor: c.bg0 },
   head: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -510,15 +532,15 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#ffffff15',
-    backgroundColor: '#ffffff08',
+    borderColor: c.glassLine,
+    backgroundColor: c.glassFill,
   },
-  avatar: { backgroundColor: '#1a322f', borderColor: '#31514b' },
+  avatar: { backgroundColor: c.accentGhost, borderColor: c.accentDim },
   busy: {
     position: 'absolute',
     right: 0,
     top: 0,
-    backgroundColor: mint,
+    backgroundColor: c.accent,
     borderRadius: 4,
     height: 8,
     width: 8,
@@ -527,22 +549,22 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     padding: 3,
     borderRadius: 28,
-    backgroundColor: '#ffffff09',
+    backgroundColor: c.segmentTrack,
     borderWidth: 1,
-    borderColor: '#ffffff10',
+    borderColor: c.glassLine,
   },
   tab: { alignItems: 'center', paddingHorizontal: 22, paddingVertical: 8, borderRadius: 24 },
-  active: { backgroundColor: '#2b3738', elevation: 2 },
+  active: { backgroundColor: c.segmentActive, elevation: 2 },
   tabText: { fontSize: 14, fontWeight: '600', lineHeight: 20, includeFontPadding: false },
   greeting: {
-    color: white,
+    color: c.fg1,
     fontWeight: '700',
     textAlign: 'center',
     letterSpacing: -0.85,
     marginBottom: 11,
     includeFontPadding: false,
   },
-  intro: { color: '#b1bfbe', fontSize: 16, lineHeight: 24.32, textAlign: 'center', maxWidth: 250 },
+  intro: { color: c.fg2, fontSize: 16, lineHeight: 24.32, textAlign: 'center', maxWidth: 250 },
   sky: {
     backgroundColor: '#1a363c',
     borderRadius: 23,
@@ -573,28 +595,20 @@ const s = StyleSheet.create({
   },
   line: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 66, paddingHorizontal: 3 },
   tail: {
-    marginTop: 'auto',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    alignItems: 'center',
+    marginTop: 'auto', paddingTop: 12, flexDirection: 'row', gap: 4, alignItems: 'stretch',
   },
   link: {
-    fontSize: 12,
-    letterSpacing: 0.1,
-    lineHeight: 18,
-    color: '#a7dccc',
-    paddingHorizontal: 8,
-    paddingVertical: 5,
+    flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 11,
+    borderRadius: 18, backgroundColor: c.glassFill, gap: 6,
   },
-  rule: { height: 1, backgroundColor: '#ffffff12' },
-  label: { fontSize: 15, lineHeight: 22, fontWeight: '600', color: white },
-  detail: { fontSize: 13, lineHeight: 19, color: '#a5b2b1', marginTop: 3 },
+  rule: { height: 1, backgroundColor: c.glassLine },
+  label: { fontSize: 15, lineHeight: 22, fontWeight: '600', color: c.fg1 },
+  detail: { fontSize: 13, lineHeight: 19, color: c.fg2, marginTop: 3 },
   icon: {
     height: 40,
     width: 40,
     borderRadius: 20,
-    backgroundColor: '#1b2c2b',
+    backgroundColor: c.accentGhost,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -61,6 +61,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const sidstFlettet = useRef<ChatMessage[] | null>(null)
   const activeIdRef = useRef(activeId)
   activeIdRef.current = activeId
+  const listGeneration = useRef(0)
   const selectionGeneration = useRef(0)
   const routineIds = useRef<{ sessionId: string; ids: Set<string> }>({ sessionId: '', ids: new Set() })
 
@@ -72,14 +73,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       loading,
       sessionLoadError,
       refresh: async (config, art) => {
+        const ticket = ++listGeneration.current
         setLoading(true)
 
         try {
           const liste = await listSessions(config, art)
-          setSessions(liste)
+          if (ticket === listGeneration.current) setSessions(liste)
           return liste
         } finally {
-          setLoading(false)
+          if (ticket === listGeneration.current) setLoading(false)
         }
       },
       select: async (config, sessionId) => {
@@ -126,18 +128,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           }
           const result = await getSession(config, sessionId)
           if (generation !== selectionGeneration.current) throw new Error('Session selection superseded')
+          const sameSession = activeIdRef.current === null || activeIdRef.current === result.session.id
           activeIdRef.current = result.session.id
           setActiveId(result.session.id)
           // 304: intet nyt fra serveren — lad listen være, så 2.672 beskeder
           // ikke flettes og tegnes forfra ved hver poll. KUN hvis det netop er
           // DEN liste vi sidst flettede ind; er listen skiftet siden (ny
           // samtale, replaceMessages), skal den bygges igen.
-          if (result.uaendret && sidstFlettet.current === result.messages) return result.session
+          if (sameSession && result.uaendret && sidstFlettet.current === result.messages) return result.session
           sidstFlettet.current = result.messages
           // G1: flet i stedet for at wholesale-replace, så et endnu-ikke-
           // persisteret local-assistant-snapshot ikke blank-forsvinder når en
           // resync/poll-select rammer midt i svar-halen.
-          setMessages((local) => mergeServer(local, result.messages))
+          setMessages((local) => mergeServer(sameSession ? local : [], result.messages))
           // Returnér sessionen: kalderen skal kunne se dens ART og rette
           // fladen efter den. To kilder der kan blive uenige er ikke to
           // kilder — det er én der lyver halvdelen af tiden.
@@ -201,6 +204,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
        */
       newChat: () => {
         selectionGeneration.current++
+        setLoading(false)
         sidstFlettet.current = null
         activeIdRef.current = null
         routineIds.current = { sessionId: '', ids: new Set() }

@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef, useMemo, type ReactNode } from 'react'
-import { AppState, Keyboard, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, AppState, Keyboard, Text, TextInput, View } from 'react-native'
 import * as Crypto from 'expo-crypto'
 import * as Store from 'expo-secure-store'
 import {
@@ -21,8 +21,9 @@ import {
   Ellipsis,
   MessageCircle,
   KeyRound,
-  Sun,
-  ArrowUpRight,
+  Globe,
+  Bell,
+  Activity,
   MessagesSquare,
 } from 'lucide-react-native'
 import { useTheme } from '../theme/ThemeContext'
@@ -32,19 +33,27 @@ import { ContextRing } from '../components/ContextRing'
 import type { ContextUsage, Notifikation } from '../lib/apiClient'
 import type { Tilladelse } from '../lib/onboarding'
 import { alleredeGivneTilladelser } from '../lib/permissionRequests'
-import { CompanionStage, ActionRow, Header, mint } from './CompanionStage'
-import { Sheet, Choice, Access, ui } from './Sheet'
+import { CompanionStage, ActionRow, Header } from './CompanionStage'
+import { Sheet, Choice, Access, useSheetStyles } from './Sheet'
+import { useHomeWeather } from './useHomeWeather'
 import { degrees, latestWeather, weatherIntro } from './weather'
 import { ConversationContext, Hours, Suggestions } from './Conversation'
 import { latestNews, News } from './News'
-import { followUps, previousChoices } from './followUps'
+import { followUps } from './followUps'
 
-export type Navigation = { active: boolean; work: () => void; more: () => void; push: () => void }
+export type Navigation = {
+  pendingWork?: number
+  approvals?: () => void
+  jobs?: () => void
+  browser?: () => void
+  active: boolean
+  work: () => void
+  more: () => void
+  push: () => void
+}
 type Panel =
   | 'options'
-  | 'attachments'
   | 'profile'
-  | 'first'
   | 'call'
   | 'plus'
   | 'news'
@@ -55,6 +64,7 @@ type Panel =
   | null
 type Action =
   | 'menu'
+  | 'newChat'
   | 'settings'
   | 'search'
   | 'conversation'
@@ -68,7 +78,7 @@ type Action =
   | 'activity'
   | Tilladelse
 
-export function useCompanion(config: ApiConfig | null, enabled: boolean) {
+export function useCompanion(config: ApiConfig | null, enabled: boolean, active = true) {
   const [home, setHome] = useState(true)
   const [panel, show] = useState<Panel>(null)
   const [newsId, setNewsId] = useState<string>()
@@ -82,6 +92,8 @@ export function useCompanion(config: ApiConfig | null, enabled: boolean) {
     setStepsFor(undefined)
   }, [config?.apiBaseUrl, config?.localUserId])
   const [city, setCity] = useState('')
+  const [liveCity, enableCity] = useState(false)
+  const weather = useHomeWeather(config, liveCity ? city : '', enabled && active && (home || panel === 'weather'))
   const [storage, setStorage] = useState('')
   const [failed, setFailed] = useState(false)
   const interacted = useRef(false)
@@ -108,6 +120,7 @@ export function useCompanion(config: ApiConfig | null, enabled: boolean) {
       const pref = value ? JSON.parse(value) : {}
       setStorage(key)
       setCity(typeof pref.city === 'string' ? pref.city : '')
+      enableCity(pref.liveCity === true)
       setRecent(pref.recent === true)
       if (!interacted.current && pref.recent === true) setHome(false)
     })().catch(() => {
@@ -118,7 +131,8 @@ export function useCompanion(config: ApiConfig | null, enabled: boolean) {
     }
   }, [enabled, config?.apiBaseUrl, config?.localUserId])
   const write = useRef(Promise.resolve())
-  const save = (useRecent: boolean, location: string) => {
+  const save = (useRecent: boolean, location: string, live = liveCity && location === city) => {
+    enableCity(live)
     setRecent(useRecent)
     setCity(location)
     if (!storage) {
@@ -126,7 +140,7 @@ export function useCompanion(config: ApiConfig | null, enabled: boolean) {
       return
     }
     write.current = write.current
-      .then(() => Store.setItemAsync(storage, JSON.stringify({ recent: useRecent, city: location })))
+      .then(() => Store.setItemAsync(storage, JSON.stringify({ recent: useRecent, city: location, liveCity: live })))
       .then(() => setFailed(false))
       .catch(() => setFailed(true))
   }
@@ -148,7 +162,7 @@ export function useCompanion(config: ApiConfig | null, enabled: boolean) {
     recent,
     launch,
     animateLaunch: () => replay((n) => n + 1),
-    city,
+    city, liveCity, weather,
     save,
     failed,
     access,
@@ -169,9 +183,12 @@ interface Props {
   code: boolean
   busy: boolean
   pending?: boolean
+  loading?: boolean
   bottom: number
   messages: ChatMessage[]
   subject?: string
+  hasSession?: boolean
+  canStart?: boolean
   posts: Notifikation[] | null
   error: boolean
   action: (a: Action) => void
@@ -181,15 +198,18 @@ interface Props {
 }
 
 function Weather({ p }: { p: Props }) {
+  const ui = useSheetStyles()
+  const { color } = useTheme()
   const { city, recent, save, show, begin } = p.state
-  const forecast = latestWeather(p.messages, Date.now())
+  const { liveCity, weather } = p.state
+  const chat = latestWeather(p.messages, Date.now())
+  const forecast = p.state.home && liveCity ? weather.data : chat ?? weather.data
   const [value, set] = useState(city || forecast?.city || '')
   const ask = () => {
     if (!value.trim()) return
-    save(recent, value.trim())
     show(null)
     begin()
-    p.draft('Vis mig vejret i ' + value.trim() + ' nu og time for time de næste 12 timer.')
+    p.draft('Vis mig vejret i ' + value.trim() + ' nu og de næste 12 timer.')
   }
   return (
     <Sheet title="Vejret" close={() => show(null)}>
@@ -212,18 +232,26 @@ function Weather({ p }: { p: Props }) {
         </>
       )}
       <Text style={ui.body}>
-        Skriv en by uden at dele din placering. Du kan rette spørgsmålet, før du sender det.
+        Vælg en by til startskærmen. Jarvis henter vejret fra OpenWeatherMap uden at bruge GPS eller sende en chatbesked.
       </Text>
       <TextInput
         accessibilityLabel="By"
         placeholder="By"
-        placeholderTextColor="#97abab"
+        placeholderTextColor={color.fg3}
         value={value}
         onChangeText={set}
         maxLength={100}
-        style={{ fontSize: 16, color: 'white', padding: 14, backgroundColor: '#253030', borderRadius: 18 }}
+        style={{ fontSize: 16, color: color.fg1, padding: 14, backgroundColor: color.bg3, borderRadius: 18 }}
       />
-      <Choice title="Skriv i samtalen" action={ask} disabled={!value.trim()} />
+      {liveCity && weather.failed && <Text accessibilityRole="alert" style={ui.body}>Vejret kunne ikke opdateres. Tjek bynavnet og forbindelsen.</Text>}
+      <Choice title={liveCity && city === value.trim() ? 'Opdatér vejret' : 'Vis vejret på startskærmen'}
+        disabled={!value.trim()} action={() => {
+          if (liveCity && city === value.trim()) weather.retry()
+          else save(recent, value.trim(), true)
+          show(null)
+          p.state.back()
+        }} />
+      {!p.code && <Choice secondary title="Spørg i samtalen" action={ask} disabled={!value.trim() || p.loading} />}
       {!!city && (
         <Choice
           secondary
@@ -245,6 +273,7 @@ export function profileIntro(city: string | undefined, hour: number) {
 }
 
 function Tools({ p, weatherCity }: { p: Props; weatherCity?: string }) {
+  const ui = useSheetStyles()
   const { show, panel, access, recent, save, city, failed, begin } = p.state
   const close = () => show(null)
   const openChat = () => {
@@ -263,7 +292,7 @@ function Tools({ p, weatherCity }: { p: Props; weatherCity?: string }) {
   }
   const run = (a: Action) => () => {
     close()
-    begin()
+    if (['gallery', 'files', 'extras', 'call', 'kamera', 'lokation', 'mikrofon', 'newChat'].includes(a)) begin()
     p.action(a)
   }
   const use = (k: Tilladelse) => () => {
@@ -284,8 +313,6 @@ function Tools({ p, weatherCity }: { p: Props; weatherCity?: string }) {
       )
     case 'weather':
       return <Weather p={p} />
-    case 'first':
-      return <Access first close={close} {...accessProps} />
     case 'start':
       return (
         <Sheet title="Hvordan skal jeg åbne?" close={close} back={() => show('profile')}>
@@ -314,15 +341,6 @@ function Tools({ p, weatherCity }: { p: Props; weatherCity?: string }) {
               openChat()
             }}
           />
-          <Choice
-            title="Åbn som valgt"
-            action={() => {
-              close()
-              p.state.animateLaunch()
-              if (recent) openChat()
-              else p.state.back()
-            }}
-          />
           {failed && (
             <Text accessibilityRole="alert" style={ui.body}>
               Kunne ikke gemme valget på telefonen.
@@ -332,33 +350,11 @@ function Tools({ p, weatherCity }: { p: Props; weatherCity?: string }) {
       )
     case 'plus':
       return (
-        <Sheet
-          title="Tilføj til chatten"
-          close={close}
-          shortcut={{ label: 'Billeder, filer og mere', press: () => show('attachments') }}
-        >
-          <ActionRow icon={Camera} title="Kamera" detail="Vis mig noget" action={use('kamera')} />
-          <ActionRow
-            divider
-            icon={MapPin}
-            title="Placering"
-            detail="Brug dit område til vejret"
-            action={use('lokation')}
-          />
-          <ActionRow
-            divider
-            icon={KeyRound}
-            title="Administrér adgange"
-            detail="Jeg guider dig"
-            action={() => show('access')}
-          />
-        </Sheet>
-      )
-    case 'attachments':
-      return (
-        <Sheet title="Billeder, filer og mere" close={close} back={() => show('plus')}>
-          <ActionRow icon={Image} title="Vælg billede" detail="" action={run('gallery')} />
+        <Sheet title="Tilføj til chatten" close={close}>
+          <ActionRow icon={Camera} title="Kamera" detail="Tag et billede" action={use('kamera')} />
+          <ActionRow divider icon={Image} title="Vælg billede" detail="" action={run('gallery')} />
           <ActionRow divider icon={FileText} title="Vedhæft fil" detail="" action={run('files')} />
+          <ActionRow divider icon={MapPin} title="Placering" detail="Føj dit område til kladden" action={use('lokation')} />
           <ActionRow
             divider
             icon={Headphones}
@@ -379,65 +375,22 @@ function Tools({ p, weatherCity }: { p: Props; weatherCity?: string }) {
       )
     case 'profile':
       return (
-        <Sheet
-          shortcut={{ label: 'Samtaler og indstillinger', press: () => show('options') }}
-          title={p.name && p.name !== 'Jarvis' ? 'Hej, ' + p.name.split(' ')[0] : 'Profil'}
-          close={close}
-        >
-          <ActionRow
-            icon={House}
-            title="Levende start"
-            detail={profileIntro(city || weatherCity, new Date().getHours())}
-            action={() => {
-              close()
-              p.state.back()
-            }}
-          />
-          <ActionRow
-            divider
-            icon={MessageCircle}
-            title="Seneste chat"
-            detail={p.code ? 'Åbn din seneste chat' : p.subject || 'Fortsæt, hvor du slap'}
-            action={openChat}
-          />
-          <ActionRow
-            divider
-            icon={Sun}
-            title="Sammenlign start"
-            detail="Vælg, hvor Jarvis åbner"
-            action={() => show('start')}
-          />
-          <ActionRow
-            divider
-            icon={KeyRound}
-            title="Adgange"
-            detail="Se og ændr dine valg"
-            action={() => show('access')}
-          />
-          <ActionRow
-            divider
-            icon={ArrowUpRight}
-            title="Prøv første opstart"
-            detail="Gennemgå adgange i dit tempo"
-            action={() => show('first')}
-          />
+        <Sheet title={p.name && p.name !== 'Jarvis' ? 'Hej, ' + p.name.split(' ')[0] : 'Profil'} close={close}>
+          <ActionRow icon={MessagesSquare} title="Samtaler" detail={p.subject || ''} action={run('menu')} />
+          <ActionRow divider icon={SlidersHorizontal} title="Samtaleværktøjer" detail={p.code ? 'Model, arbejdsområde og godkendelser' : 'Søgning, model og visning'} action={() => show('options')} />
+          <ActionRow divider icon={Briefcase} title="Arbejde" detail="Opgaver, godkendelser og ændringer" action={() => { close(); p.nav?.work() }} />
+          {p.nav.browser && <ActionRow divider icon={Globe} title="Delt browser" detail="" action={() => { close(); p.nav?.browser?.() }} />}
+          <ActionRow divider icon={Bell} title="Aktivitet" detail="" action={run('activity')} />
+          <ActionRow divider icon={House} title="Startskærm" detail={recent ? 'Direkte i chatten' : profileIntro(city || weatherCity, new Date().getHours())} action={() => show('start')} />
+          <ActionRow divider icon={KeyRound} title="Adgange" detail="" action={() => show('access')} />
+          <ActionRow divider icon={Settings} title="Indstillinger" detail="" action={run('settings')} />
         </Sheet>
       )
     case 'options':
       return (
-        <Sheet title="Samtaler og indstillinger" close={close} back={() => show('profile')}>
-          <ActionRow icon={MessagesSquare} title="Samtaler" detail="" action={run('menu')} />
-          <ActionRow divider icon={Search} title="Søg i samtalen" detail="" action={run('search')} />
-          <ActionRow
-            divider
-            icon={Briefcase}
-            title="Arbejde"
-            detail=""
-            action={() => {
-              close()
-              p.nav?.work()
-            }}
-          />
+        <Sheet title="Samtaleværktøjer" close={close} back={() => show('profile')}>
+          <ActionRow icon={Search} title="Søg i samtalen" detail="" action={run('search')} />
+          {p.nav.jobs && <ActionRow divider icon={Activity} title="Baggrundsjobs" detail="" action={() => { close(); p.nav?.jobs?.() }} />}
           <ActionRow icon={Sparkles} title="Model" detail="" action={run('model')} />
           {p.code && (
             <>
@@ -453,7 +406,6 @@ function Tools({ p, weatherCity }: { p: Props; weatherCity?: string }) {
             detail=""
             action={run('conversation')}
           />
-          <ActionRow icon={Settings} title="Indstillinger" detail="" action={run('settings')} />
           <ActionRow
             divider
             icon={Ellipsis}
@@ -499,6 +451,8 @@ export function CompanionFrame(p: Props) {
     () => (p.nav ? latestWeather(p.messages, Date.now()) : null),
     [!!p.nav, p.messages, now],
   )
+  const homeWeather = p.state.liveCity ? p.state.weather.data :
+    !p.state.city || p.state.city.toLowerCase() === forecast?.city.toLowerCase() ? forecast : null
   const draftRef = useRef(p.draft)
   draftRef.current = p.draft
   const modeRef = useRef(p.mode)
@@ -514,7 +468,6 @@ export function CompanionFrame(p: Props) {
           : undefined,
       answerId: last?.role === 'assistant' ? String(last.id) : undefined,
       actions: followUps(p.messages, p.code),
-      previous: p.code ? undefined : previousChoices(p.messages),
       draft: (text: string) => draftRef.current(text),
       code: p.code,
       busy: p.busy || !!p.pending,
@@ -527,7 +480,7 @@ export function CompanionFrame(p: Props) {
   if (!p.nav) return <>{p.children}</>
   const greeting = greetingFor(new Date(now), new Date(now).getDate())
   const first = p.name !== 'Jarvis' ? p.name.trim().split(/\s+/)[0] : ''
-  const count = p.posts?.filter((x) => !x.foraeldet && !x.kan_afgoere).length
+  const count = p.posts?.filter((x) => !x.foraeldet && !x.kan_afgoere && x.slags !== 'release').length
   return (
     <>
       <CompanionStage
@@ -541,7 +494,7 @@ export function CompanionFrame(p: Props) {
             home={home}
             code={p.code}
             initial={first?.[0]?.toUpperCase() || 'J'}
-            menu={() => show('profile')}
+            menu={() => p.action('menu')}
             back={back}
             profile={() => show('profile')}
             busy={p.busy}
@@ -552,10 +505,11 @@ export function CompanionFrame(p: Props) {
           />
         }
         greeting={first ? greeting.hello + ', ' + first : greeting.hello}
-        intro={weatherIntro(forecast, now, p.state.city) ?? greeting.line}
+        intro={weatherIntro(homeWeather ?? null, now, p.state.city) ?? greeting.line}
         city={p.state.city}
-        weather={forecast}
-        age={forecast ? Math.max(0, Math.floor((now - forecast.at) / 60000)) : undefined}
+        weather={homeWeather ?? null}
+        weatherStatus={p.state.liveCity ? p.state.weather.failed ? 'Vejret er utilgængeligt · prøv igen' : 'Henter vejret …' : undefined}
+        age={homeWeather ? Math.max(0, Math.floor((now - homeWeather.at) / 60000)) : undefined}
         onWeather={() => show('weather')}
         news={news?.titel ?? 'Aktivitet'}
         description={
@@ -574,15 +528,23 @@ export function CompanionFrame(p: Props) {
           p.state.setNewsId(news.id)
           show('news')
         }}
-        subject={p.subject || 'Åbn samtalen'}
-        setup={() => show('first')}
-        compare={() => show('start')}
+        subject={p.subject || (p.hasSession === false ? 'Se forslag, eller skriv til Jarvis' : 'Åbn samtalen')}
+        work={p.nav.work}
+        jobs={p.nav.jobs}
+        browser={p.nav.browser}
+        pendingWork={p.nav.pendingWork}
+        approvals={p.nav.approvals}
+        newChat={!p.busy && p.canStart && p.hasSession ? () => { begin(); p.action('newChat') } : undefined}
+        resumeTitle={p.hasSession === false ? (p.code ? 'Ny kodeopgave' : 'Start en samtale') : p.busy ? 'Jarvis arbejder' : 'Fortsæt samtalen'}
         resume={begin}
       >
         <View
           style={{ flex: 1, backgroundColor: theme.scheme === 'light' ? theme.color.bg0 : 'transparent' }}
         >
           <ConversationContext.Provider value={reply}>{p.children}</ConversationContext.Provider>
+          {!home && p.loading && !p.messages.length && (
+            <ActivityIndicator accessibilityLabel="Henter samtale" style={{ position: 'absolute', top: '30%', alignSelf: 'center' }} color={theme.color.accent} />
+          )}
           {!home && !p.busy && !p.pending && p.messages.length === 0 && (
             <Suggestions code={p.code} bottom={p.bottom} city={p.state.city} draft={p.draft} />
           )}

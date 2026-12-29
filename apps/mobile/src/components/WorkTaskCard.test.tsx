@@ -27,7 +27,8 @@ describe('kilden aflæses af run-id-præfikset', () => {
 
 describe('aktiv-vurdering', () => {
   it('en kørsel uden sluttidspunkt kører stadig', () => {
-    expect(isActive(run({ finished_at: null }))).toBe(true)
+    expect(isActive(run({ finished_at: null, status: 'pending' }))).toBe(true)
+    expect(isActive(run({ finished_at: null }))).toBe(false)
     expect(isActive(run({ status: 'running' }))).toBe(true)
     expect(isActive(run())).toBe(false)
   })
@@ -50,12 +51,14 @@ it('viser kilde, model, alder og forsmag', async () => {
   expect(s.getByTestId('status-dot')).toBeTruthy()
 })
 
-it('viser en lille status-timeline saa arbejdet foeles levende', async () => {
-  const s = await render(<WorkTaskCard run={run({ status: 'running', finished_at: null })} now={NOW} />)
-  expect(s.getByText('Plan')).toBeTruthy()
-  expect(s.getByText('Arbejder')).toBeTruthy()
-  expect(s.getByText('Klar')).toBeTruthy()
-  expect(s.getByText('Nu arbejder')).toBeTruthy()
+it('viser den faktiske status og åbner opgaven fra hele teksten', async () => {
+  const onOpen = jest.fn()
+  const item = run({ text_preview: '**Svar** om [ændringen](https://example.org)' })
+  const s = await render(<WorkTaskCard run={item} now={NOW} onOpen={onOpen} />)
+  expect(s.getByText('Afsluttet')).toBeTruthy()
+  expect(s.queryByText('Plan')).toBeNull()
+  await fireEvent.press(s.getByText('Svar om ændringen'))
+  expect(onOpen).toHaveBeenCalledWith(item)
 })
 
 it('tåler en kørsel uden opsummering', async () => {

@@ -1,3 +1,4 @@
+import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Animated,
@@ -21,7 +22,6 @@ type Controls = {
   weatherId?: string
   weatherCardOnly?: string
   actions?: FollowUp[]
-  previous?: { id: string; actions: FollowUp[] }
   draft?: (text: string) => void
   code: boolean
   busy: boolean
@@ -31,6 +31,7 @@ type Controls = {
 export const ConversationContext = createContext<Controls | null>(null)
 
 function Appear({ delay, children, cell = false }: { delay: number; children: ReactNode; cell?: boolean }) {
+  const s = useStyles(styles)
   const motion = !useReducedMotion()
   const alpha = useRef(new Animated.Value(0)).current
   useEffect(() => {
@@ -52,6 +53,7 @@ function Appear({ delay, children, cell = false }: { delay: number; children: Re
 // One shared native animation, with the three phases from the demo. This
 // placeholder only owns the time before the first block arrives.
 export function WaitingForJarvis({ gutter }: { gutter: number }) {
+  const s = useStyles(styles)
   const phase = useRef(new Animated.Value(0)).current
   const reduced = useReducedMotion()
   useEffect(() => {
@@ -79,6 +81,7 @@ export function WaitingForJarvis({ gutter }: { gutter: number }) {
 }
 
 export function Hours({ weather }: { weather: Forecast }) {
+  const s = useStyles(styles)
   if (!weather.hours.length) return null
   return (
     <View style={s.hours}>
@@ -108,6 +111,7 @@ export function Hours({ weather }: { weather: Forecast }) {
 }
 
 function Chip({ title, press }: { title: string; press: () => void }) {
+  const s = useStyles(styles)
   return (
     <Pressable
       accessibilityRole="button"
@@ -122,13 +126,13 @@ function Chip({ title, press }: { title: string; press: () => void }) {
 // This wraps just the final persisted answer, never a partial step, a
 // rehydrated tool row, or individual text fragments from the live stream.
 export function CompanionReply({ id, children }: { id: string; children: ReactNode }) {
+  const s = useStyles(styles)
   const ctx = useContext(ConversationContext)
   const { height, width } = useWindowDimensions()
   const [hidden, hide] = useState<string>()
   if (!ctx) return <>{children}</>
   const weather = !ctx.code && ctx.weatherId === id ? ctx.weather : null
-  const previous = ctx.previous?.id === id ? ctx.previous.actions : undefined
-  const actions = previous ?? (ctx.actions?.length
+  const actions = (ctx.actions?.length
     ? ctx.actions
     : ctx.code
       ? [{ kind: 'chat', title: 'Til Chat' } as const]
@@ -152,7 +156,7 @@ export function CompanionReply({ id, children }: { id: string; children: ReactNo
         break
     }
   }
-  const shortcuts = !ctx.busy && (previous || (ctx.answerId === id && hidden !== id))
+  const shortcuts = !ctx.busy && ctx.answerId === id && hidden !== id
   const horizontal = { marginHorizontal: Math.max(17, Math.min(26, width * 0.055)) }
   if (!weather && !(shortcuts && actions.length)) return <>{children}</>
   // An inverted FlatList reverses siblings at the cell boundary. Keep the
@@ -224,6 +228,8 @@ export function Suggestions({
   city: string
   bottom: number
 }) {
+  const s = useStyles(styles)
+  const { color } = useTheme()
   const { width } = useWindowDimensions()
   return (
     <ScrollView
@@ -254,42 +260,42 @@ export function Suggestions({
             <Text style={s.title}>{title}</Text>
             <Text style={s.description}>{description}</Text>
           </View>
-          <ArrowUpRight size={17} color="#8ce5cd" />
+          <ArrowUpRight size={17} color={color.accentText} />
         </Pressable>
       ))}
     </ScrollView>
   )
 }
 
-const s = StyleSheet.create({
+const styles = ({color:c}:Theme) => StyleSheet.create({
   waiting: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 6 },
-  bar: { width: 4, height: 15, borderRadius: 4, backgroundColor: '#7ee9cc' },
-  waitText: { marginLeft: 6, color: '#adbfba', fontSize: 14, lineHeight: 22 },
+  bar: { width: 4, height: 15, borderRadius: 4, backgroundColor: c.accent },
+  waitText: { marginLeft: 6, color: c.fg2, fontSize: 14, lineHeight: 22 },
   hours: { flexDirection: 'row', gap: 6, marginTop: 7, marginBottom: 14 },
-  cell: { flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: 14, backgroundColor: '#1a2529' },
-  degree: { fontSize: 14, color: '#f2f6f5' },
-  hour: { fontSize: 12, color: '#a6baba' },
+  cell: { flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: 14, backgroundColor: c.bg2 },
+  degree: { fontSize: 14, color: c.fg1 },
+  hour: { fontSize: 12, color: c.fg2 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 15 },
   chip: {
     borderRadius: 20,
     paddingVertical: 8,
     paddingHorizontal: 14,
-    backgroundColor: '#152a28',
+    backgroundColor: c.accentGhost,
     borderWidth: 1,
-    borderColor: '#2a4842',
+    borderColor: c.accentDim,
   },
   pressed: { transform: [{ scale: 0.97 }] },
-  chipText: { color: '#b2e8d9', fontSize: 14, letterSpacing: 0.25, lineHeight: 21 },
+  chipText: { color: c.accentText, fontSize: 14, letterSpacing: 0.25, lineHeight: 21 },
   suggestion: {
     borderRadius: 17,
-    backgroundColor: '#192222',
+    backgroundColor: c.bg1,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#ffffff12',
+    borderColor: c.glassLine,
     flexDirection: 'row',
     gap: 14,
     alignItems: 'center',
   },
-  title: { fontSize: 15, lineHeight: 22, fontWeight: '600', color: '#f2f6f5' },
-  description: { fontSize: 13, lineHeight: 19, marginTop: 3, color: '#a5b2b1' },
+  title: { fontSize: 15, lineHeight: 22, fontWeight: '600', color: c.fg1 },
+  description: { fontSize: 13, lineHeight: 19, marginTop: 3, color: c.fg2 },
 })

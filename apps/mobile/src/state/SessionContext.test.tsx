@@ -600,3 +600,18 @@ it('shows a safe compatibility error for an old server without scoped capability
   expect(screen.getByText('Rutinesamtalen kan ikke indlæses sikkert. Opdater serveren, eller prøv igen senere.')).toBeTruthy()
   expect(mockGetSession).not.toHaveBeenCalled()
 })
+
+it('flytter aldrig en lokal svarhale fra en åben samtale til den næste', async () => {
+  mockCreateSession.mockResolvedValue({ id: 's1', title: 'One', updated_at: 'now' })
+  mockGetSession.mockResolvedValue({
+    session: { id: 's2', title: 'Two', updated_at: 'now' },
+    messages: [{ id: 'new-question', role: 'user', content: 'Ny', created_at: 'now' }],
+  })
+  const screen = await render(<SessionProvider><Probe /></SessionProvider>)
+  await act(async () => { await screen.getByText('create').props.onPress() })
+  await act(async () => { screen.getByText('appendAssistant').props.onPress() })
+  expect(screen.getByText(/local-assistant/)).toBeTruthy()
+  await act(async () => { screen.getByText('select').props.onPress() })
+  await waitFor(() => expect(screen.getByText('new-question')).toBeTruthy())
+  expect(screen.queryByText(/local-assistant/)).toBeNull()
+})

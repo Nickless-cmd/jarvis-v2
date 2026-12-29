@@ -115,6 +115,7 @@ export function Composer({
   const { height: viewportHeight } = useWindowDimensions()
   const tokens = useTheme()
   const styles = useStyles(makestyles)
+  const companionStyles = useStyles(makeCompanionStyles)
   const tanke = thinkingMode ? TANKE_KORT[thinkingMode] : undefined
   const [text, setText] = useState('')
   const pastes = useNativePastes(config, JSON.stringify([pasteWorkspace, sessionId || '_new']))
@@ -371,7 +372,7 @@ export function Composer({
   // ── ARBEJDSFORM ──────────────────────────────────────────────────────
   return (
     <View style={companion ? companionStyles.outer : styles.outer}>
-      <View style={companion ? [companionStyles.card, focused && {borderColor:"#4c877c"}] : styles.card}>
+      <View style={companion ? [companionStyles.card, focused && {borderColor:tokens.color.accentDim}] : styles.card}>
         {att.length ? (
           <ScrollView
             horizontal
@@ -457,16 +458,16 @@ export function Composer({
         {companion ? <View style={companionStyles.row}>
           <Pressable accessibilityRole="button" accessibilityLabel="Tilføj" onPress={onAttach}
             style={companionStyles.add} testID="companion-add">
-            <Plus size={21} color="#c3cecc" strokeWidth={1.8}/>
+            <Plus size={21} color={tokens.color.fg2} strokeWidth={1.8}/>
           </Pressable>
           <TextInput ref={inputRef} testID="composer-input" value={text}
             onChangeText={value => { if (value) companion.begin(); skriv(value) }}
             onFocus={()=>setFocused(true)} onBlur={()=>{setFocused(false);setWantFocus(false)}}
             multiline editable={!disabled && !submitting && !pastes.busy && !pastes.uncertain}
             placeholder={companion.code?'Skriv en kodeopgave':'Skriv til Jarvis'}
-            placeholderTextColor="#9aa3a3" selectionColor="#7ee9cc" style={companionStyles.input}/>
+            placeholderTextColor={tokens.color.fg3} selectionColor={tokens.color.accent} style={companionStyles.input}/>
           {showJumpToBottom && <Pressable accessibilityRole="button" accessibilityLabel="Rul til nyeste" onPress={onJumpToBottom} style={styles.iconBtn}>
-            <ChevronDown size={20} color="#84ecd0"/>
+            <ChevronDown size={20} color={tokens.color.accentText}/>
           </Pressable>}
           <Pressable accessibilityRole="button" testID="composer-button"
             disabled={(disabled&&!stopper)||submitting||pastes.busy||pastes.uncertain||(pastes.rows.length>0&&!pasteSendReady)}
@@ -478,9 +479,9 @@ export function Composer({
             }}
             style={({pressed})=>[companionStyles.send, pressed && styles.pressed]}>
             {uploadAndel!==null ? <UploadRing andel={uploadAndel} size={38}/> :
-              stopper ? <Square size={15} color="#102521" fill="#102521"/> :
-              text.trim()||att.length||pastes.rows.length ? <ArrowUp size={21} color="#102521"/> :
-              <Mic size={21} color="#102521" strokeWidth={1.8}/>}
+              stopper ? <Square size={15} color={tokens.color.onAccent} fill={tokens.color.onAccent}/> :
+              text.trim()||att.length||pastes.rows.length ? <ArrowUp size={21} color={tokens.color.onAccent}/> :
+              <Mic size={21} color={tokens.color.onAccent} strokeWidth={1.8}/>}
           </Pressable>
         </View> : <>
         <TextInput
@@ -755,14 +756,14 @@ function ModelPille({ navn, tanke, onPress }: { navn: string; tanke?: string; on
   )
 }
 
-const companionStyles=StyleSheet.create({
- chip:{alignSelf:'flex-start',backgroundColor:'#152a28',borderColor:'#2a4842',borderWidth:1,borderRadius:20,paddingVertical:8,paddingHorizontal:14,marginBottom:6},
- chipText:{color:'#b2e8d9',fontSize:14,lineHeight:21},
- outer:{paddingHorizontal:14,paddingTop:10,paddingBottom:11,backgroundColor:'#0b1011'},
- card:{backgroundColor:'#1b2122',borderColor:'#343c3d',borderWidth:1,borderRadius:29,padding:7},
+const makeCompanionStyles=({color:c}:Theme)=>StyleSheet.create({
+ chip:{alignSelf:'flex-start',backgroundColor:c.accentGhost,borderColor:c.accentDim,borderWidth:1,borderRadius:20,paddingVertical:8,paddingHorizontal:14,marginBottom:6},
+ chipText:{color:c.accentText,fontSize:14,lineHeight:21},
+ outer:{paddingHorizontal:14,paddingTop:10,paddingBottom:11,backgroundColor:c.bg0},
+ card:{backgroundColor:c.bgFloat,borderColor:c.line,borderWidth:1,borderRadius:29,padding:7},
  row:{flexDirection:'row',alignItems:'flex-end',gap:5},
  add:{width:40,height:42,alignItems:'center',justifyContent:'center'},
- input:{flex:1,minHeight:42,maxHeight:120,paddingHorizontal:2,paddingVertical:10,color:'#f2f6f5',fontSize:16,lineHeight:22,includeFontPadding:false},
- send:{width:42,height:42,borderRadius:21,backgroundColor:'#81e7c7',alignItems:'center',justifyContent:'center'},
+ input:{flex:1,minHeight:42,maxHeight:120,paddingHorizontal:2,paddingVertical:10,color:c.fg1,fontSize:16,lineHeight:22,includeFontPadding:false},
+ send:{width:42,height:42,borderRadius:21,backgroundColor:c.accent,alignItems:'center',justifyContent:'center'},
 
 })

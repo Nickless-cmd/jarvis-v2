@@ -3,10 +3,12 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from contextlib import suppress
 
 from core.browser import activity
 from core.browser.handoff import BrowserPaused, Panel, panel
 from core.browser.playwright_session import _panel_worker
+from core.browser.panel_field import PanelField
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
@@ -66,6 +68,24 @@ async def _stream(ws: WebSocket, view: Panel) -> None:
         return
 
     stop = asyncio.Event()
+    field = PanelField()
+    tabs = sc.PanelTabs()
+
+    async def _field(message: dict) -> None:
+        request = message.get("request")
+        if type(request) is not int or not 0 < request < 2**53:
+            return
+        version = view.version
+        try:
+            command = view.command(lambda ctx: field.apply(ctx, message, version), version)
+            status = await asyncio.to_thread(_panel_worker, command, 10.0)
+        except BrowserPaused:
+            status = "invalid"
+        except Exception:
+            # A timeout can follow a successful edit. Never replay it.
+            status = "unknown"
+        await ws.send_json({"type": "field", "request": request, "version": version, "status": status})
+
 
     async def _pump() -> None:
         while not stop.is_set():
@@ -84,7 +104,7 @@ async def _stream(ws: WebSocket, view: Panel) -> None:
     async def _send_tabs() -> None:
         while not stop.is_set():
             try:
-                faner = await asyncio.to_thread(_panel_worker, sc.hent_faner, 10.0)
+                faner = await asyncio.to_thread(_panel_worker, tabs.read, 10.0)
             except WebSocketDisconnect:  # klienten lukkede fanen: afslut lydigt
                 return
             except Exception:  # fanelisten er kosmetisk; en fejl maa ikke draebe streamen
@@ -118,11 +138,14 @@ async def _stream(ws: WebSocket, view: Panel) -> None:
                         state = await asyncio.to_thread(view.change, message.get("action"), message.get("version"))
                     except BrowserPaused:
                         state = view.state()
-                    await ws.send_json(state)
+                    await ws.send_json({**state, "fieldInput": True})
                     continue
                 if message.get("version") != view.version:
                     continue
-                fn = sc.bygg_input(message)
+                if message.get("t") == "field":
+                    await _field(message)
+                    continue
+                fn = tabs.command(message)
             except ValueError:  # ugyldig JSON fra klienten: ignorer beskeden
                 continue
             if fn is None:
@@ -134,7 +157,7 @@ async def _stream(ws: WebSocket, view: Panel) -> None:
 
     tasks = []
     try:
-        await ws.send_json(view.state())
+        await ws.send_json({**view.state(), "fieldInput": True})
         tasks = [asyncio.create_task(c()) for c in (_pump, _send_frames, _send_tabs, _activity, _receive)]
         await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
     finally:
@@ -143,4 +166,6 @@ async def _stream(ws: WebSocket, view: Panel) -> None:
         for t in tasks:
             t.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        with suppress(Exception):
+            await asyncio.to_thread(_panel_worker, field.clear, 2.0)
         await asyncio.to_thread(sess.stop)

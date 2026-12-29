@@ -262,8 +262,12 @@ def bygg_input(msg: Any) -> Callable[[Any], Any] | None:
 
 def hent_faner(ctx: Any) -> list[dict]:
     """Faneliste i samme form som Electron-broens `faner()`."""
+    return _tab_rows(ctx, ctx.all_pages())
+
+
+def _tab_rows(ctx: Any, pages: list) -> list[dict]:
     ud: list[dict] = []
-    for i, p in enumerate(ctx.all_pages()):
+    for i, p in enumerate(pages):
         try:
             titel = p.title()
         except Exception:  # siden kan vaere midt i navigation; tom titel er aerlig
@@ -277,3 +281,46 @@ def hent_faner(ctx: Any) -> list[dict]:
             "kanTilbage": kan_tilbage, "kanFrem": True, "henter": False,
         })
     return ud
+
+
+class PanelTabs:
+    """One displayed list per socket. Only the browser worker reads or changes it."""
+
+    def __init__(self) -> None:
+        self._version = 0
+        self._snapshot: tuple = ()
+
+    def read(self, ctx: Any) -> list[dict]:
+        """Version the tab list when its pages, order, addresses or active tab change."""
+        pages = ctx.all_pages()
+        rows = _tab_rows(ctx, pages)
+        snapshot = tuple((page, row["url"], row["aktiv"]) for page, row in zip(pages, rows))
+        if snapshot != self._snapshot:
+            self._snapshot = snapshot
+            self._version += 1
+        for row in rows:
+            row["tabsVersion"] = self._version
+        return rows
+
+    def command(self, message: dict) -> Callable[[Any], Any] | None:
+        """Bind navigation and tab actions to the rendered list at execution time."""
+        fn = bygg_input(message)
+        # Older panels have no list version. Ownership is checked independently
+        # by Panel.command for every input, including those from older panels.
+        if fn is None or message.get("t") not in ("nav", "tab") or "tabsVersion" not in message:
+            return fn
+        version = message["tabsVersion"]
+        if type(version) is not int or version < 1:
+            return None
+
+        def apply(ctx: Any) -> Any:
+            if version != self._version:
+                return None
+            # A tab can disappear between polls, leaving an identical URL
+            # at the same index. Compare the actual Playwright pages as well.
+            current = tuple((page, page.url, page is ctx.page) for page in ctx.all_pages())
+            if current != self._snapshot:
+                return None
+            return fn(ctx)
+
+        return apply

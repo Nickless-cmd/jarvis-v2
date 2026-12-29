@@ -74,15 +74,15 @@ sys.exit(1)
         assert new.change("release", new.version)["mode"] == "agent"
 
 
-def _control(ws):
+def _control(ws, kind="control"):
     for _ in range(80):
         event = ws.receive()
         assert event["type"] == "websocket.send", event["type"]
         if event.get("text"):
             data = json.loads(event["text"])
-            if data["type"] == "control":
+            if data["type"] == kind:
                 return data
-    pytest.fail("no control message")
+    pytest.fail(f"no {kind} message")
 
 
 def test_same_page_over_owner_socket(monkeypatch):
@@ -115,11 +115,20 @@ def test_same_page_over_owner_socket(monkeypatch):
                 pytest.skip("install playwright chromium")
             raise
         with TestClient(observed_app).websocket_connect("/ws/browser") as ws:
+            def refused(state):
+                ws.send_json({"t": "field", "action": "select", "request": 1, "version": state["version"]})
+                assert _control(ws, "field") == {
+                    "type": "field", "request": 1, "version": state["version"], "status": "invalid",
+                }
+
             start = _control(ws)
+            assert start["fieldInput"]
+            refused(start)
             assert start["mode"] == "agent" and start["canStop"]
             ws.send_json({"t": "control", "action": "stop", "version": start["version"]})
             stopped = _control(ws)
             assert stopped["mode"] == "stopped"
+            refused(stopped)
             with pytest.raises(h.BrowserPaused):
                 ps.run_in_playwright(lambda _: pytest.fail("observation during stop"))
             ws.send_json({"t": "text", "text": "z", "version": stopped["version"]})
@@ -130,6 +139,7 @@ def test_same_page_over_owner_socket(monkeypatch):
             ws.send_json({"t": "control", "action": "take", "version": start["version"]})
             held = _control(ws)
             assert held["mode"] == "user"
+            refused(held)  # Password fields are never selected by the PWA keyboard.
             with pytest.raises(h.BrowserPaused):
                 ps.run_in_playwright(lambda _: pytest.fail("observation during takeover"))
             ws.send_json({"t": "text", "text": "z", "version": start["version"]})

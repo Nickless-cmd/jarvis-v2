@@ -138,3 +138,47 @@ def test_hent_faner_overlever_en_side_der_ikke_svarer():
     assert faner[0]["titel"] == ""
     assert faner[0]["kanTilbage"] is False
     assert faner[0]["url"] == "https://example.com"
+
+
+def test_old_tab_list_cannot_close_a_replacement_with_the_same_url():
+    from unittest.mock import Mock
+
+    first, second = _FalskSide(), _FalskSide()
+    second.close = Mock()
+    ctx = _FalskCtx([first, second])
+    panel = sc.PanelTabs()
+    version = panel.read(ctx)[0]["tabsVersion"]
+    close = panel.command({"t": "tab", "action": "close", "index": 0, "tabsVersion": version})
+    ctx._sider.pop(0)
+    ctx.page = second
+    close(ctx)
+    assert panel.read(ctx)[0]["tabsVersion"] != version
+    close(ctx)
+    second.close.assert_not_called()
+
+
+def test_reload_requires_the_displayed_page_but_accepts_legacy_clients():
+    from unittest.mock import Mock
+
+    first, second = _FalskSide(), _FalskSide()
+    first.reload, second.reload = Mock(), Mock()
+    ctx = _FalskCtx([first, second])
+    panel = sc.PanelTabs()
+    version = panel.read(ctx)[0]["tabsVersion"]
+    assert panel.read(ctx)[1]["tabsVersion"] == version
+    message = {"t": "nav", "action": "reload"}
+    reload_page = panel.command({**message, "tabsVersion": version})
+    reload_page(ctx)
+    ctx.page = second
+    reload_page(ctx)
+    assert panel.read(ctx)[1]["tabsVersion"] != version
+    ctx.page = first
+    reload_page(ctx)
+    changed = panel.command({**message, "tabsVersion": panel.read(ctx)[0]["tabsVersion"]})
+    first.url += "/new"
+    changed(ctx)
+    first.reload.assert_called_once()
+    second.reload.assert_not_called()
+    panel.command(message)(ctx)
+    assert first.reload.call_count == 2
+    assert panel.command({**message, "tabsVersion": True}) is None

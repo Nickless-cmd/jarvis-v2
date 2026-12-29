@@ -43,6 +43,16 @@ _One owner stream. Persist the pause across sockets, processes and restarts._
 | method | `Panel.change` | `(self, action, version)` | — | [src](../../../core/browser/handoff.py#L150) |
 | method | `Panel.command` | `(self, fn, version)` | — | [src](../../../core/browser/handoff.py#L172) |
 
+## `core/browser/panel_field.py`
+_One selected text field per owner WebSocket. All calls run on the browser worker._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `PanelField` | `` | Hold a single-use DOM handle for one owner and control generation. | [src](../../../core/browser/panel_field.py#L33) |
+| method | `PanelField.__init__` | `(self)` | — | [src](../../../core/browser/panel_field.py#L36) |
+| method | `PanelField.clear` | `(self, _ctx=…)` | Release the selected field on cancellation or stream teardown. | [src](../../../core/browser/panel_field.py#L39) |
+| method | `PanelField.apply` | `(self, ctx, message, version)` | Select, cancel or insert once. Only the result status leaves the worker. | [src](../../../core/browser/panel_field.py#L46) |
+
 ## `core/browser/playwright_session.py`
 _Playwright browser session — dedicated worker thread._
 
@@ -86,4 +96,9 @@ _CDP-screencast af Jarvis' server-side browser — kilden til PWA'ens delte brow
 | method | `ScreencastSession.next_frame` | `(self, timeout=…)` | — | [src](../../../core/browser/screencast.py#L149) |
 | function | `bygg_input` | `(msg)` | Oversaet en klientbesked til en worker-funktion, eller None hvis ugyldig. | [src](../../../core/browser/screencast.py#L158) |
 | function | `hent_faner` | `(ctx)` | Faneliste i samme form som Electron-broens `faner()`. | [src](../../../core/browser/screencast.py#L263) |
+| function | `_tab_rows` | `(ctx, pages)` | — | [src](../../../core/browser/screencast.py#L268) |
+| class | `PanelTabs` | `` | One displayed list per socket. Only the browser worker reads or changes it. | [src](../../../core/browser/screencast.py#L286) |
+| method | `PanelTabs.__init__` | `(self)` | — | [src](../../../core/browser/screencast.py#L289) |
+| method | `PanelTabs.read` | `(self, ctx)` | Version the tab list when its pages, order, addresses or active tab change. | [src](../../../core/browser/screencast.py#L293) |
+| method | `PanelTabs.command` | `(self, message)` | Bind navigation and tab actions to the rendered list at execution time. | [src](../../../core/browser/screencast.py#L305) |
 

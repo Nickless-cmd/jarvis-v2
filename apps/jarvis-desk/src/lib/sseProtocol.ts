@@ -154,6 +154,7 @@ export interface SystemEvent {
  */
 export interface ToolRoundLabelEvent {
   type: 'tool_round_label'
+  round_key?: string
   run_id: string
   round: number
   etiket: string
@@ -236,6 +237,7 @@ export type ContentBlock =
       // Rundens sætning, gemt i beskeden — Claude Desktops egen form
       // (19/9-2026). Hæfter sig på sine kald via ids, ikke på en plads.
       type: 'tool_use_summary'
+      roundKey?: string
       summary: string
       preceding_tool_use_ids: string[]
       /** Tænke-resuméet for gruppen (visningen «thinking», 19/9-2026). */

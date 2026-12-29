@@ -1,3 +1,4 @@
+import { annotationFor } from '../../lib/roundAnnotations'
 import { scriptStart } from './bashScript'
 import type { ContentBlock, PtcChild } from '../../lib/sseProtocol'
 import { bashInput, kommandoUdfald, visKommando } from './KommandoDetalje'
@@ -79,10 +80,10 @@ export function samletTitel(kald: Kald[], labels: Record<string, string>): strin
   const alle = [...trin.values()]
   const emneliste = (status: Udfald) => [...new Set(alle.filter(t => t.udfald === status).map(t => t.emne))]
   const ok = emneliste('ok')
-  const label = labels[kald[0]!.id]
+  const label = annotationFor(labels, kald[0]!)
   // En sen etiket skal dække hele gruppen. Godtag kun den neutrale
   // sammenfatning, når samtlige emner og udfald kan efterprøves lokalt.
-  if (label && kald.every(b => labels[b.id] === label) && alle.every(t => t.udfald === 'ok')
+  if (label && kald.every(b => annotationFor(labels, b) === label) && alle.every(t => t.udfald === 'ok')
       && /^(Tjekkede|Undersøgte) /.test(label) && label.slice(label.indexOf(' ') + 1) === liste(ok)
       && !ok.includes('processtart')) return label
 

@@ -1,3 +1,4 @@
+import { addAnnotation, annotationKey, validToolId } from './roundAnnotations'
 import { matchToolIndex } from './toolRoundMatch'
 import { replayedScript, streamToolProgress } from './streamToolProgress'
 export { udfaldsStatus } from './streamToolProgress'
@@ -177,13 +178,7 @@ export interface StreamState {
            // udbyderen: saa betyder tallet det samme uanset om turen gik
            // gennem DeepSeek eller Ollama Cloud. `null` = ikke maalt.
            ttftMs: number | null; tokPerSek: number | null }
-  /**
-   * Runde-etiketter slået op på TOOL-ID — «Rettede fejl i login».
-   *
-   * Nøglen er kaldets id og ikke rundenummeret: en etiket der kom sent, eller
-   * en tråd der blev genopbygget i en anden rækkefølge, ville ellers sætte sig
-   * over de forkerte kald. 1:1 med mobilen.
-   */
+  /** Runde og kald identificerer etiketten, også når baggrundstråden bliver sent færdig. */
   rundeEtiketter?: Record<string, string>
   /** Tænke-resuméer slået op på kald-id — visningen «thinking» (19/9-2026). */
   tankeResumeer?: Record<string, string>
@@ -267,30 +262,20 @@ function estimateOutputTokens(
  * som `system_event` (SSE-v2). To kopier ville før eller siden komme til at
  * opføre sig forskelligt.
  */
-function medEtiket(
-  state: StreamState,
-  etiket: string | undefined,
-  ids: string[] | undefined,
-  tankeResume?: string,
-): StreamState {
-  const tekst = (etiket ?? '').trim()
-  const resume = (tankeResume ?? '').trim()
-  const liste = ids ?? []
-  if (liste.length === 0 || (!tekst && !resume)) return state
-  let ud = state
-  if (tekst) {
-    const kort = { ...(state.rundeEtiketter ?? {}) }
-    for (const id of liste) kort[id] = tekst
-    ud = { ...ud, rundeEtiketter: kort }
-  }
-  // Tænke-resuméet rider med i samme event (visningen «thinking»); det kan
-  // stå alene, når Jarvis selv skrev linjen og der ingen etiket blev lavet.
-  if (resume) {
-    const kort = { ...(state.tankeResumeer ?? {}) }
-    for (const id of liste) kort[id] = resume
-    ud = { ...ud, tankeResumeer: kort }
-  }
-  return ud
+function medEtiket(state: StreamState, p: {
+  run_id?: unknown; round_key?: unknown; etiket?: unknown; tool_use_ids?: unknown; tanke_resume?: unknown
+}): StreamState {
+  if (!p || (p.run_id && state.activeRunId && p.run_id !== state.activeRunId)) return state
+  const key = p.round_key
+  if (key != null && typeof key !== 'string') return state
+  if (!Array.isArray(p.tool_use_ids) || !p.tool_use_ids.every(validToolId)) return state
+  if (p.etiket != null && typeof p.etiket !== 'string') return state
+  if (p.tanke_resume != null && typeof p.tanke_resume !== 'string') return state
+  const keys = p.tool_use_ids.map(id => annotationKey(id, key ?? undefined))
+  const rundeEtiketter = addAnnotation(state.rundeEtiketter, keys, p.etiket?.trim() ?? '')
+  const tankeResumeer = addAnnotation(state.tankeResumeer, keys, p.tanke_resume?.trim() ?? '')
+  if (rundeEtiketter === state.rundeEtiketter && tankeResumeer === state.tankeResumeer) return state
+  return { ...state, rundeEtiketter, tankeResumeer }
 }
 
 /** Læg skill-fladen ind, uanset om den kom direkte eller pakket (se medEtiket). */
@@ -1030,8 +1015,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         return { ...state, liveReaktioner: next }
       }
       if (event.kind === 'tool_round_label') {
-        const p = (event.payload ?? {}) as { etiket?: string; tool_use_ids?: string[]; tanke_resume?: string }
-        return medEtiket(state, p.etiket, p.tool_use_ids, p.tanke_resume)
+        return medEtiket(state, event.payload)
       }
       // run-event bærer det rigtige run_id (message_start har det tomt).
       if (event.kind === 'run') {
@@ -1162,7 +1146,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
     case 'tool_round_label':
       // Den DIREKTE form (SSE-v1). Den indpakkede kommer som `system_event` —
       // se `medEtiket`.
-      return medEtiket(state, event.etiket, event.tool_use_ids, event.tanke_resume)
+      return medEtiket(state, event)
 
     case 'skill_surface':
       return medSkillFlade(state, event)

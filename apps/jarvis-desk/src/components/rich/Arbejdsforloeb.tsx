@@ -1,3 +1,4 @@
+import { annotationFor } from '../../lib/roundAnnotations'
 /**
  * Fælles arbejdsrunder og synteser til turens præsentation i Chat og Code.
  * Rundernes indhold bruger de eksisterende værktøjs- og markdownkomponenter;
@@ -24,7 +25,7 @@ import { useBashTitel } from './useBashTitel'
 import { TerminalKald } from './KaldFold'
 import { postFor, kropFor } from './raekkeKroppe'
 import { erUnderagent } from '../../lib/agentKald'
-import { BlocksRenderer, etiketterFraBlokke, resumeerFraBlokke } from './BlocksRenderer'
+import { BlocksRenderer, turnAnnotations } from './BlocksRenderer'
 import { MarkdownRenderer } from './MarkdownRenderer'
 import { useFoldPosition } from './useFoldPosition'
 import { JarvisRing } from '../shell/JarvisRing'
@@ -543,12 +544,13 @@ const Arbejdsrunde = memo(ArbejdsrundeImpl, (a, b) =>
   && sammeArbejdsElementer(a.elementer, b.elementer))
 
 /** Shared round-line view inside a turn's work fold. */
-export function Arbejdsforloeb({ visBash, blocks, streaming, hale = streaming, config, beskedId, rundeEtiketter = {}, tankeResumeer = {}, aktivLinje = true, aktivRundeKey, workingStep, turSekunder, visHeleSynteser = false, ventLinje = false, paceRateRef }: {
+export function Arbejdsforloeb({ visBash, blocks, streaming, hale = streaming, config, beskedId, annotations, rundeEtiketter, tankeResumeer, aktivLinje = true, aktivRundeKey, workingStep, turSekunder, visHeleSynteser = false, ventLinje = false, paceRateRef }: {
   /** Må en ventende aktiv linje stå efter en afsluttet syntese, mens modellen skriver næste kald? */
   visBash?: boolean
   ventLinje?: boolean
   blocks: ContentBlock[]; streaming: boolean; hale?: boolean; config?: ApiConfig; beskedId?: string
   visHeleSynteser?: boolean
+  annotations?: ReturnType<typeof turnAnnotations>
   rundeEtiketter?: Record<string, string>
   tankeResumeer?: Record<string, string>
   /** Ejer denne visning den aktive rundelinje?
@@ -568,9 +570,7 @@ export function Arbejdsforloeb({ visBash, blocks, streaming, hale = streaming, c
   paceRateRef?: { current: number }
   turSekunder?: number | null
 }) {
-  const labels = { ...etiketterFraBlokke(blocks), ...rundeEtiketter }
-  // Serverens resumeer supplerer de udledte — samme moenster som `rundeEtiketter`.
-  const thoughts = { ...resumeerFraBlokke(blocks), ...tankeResumeer }
+  const {labels, thoughts} = annotations ?? turnAnnotations(blocks, rundeEtiketter, tankeResumeer)
   const usedThoughts = new Set<string>()
   // Saved turns also include a flat progress echo per wrapper. Collapse only
   // an exact terminal match, preserving child, orphan and conflicting records.
@@ -583,10 +583,12 @@ export function Arbejdsforloeb({ visBash, blocks, streaming, hale = streaming, c
     if (b.type === 'tool_use_summary') return []
     if (b.type === 'progress' && b.parent_tool_use_id === null && settled.get(b.tool_use_id) === b.status) return []
     if (b.type === 'text') return [{ ...b, phase: 'commentary', code_answer_protocol: 1, code_answer_start: false }]
-    const thought = b.type === 'tool_use' ? thoughts[b.id] : undefined
-    if (!thought || usedThoughts.has(thought)) return [b]
-    usedThoughts.add(thought)
-    return [{ type: 'thinking', thinking: thought }, b]
+    const thought = b.type === 'tool_use' ? annotationFor(thoughts, b) : undefined
+    if (!thought || b.type !== 'tool_use') return [b]
+    const identity = JSON.stringify([b.roundKey, thought])
+    if (usedThoughts.has(identity)) return [b]
+    usedThoughts.add(identity)
+    return [{ type: 'thinking', thinking: thought, roundKey: b.roundKey }, b]
   })
   // The shared round projection determines the work lines for both modes.
   const sections = opdel(work, true, !streaming).workLines
@@ -651,7 +653,10 @@ function etiketFor(elementer: ArbejdsElement[], etiketter: Record<string, string
   }
   for (let i = elementer.length - 1; i >= 0; i--) {
     const e = elementer[i]
-    if (e?.slags === 'blok' && e.blok.type === 'tool_use' && etiketter[e.blok.id]) return etiketter[e.blok.id]
+    if (e?.slags === 'blok' && e.blok.type === 'tool_use') {
+      const label = annotationFor(etiketter, e.blok)
+      if (label) return label
+    }
   }
   return undefined
 }

@@ -40,7 +40,7 @@ describe('runde-etiketten når fra stream til skærm', () => {
 
   it('renderen slaar op paa kaldets id', () => {
     expect(kilde('components/rich/BlocksRenderer.tsx'))
-      .toMatch(/rundeEtiketter\?\.\[t\.id\]/)
+      .toMatch(/annotationFor\(rundeEtiketter, t\)/)
   })
 
   it('sætningen ERSTATTER den mekaniske tekst', () => {

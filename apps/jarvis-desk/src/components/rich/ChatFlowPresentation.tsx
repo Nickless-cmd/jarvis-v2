@@ -14,7 +14,7 @@ import { useFoldPosition } from './useFoldPosition'
 import { useTurnAnswerBoundary } from '../../lib/useTurnAnswerBoundary'
 import { codeVisibleBlocks } from '../../lib/codeTurnPresentation'
 import { placePublishedSurfaces, projectRounds } from '../../lib/roundPresentation'
-import { BlocksRenderer, afslutForladteKald, etiketterFraBlokke } from './BlocksRenderer'
+import { BlocksRenderer, afslutForladteKald, turnAnnotations } from './BlocksRenderer'
 import { BilledArbejdeAnimation, levendeBilledArbejde } from './ImageGeneration'
 import { RegisteredPresentations } from './RegisteredPresentations'
 import { JarvisRing } from '../shell/JarvisRing'
@@ -201,7 +201,7 @@ export function ChatFlowPresentation({
   const presentationBlocks = placed.visible
   // Summaries may arrive after an answer but describe an earlier tool round.
   // Resolve them against the whole turn before it is split into display slots.
-  const alleRundeEtiketter = { ...etiketterFraBlokke(presentationBlocks), ...rundeEtiketter }
+  const annotations = turnAnnotations(presentationBlocks, rundeEtiketter, tankeResumeer, presentationSource)
   const synligProjektion = projectRounds({ blocks: presentationSource, visibleBlocks: presentationBlocks, phase: transportFase })
   const rundensWorkingStep = !workingStepRunde || workingStepRunde === synligProjektion.activeRoundKey
     ? workingStep : null
@@ -687,7 +687,7 @@ export function ChatFlowPresentation({
             {foldWork.length > 0 && detailsMounted ? (
               <div className="chat-flow-work-details raekkevisning">
                 <Arbejdsforloeb visBash={visBash} blocks={foldWork} streaming={turenKoerer} visHeleSynteser={aabenManuelt === true}
-                  rundeEtiketter={alleRundeEtiketter} beskedId={beskedId} config={config}
+                  annotations={annotations} beskedId={beskedId} config={config}
                   aktivLinje={aaben && projektion.activeRoundKey !== null} aktivRundeKey={projektion.activeRoundKey} workingStep={rundensWorkingStep} turSekunder={sekunder}
                   ventLinje={aaben && turenKoerer && !projektion.answerStarted && projektion.activeRoundKey === null} paceRateRef={rateRef} />
               </div>
@@ -725,7 +725,7 @@ export function ChatFlowPresentation({
                     aria-hidden={!turenKoerer && !aaben} {...(turenKoerer || aaben ? {} : { inert: true })}>
                     <div className="chat-flow-runde-indhold rv-code-look raekkevisning">
                       <Arbejdsforloeb visBash={visBash} blocks={segment.blokke.filter(block => !(block.type === 'tool_use' && block.registeredPresentation))}
-                        streaming={turenKoerer} hale={turenKoerer} rundeEtiketter={alleRundeEtiketter} tankeResumeer={tankeResumeer}
+                        streaming={turenKoerer} hale={turenKoerer} annotations={annotations}
                         beskedId={beskedId} config={config} aktivLinje={turenKoerer && lastPresentedSegment === segment} aktivRundeKey={projektion.activeRoundKey}
                         workingStep={lastPresentedSegment === segment ? rundensWorkingStep : null} turSekunder={sekunder} paceRateRef={rateRef} />
                     </div>
@@ -742,7 +742,7 @@ export function ChatFlowPresentation({
                 <div className="chat-flow-runde-indhold rv-code-look raekkevisning">
                   {/* The current late round owns its live line in place. */}
                   <Arbejdsforloeb visBash={visBash} blocks={segment.blokke.filter((block) => !(block.type === 'tool_use' && block.registeredPresentation))} streaming={turenKoerer} hale={turenKoerer}
-                    rundeEtiketter={alleRundeEtiketter} tankeResumeer={tankeResumeer}
+                    annotations={annotations}
                     beskedId={beskedId} config={config}
                     aktivLinje={turenKoerer && lastPresentedSegment === segment} aktivRundeKey={projektion.activeRoundKey}
                     workingStep={lastPresentedSegment === segment ? rundensWorkingStep : null} turSekunder={sekunder} paceRateRef={rateRef} />

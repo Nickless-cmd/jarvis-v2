@@ -1,3 +1,4 @@
+import { annotationFor, annotationKey, mergeAnnotations, validToolId } from '../../lib/roundAnnotations'
 import type { ContentBlock } from '../../lib/sseProtocol'
 import type { ApiConfig } from '../../lib/api'
 import { groupToolRounds, mergeActiveItem, type RenderBlock } from '../../lib/toolRounds'
@@ -109,10 +110,10 @@ function coalesceImages(blocks: (RenderBlock | ProgressTrailBlock)[]): VisibleBl
  *  transformen koerer her, efter fold, lige foer dispatch. */
 /** Gemte runde-sætninger slået op på hvert kald de dækker. */
 export function etiketterFraBlokke(blocks: ContentBlock[]): Record<string, string> {
-  const ud: Record<string, string> = {}
+  const ud: Record<string, string> = Object.create(null)
   for (const b of blocks) {
     if (b && b.type === 'tool_use_summary') {
-      for (const id of b.preceding_tool_use_ids) ud[id] = b.summary
+      for (const id of b.preceding_tool_use_ids) if (validToolId(id)) ud[annotationKey(id, b.roundKey)] = b.summary
     }
   }
   return ud
@@ -120,13 +121,22 @@ export function etiketterFraBlokke(blocks: ContentBlock[]): Record<string, strin
 
 /** Gemte tænke-resuméer slået op på hvert kald de dækker (visningen «thinking»). */
 export function resumeerFraBlokke(blocks: ContentBlock[]): Record<string, string> {
-  const ud: Record<string, string> = {}
+  const ud: Record<string, string> = Object.create(null)
   for (const b of blocks) {
     if (b && b.type === 'tool_use_summary' && b.thinking_summary) {
-      for (const id of b.preceding_tool_use_ids) ud[id] = b.thinking_summary
+      for (const id of b.preceding_tool_use_ids) if (validToolId(id)) ud[annotationKey(id, b.roundKey)] = b.thinking_summary
     }
   }
   return ud
+}
+
+/** Bind overskrifter og resuméer før Chat og Code deler turen ved hver besvarelse. */
+export function turnAnnotations(taet: ContentBlock[], liveLabels?: Record<string, string>,
+  liveThoughts?: Record<string, string>, source = taet) {
+  return {
+    labels: mergeAnnotations(source, etiketterFraBlokke(taet), liveLabels),
+    thoughts: mergeAnnotations(source, resumeerFraBlokke(taet), liveThoughts),
+  }
 }
 
 /** En genereret `text/html` er en widget. Begge betingelser skal holde:
@@ -193,9 +203,8 @@ export function BlocksRenderer({
   // de LIVE (streamens tool_round_label). Blokkene tages ud før grupperingen —
   // midt i blokkene ville de dele en runde op.
   const taet = denseBlocks(blocks)
-  const etiketter = { ...etiketterFraBlokke(taet), ...(rundeEtiketter ?? {}) }
+  const { labels: etiketter, thoughts: resumeer } = turnAnnotations(taet, rundeEtiketter, tankeResumeer)
   const udenEtiketter = taet.filter((b) => b.type !== 'tool_use_summary')
-  const resumeer = { ...resumeerFraBlokke(taet), ...(tankeResumeer ?? {}) }
   const afsluttet = afslutForladteKald(udenEtiketter, streaming)
   const grupperet = groupToolRounds(afsluttet)
   // `mergeActiveItem` kører EFTER grupperingen og KUN når fladen beder om det
@@ -286,10 +295,10 @@ function BlockView({
         // Etiketten daekker HELE runden, saa det foerste kald der har en, er
         // rundens. Opslaget gaar paa kaldets id og ikke paa raekkefoelgen: en
         // sen etiket ville ellers saette sig over de forkerte kald.
-        const etik = block.tools.map((t) => rundeEtiketter?.[t.id]).find(Boolean)
+        const etik = block.tools.map((t) => annotationFor(rundeEtiketter, t)).find(Boolean)
         // «Tænkning»: resuméet af tænkningen står OVER gruppen (Claude Desktop §2).
         const resume = visTankeResumeer
-          ? block.tools.map((t) => tankeResumeer?.[t.id]).find(Boolean)
+          ? block.tools.map((t) => annotationFor(tankeResumeer, t)).find(Boolean)
           : undefined
         // Generering ELLER analyse — ét opslag, så et nyt billedværktøj ikke
         // kan blive husket her og glemt de to andre steder.

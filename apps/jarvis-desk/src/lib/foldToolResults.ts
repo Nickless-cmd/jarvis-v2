@@ -71,6 +71,7 @@ export function foldToolResults(blocks: Array<Record<string, unknown>>, trustedC
       // ud her som en ukendt type.
       out.push({
         type: 'tool_use_summary',
+        ...(typeof b.round_key === 'string' && b.round_key ? {roundKey: b.round_key} : {}),
         summary: String(b.summary ?? ''),
         // Tanke-resuméet gemmes af serveren og læses af `resumeerFraBlokke`.
         // Blev det ikke båret med her, forsvandt det ved genindlæsning.

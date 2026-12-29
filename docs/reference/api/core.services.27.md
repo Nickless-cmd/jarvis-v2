@@ -2,6 +2,20 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/plan_mode.py`
+_Server-authoritative Plan mode for the visible code lane._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `set_session_plan_mode` | `(session_id, enabled)` | Persist the mode selected by the code client for the session. | [src](../../../core/services/plan_mode.py#L42) |
+| function | `session_plan_mode` | `(session_id, *, fail_closed=…)` | — | [src](../../../core/services/plan_mode.py#L54) |
+| function | `is_active` | `(session_id=…)` | Current task-local mode, with durable session fallback for recovery. | [src](../../../core/services/plan_mode.py#L69) |
+| function | `stream_context` | `(enabled)` | — | [src](../../../core/services/plan_mode.py#L87) |
+| function | `wrap_stream` | `(stream, *, enabled)` | Carry Plan mode through an async generator and its worker contexts. | [src](../../../core/services/plan_mode.py#L95) |
+| function | `tool_allowed` | `(name, arguments=…, *, session_id=…)` | Fail-closed execution verdict for a tool while Plan mode is active. | [src](../../../core/services/plan_mode.py#L102) |
+| function | `filter_definitions` | `(defs, *, session_id=…)` | — | [src](../../../core/services/plan_mode.py#L124) |
+| function | `prompt_section` | `()` | — | [src](../../../core/services/plan_mode.py#L135) |
+
 ## `core/services/plan_proposals.py`
 _Plan mode — propose, wait for approval, then execute._
 
@@ -646,12 +660,4 @@ _Drift-detektion — er ledgeren og `chat_messages` enige?_
 | function | `compare` | `(session_id, projektion=…)` | Sammenlign de to sider. `enige` er svaret på om sessionen må skifte. | [src](../../../core/services/projection_drift.py#L144) |
 | function | `_nyeste` | `(raekker)` | Tidsstemplet paa den nyeste raekke — saa en laeser kan se om «enige» | [src](../../../core/services/projection_drift.py#L199) |
 | function | `may_cut_over` | `(session_id, projektion=…)` | Må denne session skifte til `ledger`? | [src](../../../core/services/projection_drift.py#L210) |
-
-## `core/services/projection_guard.py`
-_Vagten der gør et skifte til hovedbogen fortrydeligt._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `DirekteSkrivningAfvist` | `` | En ledger-session fik et direkte skrive-forsøg uden om projektoren. | [src](../../../core/services/projection_guard.py#L28) |
-| function | `guard_direct_write` | `(session_id, *, projektion, tabel, conn=…)` | Afvis direkte skrivninger til `tabel` for en ledger-session. | [src](../../../core/services/projection_guard.py#L32) |
 

@@ -2,6 +2,22 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/visible_runs_memory.py`
+_Memory/continuity post-processing for visible runs._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_arvet_opgave` | `(run_id)` | Opgavens id fra posten der fortsættes — ikke samtalens nyeste. | [src](../../../core/services/visible_runs_memory.py#L24) |
+| function | `_recent_internal_tool_context` | `(session_id, *, limit=…)` | — | [src](../../../core/services/visible_runs_memory.py#L51) |
+| function | `_attention_fra_aktive_goals` | `()` | Fokus-feltet til kapslen — med forskellen paa «maalt tomt» og «ikke maalt». | [src](../../../core/services/visible_runs_memory.py#L77) |
+| function | `_goals_fra_aktive_maal` | `()` | Goals-sektionen til kapslen — maalt, ikke arvet. | [src](../../../core/services/visible_runs_memory.py#L117) |
+| function | `_open_thread_fra_registry` | `()` | ``open_thread`` til kapslen — fra den LEVENDE traad-registry. | [src](../../../core/services/visible_runs_memory.py#L161) |
+| function | `_relation_fra_turen` | `(run)` | ``last_interaction_type`` til kapslen — fra den FLADE turen kom fra. | [src](../../../core/services/visible_runs_memory.py#L193) |
+| function | `_somatic_fra_sansearkivet` | `()` | Somatic-sektionen til kapslen — fra det der faktisk er sanset. | [src](../../../core/services/visible_runs_memory.py#L211) |
+| function | `_run_memory_postprocess` | `(run, assistant_text)` | — | [src](../../../core/services/visible_runs_memory.py#L250) |
+| function | `_maybe_trigger_continuation` | `(run, assistant_text)` | If Jarvis stopped mid-task, trigger an autonomous-run | [src](../../../core/services/visible_runs_memory.py#L503) |
+| function | `_record_promise_from_run` | `(run, assistant_text)` | Bjørn-gate (16. jun 2026), udkoblet fra continuation (rodårsag 3, | [src](../../../core/services/visible_runs_memory.py#L635) |
+
 ## `core/services/visible_runs_outcomes.py`
 _Persistence + terminal outcome for visible runs (fail/cancel forbliver i main)._
 
@@ -553,32 +569,4 @@ _Server-owned widget/live binding for the opt-in owner-only pilot._
 | function | `_stronger_confidence` | `(*values)` | — | [src](../../../core/services/witness_signal_tracking.py#L860) |
 | function | `run_witness_daemon` | `(*, trigger=…, last_visible_at=…)` | Bounded inner witness daemon — produces witness signals without visible turn. | [src](../../../core/services/witness_signal_tracking.py#L884) |
 | function | `get_witness_daemon_state` | `()` | Return current witness daemon state for MC observability. | [src](../../../core/services/witness_signal_tracking.py#L1000) |
-
-## `core/services/work_coordination.py`
-_Arbejdskoordinering: «er det jeg overvejer allerede dækket af eksisterende arbejde?»_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_normaliser` | `(tekst)` | — | [src](../../../core/services/work_coordination.py#L70) |
-| function | `extract_anchors` | `(tekst)` | Konkrete arbejds-ankre i en tekst: id'er, filer, kode-identifikatorer. | [src](../../../core/services/work_coordination.py#L79) |
-| function | `action_class` | `(tekst)` | Handlingsklasse ud fra FØRSTE genkendte verbum-stamme. '' = ukendt. | [src](../../../core/services/work_coordination.py#L99) |
-| function | `_scope` | `(user_id)` | — | [src](../../../core/services/work_coordination.py#L111) |
-| function | `work_fingerprint` | `(tekst, *, user_id=…)` | Stabilt fingeraftryk. '' når der ikke findes både anker og handling. | [src](../../../core/services/work_coordination.py#L115) |
-| function | `_arbejds_ankre` | `(tekst)` | — | [src](../../../core/services/work_coordination.py#L125) |
-| function | `_samme_arbejde` | `(a_tekst, b_tekst)` | Samme handlingsklasse OG ankrene overlapper væsentligt (≥ halvdelen af det mindste). | [src](../../../core/services/work_coordination.py#L131) |
-| function | `_nu` | `()` | — | [src](../../../core/services/work_coordination.py#L141) |
-| function | `_ts` | `(v)` | — | [src](../../../core/services/work_coordination.py#L145) |
-| function | `_ref` | `(art, ref, tilstand, **ekstra)` | — | [src](../../../core/services/work_coordination.py#L153) |
-| function | `_eksplicit_relation` | `(tekst, user_id)` | Teksten NÆVNER en task/assignment — relationen er givet, ikke gættet. | [src](../../../core/services/work_coordination.py#L157) |
-| function | `_bruger_matcher` | `(scope, raekke_bruger)` | Privat arbejde krydser aldrig brugere. System ser kun referencer, ikke indhold. | [src](../../../core/services/work_coordination.py#L193) |
-| function | `find_covering_work` | `(tekst, *, user_id=…, new_evidence=…)` | Er denne handling allerede dækket? Returnér en reference + årsag, ellers None. | [src](../../../core/services/work_coordination.py#L200) |
-| function | `_kilde_opgaver` | `(conn, tekst, fp, scope, nu, new_evidence)` | — | [src](../../../core/services/work_coordination.py#L232) |
-| function | `_kilde_agenter` | `(conn, tekst, fp, scope, nu, new_evidence)` | — | [src](../../../core/services/work_coordination.py#L257) |
-| function | `_kilde_synlige` | `(conn, tekst, fp, scope, nu, new_evidence)` | — | [src](../../../core/services/work_coordination.py#L271) |
-| function | `_delt_anker_og_handling` | `(tekst, *dele)` | En samtale blander ofte flere handlinger; her kræves kun delt ANKER + samme klasse | [src](../../../core/services/work_coordination.py#L304) |
-| function | `has_independent_work_signal` | `(tekst)` | Har teksten et konkret anker + en handling? Så kan den dømmes mod arbejdsrelationer | [src](../../../core/services/work_coordination.py#L317) |
-| function | `record_decision` | `(*, decision, reason, subject, covering=…, user_id=…)` | Ingen tavse afvisninger: årsagen går i eventbussen (Mission Control læser derfra). | [src](../../../core/services/work_coordination.py#L323) |
-| function | `claim_work` | `(*, tekst, user_id=…, owner, kind=…, origin=…, origin_ref=…, priority=…, new_evidence=…)` | Atomisk reservation. ``{"claimed": True, "task": …}`` eller ``{"claimed": False, "covering": …}``. | [src](../../../core/services/work_coordination.py#L339) |
-| function | `find_pending_initiative_same_work` | `(tekst, *, user_id=…)` | Id på et ventende initiativ med SAMME fingeraftryk og bruger. '' = ingen. | [src](../../../core/services/work_coordination.py#L380) |
-| function | `er_forskellig_handling` | `(ny, gammel, *, user_id=…)` | Begge har identitet og de er FORSKELLIGE → deler kun emne, ikke arbejde. | [src](../../../core/services/work_coordination.py#L402) |
 

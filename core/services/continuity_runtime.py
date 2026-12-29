@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from core.services.continuity_ingest import Ingestor, default_registry
+from core.services.continuity_probes import BridgePresenceProbe
 from core.services.continuity_projector import Projector
 from core.services.continuity_runtime_status import RuntimeStatus
 from core.services.continuity_store import ContinuityStore
@@ -28,12 +29,14 @@ DB_NAME = "continuity.db"
 HOLDER = "continuity-runtime"
 DEFAULT_INTERVAL_S = 30.0
 MAX_BATCHES = 20  # øvre grænse pr. tick; resten tages næste gang
+DEFAULT_PROBE_EVERY_S = 60.0
 
 
 class ContinuityRuntime:
     def __init__(
         self, store: ContinuityStore, bus: Any, *, clock: Callable[[], datetime],
         batch: int = 200, refresh_every: int = 10, interval_s: float = DEFAULT_INTERVAL_S,
+        probes: list[Any] | None = None, probe_every_s: float = DEFAULT_PROBE_EVERY_S,
     ) -> None:
         self.store = store
         self.bus = bus
@@ -46,8 +49,31 @@ class ContinuityRuntime:
         self.status = RuntimeStatus(store, clock=clock)
         self._cursor: int | None = None  # None = find positionen i lageret ved første tick
         self.switches = Switches(store, clock=clock)
-        self.ingestor = Ingestor(store, default_registry(), clock=clock, switches=self.switches)
-        self.projector = Projector(store, clock=clock, partition="shared")
+        registry = default_registry()
+        self.ingestor = Ingestor(store, registry, clock=clock, switches=self.switches)
+        # De forventede intervaller gør stilhed til et eksplicit hul (no_samples) i stedet for et fravær.
+        self.projector = Projector(store, clock=clock, partition="shared",
+                                   expected_intervals=registry.expected_intervals())
+        self.probes = list(probes) if probes is not None else [BridgePresenceProbe(clock=clock)]
+        self.probe_every_s = probe_every_s
+        self._last_probe: datetime | None = None
+
+    def _run_probes(self) -> int:
+        """Kør probene når der er gået et interval siden sidst. En probe der kaster, taber kun sin egen måling."""
+        now = self._clock()
+        if self._last_probe is not None and (now - self._last_probe).total_seconds() < self.probe_every_s:
+            return 0
+        self._last_probe = now
+        added = 0
+        for probe in self.probes:
+            try:
+                raw = probe.sample()
+            except Exception as exc:  # en defekt probe må ikke vælte tikket; dens kilde får bare ingen måling
+                logger.warning("continuity-runtime: probe fejlede: %s", exc)
+                continue
+            if raw is not None and self.ingestor.ingest(raw) == "added":
+                added += 1
+        return added
 
     def tick(self) -> dict[str, Any]:
         """Ét tick, og bagefter ét hjerteslag så Centralen kan se at jobbet lever (uanset udfaldet)."""
@@ -73,6 +99,7 @@ class ContinuityRuntime:
                 self._cursor = self.ingestor.last_bus_id
                 if self.ingestor.last_batch < self._batch:
                     break
+            added += self._run_probes()
             self.ingestor.drain()
             self._ticks += 1
             due = added > 0 or self._ticks % self._refresh_every == 0 or self.store.current_revision("shared") is None

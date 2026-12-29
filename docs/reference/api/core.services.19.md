@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/handover_tools.py`
+_write_handover — værktøjet der lader mig skrive min egen overdragelse._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_exec_write_handover` | `(args)` | — | [src](../../../core/services/handover_tools.py#L20) |
+
 ## `core/services/hardware_body.py`
 _Hardware body — collects CPU/GPU/RAM/VRAM/disk/temp signals._
 
@@ -615,27 +622,4 @@ _Read source facts for one owner batch. Never execute a wake or change its sourc
 | function | `_digest` | `(conn, row, aliases)` | Only informational reports whose exact source passed the delivery checks. | [src](../../../core/services/inbox_batch_sources.py#L62) |
 | function | `_safe_lookup` | `(fn, fallback, *args)` | — | [src](../../../core/services/inbox_batch_sources.py#L101) |
 | function | `assess` | `(conn, rows, scope, snapshot)` | Return id -> (reason, receipt candidate). Missing evidence always stays open. | [src](../../../core/services/inbox_batch_sources.py#L109) |
-
-## `core/services/inbox_binding.py`
-_Exact inbox homes and closed source policy, backed by existing identity/state._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `InboxScope` | `` | — | [src](../../../core/services/inbox_binding.py#L35) |
-| class | `SourceAuthority` | `` | — | [src](../../../core/services/inbox_binding.py#L45) |
-| class | `AdmissionDecision` | `` | — | [src](../../../core/services/inbox_binding.py#L60) |
-| function | `register_source_authority` | `(kind, resolver)` | Install a reviewed source adapter; this cannot expand the source policy. | [src](../../../core/services/inbox_binding.py#L69) |
-| function | `canonical_owner` | `(value)` | — | [src](../../../core/services/inbox_binding.py#L78) |
-| function | `_session_scope` | `(owner, session)` | Only a durable session creation owner is binding evidence. | [src](../../../core/services/inbox_binding.py#L83) |
-| function | `_validate_scope` | `(scope)` | — | [src](../../../core/services/inbox_binding.py#L112) |
-| function | `validate_scope` | `(scope)` | — | [src](../../../core/services/inbox_binding.py#L123) |
-| function | `capture_authenticated_scope` | `()` | — | [src](../../../core/services/inbox_binding.py#L130) |
-| function | `capture_booking_scope` | `(origin_session_id=…)` | Validate an explicit authenticated booking address; never change read scope. | [src](../../../core/services/inbox_binding.py#L146) |
-| function | `authority_from_dict` | `(raw)` | — | [src](../../../core/services/inbox_binding.py#L168) |
-| function | `authority_dict` | `(authority)` | — | [src](../../../core/services/inbox_binding.py#L174) |
-| function | `evaluate_authority` | `(kind, source_id, occurrence_id, *, expected=…, action=…)` | — | [src](../../../core/services/inbox_binding.py#L178) |
-| function | `ejer_matcher` | `(row_owner, scope_owner)` | Tilhører rækkens ``bruger_id`` det scope-ejer-id den skal matche? Præcist match, ellers (flag ``inbox_alias_laesning``) kun et | [src](../../../core/services/inbox_binding.py#L233) |
-| function | `decision_for_item` | `(post, *, action=…)` | — | [src](../../../core/services/inbox_binding.py#L246) |
-| function | `item_in_scope` | `(post, scope)` | — | [src](../../../core/services/inbox_binding.py#L258) |
-| function | `scoped_items` | `(scope, *, limit=…, offset=…)` | Scope before count/limit; unknown differs from empty. | [src](../../../core/services/inbox_binding.py#L263) |
 

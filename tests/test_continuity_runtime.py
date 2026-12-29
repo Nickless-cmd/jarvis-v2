@@ -45,6 +45,7 @@ def make(tmp_path, monkeypatch):
 
     def _make(events, **kw):
         store = ContinuityStore(tmp_path / "continuity.db", clock=_clock)
+        kw.setdefault("probes", [])  # proberne har egne tests; her må intet læse miljøets cache
         return rt.ContinuityRuntime(store, Bus(events), clock=_clock, **kw)
     return _make
 

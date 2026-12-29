@@ -1,0 +1,210 @@
+"""Continuity-v1 inkrement 5: periodiske målinger for heartbeat og bridge.
+
+En måling er POSITIV evidens for at kilden blev observeret: heartbeat måles på rigtige tick-events fra bussen,
+bridge på et friskt tilstedeværelses-snapshot. Findes evidensen ikke, kommer der INGEN måling — og hullet opstår
+som ``no_samples``. En måling opfindes aldrig for at holde en kilde grøn.
+"""
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from core.services import continuity_runtime as rt
+from core.services.continuity_ingest import bus_event_to_raw, default_registry
+from core.services.continuity_probes import BRIDGE_TTL_S, BridgePresenceProbe
+from core.services.continuity_records import Audience
+from core.services.continuity_store import ContinuityStore
+from core.services.continuity_views import authorized_view_current
+
+T0 = datetime(2026, 12, 29, 12, 0, tzinfo=UTC)
+LOCAL = Audience(owner_id="u1", workspace="w", mode="chat", destination="local")
+
+
+class Clock:
+    def __init__(self):
+        self.now = T0
+
+    def __call__(self):
+        return self.now
+
+
+def _tick(i, at, kind="heartbeat.tick_started"):
+    return {"id": i, "kind": kind, "payload": {}, "created_at": at.isoformat()}
+
+
+class Bus:
+    def __init__(self):
+        self.events: list[dict] = []
+
+    def recent_since_id(self, after_id, *, limit=100):
+        return [e for e in self.events if e["id"] > after_id][:limit]
+
+
+# ── heartbeat: rigtige tick-events bliver til målinger ──────────────────────
+
+@pytest.mark.parametrize("kind", ["heartbeat.tick_started", "heartbeat.cadence_tick"])
+def test_et_heartbeat_tick_bliver_en_maaling_paa_eventets_egen_tid(kind):
+    raw = bus_event_to_raw(_tick(7, T0 + timedelta(seconds=13), kind))
+    assert raw == {
+        "source": "heartbeat", "source_generation": 1, "seq": 7, "dedupe_key": "sample:heartbeat:2026-12-29T12:00",
+        "subject": "heartbeat", "kind": "heartbeat.sample", "occurred_at": "2026-12-29T12:00:13Z", "fields": {},
+    }
+
+
+def test_maalinger_i_samme_minut_deler_noegle_saa_en_travl_bus_ikke_bliver_en_strom():
+    a = bus_event_to_raw(_tick(1, T0 + timedelta(seconds=5)))
+    b = bus_event_to_raw(_tick(2, T0 + timedelta(seconds=50), "heartbeat.cadence_tick"))
+    c = bus_event_to_raw(_tick(3, T0 + timedelta(seconds=65)))
+    assert a["dedupe_key"] == b["dedupe_key"] != c["dedupe_key"]
+
+
+def test_tilstandsskift_er_uaendrede_og_en_maaling_aabner_aldrig_en_episode():
+    degraded = bus_event_to_raw({"id": 1, "kind": "heartbeat.degraded", "payload": {"subject": "heartbeat"},
+                                 "created_at": T0.isoformat()})
+    assert degraded["kind"] == "heartbeat.degraded" and degraded["dedupe_key"] == "bus:1"
+    from core.services.continuity_projector import _episode_role
+    assert _episode_role("heartbeat.sample") is None
+
+
+def test_standardkilderne_har_et_forventet_interval_og_registret_kan_udlevere_dem():
+    registry = default_registry()
+    assert registry.expected_intervals() == {"heartbeat": 300, "bridge": 300}
+
+
+# ── bridge: kun positiv evidens ─────────────────────────────────────────────
+
+def _snap(ts, bridges=1, process="api"):
+    return {"process": process, "ts": ts, "bridges": {f"u{i}": {"client": "desk"} for i in range(bridges)}}
+
+
+def test_et_friskt_snapshot_giver_en_maaling_med_tal():
+    clock = Clock()
+    probe = BridgePresenceProbe(lambda: [_snap(T0.timestamp() - 30, bridges=2), _snap(T0.timestamp() - 10, 1, "runtime")],
+                                clock=clock)
+    assert probe.sample() == {
+        "source": "bridge", "source_generation": 1, "dedupe_key": "sample:bridge:2026-12-29T12:00",
+        "subject": "bridge", "kind": "bridge.sample", "occurred_at": "2026-12-29T12:00:00Z",
+        "fields": {"snapshots": "2", "bridges": "3"},
+    }
+
+
+@pytest.mark.parametrize("snapshots", [
+    [],                                              # intet snapshot: læsefejl og «ingen» ligner hinanden
+    [None, "ikke et dict"],                          # ulæselige
+    [_snap(T0.timestamp() - BRIDGE_TTL_S - 1)],      # forældet: beviser intet om NU
+    [{"process": "api", "bridges": {}}],             # uden tidsstempel
+    [_snap(T0.timestamp() + 60)],                    # for langt ude i fremtiden: urforskydning, tidsstemplet er ikke troværdigt
+    [_snap(True)],                                   # en bool er ikke et tidsstempel
+])
+def test_uden_frisk_evidens_er_der_ingen_maaling(snapshots):
+    assert BridgePresenceProbe(lambda: snapshots, clock=Clock()).sample() is None
+
+
+def test_et_snapshot_uden_broer_er_stadig_evidens_for_at_der_kunne_males():
+    out = BridgePresenceProbe(lambda: [_snap(T0.timestamp() - 5, bridges=0)], clock=Clock()).sample()
+    assert out["fields"] == {"snapshots": "1", "bridges": "0"}
+
+
+def test_en_laesefejl_i_proben_bliver_ingen_maaling_og_ikke_en_nedbrud():
+    def boom():
+        raise OSError("cache nede")
+
+    assert BridgePresenceProbe(boom, clock=Clock()).sample() is None
+
+
+# ── jobbet: målinger ind i dækningen, huller når de udebliver ───────────────
+
+@pytest.fixture
+def job(tmp_path, monkeypatch):
+    state: dict = {}
+    monkeypatch.setattr("core.runtime.db_core.get_runtime_state_value", lambda key, default=None: state.get(key, default))
+    monkeypatch.setattr("core.runtime.db_core.set_runtime_state_value", lambda key, value: state.__setitem__(key, value))
+    clock = Clock()
+    bus = Bus()
+    snaps: list = []
+    runtime = rt.ContinuityRuntime(ContinuityStore(tmp_path / "c.db", clock=clock), bus, clock=clock,
+                                   probes=[BridgePresenceProbe(lambda: list(snaps), clock=clock)], probe_every_s=60)
+    return runtime, clock, bus, snaps
+
+
+def _view(job):
+    return authorized_view_current(job.store, "shared", LOCAL)
+
+
+def test_heartbeat_ticks_giver_last_good_og_stilhed_giver_et_ikke_opfundet_hul(job):
+    runtime, clock, bus, _ = job
+    bus.events.append(_tick(1, T0))
+    runtime.tick()
+    assert _view(runtime)["last_good"]["heartbeat"]["at"] == "2026-12-29T12:00:00Z"
+    assert _view(runtime)["unknown_intervals"] == []
+    clock.now = T0 + timedelta(seconds=2 * 300 + 1)   # forbi dobbelt forventet interval uden en ny måling
+    runtime.projector.refresh(holder="t")
+    gaps = _view(runtime)["unknown_intervals"]
+    assert [(g["source"], g["state"], g["reason"], g["end"]) for g in gaps] == [("heartbeat", "unknown", "no_samples", None)]
+
+
+def test_proben_koerer_hvert_interval_ikke_hvert_tick(job):
+    runtime, clock, _, snaps = job
+    snaps.append(_snap(T0.timestamp() - 1))
+    runtime.tick()
+    assert runtime.tick()["added"] == 0                     # samme øjeblik: ikke forfalden
+    clock.now = T0 + timedelta(seconds=61)
+    snaps[:] = [_snap(clock.now.timestamp() - 1)]
+    assert runtime.tick()["added"] == 1                     # nu forfalden: en ny måling
+
+
+def test_proben_kaldes_kun_naar_intervallet_er_gaaet_og_ikke_hvert_tick(job):
+    """Tæller KALD, ikke observationer: dedupe-nøglen kan skjule et ekstra kald, så throttlen skal måles direkte."""
+    runtime, clock, _, _ = job
+    calls: list[int] = []
+
+    class Counting:
+        def sample(self):
+            calls.append(1)
+            return None
+
+    runtime.probes = [Counting()]
+    runtime.tick()
+    runtime.tick()
+    clock.now = T0 + timedelta(seconds=59)
+    runtime.tick()
+    assert len(calls) == 1
+    clock.now = T0 + timedelta(seconds=60)
+    runtime.tick()
+    assert len(calls) == 2
+
+
+def test_en_bridge_maaling_giver_last_good_og_ingen_episode(job):
+    runtime, _, _, snaps = job
+    snaps.append(_snap(T0.timestamp() - 1, bridges=2))
+    runtime.tick()
+    view = _view(runtime)
+    assert view["last_good"]["bridge"]["at"] == "2026-12-29T12:00:00Z" and view["episodes"] == []
+
+
+def test_uden_snapshot_er_bridge_ikke_daekket_og_siges_ikke_at_vaere_det(job):
+    runtime, _, _, _ = job
+    runtime.tick()
+    assert "bridge" not in _view(runtime)["last_good"]
+
+
+def test_en_slukket_kilde_faar_ingen_maaling_selv_om_proben_har_evidens(job):
+    runtime, _, _, snaps = job
+    snaps.append(_snap(T0.timestamp() - 1))
+    assert runtime.ingestor.disable_source("bridge", by="owner").status == "set"
+    runtime.tick()
+    assert [o.kind for _, o in runtime.store.observations() if o.kind == "bridge.sample"] == []
+
+
+def test_en_probe_der_kaster_vaelter_ikke_tikket(job):
+    runtime, _, bus, _ = job
+
+    class Bad:
+        def sample(self):
+            raise RuntimeError("probe-bug")
+
+    runtime.probes = [Bad()]
+    bus.events.append(_tick(1, T0))
+    out = runtime.tick()
+    assert out["status"] == "ok" and out["added"] == 1       # heartbeat-målingen kom med alligevel

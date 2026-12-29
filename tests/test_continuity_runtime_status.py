@@ -43,7 +43,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr("core.runtime.db_core.set_runtime_state_value", lambda key, value: state.__setitem__(key, value))
     clock = Clock()
     store = ContinuityStore(tmp_path / "continuity.db", clock=clock)
-    job = rt.ContinuityRuntime(store, Bus([_ev(1), _ev(2)]), clock=clock, interval_s=30)
+    job = rt.ContinuityRuntime(store, Bus([_ev(1), _ev(2)]), clock=clock, interval_s=30, probes=[])
     return job, clock, RuntimeStatus(store, clock=clock)
 
 

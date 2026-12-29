@@ -76,6 +76,10 @@ class SourceRegistry:
     def get(self, name: Any) -> SourceSpec | None:
         return self._sources.get(str(name or ""))
 
+    def expected_intervals(self) -> dict[str, int]:
+        """Forventet tid mellem målinger pr. kilde (kun de kilder der har et interval); bruges til at opdage huller."""
+        return {s.name: s.expected_interval_s for s in self._sources.values() if s.expected_interval_s}
+
 
 # Eventbussens hændelser → (kilde, normaliseret kind). Kun servicehelbred og opgave-livscyklus:
 # sensorer tilmeldes først når de har bestået de offline- og privatlivstests (spec §3.2).
@@ -87,21 +91,42 @@ _BUS_KINDS = {
 }
 
 
+#: Forventet tid mellem målinger. Et hul opstår først efter dobbelt så lang stilhed (STALE_FACTOR).
+DEFAULT_INTERVALS = {"heartbeat": 300, "bridge": 300}
+
+# Rigtige tick-events der tæller som en MÅLING af kilden (positiv evidens for at den lever), ikke som et skift.
+_SAMPLE_KINDS = {"heartbeat.tick_started": "heartbeat", "heartbeat.cadence_tick": "heartbeat"}
+
+
 def default_registry(*, provider_ok: frozenset[str] = frozenset()) -> SourceRegistry:
     """Standardkilderne er delt LOKALT men IKKE tilladt til en ekstern udbyder. Ejeren tilmelder en kilde
     til udbyder-udlevering ved navn (``provider_ok={"heartbeat"}``); en fri ``payload.subject`` fra en
     helbredskilde er aldrig i sig selv en tilladelse (ChatGPTs fund B)."""
     registry = SourceRegistry()
     for source in sorted({source for source, _ in _BUS_KINDS.values()}):
-        registry.register(SourceSpec(name=source, scope=SHARED, provider_ok=source in provider_ok))
+        registry.register(SourceSpec(name=source, scope=SHARED, provider_ok=source in provider_ok,
+                                     expected_interval_s=DEFAULT_INTERVALS.get(source)))
     return registry
 
 
 def bus_event_to_raw(event: dict[str, Any]) -> dict[str, Any] | None:
     """Map en eventbus-hændelse til en rå observation, eller None for det vi ikke kender."""
-    mapped = _BUS_KINDS.get(str(event.get("kind") or ""))
-    if mapped is None or "id" not in event or not event.get("created_at"):
+    event_kind = str(event.get("kind") or "")
+    sample_source = _SAMPLE_KINDS.get(event_kind)
+    mapped = _BUS_KINDS.get(event_kind)
+    if (mapped is None and sample_source is None) or "id" not in event or not event.get("created_at"):
         return None
+    if sample_source is not None:
+        try:
+            occurred_at = utc_iso(parse_utc(str(event["created_at"])))
+        except ValueError:  # ulæselig tid: ingen måling uden en troværdig tid
+            return None
+        # Nøglen er minuttet, ikke eventet: en travl bus bliver til højst én måling pr. minut (resten er duplikater).
+        return {
+            "source": sample_source, "source_generation": 1, "seq": int(event["id"]),
+            "dedupe_key": f"sample:{sample_source}:{occurred_at[:16]}", "subject": sample_source,
+            "kind": f"{sample_source}.sample", "occurred_at": occurred_at, "fields": {},
+        }
     source, kind = mapped
     payload = event.get("payload") if isinstance(event.get("payload"), dict) else {}
     subject = str(payload.get("subject") or payload.get("channel") or source)

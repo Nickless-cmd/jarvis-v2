@@ -110,15 +110,31 @@ export function SearchIndexes({ page, config, query, actions, includeTasks, chil
   const workSession = task?.arbejds_session
   const progress = task && taskProgress(task)
   const statuses = new Set(tasks?.map(t => t.status))
-  const taskHits = mixed && !q ? undefined : tasks?.filter(t =>
-    (mixed || !status || t.status === status) &&
-    (!q || matches([t.title, t.tldr, t.side_task_id, t.prompt, taskProgress(t)?.text].join(' '))))
-  const snippet = (t: SideTask) => {
-    const progress = taskProgress(t)
-    return progress?.text && q && matches(progress.text)
-      ? progress.label + ' · ' + progress.text
-      : t.tldr || t.side_task_id
+  // The list also holds stale titles during a scope change. Only index navigable sessions.
+  const titles = new Map<string, string>()
+  if (q && tasks) {
+    for (const s of actions.recent ?? []) {
+      if (actions.sessionIds.has(s.id) && s.title.trim()) titles.set(s.id, s.title.trim())
+    }
   }
+  const taskHits = mixed && !q ? undefined : tasks?.flatMap(t => {
+    if (!mixed && status) {
+      const open = t.status !== 'completed' && t.status !== 'dismissed'
+      if (status === 'open' ? !open : t.status !== status) return []
+    }
+    const progress = taskProgress(t)
+    let snippet = t.tldr || t.side_task_id
+    if (q && progress?.text && matches(progress.text)) {
+      snippet = progress.label + ' · ' + progress.text
+    } else if (q && !matches([t.title, t.tldr, t.side_task_id, t.prompt].join(' '))) {
+      const origin = titles.get(t.session_id)
+      const work = t.arbejds_session && titles.get(t.arbejds_session)
+      if (origin && matches(origin)) snippet = 'Tilknyttet samtale · ' + origin
+      else if (work && matches(work)) snippet = 'Arbejdssamtale · ' + work
+      else return []
+    }
+    return [{ task: t, snippet }]
+  })
   const fileHits = files?.filter(f => matches([f.rel, f.session_title].join(' ')))
   const rows = library ? fileHits : taskHits
   const preview = mixed ? taskHits?.slice(0, PREVIEW_SIZE) : taskHits
@@ -151,6 +167,7 @@ export function SearchIndexes({ page, config, query, actions, includeTasks, chil
       {!mixed && tasks && taskHits && !error && <div className="search-task-filter">
         <select value={status} aria-label="Opgavestatus" onChange={event => setStatus(event.target.value)}>
           <option value="">Alle statusser</option>
+          <option value="open">Uafsluttede</option>
           {Object.entries(labels).filter(([id]) => id === status || statuses.has(id as SideTask['status']))
             .map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>
@@ -169,7 +186,7 @@ export function SearchIndexes({ page, config, query, actions, includeTasks, chil
         <div role="status" className="search-empty">{mixed ? 'Henter opgaver…' : 'Henter…'}</div>}
       {!error && rows?.length === 0 && (!mixed || emptySessions) &&
         <div className="search-empty">{library ? 'Ingen match blandt artefakter.' : 'Ingen match.'}</div>}
-      {preview?.map(t => <button key={t.side_task_id} type="button" className="search-hit" onClick={e => {
+      {preview?.map(({ task: t, snippet }) => <button key={t.side_task_id} type="button" className="search-hit" onClick={e => {
         previous.current = e.currentTarget
         setSelected(t.side_task_id)
       }}>
@@ -178,7 +195,7 @@ export function SearchIndexes({ page, config, query, actions, includeTasks, chil
           <span className="search-hit-title">{t.title}</span>
           <span className="search-task-status">{labels[t.status] ?? t.status}</span>
         </span>
-        <span className="search-hit-snippet">{snippet(t)}</span>
+        <span className="search-hit-snippet">{snippet}</span>
       </button>)}
       {mixed && taskHits && taskHits.length > PREVIEW_SIZE &&
         <button type="button" className="index-link" onClick={onShowTasks}>

@@ -274,6 +274,64 @@ describe('Opgaver i den fælles søgning', () => {
     expect(screen.queryByText(/Privat fejl/)).toBeNull()
   })
 
+  it('samler alle uafsluttede statusser, også opgaver efter de første 50', async () => {
+    const states = ['pending', 'paused', 'running', 'queued', 'activated', 'failed', 'blocked']
+    api.tasks.mockResolvedValue([
+      ...Array.from({ length: 50 }, (_, i) => ({ ...task, side_task_id: String(i),
+        status: i % 2 ? 'completed' : 'dismissed', title: 'Historik' })),
+      ...states.map(status => ({ ...task, side_task_id: status, title: 'Sag ' + status, status })),
+    ])
+    showTasks(['chat'])
+    const filter = await screen.findByRole('combobox', { name: 'Opgavestatus' })
+    expect(screen.getByRole('option', { name: 'Uafsluttede' })).toBeVisible()
+    fireEvent.change(filter, { target: { value: 'open' } })
+    expect(screen.getByRole('status')).toHaveTextContent('7 af 57')
+    expect(screen.queryByText('Historik')).toBeNull()
+    for (const status of states) expect(screen.getByText('Sag ' + status)).toBeVisible()
+    fireEvent.change(filter, { target: { value: 'pending' } })
+    expect(screen.getByRole('status')).toHaveTextContent('1 af 57')
+    expect(api.tasks).toHaveBeenCalledOnce()
+  })
+
+  it('søger i begge samtaletitler inden for det aktuelle udsnit uden nye opslag', async () => {
+    api.tasks.mockResolvedValue([task])
+    const recent = [{ id: 'chat', title: 'Cykelturen', updated_at: '' },
+      { id: 'code', title: 'Kystmåling', updated_at: '', kind: 'code' }]
+    const view = (ids: string[]) => <SessionSearch config={cfg} open initial="tasks"
+      onSelect={vi.fn()} onClose={vi.fn()} indexes={{ recent, sessionIds: new Set(ids),
+        session: jump, artifact: vi.fn(), gallery: vi.fn() }} />
+    const { rerender } = render(view(['chat', 'code']))
+    const field = screen.getByRole('textbox')
+    fireEvent.change(field, { target: { value: 'CYKEL' } })
+    expect(await screen.findByText('Tilknyttet samtale · Cykelturen')).toBeVisible()
+    fireEvent.change(field, { target: { value: 'måling' } })
+    expect(screen.getByText('Arbejdssamtale · Kystmåling')).toBeVisible()
+    rerender(view(['chat']))
+    expect(screen.queryByText(/Kystmåling|Havnen/)).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('0 af 1')
+    expect(api.tasks).toHaveBeenCalledOnce()
+    expect(api.sessions).not.toHaveBeenCalled()
+  })
+
+  it('bevarer samtaletræf fra fælles søgning til filtreret opgaveliste', async () => {
+    api.sessions.mockResolvedValue([])
+    api.tasks.mockResolvedValue(Array.from({ length: 8 }, (_, i) => ({ ...task, side_task_id: String(i),
+      status: i === 7 ? 'paused' : 'completed', title: 'Sag ' + i })))
+    render(<SessionSearch config={cfg} open onSelect={vi.fn()} onClose={vi.fn()}
+      indexes={{ recent: [{ id: 'chat', title: 'Havprojekt', updated_at: '' }],
+        sessionIds: new Set(['chat']), session: jump, artifact: vi.fn(), gallery: vi.fn() }} />)
+    const field = screen.getByRole('textbox')
+    fireEvent.change(field, { target: { value: 'projekt' } })
+    fireEvent.click(await screen.findByText('Vis alle 8 opgaver'))
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'open' } })
+    expect(field).toHaveValue('projekt')
+    expect(screen.getByRole('status')).toHaveTextContent('1 af 8')
+    fireEvent.click(screen.getByText('Sag 7'))
+    fireEvent.click(screen.getByText('Tilbage til opgaver'))
+    expect(screen.getByRole('combobox')).toHaveValue('open')
+    expect(api.tasks).toHaveBeenCalledOnce()
+  })
+
   it('navngiver begge tilknyttede samtaler fra det aktuelle udsnit og fjerner forældede titler', async () => {
     api.tasks.mockResolvedValue([task])
     const recent = [

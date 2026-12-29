@@ -4,6 +4,7 @@ import type { ContentBlock, PtcChild } from '../../lib/sseProtocol'
 import { useBashTitel } from './useBashTitel'
 import { TerminalKald } from './KaldFold'
 import { samletTitel } from './samletTitel'
+import { scriptStart } from './bashScript'
 
 type Kald = Extract<ContentBlock, {type: 'tool_use'}>
 const command = "python3 - <<'PY'\nprint('INDE I SCRIPT')\nTOKEN=HEMMELIG\nPY"
@@ -43,3 +44,40 @@ it.each([['python3 -c','python3 -c …'],['node -e','node -e …'],['bash -c','b
       ptcChildren:[{...child,status:'done' as const,commandPreview:cmd}]}
     expect(samletTitel([done],{})).toBe('Kørte et script')
   })
+
+it.each([
+  ["/opt/conda/envs/ai/bin/python -B - <<'PY'", 'python -B - <<…'],
+  ["cd src && python3.11 -u - <<'PY'", 'python3.11 -u - <<…'],
+  ['bash -lc', 'bash -lc …'],
+  ['sh -eu -c', 'sh -eu -c …'],
+  ['node --input-type=module --eval', 'node --input-type=module --eval …'],
+])('keeps script flags but omits code in direct and PTC titles for %s', (prefix, preview) => {
+  const cmd = prefix + (prefix.includes('<<') ? '\nPRIVATE\nPY' : " 'echo PRIVATE'")
+  const done = {...program,status:'done' as const,result:'ok',
+    ptcChildren:[{...child,status:'done' as const,commandPreview:cmd}]}
+  expect(samletTitel([done],{})).toBe('Kørte et script')
+  const native = {...direct, input:{command:cmd}}
+  const ptc = {...program, ptcChildren:[{...child,commandPreview:cmd}]}
+  for (const b of [native, ptc]) {
+    const {result} = renderHook(() => useBashTitel([b], true, 44, ''))
+    expect(result.current?.tekst).toBe('Kør script')
+    act(() => result.current?.videre?.())
+    expect(result.current?.tekst).toBe(preview)
+    const {container} = render(<TerminalKald b={b} streaming />)
+    expect(container).not.toHaveTextContent('PRIVATE')
+    expect(container.querySelectorAll('.rv-kald-trin')).toHaveLength(1)
+  }
+})
+
+it.each(['python3 -m pytest -c local.ini', 'curl -u user:PRIVATE', 'bash <<< PRIVATE',
+  'node --require preload.js -e PRIVATE', 'python3 script.py -c PRIVATE', 'git status && ls'])(
+  'does not treat %s as an inline script', cmd => {
+    expect(scriptStart(cmd)).toBeUndefined()
+  })
+
+it('keeps credentials masked in ordinary commands', () => {
+  const b = {...direct, input:{command:'curl -u user:PRIVATE https://example.invalid'}}
+  const {result} = renderHook(() => useBashTitel([b], true, 44, ''))
+  act(() => result.current?.videre?.())
+  expect(result.current?.tekst).toBe('curl [skjult]')
+})

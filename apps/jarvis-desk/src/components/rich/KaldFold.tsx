@@ -43,7 +43,7 @@ function childTitle(child: PtcChild) {
   const command = visKommando(child.commandPreview ?? '').trim()
   if (child.tool !== 'bash') return visKommando(ptcTrinTekst(child))
   if (!command) return ptcTrinTekst(child)
-  if (scriptStart(command)) return 'Kør script'
+  if (scriptStart(child.commandPreview ?? '')) return 'Kør script'
   return bashHandling(command) || command.replace(/\s+/g, ' ')
 }
 

@@ -14,13 +14,14 @@ const emner: Record<string, string> = {
 
 // Et mønster beskriver højst ét observeret kald. Læs aldrig kildekode,
 // filnavne eller rå resultater ind i overskriften.
-function emne(tool: string, cmd: string) {
+function emne(tool: string, raw: string) {
   const name = tool.replace(/^operator_/, '')
   if (name !== 'bash') return emner[name] ?? (name === 'run_code' ? 'program' : 'værktøj')
+  if (scriptStart(raw)) return 'script'
+  const cmd = visKommando(raw).trim()
   const action = cmd.replace(/^cd\s+[\w./-]+\s*&&\s*/, '')
   if (/^nohup\s/.test(action)) return 'processtart'
   if (procesTjek.test(action)) return 'proces'
-  if (scriptStart(cmd)) return 'script'
   // Et sammensat shell-kald beviser ikke, hvilke delkommandoer der kørte.
   if (/[;&|\n\x60]|\$\(/.test(action)) return 'kommando'
   if (/^python3?\s+[\w./-]+\s+--status(?:\s|$)/.test(action)) return 'status'
@@ -34,7 +35,7 @@ function emne(tool: string, cmd: string) {
 }
 
 function underkald(c: PtcChild): Trin {
-  const cmd = visKommando(c.commandPreview ?? '').trim()
+  const cmd = c.commandPreview ?? ''
   const udfald = c.failureReason === 'denied' ? 'afvist' : c.failureReason === 'cancelled' ? 'afbrudt'
     : c.status === 'error' || (c.exitCode != null && c.exitCode !== 0) ? 'fejl'
     : c.status === 'done' ? 'ok' : 'uafklaret'
@@ -46,7 +47,7 @@ function underkald(c: PtcChild): Trin {
 // Et startforsøg og et observeret procesmatch er uafhængige beviser.
 const procesTjek = /^(?:sleep \d+;\s*)?pgrep -af ('[\w./-]+'|[\w./-]+)(?: \|\| echo NO_PROC)?$/
 function procesFund(cmd: string, exit?: number, output?: string) {
-  return exit === 0 && procesTjek.test(cmd) && /^[1-9]\d*[ \t]+\S/.test(output?.trim() ?? '')
+  return exit === 0 && procesTjek.test(visKommando(cmd).trim()) && /^[1-9]\d*[ \t]+\S/.test(output?.trim() ?? '')
 }
 
 function liste(values: string[]) {
@@ -68,7 +69,7 @@ export function samletTitel(kald: Kald[], labels: Record<string, string>): strin
     }
     const shell = /^(operator_)?bash$/.test(b.name)
     const result = shell ? kommandoUdfald(b, false) : undefined
-    const cmd = shell ? visKommando(bashInput(b).command).trim() : ''
+    const cmd = shell ? bashInput(b).command : ''
     const udfald = b.status === 'error' || result?.failed ? 'fejl'
       : b.status !== 'done' || b.anomali || (shell && b.result == null) ? 'uafklaret' : 'ok'
     const fund = udfald === 'ok' && !!result && !b.resultAfkortet && !result.afkortet

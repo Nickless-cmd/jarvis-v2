@@ -12,6 +12,10 @@ type Position = { runde: string; vist: Set<string>; id?: string; kommando?: bool
 
 export function kortKommando(raw: string, plads: number) {
   const sikker = visKommando(raw).trim().replace(/\s*\n\s*/g, ' ↵ ')
+  return forkort(sikker, plads)
+}
+
+function forkort(sikker: string, plads: number) {
   const tegn = titelTegn(sikker)
   if (tegn.length <= plads) return sikker
   const hale = Math.floor(plads * 0.4)
@@ -81,11 +85,13 @@ export function useBashTitel(kald: Kald[], aktiv: boolean, plads: number, forkla
   }, [runde, id])
   if (!valgt) return
   const hel = visKommando(valgt.kommando).trim()
-  const script = scriptStart(hel)
+  // Python -u ligner et brugerflag for maskeringen. Udled kun den
+  // tilladte scriptoverskrift før maskering af almindelige kommandoer.
+  const script = scriptStart(valgt.kommando)
   const handling = bashHandling(hel)
   const beskrivelse = visKommando(valgt.beskrivelse || (kald.length === 1 ? forklaring : ''))
   return {
-    tekst: kommando ? kortKommando(script ?? valgt.kommando, plads)
+    tekst: kommando ? (script ? forkort(script, plads) : kortKommando(valgt.kommando, plads))
       : script ? (visKommando(valgt.beskrivelse ?? '') || 'Kør script')
       : handling || beskrivelse || 'Bash-kommando',
     kommando,

@@ -333,16 +333,17 @@ _Continuity-v1 inkrement 5: Ingestor og Projector koblet på driften._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `ContinuityRuntime` | `` | — | [src](../../../core/services/continuity_runtime.py#L37) |
-| method | `ContinuityRuntime.__init__` | `(self, store, bus, *, clock, batch=…, refresh_every=…, interval_s=…, probes=…, probe_every_s=…, heartbeat_plan=…)` | — | [src](../../../core/services/continuity_runtime.py#L38) |
-| method | `ContinuityRuntime._apply_heartbeat_plan` | `(self)` | Heartbeats frist er schedulerens EGEN plan, læst på ny hvert tick (så en ændring slår igennem). | [src](../../../core/services/continuity_runtime.py#L65) |
-| method | `ContinuityRuntime._run_probes` | `(self)` | Kør probene når der er gået et interval siden sidst. En probe der kaster, taber kun sin egen måling. | [src](../../../core/services/continuity_runtime.py#L81) |
-| method | `ContinuityRuntime.tick` | `(self)` | Ét tick, og bagefter ét hjerteslag så Centralen kan se at jobbet lever (uanset udfaldet). | [src](../../../core/services/continuity_runtime.py#L98) |
-| method | `ContinuityRuntime._tick` | `(self)` | — | [src](../../../core/services/continuity_runtime.py#L112) |
-| function | `_build` | `()` | — | [src](../../../core/services/continuity_runtime.py#L139) |
-| function | `_loop` | `(job, interval_s)` | — | [src](../../../core/services/continuity_runtime.py#L148) |
-| function | `start_continuity_runtime` | `(*, interval_s=…)` | Start jobbet. False hvis det allerede kører. | [src](../../../core/services/continuity_runtime.py#L154) |
-| function | `stop_continuity_runtime` | `()` | — | [src](../../../core/services/continuity_runtime.py#L168) |
+| class | `ContinuityRuntime` | `` | — | [src](../../../core/services/continuity_runtime.py#L38) |
+| method | `ContinuityRuntime.__init__` | `(self, store, bus, *, clock, batch=…, refresh_every=…, interval_s=…, probes=…, probe_every_s=…, heartbeat_plan=…)` | — | [src](../../../core/services/continuity_runtime.py#L39) |
+| method | `ContinuityRuntime._apply_heartbeat_plan` | `(self)` | Heartbeats frist er schedulerens EGEN plan, læst på ny hvert tick (så en ændring slår igennem). | [src](../../../core/services/continuity_runtime.py#L66) |
+| method | `ContinuityRuntime._run_probes` | `(self)` | Kør probene når der er gået et interval siden sidst. En probe der kaster, taber kun sin egen måling. | [src](../../../core/services/continuity_runtime.py#L82) |
+| method | `ContinuityRuntime.tick` | `(self)` | Ét tick, og bagefter ét hjerteslag så Centralen kan se at jobbet lever (uanset udfaldet). | [src](../../../core/services/continuity_runtime.py#L99) |
+| method | `ContinuityRuntime._tick` | `(self)` | — | [src](../../../core/services/continuity_runtime.py#L113) |
+| class | `_Run` | `` | Ét kørende job: dets tråd OG dets eget stop-event. Hvert job har sit eget, så et gammelt jobs stop aldrig kan ryddes | [src](../../../core/services/continuity_runtime.py#L137) |
+| function | `_build` | `()` | — | [src](../../../core/services/continuity_runtime.py#L149) |
+| function | `_loop` | `(job, interval_s, stop)` | — | [src](../../../core/services/continuity_runtime.py#L158) |
+| function | `start_continuity_runtime` | `(*, interval_s=…)` | Start jobbet. False hvis et job allerede kører ELLER et gammelt job stadig er i gang med at stoppe (efter en stop-timeout | [src](../../../core/services/continuity_runtime.py#L164) |
+| function | `stop_continuity_runtime` | `(timeout_s=…)` | Bed jobbet stoppe og vent højst ``timeout_s``. Sand hvis det er konstateret stoppet (eller aldrig kørte). | [src](../../../core/services/continuity_runtime.py#L181) |
 
 ## `core/services/continuity_runtime_status.py`
 _Continuity-v1 inkrement 5: delt statusflade for baggrundsjobbet._

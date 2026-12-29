@@ -280,6 +280,7 @@ _Companion-endpoints — Jarvis' tre ønsker til mobil-appen._
 | function | `companion_senses` | `(limit=…)` | Sansernes Arkiv — hvad Jarvis har set i hjemmet. Kun husstanden. | [src](../../../apps/api/jarvis_api/routes/companion.py#L46) |
 | function | `companion_senses_summary` | `(response)` | Antal og seneste minut fra arkivet, kun for husstanden. | [src](../../../apps/api/jarvis_api/routes/companion.py#L66) |
 | function | `companion_thoughts` | `(limit=…)` | Jarvis' initiativer — også dem der blev holdt tilbage. | [src](../../../apps/api/jarvis_api/routes/companion.py#L83) |
+| function | `companion_weather` | `(request, response, city=…)` | Kun en udtrykkeligt valgt by. Ingen profilplacering eller samtaletur. | [src](../../../apps/api/jarvis_api/routes/companion.py#L103) |
 
 ## `apps/api/jarvis_api/routes/composer_suggest_routes.py`
 _`/composer/suggest` — hvad der kunne skrives videre i komponisten._

@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 
 from core.runtime.jarvisx_auth import require_household
 
@@ -96,4 +96,40 @@ def companion_thoughts(limit: int = 20) -> dict[str, Any]:
     return {
         "items": recent_thoughts(uid, limit=limit),
         "gate": check_allowed(uid).as_dict(),
+    }
+
+
+@router.post("/weather")
+def companion_weather(request: Request, response: Response, city: str = Body(embed=True, max_length=100)):
+    """Kun en udtrykkeligt valgt by. Ingen profilplacering eller samtaletur."""
+    from core.runtime.jarvisx_auth import verify_token
+    from core.services.permission_engine import is_tool_allowed
+    from core.tools.simple_tools_web import _exec_get_weather
+
+    auth = request.headers.get("authorization", "")
+    if not auth.lower().startswith("bearer "):
+        raise HTTPException(401, "Log ind igen")
+    try:
+        claims = verify_token(auth)
+    except Exception:
+        raise HTTPException(401, "Log ind igen") from None
+    if not is_tool_allowed("get_weather", role=claims.get("role", ""), mode="chat"):
+        raise HTTPException(403, "Ingen adgang til vejret")
+    city = city.strip()
+    if not city or not all(c.isalpha() or c in " .,-'’" for c in city):
+        raise HTTPException(422, "Angiv et bynavn")
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        data = _exec_get_weather({"city": city, "mode": "hourly", "hours": 12})
+    except Exception:
+        raise HTTPException(503, "Vejret er utilgængeligt") from None
+    if data.get("status") != "ok" or data.get("temp_c") is None:
+        raise HTTPException(503, "Vejret er utilgængeligt")
+    # Send aldrig leverandørens fejlbeskeder, rå svar eller koordinater videre.
+    return {
+        **{k: data.get(k) for k in ("city", "temp_c", "feels_like_c", "description")},
+        "hourly": [
+            {k: row.get(k) for k in ("time", "temp_c", "description")}
+            for row in (data.get("hourly") or [])[:4] if isinstance(row, dict)
+        ],
     }

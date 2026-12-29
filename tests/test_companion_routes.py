@@ -112,3 +112,35 @@ def test_gaten_sidder_paa_ruten_ikke_i_handleren(monkeypatch):
     r = _client().get("/companion/senses",
                       headers={"Authorization": f"Bearer {_token('member')}"})
     assert r.status_code == 403
+
+
+def test_companion_weather(monkeypatch):
+    from core.tools import simple_tools_web
+    calls = []
+
+    def weather(args):
+        calls.append(args)
+        return {"city": "Århus, DK", "status": "ok", "temp_c": 0, "forecast_error": "private",
+                "hourly": [{"temp_c": 2, "time": "2026-12-29 21:00", "debug": "private"}]}
+
+    monkeypatch.setattr(simple_tools_web, "_exec_get_weather", weather)
+    client = _client()
+
+    def post(city, role="owner"):
+        headers = {"Authorization": f"Bearer {_token(role)}"} if role else {}
+        return client.post("/companion/weather", headers=headers, json={"city": city})
+
+    assert post("Århus", "").status_code == 401
+    assert post("Århus", "guest").status_code == 403
+    assert post("   ").status_code == 422
+    assert post("55.2,10.4").status_code == 422
+    assert calls == []
+    r = post(" Århus ")
+    assert calls == [{"city": "Århus", "mode": "hourly", "hours": 12}]
+    assert r.status_code == 200
+    assert r.headers["cache-control"] == "private, no-store"
+    assert r.json() == {"city": "Århus, DK", "temp_c": 0, "feels_like_c": None, "description": None,
+                        "hourly": [{"temp_c": 2, "time": "2026-12-29 21:00", "description": None}]}
+    monkeypatch.setattr(simple_tools_web, "_exec_get_weather", lambda args: {"error": "private"})
+    failed = post("Århus")
+    assert failed.status_code == 503 and "private" not in failed.text

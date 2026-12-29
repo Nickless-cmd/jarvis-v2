@@ -2,6 +2,56 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/flade_render_ack_state.py`
+_Bounded, process-local state for the default-off client render pilot._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_read_flag` | `()` | — | [src](../../../core/services/flade_render_ack_state.py#L22) |
+| function | `enabled` | `()` | Offer ACK only when login can issue the generation claim ACK requires. | [src](../../../core/services/flade_render_ack_state.py#L31) |
+| function | `_identifier` | `(value)` | — | [src](../../../core/services/flade_render_ack_state.py#L45) |
+| function | `canonical_principal` | `(raw)` | Kanonisk ``users.user_id`` for et eksternt identitetstoken (fx Discord-id). | [src](../../../core/services/flade_render_ack_state.py#L51) |
+| class | `RunScope` | `` | — | [src](../../../core/services/flade_render_ack_state.py#L72) |
+| method | `RunScope.__post_init__` | `(self)` | — | [src](../../../core/services/flade_render_ack_state.py#L78) |
+| class | `Ticket` | `` | — | [src](../../../core/services/flade_render_ack_state.py#L84) |
+| class | `CapacityExceeded` | `` | A per-run memory bound would be exceeded. | [src](../../../core/services/flade_render_ack_state.py#L90) |
+| class | `RenderAckRun` | `` | Run-owned evidence; closing a run permanently rejects further reports. | [src](../../../core/services/flade_render_ack_state.py#L94) |
+| method | `RenderAckRun.__init__` | `(self, scope, *, enabled, clock=…, max_surfaces=…, max_connections=…)` | — | [src](../../../core/services/flade_render_ack_state.py#L101) |
+| method | `RenderAckRun.create_surface` | `(self)` | — | [src](../../../core/services/flade_render_ack_state.py#L116) |
+| method | `RenderAckRun.bind_surface` | `(self, surface_id, revision)` | Bind a server-verified release, never an id from a client report. | [src](../../../core/services/flade_render_ack_state.py#L126) |
+| method | `RenderAckRun.revise` | `(self, surface_id)` | — | [src](../../../core/services/flade_render_ack_state.py#L144) |
+| method | `RenderAckRun.offer` | `(self, surface_id, connection_id, *, deadline_seconds)` | — | [src](../../../core/services/flade_render_ack_state.py#L153) |
+| method | `RenderAckRun._find` | `(self, scope, connection_id, ticket)` | — | [src](../../../core/services/flade_render_ack_state.py#L176) |
+| method | `RenderAckRun.record` | `(self, scope, connection_id, ticket, outcome, *, defer_failure=…, before_publish=…)` | — | [src](../../../core/services/flade_render_ack_state.py#L191) |
+| method | `RenderAckRun.status` | `(self, scope, connection_id, ticket)` | Return closed for an authenticated ticket once terminal; no reopening. | [src](../../../core/services/flade_render_ack_state.py#L218) |
+| method | `RenderAckRun.failed_offer` | `(self, scope, connection_id, surface_ids)` | Read explicit failure evidence WITHOUT consuming it. | [src](../../../core/services/flade_render_ack_state.py#L230) |
+| method | `RenderAckRun.confirmed_offer` | `(self, scope, connection_id, surface_ids)` | Read explicit positive render evidence WITHOUT consuming anything. | [src](../../../core/services/flade_render_ack_state.py#L252) |
+| method | `RenderAckRun.observed_outcomes` | `(self, scope, connection_id, surface_ids)` | Per-flade udfald uden at forbruge noget. Kun eksplicit klient-evidens. | [src](../../../core/services/flade_render_ack_state.py#L272) |
+| method | `RenderAckRun.failed_surface` | `(self, scope, connection_id, surface_ids)` | Evidence only for a live connection and producer-owned identities. | [src](../../../core/services/flade_render_ack_state.py#L288) |
+| method | `RenderAckRun.close` | `(self)` | — | [src](../../../core/services/flade_render_ack_state.py#L293) |
+| method | `RenderAckRun.disconnect` | `(self, connection_id)` | Revoke a known connection without allowing its identity to be reused. | [src](../../../core/services/flade_render_ack_state.py#L297) |
+
+## `core/services/flade_render_login.py`
+_Opt one account generation into render ACK on its next verified Google login._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `selection` | `()` | Read fresh, strict selection. Missing or invalid data disables the pilot. | [src](../../../core/services/flade_render_login.py#L17) |
+| function | `same_account` | `(uid, external)` | An external workspace identity needs both directions, without a cache. | [src](../../../core/services/flade_render_login.py#L45) |
+| function | `google_subject` | `(email, linked, role)` | Only the verified Google callback can request a new generation claim. | [src](../../../core/services/flade_render_login.py#L52) |
+| function | `verified_render_account` | `(claims)` | Revalidate a reserved, render-only claim after normal bearer verification. | [src](../../../core/services/flade_render_login.py#L76) |
+| function | `render_generation` | `(claims, principal)` | Only for ACK handlers. All ordinary token consumers keep the original sub. | [src](../../../core/services/flade_render_login.py#L111) |
+| function | `request_matches` | `(request, uid, bound_user)` | Keep the original request/workspace equality and reject legacy offers. | [src](../../../core/services/flade_render_login.py#L119) |
+
+## `core/services/flade_repair.py`
+_Bounded flade-repair for Chat Mode (side-41673c3b7e)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_tabel_flade` | `(text)` | — | [src](../../../core/services/flade_repair.py#L34) |
+| function | `_stats_flade` | `(text)` | — | [src](../../../core/services/flade_repair.py#L60) |
+| function | `reparer_flade` | `(text, *, scope=…)` | Returnér ``text`` + højst én flade-blok, ellers ``text`` uændret. | [src](../../../core/services/flade_repair.py#L75) |
+
 ## `core/services/flade_revision.py`
 _G5 lag 1: durable flade-revisioner._
 
@@ -487,35 +537,4 @@ _Review-cluster gate — selv-review-vurdering, GRADERET._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `review_gate` | `(ctx)` | ctx: {review} hvor review har risk_level (low/med/high) + score. | [src](../../../core/services/gate_review.py#L23) |
-
-## `core/services/gate_shadow.py`
-_Track 2 — SHADOW-kørsel af de sovende post_output-gates._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_is_enforced` | `(nerve)` | True hvis gaten er graduated til enforce (i _ENFORCED) OG ikke kill-switchet fra. | [src](../../../core/services/gate_shadow.py#L61) |
-| function | `_enforce_verdict` | `(nerve, cluster, klass, verdict)` | Håndhæv en enforced gates ikke-grønne verdict = gør det SYNLIGT som central-incident. | [src](../../../core/services/gate_shadow.py#L72) |
-| function | `POST_OUTPUT_GATES_CLUSTERS` | `()` | (nerve, cluster) i kald-rækkefølge — til test/introspektion. | [src](../../../core/services/gate_shadow.py#L99) |
-| function | `_shadow_enabled` | `()` | True medmindre gate_kernel.shadow er EKSPLICIT slået fra. Fail-open til ON | [src](../../../core/services/gate_shadow.py#L104) |
-| function | `_resolve` | `(mod_path, fn_attr)` | — | [src](../../../core/services/gate_shadow.py#L114) |
-| function | `run_post_output_shadow` | `(ctx)` | Kør de 5 sovende gates i SKYGGE via central().decide. | [src](../../../core/services/gate_shadow.py#L119) |
-
-## `core/services/gate_skill.py`
-_Skill-Safety-cluster gate 🔒 — graderet SECURITY-gate for skill-indholds-scanning_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `skill_gate` | `(ctx)` | Scan skill-indhold via skill_scanner; returnér graderet Verdict. | [src](../../../core/services/gate_skill.py#L29) |
-| class | `SkillScanVerdict` | `` | ScanResult-lignende facade så call-sites er near-drop-in. | [src](../../../core/services/gate_skill.py#L48) |
-| method | `SkillScanVerdict.as_dict` | `(self)` | — | [src](../../../core/services/gate_skill.py#L55) |
-| function | `_decide` | `(ctx)` | Route gennem Centralen (SECURITY, fail-CLOSED). Central-katastrofe → kør gaten | [src](../../../core/services/gate_skill.py#L59) |
-| function | `check_skill_scan` | `(content)` | Scan skill-indhold gennem Centralen. Returnér ScanResult-lignende facade. | [src](../../../core/services/gate_skill.py#L74) |
-
-## `core/services/gate_truth.py`
-_Unified TruthGate (cluster B). Smelter Truth-klyngens tre homogene Verdict-gates_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `truth_gate` | `(ctx)` | Kør de tre Truth-checks på samme ctx og kombinér til ét Verdict. | [src](../../../core/services/gate_truth.py#L17) |
-| function | `register_truth_nerve` | `(central)` | Registrér den unified TruthGate som post_output-nerve i Centralen. | [src](../../../core/services/gate_truth.py#L33) |
 

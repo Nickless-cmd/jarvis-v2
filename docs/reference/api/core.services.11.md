@@ -194,6 +194,29 @@ _Bounded Continuity Kernel — existence feel between ticks._
 | function | `format_continuity_for_prompt` | `()` | Format continuity info for heartbeat prompt injection. | [src](../../../core/services/continuity_kernel.py#L170) |
 | function | `build_continuity_kernel_surface` | `()` | Build MC surface for continuity kernel. | [src](../../../core/services/continuity_kernel.py#L179) |
 
+## `core/services/continuity_local.py`
+_Continuity-v1 inkrement 3: lokal, skrivebeskyttet forespørgsel («read-only owner queries»)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `LocalVoice` | `` | — | [src](../../../core/services/continuity_local.py#L34) |
+| method | `LocalVoice.__init__` | `(self, store, vocabulary, *, clock, partition=…)` | — | [src](../../../core/services/continuity_local.py#L35) |
+| method | `LocalVoice.visible_subjects` | `(self, audience)` | Emner publikummet selv kan se: de eneste et alias må knyttes til. | [src](../../../core/services/continuity_local.py#L44) |
+| method | `LocalVoice.answer` | `(self, audience, kind, *, provider_status=…, available_actions=…)` | — | [src](../../../core/services/continuity_local.py#L52) |
+
+## `core/services/continuity_notices.py`
+_Continuity-v1 inkrement 3: opt-in-notifikationer som uafhængige kontakter._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `SetResult` | `` | — | [src](../../../core/services/continuity_notices.py#L50) |
+| class | `Decision` | `` | — | [src](../../../core/services/continuity_notices.py#L56) |
+| class | `Notices` | `` | — | [src](../../../core/services/continuity_notices.py#L61) |
+| method | `Notices.__init__` | `(self, store, *, clock)` | — | [src](../../../core/services/continuity_notices.py#L62) |
+| method | `Notices._now` | `(self)` | — | [src](../../../core/services/continuity_notices.py#L69) |
+| method | `Notices.set_enabled` | `(self, owner_id, category, enabled, *, by)` | — | [src](../../../core/services/continuity_notices.py#L72) |
+| method | `Notices.decide` | `(self, owner_id, category, key, *, urgency)` | Må denne meddelelse sendes NU? Registrerer afsendelsen, så nedkølingen kan holde. | [src](../../../core/services/continuity_notices.py#L86) |
+
 ## `core/services/continuity_projector.py`
 _Continuity-v1 inkrement 2: deterministisk projektion af observationer til tilstand._
 
@@ -248,22 +271,24 @@ _Continuity-v1 inkrement 2: SQLite-lageret for lokal kontinuitet._
 | method | `ContinuityStore.__init__` | `(self, path, *, clock)` | — | [src](../../../core/services/continuity_store.py#L105) |
 | method | `ContinuityStore._tx` | `(self)` | — | [src](../../../core/services/continuity_store.py#L119) |
 | method | `ContinuityStore._read` | `(self)` | — | [src](../../../core/services/continuity_store.py#L136) |
-| method | `ContinuityStore.now_iso` | `(self)` | — | [src](../../../core/services/continuity_store.py#L144) |
-| method | `ContinuityStore.add_observation` | `(self, obs)` | — | [src](../../../core/services/continuity_store.py#L148) |
-| method | `ContinuityStore.observations` | `(self, *, since_ingest_id=…, limit=…)` | — | [src](../../../core/services/continuity_store.py#L177) |
-| method | `ContinuityStore.max_ingest_id` | `(self)` | — | [src](../../../core/services/continuity_store.py#L187) |
-| method | `ContinuityStore.acquire_lease` | `(self, partition, holder, ttl_s)` | Generation hvis holderen nu har leasen, ellers None. | [src](../../../core/services/continuity_store.py#L193) |
-| method | `ContinuityStore.renew_lease` | `(self, partition, holder, generation, ttl_s)` | — | [src](../../../core/services/continuity_store.py#L222) |
-| method | `ContinuityStore.publish` | `(self, rev, *, lease_generation, holder, privacy_owner, privacy_generation)` | Publicér ÉN hel revision, eller intet. Afviser en gammel skriver (lease/generation), | [src](../../../core/services/continuity_store.py#L238) |
-| method | `ContinuityStore.current_revision` | `(self, partition)` | — | [src](../../../core/services/continuity_store.py#L290) |
-| method | `ContinuityStore.purge_source` | `(self, source, *, reason)` | Slet en kilde: tombstone nøglerne, fjern observationerne, blank ALLE afledte | [src](../../../core/services/continuity_store.py#L310) |
-| method | `ContinuityStore._blank_revisions` | `(conn)` | — | [src](../../../core/services/continuity_store.py#L333) |
-| method | `ContinuityStore._bump` | `(conn, owner_id)` | — | [src](../../../core/services/continuity_store.py#L340) |
-| method | `ContinuityStore.export_snapshot` | `(self, dest)` | — | [src](../../../core/services/continuity_store.py#L347) |
-| method | `ContinuityStore.restore_snapshot` | `(self, snapshot_path)` | Gendan en (ældre) snapshot UDEN at lade det slettede genopstå. | [src](../../../core/services/continuity_store.py#L358) |
-| method | `ContinuityStore.tombstone` | `(self, obs_id, *, source, reason)` | Marker en nøgle som slettet. Gemmer kun hash og kilde, aldrig indhold. | [src](../../../core/services/continuity_store.py#L398) |
-| method | `ContinuityStore.privacy_generation` | `(self, owner_id)` | Ejerens egen generation plus den globale («*»): en global bump rammer alle. | [src](../../../core/services/continuity_store.py#L406) |
-| method | `ContinuityStore.bump_privacy_generation` | `(self, owner_id)` | — | [src](../../../core/services/continuity_store.py#L424) |
+| method | `ContinuityStore.transaction` | `(self)` | En skrive-transaktion (BEGIN IMMEDIATE) til moduler der har egne tabeller i samme fil. | [src](../../../core/services/continuity_store.py#L144) |
+| method | `ContinuityStore.reader` | `(self)` | — | [src](../../../core/services/continuity_store.py#L148) |
+| method | `ContinuityStore.now_iso` | `(self)` | — | [src](../../../core/services/continuity_store.py#L151) |
+| method | `ContinuityStore.add_observation` | `(self, obs)` | — | [src](../../../core/services/continuity_store.py#L155) |
+| method | `ContinuityStore.observations` | `(self, *, since_ingest_id=…, limit=…)` | — | [src](../../../core/services/continuity_store.py#L184) |
+| method | `ContinuityStore.max_ingest_id` | `(self)` | — | [src](../../../core/services/continuity_store.py#L194) |
+| method | `ContinuityStore.acquire_lease` | `(self, partition, holder, ttl_s)` | Generation hvis holderen nu har leasen, ellers None. | [src](../../../core/services/continuity_store.py#L200) |
+| method | `ContinuityStore.renew_lease` | `(self, partition, holder, generation, ttl_s)` | — | [src](../../../core/services/continuity_store.py#L229) |
+| method | `ContinuityStore.publish` | `(self, rev, *, lease_generation, holder, privacy_owner, privacy_generation)` | Publicér ÉN hel revision, eller intet. Afviser en gammel skriver (lease/generation), | [src](../../../core/services/continuity_store.py#L245) |
+| method | `ContinuityStore.current_revision` | `(self, partition)` | — | [src](../../../core/services/continuity_store.py#L297) |
+| method | `ContinuityStore.purge_source` | `(self, source, *, reason)` | Slet en kilde: tombstone nøglerne, fjern observationerne, blank ALLE afledte | [src](../../../core/services/continuity_store.py#L317) |
+| method | `ContinuityStore._blank_revisions` | `(conn)` | — | [src](../../../core/services/continuity_store.py#L340) |
+| method | `ContinuityStore._bump` | `(conn, owner_id)` | — | [src](../../../core/services/continuity_store.py#L347) |
+| method | `ContinuityStore.export_snapshot` | `(self, dest)` | — | [src](../../../core/services/continuity_store.py#L354) |
+| method | `ContinuityStore.restore_snapshot` | `(self, snapshot_path)` | Gendan en (ældre) snapshot UDEN at lade det slettede genopstå. | [src](../../../core/services/continuity_store.py#L365) |
+| method | `ContinuityStore.tombstone` | `(self, obs_id, *, source, reason)` | Marker en nøgle som slettet. Gemmer kun hash og kilde, aldrig indhold. | [src](../../../core/services/continuity_store.py#L405) |
+| method | `ContinuityStore.privacy_generation` | `(self, owner_id)` | Ejerens egen generation plus den globale («*»): en global bump rammer alle. | [src](../../../core/services/continuity_store.py#L413) |
+| method | `ContinuityStore.bump_privacy_generation` | `(self, owner_id)` | — | [src](../../../core/services/continuity_store.py#L431) |
 
 ## `core/services/continuity_views.py`
 _Continuity-v1 inkrement 2: autoriserede visninger pr. modtager (R4)._
@@ -275,6 +300,24 @@ _Continuity-v1 inkrement 2: autoriserede visninger pr. modtager (R4)._
 | function | `_empty_view` | `(status, revision=…)` | — | [src](../../../core/services/continuity_views.py#L40) |
 | function | `authorized_view` | `(rev, audience)` | Visningen for ét publikum. Ren funktion: ingen cache, ingen sideeffekt. | [src](../../../core/services/continuity_views.py#L48) |
 | function | `authorized_view_current` | `(store, partition, audience)` | Visningen af den NUVÆRENDE revision, eller en tom ``refresh_pending`` hvis dens | [src](../../../core/services/continuity_views.py#L71) |
+
+## `core/services/continuity_vocabulary.py`
+_Continuity-v1 inkrement 3: ejer-bundet ordforråd (aliasser) med regression, versioner og fortryd._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Result` | `` | — | [src](../../../core/services/continuity_vocabulary.py#L62) |
+| function | `_render_fixed` | `(label)` | Det faste faktasæt, gengivet med en given navne-afbildning. | [src](../../../core/services/continuity_vocabulary.py#L71) |
+| function | `invariants_hold` | `(plain, aliased, *, subject, alias)` | Teksten med aliasset må kun afvige fra den uden ved selve navnet: tal, tider, negationer, | [src](../../../core/services/continuity_vocabulary.py#L99) |
+| class | `Vocabulary` | `` | — | [src](../../../core/services/continuity_vocabulary.py#L109) |
+| method | `Vocabulary.__init__` | `(self, store, *, clock)` | — | [src](../../../core/services/continuity_vocabulary.py#L110) |
+| method | `Vocabulary._now` | `(self)` | — | [src](../../../core/services/continuity_vocabulary.py#L117) |
+| method | `Vocabulary.propose_alias` | `(self, owner_id, subject, alias, *, visible_subjects, source=…)` | — | [src](../../../core/services/continuity_vocabulary.py#L121) |
+| method | `Vocabulary.approve_alias` | `(self, rule_id, *, approved_by)` | — | [src](../../../core/services/continuity_vocabulary.py#L165) |
+| method | `Vocabulary.reject_alias` | `(self, rule_id)` | — | [src](../../../core/services/continuity_vocabulary.py#L190) |
+| method | `Vocabulary.undo_alias` | `(self, owner_id, subject)` | Fortryd den aktive regel og genskab den forrige ordlyd (hvis der var en). | [src](../../../core/services/continuity_vocabulary.py#L197) |
+| method | `Vocabulary.label_for` | `(self, owner_id)` | Navne-afbildning for ÉN ejer: kun godkendte regler; et forslag er aldrig aktivt. | [src](../../../core/services/continuity_vocabulary.py#L213) |
+| method | `Vocabulary.history` | `(self, owner_id, subject)` | — | [src](../../../core/services/continuity_vocabulary.py#L222) |
 
 ## `core/services/continuity_voice.py`
 _Continuity-v1 inkrement 3: lukkede danske sætninger af en autoriseret visning._
@@ -296,7 +339,8 @@ _Continuity-v1 inkrement 3: lukkede danske sætninger af en autoriseret visning.
 | function | `obligation_clauses` | `(view, *, label, now)` | En åben forpligtelse nævnes. En OVERVÅGNING lover «jeg følger stadig» KUN med frisk dækning | [src](../../../core/services/continuity_voice.py#L148) |
 | function | `_safe_reason` | `(reason)` | — | [src](../../../core/services/continuity_voice.py#L181) |
 | function | `uncertainty_clauses` | `(view, *, label)` | Guard: et UDTRYKKELIGT dækningshul. En årsag nævnes kun hvis den er en kendt kategori; | [src](../../../core/services/continuity_voice.py#L185) |
-| function | `unknown_clause` | `(*, available_actions)` | Tilbyd KUN handlinger der faktisk findes for denne bruger. | [src](../../../core/services/continuity_voice.py#L215) |
+| function | `pending_clause` | `(view)` | Ingen publiceret eller en forældet tilstand: svar IKKE ud fra den gamle. | [src](../../../core/services/continuity_voice.py#L215) |
+| function | `unknown_clause` | `(*, available_actions)` | Tilbyd KUN handlinger der faktisk findes for denne bruger. | [src](../../../core/services/continuity_voice.py#L223) |
 
 ## `core/services/contract_evolution.py`
 _Contract Evolution — Jarvis proposes changes to his own identity._
@@ -654,72 +698,4 @@ _Creative Impulse — unasked-for creations._
 | function | `_select_best_unsurfaced` | `()` | Find the highest-confidence creation that hasn't been surfaced. | [src](../../../core/services/creative_impulse_daemon.py#L378) |
 | function | `surface_daily_seed` | `()` | Pick the best unsurfaced creation and mark it as surfaced. | [src](../../../core/services/creative_impulse_daemon.py#L392) |
 | function | `build_creative_seed_section` | `()` | Build a prompt-awareness section if there's an unsurfaced seed waiting. | [src](../../../core/services/creative_impulse_daemon.py#L428) |
-
-## `core/services/creative_instinct_daemon.py`
-_Creative Instinct — spontaneous idea-seeds written to INCUBATOR.md._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_storage_path` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L39) |
-| function | `_incubator_path` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L43) |
-| function | `_load` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L47) |
-| function | `_save` | `(data)` | — | [src](../../../core/services/creative_instinct_daemon.py#L63) |
-| function | `_hours_since` | `(iso_str)` | — | [src](../../../core/services/creative_instinct_daemon.py#L75) |
-| function | `_recent_chat_topics` | `(limit=…)` | — | [src](../../../core/services/creative_instinct_daemon.py#L87) |
-| function | `_recent_dream_hypotheses` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L105) |
-| function | `_recent_avoidances` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L115) |
-| function | `_current_mood_label` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L123) |
-| function | `_compose_spark` | `(source_phrases, mood)` | Combine two source phrases into a spark. | [src](../../../core/services/creative_instinct_daemon.py#L133) |
-| function | `_short_phrase` | `(text)` | — | [src](../../../core/services/creative_instinct_daemon.py#L154) |
-| function | `_generate_seeds` | `(*, max_new)` | — | [src](../../../core/services/creative_instinct_daemon.py#L161) |
-| function | `_write_incubator_md` | `(seeds)` | Overwrite INCUBATOR.md with current active seed list. | [src](../../../core/services/creative_instinct_daemon.py#L198) |
-| function | `_age_seeds` | `(seeds)` | Mature or wither seeds based on age. Returns True if any changed. | [src](../../../core/services/creative_instinct_daemon.py#L228) |
-| function | `tick` | `(_seconds=…)` | — | [src](../../../core/services/creative_instinct_daemon.py#L246) |
-| function | `list_seeds` | `(*, status=…)` | — | [src](../../../core/services/creative_instinct_daemon.py#L277) |
-| function | `mark_seed` | `(seed_id, *, status, adoption_reference=…)` | — | [src](../../../core/services/creative_instinct_daemon.py#L284) |
-| function | `build_creative_instinct_surface` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L309) |
-| function | `_surface_summary` | `(active, adopted, withered)` | — | [src](../../../core/services/creative_instinct_daemon.py#L339) |
-| function | `build_creative_instinct_prompt_section` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L356) |
-
-## `core/services/creative_journal_runtime.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `run_creative_journal_cycle` | `(*, trigger=…, last_visible_at=…)` | — | [src](../../../core/services/creative_journal_runtime.py#L24) |
-| function | `build_creative_journal_surface` | `()` | — | [src](../../../core/services/creative_journal_runtime.py#L126) |
-| function | `creative_journal_dir` | `()` | — | [src](../../../core/services/creative_journal_runtime.py#L145) |
-| function | `list_creative_journal_entries` | `(*, limit=…)` | — | [src](../../../core/services/creative_journal_runtime.py#L150) |
-| function | `_build_journal_entry` | `(*, chronicle_entries, life_projects, broken_decisions, klangbraet, voice_anchor)` | — | [src](../../../core/services/creative_journal_runtime.py#L179) |
-| function | `_build_prompt` | `(*, chronicle_entries, life_projects, broken_decisions, klangbraet, voice_anchor)` | — | [src](../../../core/services/creative_journal_runtime.py#L211) |
-| function | `_sanitize_entry` | `(raw)` | — | [src](../../../core/services/creative_journal_runtime.py#L319) |
-| function | `_write_journal_entry` | `(*, created_at, text, frontmatter=…)` | — | [src](../../../core/services/creative_journal_runtime.py#L331) |
-| function | `_should_skip_week` | `(*, chronicle_count, broken_decisions_count, life_projects_count)` | Return (skip?, reason). Skip when ALL three signals are absent/thin. | [src](../../../core/services/creative_journal_runtime.py#L361) |
-| function | `_interval_days_for_state` | `(state)` | Return current cadence interval based on skip counter. | [src](../../../core/services/creative_journal_runtime.py#L379) |
-| function | `_fetch_broken_decisions` | `(*, days_back=…, limit=…)` | Pull recent broken-decision summaries from the events table. | [src](../../../core/services/creative_journal_runtime.py#L389) |
-| function | `_fetch_recent_top_motif` | `(*, days_back=…)` | Return the most-recent aesthetic motif from the last `days_back` days. | [src](../../../core/services/creative_journal_runtime.py#L441) |
-| function | `_fetch_dominant_taste` | `(*, evidence_floor=…)` | Return 'dimension_name (value)' for the taste-dimension with largest |val - 0.5|. | [src](../../../core/services/creative_journal_runtime.py#L468) |
-| function | `_fetch_affective_klangbraet` | `()` | Pull current affective signals — these shape tone, not content. | [src](../../../core/services/creative_journal_runtime.py#L513) |
-| function | `_format_yaml_frontmatter` | `(*, created_at, chronicle_count, broken_decisions_count, life_projects_count, klangbraet, trigger)` | Render a YAML frontmatter block for journal entries. | [src](../../../core/services/creative_journal_runtime.py#L614) |
-| function | `_quality_lane_enabled` | `()` | — | [src](../../../core/services/creative_journal_runtime.py#L663) |
-| function | `_creative_journal_enabled` | `()` | — | [src](../../../core/services/creative_journal_runtime.py#L670) |
-| function | `_state` | `()` | — | [src](../../../core/services/creative_journal_runtime.py#L675) |
-| function | `_parse_iso` | `(value)` | — | [src](../../../core/services/creative_journal_runtime.py#L680) |
-
-## `core/services/creative_projects.py`
-_Creative Projects — multi-week persistent creative impulse._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_storage_path` | `()` | — | [src](../../../core/services/creative_projects.py#L36) |
-| function | `_load` | `()` | — | [src](../../../core/services/creative_projects.py#L40) |
-| function | `_save` | `(data)` | — | [src](../../../core/services/creative_projects.py#L54) |
-| function | `create_project` | `(*, title, intent, status=…)` | Create a new creative project. | [src](../../../core/services/creative_projects.py#L66) |
-| function | `add_progress_note` | `(project_id, note)` | Append a progress note to a project. Updates updated_at. | [src](../../../core/services/creative_projects.py#L86) |
-| function | `set_project_status` | `(project_id, status)` | — | [src](../../../core/services/creative_projects.py#L101) |
-| function | `list_projects` | `(*, status=…)` | — | [src](../../../core/services/creative_projects.py#L115) |
-| function | `get_project` | `(project_id)` | — | [src](../../../core/services/creative_projects.py#L123) |
-| function | `_is_stale` | `(project)` | — | [src](../../../core/services/creative_projects.py#L130) |
-| function | `build_creative_projects_surface` | `()` | — | [src](../../../core/services/creative_projects.py#L140) |
-| function | `_surface_summary` | `(active, paused, dreaming, stale)` | — | [src](../../../core/services/creative_projects.py#L169) |
-| function | `build_creative_projects_prompt_section` | `()` | Surface active/dreaming projects so he can resume or carry them. | [src](../../../core/services/creative_projects.py#L189) |
 

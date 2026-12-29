@@ -2,6 +2,53 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/inbox_operational_rules.py`
+_One stable, role-aware inbox instruction shared by live and warmer prompts._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `operational_rules` | `(*, role, scope)` | — | [src](../../../core/services/inbox_operational_rules.py#L5) |
+| function | `visible_rules_instruction` | `(*, workspace_dir, template_dir, read_section)` | Existing visible rules plus one operational owner, with no inbox/store reads. | [src](../../../core/services/inbox_operational_rules.py#L44) |
+
+## `core/services/inbox_owner_migration.py`
+_Reviewet, idempotent migrering af indbakkeraekker fra ejerens legacy-id til det kanoniske bruger-id (rev. 2)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `MigreringAfvist` | `` | Migreringen må ikke starte (ukendt ejer, ændret plan, uafklaret kollision, …). INTET er skrevet. | [src](../../../core/services/inbox_owner_migration.py#L83) |
+| class | `MigreringAfbrudt` | `` | Migreringen blev stoppet efter at være begyndt. ``rapport`` viser præcis hvad der allerede er committet. | [src](../../../core/services/inbox_owner_migration.py#L87) |
+| method | `MigreringAfbrudt.__init__` | `(self, status, besked, rapport)` | — | [src](../../../core/services/inbox_owner_migration.py#L90) |
+| function | `_db_sti` | `(db_path)` | — | [src](../../../core/services/inbox_owner_migration.py#L96) |
+| function | `_laas_sti` | `()` | Låsidentiteten er DATABASEFILEN (opløst sti) — ikke en proces-, HOME- eller cache-mappe-afhængig sti. Alle processer og | [src](../../../core/services/inbox_owner_migration.py#L103) |
+| function | `raekke_hash` | `(row)` | Hash over ALLE kolonner. Enhver ændring — også i en kolonne vi ikke tænker på — giver en anden hash. | [src](../../../core/services/inbox_owner_migration.py#L112) |
+| function | `_aaben` | `(row)` | — | [src](../../../core/services/inbox_owner_migration.py#L117) |
+| function | `_ro_forbindelse` | `(db_path)` | — | [src](../../../core/services/inbox_owner_migration.py#L121) |
+| function | `_grupper` | `(conn, kanonisk, legacy)` | Alle kandidater pr. KILDEIDENTITET: rækker under hvert verificeret legacy-alias OG det kanoniske id. | [src](../../../core/services/inbox_owner_migration.py#L128) |
+| function | `_noegle` | `(kt, kilde)` | — | [src](../../../core/services/inbox_owner_migration.py#L143) |
+| function | `planlaeg` | `(owner, *, db_path=…, losninger=…, forelder_digest=…)` | Skrivebeskyttet plan over en EGEN read-only forbindelse. ``owner`` SKAL være et kanonisk id. | [src](../../../core/services/inbox_owner_migration.py#L147) |
+| function | `_regnskab` | `(handlinger, kanonisk)` | Afstemning: ``i_alt`` tæller ALLE medlemmer i berørte grupper, altså legacy-rækker PLUS kanoniske kollisionspartnere. | [src](../../../core/services/inbox_owner_migration.py#L219) |
+| function | `_ensure_log` | `(conn)` | — | [src](../../../core/services/inbox_owner_migration.py#L241) |
+| function | `_log` | `(conn, plan, portion, handling, row, survivor, bekraeftelse=…)` | Dataminimering: ``raekke_hash`` (sha256 over HELE den uændrede række før handlingen) er den verificérbare lineage. For en | [src](../../../core/services/inbox_owner_migration.py#L255) |
+| function | `_sletning_afventer` | `(owner)` | Ejeren er tombstonet eller har et erasure-job: migreringen må hverken starte eller commit'e (fail-closed). | [src](../../../core/services/inbox_owner_migration.py#L269) |
+| function | `_frisk_identitet_ok` | `(plan)` | Identiteten genvalideres FRISKT: samme kanoniske ejer og PRÆCIS de aliaser planen blev godkendt med. | [src](../../../core/services/inbox_owner_migration.py#L279) |
+| function | `_afbryd` | `(status, besked, ud)` | — | [src](../../../core/services/inbox_owner_migration.py#L287) |
+| function | `_portion` | `(vaerdi)` | Portionsstørrelsen: et helt tal >= 1. Nul, negativ, bool, flydende og ugyldig afvises (aldrig stiltiende rettet). | [src](../../../core/services/inbox_owner_migration.py#L291) |
+| function | `anvend` | `(owner, *, forventet_digest, losninger=…, portion=…, uafklarede=…, forelder_digest=…)` | Udfør PRÆCIS den plan der har ``forventet_digest``. Se modulets docstring for kontrakten. | [src](../../../core/services/inbox_owner_migration.py#L298) |
+| function | `rest` | `(owner, *, db_path=…)` | Antal rækker der stadig ligger under et verificeret legacy-alias (0 = ingen rest). | [src](../../../core/services/inbox_owner_migration.py#L383) |
+| function | `_laeseret_afvist` | `(owner)` | Tom streng = tilladt; ellers grunden. Kræver: eksplicit owner-rolle, ikke en ekstern agentkanal, samme KANONISKE identitet | [src](../../../core/services/inbox_owner_migration.py#L393) |
+| function | `laes_log` | `(owner, *, db_path=…)` | Loggen for ``owner`` — KUN for den autentificerede ejer med eksplicit owner-authority. Alt andet afvises. | [src](../../../core/services/inbox_owner_migration.py#L412) |
+| function | `slet_log_for` | `(owner)` | Slet en ejers logposter (kaldes af erasure-vejen). Kræver et kanonisk id; returnerer antal slettede. | [src](../../../core/services/inbox_owner_migration.py#L430) |
+
+## `core/services/inbox_prestart_recovery.py`
+_Recover definite failures before admission and rejected self-wake receipts._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_recover` | `(owner, row_id)` | — | [src](../../../core/services/inbox_prestart_recovery.py#L22) |
+| function | `recover` | `(owner)` | Recover a rejected source acknowledgement or a provably unused start. | [src](../../../core/services/inbox_prestart_recovery.py#L82) |
+| function | `_unused_source` | `(conn, row, records)` | — | [src](../../../core/services/inbox_prestart_recovery.py#L112) |
+| function | `_release_unstarted` | `(old)` | The starter holds this same reservation until mandatory admission. | [src](../../../core/services/inbox_prestart_recovery.py#L137) |
+
 ## `core/services/inbox_prompt_assembly.py`
 _One read-only operational inbox projection at the dynamic prompt boundary._
 
@@ -682,37 +729,4 @@ _Internal-opposition signal tracking — migrated onto signal_tracking_framework
 | function | `_snapshot_label` | `(snapshot, domain_key)` | Et læsbart emne til titlen — run-id'et er domænet, ikke en titel. | [src](../../../core/services/internal_opposition_signal_tracking.py#L409) |
 | function | `_domain_title` | `(domain_key)` | — | [src](../../../core/services/internal_opposition_signal_tracking.py#L424) |
 | function | `_lag_pair_label` | `(snapshot)` | Begge lags tekst i ÉN linje — fordi det kun er titlen der når prompten. | [src](../../../core/services/internal_opposition_signal_tracking.py#L429) |
-
-## `core/services/interruption_notice.py`
-_Afbrydelses-noten — en besked til MENNESKET, ikke til modellen._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `is_interruption_notice` | `(text)` | Er dette runtimens afbrydelses-note frem for et aegte svar? Self-safe. | [src](../../../core/services/interruption_notice.py#L38) |
-| function | `strip_interruption_notices` | `(history)` | Fjern afbrydelses-noter fra den historik modellen faar. Self-safe. | [src](../../../core/services/interruption_notice.py#L49) |
-
-## `core/services/invocation_record.py`
-_Durabel invokations-tilstand for kald ingen bliver spurgt om._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `taellere` | `()` | — | [src](../../../core/services/invocation_record.py#L37) |
-| function | `_nulstil_for_tests` | `()` | — | [src](../../../core/services/invocation_record.py#L41) |
-| function | `recorded` | `(tool_name, arguments, *, run_id=…, session_id=…)` | Omslut et MUTERENDE kald med prepared → dispatching → completed/failed. | [src](../../../core/services/invocation_record.py#L48) |
-| function | `markaer_mislykket` | `(iid)` | Sig at kaldet fejlede UDEN at kaste. | [src](../../../core/services/invocation_record.py#L103) |
-| function | `_afslut` | `(iid, *, ok)` | — | [src](../../../core/services/invocation_record.py#L116) |
-
-## `core/services/irony_daemon.py`
-_Irony daemon — situational self-distance and absurd self-observations._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `tick_irony_daemon` | `(*, skip_event_gate=…)` | — | [src](../../../core/services/irony_daemon.py#L20) |
-| function | `get_latest_irony_observation` | `()` | — | [src](../../../core/services/irony_daemon.py#L52) |
-| function | `build_irony_surface` | `()` | — | [src](../../../core/services/irony_daemon.py#L56) |
-| function | `_maybe_reset_daily_count` | `()` | — | [src](../../../core/services/irony_daemon.py#L65) |
-| function | `_collect_snapshot` | `()` | — | [src](../../../core/services/irony_daemon.py#L73) |
-| function | `_detect_irony_conditions` | `(snapshot)` | — | [src](../../../core/services/irony_daemon.py#L98) |
-| function | `_generate_observation` | `(snapshot, condition)` | — | [src](../../../core/services/irony_daemon.py#L111) |
-| function | `_store_observation` | `(observation, condition)` | — | [src](../../../core/services/irony_daemon.py#L136) |
 

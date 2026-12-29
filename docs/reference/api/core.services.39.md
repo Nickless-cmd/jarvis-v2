@@ -2,6 +2,67 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/verification_gate_telemetry.py`
+_R2 verification gate telemetry — track whether warnings get heeded._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_load` | `()` | — | [src](../../../core/services/verification_gate_telemetry.py#L66) |
+| function | `_save` | `(data)` | — | [src](../../../core/services/verification_gate_telemetry.py#L78) |
+| function | `_norm_target` | `(target)` | — | [src](../../../core/services/verification_gate_telemetry.py#L111) |
+| function | `_event_target` | `(payload)` | Hvad et `tool.completed`-kald kiggede på. Tom = ukendt mål. | [src](../../../core/services/verification_gate_telemetry.py#L118) |
+| function | `_scratch_roots` | `()` | Absolutte scratch-rødder hvis filer ikke er verificerbare kontrolpunkter. | [src](../../../core/services/verification_gate_telemetry.py#L123) |
+| function | `_is_scratch_target` | `(target)` | Absolut mål der ikke kan læses tilbage som kontrolpunkt: scratch-rødder | [src](../../../core/services/verification_gate_telemetry.py#L145) |
+| function | `_is_recordable_target` | `(target)` | Afvis tokens der ikke kan være en fil (``=``, ``tests``, tom streng). | [src](../../../core/services/verification_gate_telemetry.py#L157) |
+| function | `_recordable_targets` | `(targets)` | De mål der kan læses tilbage som kontrolpunkter. | [src](../../../core/services/verification_gate_telemetry.py#L170) |
+| function | `_is_worktree_target` | `(target)` | Sti inde i en git worktree (transient checkout) — ikke et kontrolpunkt. | [src](../../../core/services/verification_gate_telemetry.py#L182) |
+| function | `_target_exists` | `(target)` | Findes målet på disk? En slettet probe-/worktree-sti kan ikke læses | [src](../../../core/services/verification_gate_telemetry.py#L203) |
+| function | `_is_measurable_target` | `(target)` | Recordable OG stadig et kontrolpunkt: ikke worktree, findes på disk. | [src](../../../core/services/verification_gate_telemetry.py#L222) |
+| function | `_measurable_targets` | `(targets)` | Mål der kan læses tilbage: recordable og stadig til stede. | [src](../../../core/services/verification_gate_telemetry.py#L231) |
+| function | `_matchable_targets` | `(targets)` | Mål heed-matchningen må bruge: ikke scratch, ikke shell-junk. | [src](../../../core/services/verification_gate_telemetry.py#L246) |
+| function | `_target_at_or_under` | `(target, warned_target)` | Er target identisk med eller hierarkisk under advarslens target? | [src](../../../core/services/verification_gate_telemetry.py#L258) |
+| function | `_shell_read_target` | `(payload)` | Infer only simple successful absolute-path reads; never execute commands. | [src](../../../core/services/verification_gate_telemetry.py#L282) |
+| function | `_resolve_surface_attribution` | `(*, actor=…, session_id=…, origin=…, run_id=…)` | Udled aktør, session, oprindelse og run_id for en gate-surface. | [src](../../../core/services/verification_gate_telemetry.py#L306) |
+| function | `record_surface` | `(*, failed_verify_count, unverified_count, mutation_count, verify_count, targets=…, actor=…, session_id=…, origin=…, run_id=…)` | Called by verification_gate_section when it returns a non-None section. | [src](../../../core/services/verification_gate_telemetry.py#L429) |
+| function | `record_verify_event` | `(*, tool, status, at=…, verify_kind=…, target=…, run_id=…)` | Called by the telemetry listener for tool.completed events. | [src](../../../core/services/verification_gate_telemetry.py#L492) |
+| function | `sweep_expired_surfaces` | `()` | Close surfaces past the heed horizon. Those with targets are 'ignored'; | [src](../../../core/services/verification_gate_telemetry.py#L560) |
+| function | `get_telemetry_summary` | `(*, hours=…)` | Aggregate counts + heed rates over the lookback window. | [src](../../../core/services/verification_gate_telemetry.py#L595) |
+| function | `measure_outcome_axis` | `(*, hours=…, horizons_minutes=…)` | Mål om advarslen blev fulgt af et strict verify-kald inden for en horisont. | [src](../../../core/services/verification_gate_telemetry.py#L680) |
+| function | `_reset_outcome_cache` | `()` | Ryd cachen. Bruges af tests, så én tests tal ikke lækker ind i den næste. | [src](../../../core/services/verification_gate_telemetry.py#L914) |
+| function | `_cached_outcome_axis` | `(*, hours=…)` | Cacher `measure_outcome_axis`. Fejler den, viser sektionen bare ikke | [src](../../../core/services/verification_gate_telemetry.py#L920) |
+| function | `telemetry_section` | `()` | Render telemetry as a prompt-awareness section. Only shows when there's | [src](../../../core/services/verification_gate_telemetry.py#L940) |
+| function | `_poll_db_for_verify_events` | `()` | Poll the events table for new tool.completed verify_* events. | [src](../../../core/services/verification_gate_telemetry.py#L1000) |
+| function | `subscribe` | `()` | Start the DB-polling telemetry listener. Idempotent per process. | [src](../../../core/services/verification_gate_telemetry.py#L1082) |
+| function | `_run_stratum` | `(run_id)` | Hvilken slags koersel en haendelse hoerer til. `other` = ukendt ophav. | [src](../../../core/services/verification_gate_telemetry.py#L1123) |
+| function | `_same_path` | `(a, b)` | To stier peger paa samme fil — absolut vs relativ tælles som samme. | [src](../../../core/services/verification_gate_telemetry.py#L1132) |
+| function | `_parse_ts` | `(raw)` | Tidsstempel eller None. Et utolkeligt tidsstempel kan ikke tidsmaales. | [src](../../../core/services/verification_gate_telemetry.py#L1137) |
+| function | `_readback_rate` | `(events, *, window_minutes=…)` | Ren funktion: hvor mange GENNEMFOERTE filmutationer blev laest tilbage. | [src](../../../core/services/verification_gate_telemetry.py#L1145) |
+| function | `_final_state_rate` | `(events, *, window_minutes=…)` | Ren funktion: blev filens SLUTVERSION verificeret — ikke en mellemtilstand. | [src](../../../core/services/verification_gate_telemetry.py#L1276) |
+| function | `measure_readback_axis` | `(*, hours=…)` | Maal om aendrede filer blev laest tilbage paa samme sti inden for vinduet. | [src](../../../core/services/verification_gate_telemetry.py#L1350) |
+| function | `measure_derivable_verify` | `(*, hours=…, horizon_minutes=…)` | Hvor mange fil-mutationer ville faa et strict verify hvis det blev | [src](../../../core/services/verification_gate_telemetry.py#L1423) |
+
+## `core/services/verified_delivery.py`
+_``verified_delivery``-markøren (fase 5-forudsætning)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_res` | `(outcome, reason, **extra)` | — | [src](../../../core/services/verified_delivery.py#L37) |
+| function | `_completeness` | `(task, final_text, status)` | — | [src](../../../core/services/verified_delivery.py#L41) |
+| function | `_calls` | `(conn, run_id)` | — | [src](../../../core/services/verified_delivery.py#L58) |
+| function | `_mechanical_evidence` | `(calls)` | — | [src](../../../core/services/verified_delivery.py#L67) |
+| function | `_limits_integrity` | `(conn, run_id)` | — | [src](../../../core/services/verified_delivery.py#L81) |
+| function | `_honest_termination` | `(conn, run_id)` | — | [src](../../../core/services/verified_delivery.py#L101) |
+| function | `evaluate` | `(conn, run_id, *, task, final_text, status)` | (verified_delivery, verification_basis) for ét afsluttet run. Kaster ikke på ledger-fejl. | [src](../../../core/services/verified_delivery.py#L113) |
+| function | `stamp_verified_delivery` | `(run_id, *, task, final_text, status)` | Beregn og skriv markøren på det afsluttede run. Self-safe: kaster aldrig. | [src](../../../core/services/verified_delivery.py#L129) |
+
+## `core/services/versioneret_json_svar.py`
+_Et færdigt HTTP-svar pr. version — serialiseret og komprimeret ÉN gang._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_vil_have_gzip` | `(accept_encoding)` | — | [src](../../../core/services/versioneret_json_svar.py#L35) |
+| function | `versioneret_json_svar` | `(*, noegle, version, etag, accept_encoding, indhold)` | Byg (eller genbrug) svaret for `version`. `indhold` kaldes kun ved ny version. | [src](../../../core/services/versioneret_json_svar.py#L44) |
+
 ## `core/services/veto_gate.py`
 _Adaptive veto gate — pre-execution hook that pauses tool calls when pushback is firm._
 
@@ -550,41 +611,4 @@ _Small text helpers shared by visible-run outcome persistence._
 | function | `preview_text` | `(text, limit=…)` | — | [src](../../../core/services/visible_outcome_text.py#L5) |
 | function | `mark_mid_word_truncation` | `(text)` | Mark a likely sentence cut off in the middle of its final word. | [src](../../../core/services/visible_outcome_text.py#L12) |
 | function | `origin_of_session` | `(session_id)` | «auto-dream-20260902» → «dream»; empty for ordinary chats. | [src](../../../core/services/visible_outcome_text.py#L27) |
-
-## `core/services/visible_post_tool_synthesis.py`
-_Stream the existing tool-free final synthesis without buffering its deltas._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `SynthesisDelta` | `` | — | [src](../../../core/services/visible_post_tool_synthesis.py#L17) |
-| class | `SynthesisDone` | `` | — | [src](../../../core/services/visible_post_tool_synthesis.py#L22) |
-| function | `stream_final_synthesis` | `(*, provider, model, base_messages, exchanges, min_chars=…)` | Yield clean text deltas, then the exact text the caller should persist. | [src](../../../core/services/visible_post_tool_synthesis.py#L26) |
-
-## `core/services/visible_preview_crypto.py`
-_Encrypt durable previews for visible member runs._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `member_for_run` | `(run)` | — | [src](../../../core/services/visible_preview_crypto.py#L11) |
-| function | `protect_preview` | `(text, member)` | — | [src](../../../core/services/visible_preview_crypto.py#L23) |
-| function | `laesbaar_preview` | `(text_preview, session_id=…, user_id=…)` | Preview som en dommer/prompt/LLM trygt kan laese. ALDRIG chiffertekst. | [src](../../../core/services/visible_preview_crypto.py#L34) |
-| function | `reveal_preview` | `(text, user_id)` | Som `laesbaar_preview` med kun `user_id` — aldrig chiffertekst ud. | [src](../../../core/services/visible_preview_crypto.py#L70) |
-| function | `er_laesbar` | `(text_preview)` | Er dette preview et SVAR en dommer/prompt maa citere? | [src](../../../core/services/visible_preview_crypto.py#L75) |
-| function | `preview_til_skrivning` | `(kilde, snit)` | Skrive-stiens vagt: er KILDEN chiffertekst, skrives pladsholderen. | [src](../../../core/services/visible_preview_crypto.py#L91) |
-
-## `core/services/visible_prompt_manifest.py`
-_Dedupliceret sektions-lager + per-runde manifest for synlige ture._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_sha` | `(text)` | — | [src](../../../core/services/visible_prompt_manifest.py#L47) |
-| function | `_redact` | `(text)` | Hemmeligheder må ikke ende i en bredt læst tabel. | [src](../../../core/services/visible_prompt_manifest.py#L51) |
-| function | `ensure_manifest_tables` | `(conn)` | — | [src](../../../core/services/visible_prompt_manifest.py#L61) |
-| function | `_conn` | `()` | Ensure-én-gang-per-proces-og-DB. ``None`` hvis DB ikke kan åbnes. | [src](../../../core/services/visible_prompt_manifest.py#L107) |
-| function | `_now_iso` | `()` | — | [src](../../../core/services/visible_prompt_manifest.py#L125) |
-| function | `gem_sektioner` | `(sections)` | Gem sektionerne dedupliceret. Returnerer manifestet: sha, label, chars i rækkefølge. | [src](../../../core/services/visible_prompt_manifest.py#L130) |
-| function | `gem_tur` | `(*, run_id, session_id, provider, model, manifest, total_chars)` | Én sektionsversion pr. tur: rækkefølgen + hashes + turens samlede størrelse. | [src](../../../core/services/visible_prompt_manifest.py#L173) |
-| function | `gem_runde` | `(*, run_id, round_num, provider, model, prompt_chars, section_count)` | Manifest pr. runde — det er den eneste ændring der sker mellem runder. | [src](../../../core/services/visible_prompt_manifest.py#L205) |
-| function | `rekonstruer` | `(run_id)` | Den faktisk sammensatte tekst for en tur, genskabt fra lageret. | [src](../../../core/services/visible_prompt_manifest.py#L237) |
-| function | `status` | `(*, run_id=…, limit=…)` | Hvad lageret indeholder — til Mission Control, ikke en skjult mekanisme. | [src](../../../core/services/visible_prompt_manifest.py#L272) |
 

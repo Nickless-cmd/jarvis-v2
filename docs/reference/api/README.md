@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 24042 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 24062 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -45,37 +45,37 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 24042 functions/
 - [`core.services.08`](core.services.08.md) — `central_runtime_proxy` … `chat_response_policy`
 - [`core.services.09`](core.services.09.md) — `chat_session_context` … `claim_scanner`
 - [`core.services.10`](core.services.10.md) — `clarification_classifier` … `content_blocks`
-- [`core.services.11`](core.services.11.md) — `context_proveniens` … `creative_projects`
-- [`core.services.12`](core.services.12.md) — `crisis_marker_detector` … `decisions_journal`
-- [`core.services.13`](core.services.13.md) — `deep_analyzer` … `dispatch_envelope`
-- [`core.services.14`](core.services.14.md) — `dispatch_guards` … `emergent_goals`
-- [`core.services.15`](core.services.15.md) — `emergent_signal_tracking` … `explore_claim_check`
-- [`core.services.16`](core.services.16.md) — `external_agent_pool` … `flade_repair`
-- [`core.services.17`](core.services.17.md) — `flade_revision` … `gate_truth`
-- [`core.services.18`](core.services.18.md) — `gate_verdict_ledger` … `heartbeat_phases`
-- [`core.services.19`](core.services.19.md) — `heartbeat_provider_fallback` … `inbox_prestart_recovery`
-- [`core.services.20`](core.services.20.md) — `inbox_prompt_assembly` … `irony_daemon`
-- [`core.services.21`](core.services.21.md) — `jarvis_brain` … `local_intent_gate`
-- [`core.services.22`](core.services.22.md) — `local_small_model` … `memory_state_surface`
-- [`core.services.23`](core.services.23.md) — `memory_tattoos` … `nexus_closed_task_policy`
-- [`core.services.24`](core.services.24.md) — `nexus_collaboration` … `nexus_principal_exec_worker`
-- [`core.services.25`](core.services.25.md) — `nexus_response_gate` … `outbound_nudges`
-- [`core.services.26`](core.services.26.md) — `outcome_learning` … `principal_mandate`
-- [`core.services.27`](core.services.27.md) — `priors_feedback` … `prompt_contract`
-- [`core.services.28`](core.services.28.md) — `prompt_curated_index` … `provider_registry_admin`
-- [`core.services.29`](core.services.29.md) — `provider_retry_policy` … `recursion_guard`
-- [`core.services.30`](core.services.30.md) — `reference_contract` … `role_model_resolver`
-- [`core.services.31`](core.services.31.md) — `role_registry` … `routine_visible_fence`
-- [`core.services.32`](core.services.32.md) — `rule_definitions` … `scheduled_inbox`
-- [`core.services.33`](core.services.33.md) — `scheduled_job_windows` … `self_surprise_expectation`
-- [`core.services.34`](core.services.34.md) — `self_system_code_awareness` … `shadow_scan_daemon`
-- [`core.services.35`](core.services.35.md) — `share_guard_store` … `source_confidence_gate`
-- [`core.services.36`](core.services.36.md) — `spaced_repetition` … `temporal_self_continuity`
-- [`core.services.37`](core.services.37.md) — `terminal_sanitize` … `tool_router`
-- [`core.services.38`](core.services.38.md) — `tool_router_runtime` … `versioneret_json_svar`
-- [`core.services.39`](core.services.39.md) — `veto_gate` … `visible_prompt_manifest`
-- [`core.services.40`](core.services.40.md) — `visible_ptc_progress` … `visible_text_scrub`
-- [`core.services.41`](core.services.41.md) — `visible_thinking_trace` … `world_model_signal_tracking`
+- [`core.services.11`](core.services.11.md) — `context_proveniens` … `creative_impulse_daemon`
+- [`core.services.12`](core.services.12.md) — `creative_instinct_daemon` … `decision_signal_telemetry`
+- [`core.services.13`](core.services.13.md) — `decision_signals` … `discord_scoped_output`
+- [`core.services.14`](core.services.14.md) — `discord_sessions` … `emergence`
+- [`core.services.15`](core.services.15.md) — `emergence_initiative_bridge` … `experiential_memory`
+- [`core.services.16`](core.services.16.md) — `experiential_runtime_context` … `flade_release_trace`
+- [`core.services.17`](core.services.17.md) — `flade_render_ack_state` … `gate_review`
+- [`core.services.18`](core.services.18.md) — `gate_shadow` … `heartbeat_delivery`
+- [`core.services.19`](core.services.19.md) — `heartbeat_loop_runtime` … `inbox_legacy_repair`
+- [`core.services.20`](core.services.20.md) — `inbox_operational_rules` … `internal_opposition_signal_tracking`
+- [`core.services.21`](core.services.21.md) — `interruption_notice` … `living_heartbeat_cycle`
+- [`core.services.22`](core.services.22.md) — `llm_json` … `memory_recall_telemetry`
+- [`core.services.23`](core.services.23.md) — `memory_resurfacing` … `nexus_attention`
+- [`core.services.24`](core.services.24.md) — `nexus_brain_readonly` … `nexus_ops_workspace`
+- [`core.services.25`](core.services.25.md) — `nexus_peer_messaging` … `operator_allowlist`
+- [`core.services.26`](core.services.26.md) — `operator_channel` … `premature_stop_guard`
+- [`core.services.27`](core.services.27.md) — `prepared_request` … `prompt_capture_guard`
+- [`core.services.28`](core.services.28.md) — `prompt_capture_store` … `provider_error_guard`
+- [`core.services.29`](core.services.29.md) — `provider_health_check` … `recurrence_loop_daemon`
+- [`core.services.30`](core.services.30.md) — `recurring_inbox_adapter` … `retry_admissibility`
+- [`core.services.31`](core.services.31.md) — `retry_runtime` … `routine_transcript_write`
+- [`core.services.32`](core.services.32.md) — `routine_types` … `runtime_surface_cache`
+- [`core.services.33`](core.services.33.md) — `runtime_tasks` … `self_review_signal_tracking`
+- [`core.services.34`](core.services.34.md) — `self_review_unified` … `shadow_counters`
+- [`core.services.35`](core.services.35.md) — `shadow_experiment_registry` … `social_labilizer`
+- [`core.services.36`](core.services.36.md) — `somatic_daemon` … `temporal_narrative`
+- [`core.services.37`](core.services.37.md) — `temporal_recurrence_signal_tracking` … `tool_result_binding_store`
+- [`core.services.38`](core.services.38.md) — `tool_result_store` … `verification_gate_denominators`
+- [`core.services.39`](core.services.39.md) — `verification_gate_telemetry` … `visible_outcome_text`
+- [`core.services.40`](core.services.40.md) — `visible_post_tool_synthesis` … `visible_svar_dublet_taeller`
+- [`core.services.41`](core.services.41.md) — `visible_synthesis_stream` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tail_procedural`

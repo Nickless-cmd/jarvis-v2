@@ -2,6 +2,68 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/routine_types.py`
+_Value objects shared by the Routine domain._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `RoutineStatus` | `` | — | [src](../../../core/services/routine_types.py#L13) |
+| class | `RunStatus` | `` | — | [src](../../../core/services/routine_types.py#L22) |
+| class | `AccessScope` | `` | — | [src](../../../core/services/routine_types.py#L32) |
+| class | `RoutineExecutionMode` | `` | Persisted execution classification; user session homes are booked exactly. | [src](../../../core/services/routine_types.py#L37) |
+| class | `RoutineImportance` | `` | Hvor vigtigt et rutine-resultat er — styrer om indbakken fremhæver det. | [src](../../../core/services/routine_types.py#L54) |
+| class | `RoutinePrincipal` | `` | — | [src](../../../core/services/routine_types.py#L69) |
+| method | `RoutinePrincipal.user_id` | `(self)` | — | [src](../../../core/services/routine_types.py#L75) |
+| class | `RoutineExecutionContext` | `` | — | [src](../../../core/services/routine_types.py#L80) |
+| class | `RoutineClassification` | `` | Den udledte klassifikation — gemt i ``delivery_policy['classification']``. | [src](../../../core/services/routine_types.py#L101) |
+| method | `RoutineClassification.as_dict` | `(self)` | — | [src](../../../core/services/routine_types.py#L117) |
+| class | `RoutineCreate` | `` | — | [src](../../../core/services/routine_types.py#L129) |
+| class | `RoutinePatch` | `` | — | [src](../../../core/services/routine_types.py#L158) |
+| method | `RoutinePatch.changes` | `(self)` | — | [src](../../../core/services/routine_types.py#L174) |
+
+## `core/services/routine_update_poll.py`
+_Read only fenced routine assistant results for a verified session owner._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_legacy_key` | `(principal, workspace, stamp)` | — | [src](../../../core/services/routine_update_poll.py#L13) |
+| function | `capture_scope_generation` | `(session_id, principal, account_generation)` | Capture the session incarnation before reading any result. | [src](../../../core/services/routine_update_poll.py#L67) |
+| function | `confirm_scope` | `(session_id, principal, role, workspace, stamp, legacy_alias, *, account_generation, session_generation)` | Recheck account, routine and session after preparing the response. | [src](../../../core/services/routine_update_poll.py#L79) |
+| function | `_read_encrypted_content` | `(encoded, key_id)` | — | [src](../../../core/services/routine_update_poll.py#L98) |
+| function | `read_updates` | `(session_id, principal)` | — | [src](../../../core/services/routine_update_poll.py#L115) |
+
+## `core/services/routine_visible_fence.py`
+_Runtime lease, authority, tool-policy, and effect fence for visible routine runs._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `RoutineFenceDenied` | `` | Active visible routine lost or lacks valid authority, lease, or tool mandate. | [src](../../../core/services/routine_visible_fence.py#L31) |
+| class | `RoutineVisibleFence` | `` | — | [src](../../../core/services/routine_visible_fence.py#L36) |
+| function | `current_fence` | `()` | — | [src](../../../core/services/routine_visible_fence.py#L68) |
+| function | `system_runner_scope` | `()` | Mark verified system_owner RoutineRunner context (already fenced by dispatch_tool). | [src](../../../core/services/routine_visible_fence.py#L73) |
+| class | `ApprovalIdentityDenied` | `` | Approval cannot prove exact run/call identity (raised on scope entry only). | [src](../../../core/services/routine_visible_fence.py#L82) |
+| function | `_routine_membership` | `(visible_run_id)` | True/False only when proven; raises when the lookup cannot prove (fail closed). | [src](../../../core/services/routine_visible_fence.py#L86) |
+| function | `note_definitely_no_effect` | `(*, tool=…)` | Runtime-owned evidence (never result/model fields) that a started handler had no effect. | [src](../../../core/services/routine_visible_fence.py#L94) |
+| function | `_park_failed_prestart` | `(visible_run_id, reason)` | — | [src](../../../core/services/routine_visible_fence.py#L101) |
+| function | `resolve_start_fence` | `(*, visible_run_id, session_id, owner_user_id, task_id, origin)` | (fence, must_reject). Fence membership derives from the durable admitted binding. | [src](../../../core/services/routine_visible_fence.py#L130) |
+| function | `approval_retry_scope` | `(pending, *, approval_id)` | Bind exact persisted run & call identity for owner approval retries (no session guessing). | [src](../../../core/services/routine_visible_fence.py#L161) |
+| function | `_allowed_tools_from_policy` | `(perm)` | Missing 'tools' keeps the existing origin-allowlist semantics (None). | [src](../../../core/services/routine_visible_fence.py#L194) |
+| function | `routine_tools_payload_for_fence` | `(fence)` | Rutinens eget værktøjsskema til session-vækningen. | [src](../../../core/services/routine_visible_fence.py#L210) |
+| function | `build_visible_routine_fence` | `(*, routine_run_id, visible_run_id, session_id, owner_user_id)` | Reconstruct and verify a routine fence solely from canonical persisted records. | [src](../../../core/services/routine_visible_fence.py#L251) |
+| function | `_validate_live_authority` | `(fence)` | — | [src](../../../core/services/routine_visible_fence.py#L348) |
+| function | `verify_live_fence` | `(fence)` | Fresh read-only verification of lease, inbox claim, role, mandate, and scope. | [src](../../../core/services/routine_visible_fence.py#L367) |
+| function | `resolve_active_or_persisted_fence` | `(*, session_id=…)` | Resolve routine fence strictly by trusted run_id/origin/trace; never guess from session. | [src](../../../core/services/routine_visible_fence.py#L405) |
+| function | `activate_visible_routine_fence` | `(fence)` | Bind ContextVar fence, run_identity_scope, and existing _LeaseKeeper for the full turn. | [src](../../../core/services/routine_visible_fence.py#L465) |
+| function | `assert_model_round_allowed` | `(*, session_id=…)` | Pre-model guard called from stream_visible_model across all providers. | [src](../../../core/services/routine_visible_fence.py#L482) |
+| function | `_sensory_booking_matches` | `(fence)` | Only the owner's configured routine revision may add senses to Chat. | [src](../../../core/services/routine_visible_fence.py#L501) |
+| function | `chat_routine_read_or_archive_allowed` | `(name, arguments)` | Require a verified live routine, never a session id or a model claim alone. | [src](../../../core/services/routine_visible_fence.py#L517) |
+| function | `tool_allowed_for_fence` | `(fence, name, arguments=…, *, disabled=…, senses_enabled=…)` | — | [src](../../../core/services/routine_visible_fence.py#L528) |
+| function | `filter_tool_definitions` | `(definitions)` | Intersect model tool payload with active routine permission_policy['tools']. | [src](../../../core/services/routine_visible_fence.py#L565) |
+| function | `_resolve_server_call_id` | `(fence, name, *, internal)` | Derive effect ledger call_id solely from server-bound current_execution_scope. | [src](../../../core/services/routine_visible_fence.py#L585) |
+| function | `precheck_tool` | `(name, arguments)` | Pre-dispatch fence check for tool_execution_gateway (direct, nested, approval retry). | [src](../../../core/services/routine_visible_fence.py#L605) |
+| function | `on_handler_dispatched` | `(name)` | Handler-boundary hook invoked by tool_execution_gateway.mark_dispatched. | [src](../../../core/services/routine_visible_fence.py#L635) |
+| function | `fenced_execute_tool` | `(fence, name, arguments, execute, *, internal=…)` | Wrap inner tool execution to record/settle routine_tool_effects truthfully. | [src](../../../core/services/routine_visible_fence.py#L667) |
+
 ## `core/services/rule_definitions.py`
 _Rule definitions — production rules feeding the rule_engine._
 
@@ -757,48 +819,4 @@ _Runtime self-model — small producer/subsystem surfaces + role helpers._
 | function | `peek_cached_runtime_surface` | `(key)` | — | [src](../../../core/services/runtime_surface_cache.py#L44) |
 | function | `get_timed_runtime_surface` | `(key, ttl_seconds, builder)` | — | [src](../../../core/services/runtime_surface_cache.py#L51) |
 | function | `invalidate_timed_runtime_surface` | `(*keys_or_prefixes)` | Drop matchende entries fra den KRYDS-TUR TIMED-cache (2026-06-30). | [src](../../../core/services/runtime_surface_cache.py#L86) |
-
-## `core/services/runtime_tasks.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `create_task` | `(*, kind, goal, origin, scope=…, priority=…, flow_id=…, session_id=…, origin_ref=…, owner=…, work_fingerprint=…)` | — | [src](../../../core/services/runtime_tasks.py#L20) |
-| function | `list_tasks` | `(*, status=…, kind=…, limit=…)` | — | [src](../../../core/services/runtime_tasks.py#L64) |
-| function | `get_task` | `(task_id)` | — | [src](../../../core/services/runtime_tasks.py#L83) |
-| function | `update_task` | `(task_id, *, status=…, flow_id=…, session_id=…, origin_ref=…, owner=…, retry_at=…, blocked_reason=…, result_summary=…, artifact_ref=…)` | — | [src](../../../core/services/runtime_tasks.py#L87) |
-| function | `claim_task` | `(task_id, *, owner)` | Atomisk claim (queued -> running med lease). None hvis en anden vandt. | [src](../../../core/services/runtime_tasks.py#L126) |
-| function | `reap_expired_leases` | `()` | Requeue tasks hvis `running`-lease er udløbet. Kaldes ved worker-tick. | [src](../../../core/services/runtime_tasks.py#L138) |
-| function | `_foer_flowet_med` | `(opgave, status)` | Lad flowet spejle sin opgaves status. Selv-sikker. | [src](../../../core/services/runtime_tasks.py#L154) |
-| function | `_task_sort_key` | `(task)` | — | [src](../../../core/services/runtime_tasks.py#L199) |
-| function | `_priority_with_runtime_bias` | `(requested_priority, *, kind, goal, scope, origin)` | — | [src](../../../core/services/runtime_tasks.py#L209) |
-
-## `core/services/rupture_repair.py`
-_Rupture & Repair — relationel tension-tracking._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_now_iso` | `()` | — | [src](../../../core/services/rupture_repair.py#L86) |
-| function | `_parse_iso` | `(value)` | — | [src](../../../core/services/rupture_repair.py#L90) |
-| function | `_ensure_tables` | `()` | — | [src](../../../core/services/rupture_repair.py#L103) |
-| function | `_rupture_key` | `(*, source_kind, topic)` | — | [src](../../../core/services/rupture_repair.py#L154) |
-| function | `_normalize_topic` | `(payload, *, event_kind)` | — | [src](../../../core/services/rupture_repair.py#L159) |
-| function | `_classify_rupture` | `(event_kind, payload)` | Returns (is_rupture, source_kind, tension_level ∈ [0,1]). | [src](../../../core/services/rupture_repair.py#L170) |
-| function | `_is_repair_attempt` | `(event_kind, payload)` | — | [src](../../../core/services/rupture_repair.py#L202) |
-| function | `_is_repair_complete` | `(event_kind, payload)` | — | [src](../../../core/services/rupture_repair.py#L212) |
-| function | `_row_to_rupture` | `(row)` | — | [src](../../../core/services/rupture_repair.py#L232) |
-| function | `_row_to_repair` | `(row)` | — | [src](../../../core/services/rupture_repair.py#L243) |
-| function | `_upsert_rupture` | `(conn, *, rupture_key, topic, source_kind, reason, evidence, tension_level, linked_run_id, linked_session_id, linked_incident_id, status, last_seen_at)` | Insert or update a rupture by rupture_key. Returns (row_dict, mutation). | [src](../../../core/services/rupture_repair.py#L254) |
-| function | `_create_repair` | `(conn, *, rupture_id, repair_kind, repair_note, change_summary, evidence, status, linked_run_id, linked_session_id)` | — | [src](../../../core/services/rupture_repair.py#L338) |
-| function | `evaluate_ruptures` | `(*, lookback_hours=…, event_limit=…)` | Scan recent events and detect/update ruptures and repairs. | [src](../../../core/services/rupture_repair.py#L372) |
-| function | `list_ruptures` | `(*, status=…, limit=…)` | — | [src](../../../core/services/rupture_repair.py#L517) |
-| function | `list_repairs` | `(*, rupture_id=…, status=…, limit=…)` | — | [src](../../../core/services/rupture_repair.py#L540) |
-| function | `summarize_ruptures` | `()` | — | [src](../../../core/services/rupture_repair.py#L570) |
-| function | `build_rupture_repair_surface` | `()` | MC surface for Rupture & Repair. | [src](../../../core/services/rupture_repair.py#L607) |
-
-## `core/services/scheduled_inbox.py`
-_En fyret `schedule_task` skal efterlade en varig række i indbakken._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `registrer_fyret_opgave` | `(*, bruger_id, task_id, focus)` | Skriv en durabel indbakke-post for en netop fyret planlagt opgave. | [src](../../../core/services/scheduled_inbox.py#L39) |
 

@@ -14,7 +14,7 @@ import json
 import logging
 import sqlite3
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
@@ -140,6 +140,13 @@ class ContinuityStore:
             yield conn
         finally:
             conn.close()
+
+    def transaction(self) -> AbstractContextManager[sqlite3.Connection]:
+        """En skrive-transaktion (BEGIN IMMEDIATE) til moduler der har egne tabeller i samme fil."""
+        return self._tx()
+
+    def reader(self) -> AbstractContextManager[sqlite3.Connection]:
+        return self._read()
 
     def now_iso(self) -> str:
         return utc_iso(self._clock())

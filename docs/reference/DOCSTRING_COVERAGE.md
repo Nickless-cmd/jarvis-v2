@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13285/24042 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13293/24062 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13285/24042 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9104 | 16564 | 54% |
+| `core.services` | 9112 | 16584 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 13285/24042 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3325)
+## Undocumented public functions (3332)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L241)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -1274,21 +1274,28 @@ Generated from source. 13285/24042 functions/methods documented (55%). The list 
 - `core/services/continuity_ingest.py` :: `SourceRegistry.get` (L53)
 - `core/services/continuity_ingest.py` :: `SourceRegistry.register` (L50)
 - `core/services/continuity_ingest.py` :: `default_registry` (L67)
+- `core/services/continuity_local.py` :: `LocalVoice.answer` (L52)
+- `core/services/continuity_notices.py` :: `Notices.set_enabled` (L72)
 - `core/services/continuity_projector.py` :: `Projector.now_iso` (L409)
 - `core/services/continuity_projector.py` :: `build_optional_groups` (L288)
 - `core/services/continuity_projector.py` :: `compute_values` (L345)
 - `core/services/continuity_records.py` :: `Observation.obs_id` (L97)
 - `core/services/continuity_records.py` :: `make_owner_scope` (L46)
 - `core/services/continuity_records.py` :: `utc_iso` (L42)
-- `core/services/continuity_store.py` :: `ContinuityStore.add_observation` (L148)
-- `core/services/continuity_store.py` :: `ContinuityStore.bump_privacy_generation` (L424)
-- `core/services/continuity_store.py` :: `ContinuityStore.current_revision` (L290)
-- `core/services/continuity_store.py` :: `ContinuityStore.export_snapshot` (L347)
-- `core/services/continuity_store.py` :: `ContinuityStore.max_ingest_id` (L187)
-- `core/services/continuity_store.py` :: `ContinuityStore.now_iso` (L144)
-- `core/services/continuity_store.py` :: `ContinuityStore.observations` (L177)
-- `core/services/continuity_store.py` :: `ContinuityStore.renew_lease` (L222)
+- `core/services/continuity_store.py` :: `ContinuityStore.add_observation` (L155)
+- `core/services/continuity_store.py` :: `ContinuityStore.bump_privacy_generation` (L431)
+- `core/services/continuity_store.py` :: `ContinuityStore.current_revision` (L297)
+- `core/services/continuity_store.py` :: `ContinuityStore.export_snapshot` (L354)
+- `core/services/continuity_store.py` :: `ContinuityStore.max_ingest_id` (L194)
+- `core/services/continuity_store.py` :: `ContinuityStore.now_iso` (L151)
+- `core/services/continuity_store.py` :: `ContinuityStore.observations` (L184)
+- `core/services/continuity_store.py` :: `ContinuityStore.reader` (L148)
+- `core/services/continuity_store.py` :: `ContinuityStore.renew_lease` (L229)
 - `core/services/continuity_views.py` :: `scope_visible` (L24)
+- `core/services/continuity_vocabulary.py` :: `Vocabulary.approve_alias` (L165)
+- `core/services/continuity_vocabulary.py` :: `Vocabulary.history` (L222)
+- `core/services/continuity_vocabulary.py` :: `Vocabulary.propose_alias` (L121)
+- `core/services/continuity_vocabulary.py` :: `Vocabulary.reject_alias` (L190)
 - `core/services/continuity_voice.py` :: `LocalAnswer.evidence_ids` (L61)
 - `core/services/continuity_voice.py` :: `LocalAnswer.text` (L57)
 - `core/services/continuity_voice.py` :: `fmt_duration` (L91)

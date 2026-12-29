@@ -210,6 +210,14 @@ def uncertainty_clauses(view: dict[str, Any], *, label: Label) -> list[Clause]:
     return clauses
 
 
+# ── ingen aktuel tilstand ───────────────────────────────────────────────────
+
+def pending_clause(view: dict[str, Any]) -> Clause:
+    """Ingen publiceret eller en forældet tilstand: svar IKKE ud fra den gamle."""
+    return Clause("pending", "Jeg har ikke en aktuel tilstand at svare ud fra lige nu.", (),
+                  {"status": view.get("status")})
+
+
 # ── ukendt spørgsmål ────────────────────────────────────────────────────────
 
 def unknown_clause(*, available_actions: tuple[str, ...]) -> Clause:

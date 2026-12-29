@@ -98,7 +98,7 @@ async def cowork_opmaerksomhed_set(session_id: str) -> dict:
 @router.get("/side-tasks")
 async def cowork_side_tasks(scope: str = "open") -> dict:
     """Jarvis' flaggede sideopgaver. `scope=open` (standard) er de åbne;
-    `scope=all` er ALLE, også de lukkede.
+    `scope=all` viser alle åbne samt de 50 nyeste på tværs af status.
 
     `all` kom 3/10-2026. Bjørn: «desk har ikk noget panel der viser opgaver
     der er flagged selv om jeg har trykket dem væk». Ruten svarede kun med de
@@ -116,7 +116,7 @@ async def cowork_side_tasks(scope: str = "open") -> dict:
         raise HTTPException(status_code=403, detail="Kun ejeren kan se sideopgaverne")
     from core.services.side_tasks import list_alle, list_open_synlige
     if str(scope or "").strip().lower() == "all":
-        items = await asyncio.to_thread(list_alle)
+        items = await asyncio.to_thread(list_alle, med_alle_aabne=True)
         return {"side_tasks": items, "count": len(items), "scope": "all"}
     items = await asyncio.to_thread(list_open_synlige)
     items.sort(key=lambda r: str(r.get("created_at", "")), reverse=True)

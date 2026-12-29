@@ -1126,8 +1126,11 @@ def verify_side_task(side_task_id: str) -> dict[str, Any]:
             "antal_i_lageret": len(poster), "record": dict(record)}
 
 
-def list_alle(*, maks: int = 50) -> list[dict[str, Any]]:
-    """ALLE opgaver, nyeste først — også de lukkede.
+def list_alle(*, maks: int = 50, med_alle_aabne: bool = False) -> list[dict[str, Any]]:
+    """Nyeste opgaver på tværs af status, inklusive lukkede.
+
+    Når med_alle_aabne er sat, får panelet også åbne poster uden for vinduet.
+    Brug samme læsning, så et statusskift ikke kan give to versioner.
 
     Bjørn 3/10-2026: «desk har ikk noget panel der viser opgaver der er
     flagged selv om jeg har trykket dem væk». `/cowork/side-tasks` svarer kun
@@ -1141,7 +1144,10 @@ def list_alle(*, maks: int = 50) -> list[dict[str, Any]]:
     """
     poster = sorted(_load_all(), key=lambda r: str(r.get("created_at", "")),
                     reverse=True)
-    return poster[:max(1, int(maks))]
+    graense = max(1, int(maks))
+    if med_alle_aabne:
+        return [r for i, r in enumerate(poster) if i < graense or r.get("status") in _AABNE]
+    return poster[:graense]
 
 
 _REDIGERBARE_FELTER: Final[frozenset[str]] = frozenset(

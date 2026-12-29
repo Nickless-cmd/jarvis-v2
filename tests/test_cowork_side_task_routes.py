@@ -278,3 +278,28 @@ def test_kun_owner_kan_redigere(monkeypatch, lager):
         asyncio.run(cw.cowork_side_task_rediger(a, {"title": "B"}))
     assert ei.value.status_code == 403
     assert side_tasks.get(a)["title"] == "A"
+
+
+def test_alle_medtag_ogsaa_aeldre_aabne_uden_at_udvide_historikken(monkeypatch, lager):
+    monkeypatch.setattr(cw, "_role_owner", lambda: (True, None))
+    for i in range(60):
+        lager.append({"side_task_id": str(i), "created_at": f"{i:02}", "status": "completed"})
+    lager[0].update(status="paused", skjult_i_chat=True)
+    lager[1].update(status="pending")
+    lager[10].update(status="running")
+    lager[11].update(status="queued")
+    lager[9].update(status="dismissed")
+    result = asyncio.run(cw.cowork_side_tasks(scope="all"))
+    assert result["count"] == 52
+    expected = [str(i) for i in range(59, 9, -1)] + ["1", "0"]
+    assert [r["side_task_id"] for r in result["side_tasks"]] == expected
+    assert len(side_tasks.list_alle()) == 50
+    assert {r["side_task_id"] for r in asyncio.run(cw.cowork_side_tasks())["side_tasks"]} == {"1", "10", "11"}
+
+
+def test_alle_afviser_andre_foer_laesning(monkeypatch, lager):
+    monkeypatch.setattr(cw, "_role_owner", lambda: (False, None))
+    monkeypatch.setattr(side_tasks, "load_json", lambda *_: pytest.fail("læste ejerens opgaver"))
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(cw.cowork_side_tasks(scope="all"))
+    assert exc.value.status_code == 403

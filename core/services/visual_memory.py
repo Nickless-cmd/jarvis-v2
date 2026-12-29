@@ -364,6 +364,8 @@ def look_around_now(
         logger.warning("look_around: image capture failed: %s", exc)
         return {"status": "capture_failed", "error": str(exc)}
 
+    # Timestamp successful image acquisition, before vision-model latency.
+    now = datetime.now(UTC).isoformat()
     # Et dødt frame har intet at beskrive. Uden denne gate DIGTEDE modellen et
     # rum ud af en sort flade (målt 5/10-2026). Se `_billede_er_doedt`.
     kvalitet = _billede_er_doedt(image_b64)
@@ -395,7 +397,6 @@ def look_around_now(
         return {"status": "empty_description"}
 
     # Persist as a new visual memory record
-    now = datetime.now(UTC).isoformat()
     record = {
         "captured_at": now,
         "description": description,
@@ -432,6 +433,8 @@ def look_around_now(
         )
     except Exception:
         pass
+    from core.services.routine_visible_fence import note_visual_capture
+    note_visual_capture(now)
     return {
         "status": "captured",
         "captured_at": now,

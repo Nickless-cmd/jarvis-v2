@@ -394,6 +394,33 @@ def record_fenced_tool_effect_started(
             raise
 
 
+def read_fenced_camera_times(
+    *, run_id: str, owner: str, generation: int, visible_run_id: str,
+) -> list[tuple[str, str]]:
+    """Read only successful camera receipts belonging to this live routine lease."""
+    from core.services.routine_crypto import _read_existing_owner_key
+
+    with _facade.connect() as conn:
+        rows = conn.execute(
+            "SELECT e.event_id,e.payload_enc FROM routine_tool_effects t "
+            "JOIN routine_runs r ON r.run_id=t.run_id "
+            "JOIN routine_run_events e ON e.run_id=t.run_id AND e.event_id='receipt_'||t.effect_id "
+            "WHERE r.run_id=? AND r.owner_user_id=? AND r.visible_run_id=? AND r.status='running' "
+            "AND t.lease_generation=r.lease_generation AND t.lease_generation=? "
+            "AND t.status='succeeded' AND e.kind='effect_receipt'",
+            (run_id, owner, visible_run_id, generation),
+        ).fetchall()
+        if not rows:
+            return []
+        key = _read_existing_owner_key(owner, conn=conn)
+    times = []
+    for row in rows:
+        payload = _open_json_readonly(owner, row["payload_enc"], key=key)
+        if payload.get("tool") == "look_around":
+            times.append((row["event_id"], payload["captured_at"]))
+    return times
+
+
 def settle_fenced_tool_effect(
     *,
     run_id: str,
@@ -402,10 +429,18 @@ def settle_fenced_tool_effect(
     holder: str,
     visible_run_id: str,
     succeeded: bool,
+    capture: tuple[str, str] | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Atomically settle a dispatching tool effect on a dedicated writer connection."""
     now_str = (now or datetime.now(UTC)).isoformat()
+    # Seal before acquiring the writer. Never store the frame, prompt or description.
+    receipt = None
+    if capture and succeeded:
+        owner, captured_at = capture
+        receipt = _facade.seal(owner, _facade._json_bytes({
+            "tool": "look_around", "captured_at": captured_at,
+        }))
     with _writer_connection() as conn:
         _facade._ensure_tables(conn)
         conn.commit()
@@ -435,6 +470,16 @@ def settle_fenced_tool_effect(
                 "SELECT * FROM routine_tool_effects WHERE run_id=? AND call_id=?",
                 (run_id, call_id),
             ).fetchone()
+            if receipt is not None:
+                if run_row["owner_user_id"] != owner or not effect["started_at"] <= captured_at <= now_str:
+                    raise ValueError("invalid routine capture")
+                conn.execute(
+                    "INSERT INTO routine_run_events "
+                    "(event_id,run_id,seq,kind,payload_enc,terminal,created_at) "
+                    "SELECT ?,?,COALESCE(MAX(seq),0)+1,'effect_receipt',?,0,? "
+                    "FROM routine_run_events WHERE run_id=?",
+                    ("receipt_" + effect["effect_id"], run_id, receipt, now_str, run_id),
+                )
             conn.commit()
             return dict(effect)
         except Exception:
@@ -946,3 +991,118 @@ def settle_inbox_run(
         except Exception:
             result["auto_paused"] = False
     return result
+
+
+def parked_before_schedule(conn: sqlite3.Connection, old: sqlite3.Row, new: sqlite3.Row,
+                           *, authority: Any, now: str) -> bool:
+    """Check under the claim writer lock whether only the old occurrence stays fenced.
+
+    No acceptance or delivery is inferred. Keep the old lease, effect ledger and
+    receipt intact. A new, independently due scheduled turn can use the session
+    only after the previous visible execution demonstrably ended.
+    """
+    from core.runtime.db_inbox_admission import occurrence_key
+    from core.services import inbox_binding, routine_inbox_adapter as source
+
+    if (old["origin"] != "routine" or old["admission_state"] != "needs_reconcile"
+            or old["source_accepted_ack"] != 1 or old["source_terminal_ack"] != 0
+            or not authority or authority.source_kind != "routine" or new["origin"] != "routine"
+            or new["task_id"] != authority.occurrence_id or new["task_id"] == old["task_id"]
+            or new["admitted_run_id"] or old["permission_session"] != old["session_id"]):
+        return False
+    interrupted = old["admission_reason"] == "visible_interrupted"
+    if interrupted:
+        if old["source_callback_error"] != "terminal:interrupted":
+            return False
+    elif (old["admission_reason"] != "routine_effect_outcome_unknown"
+          or old["source_callback_error"] != "terminal:routine_effect_outcome_unknown"):
+        return False
+    owner, sid = old["bruger_id"], old["session_id"]
+    fields = source._claim_fields(dict(old))
+    if not fields or not sid or authority.scope.owner_id != owner or authority.scope.session_id != sid:
+        return False
+    try:
+        prior = inbox_binding.authority_from_dict(json.loads(old["binding_json"]))
+    except (ValueError, KeyError, TypeError):  # En ulæselig binding kan ikke bevise samme ejer og session. Bevar spærren.
+        return False
+    if (prior.source_kind != "routine" or prior.occurrence_id != old["task_id"]
+            or prior.scope.owner_id != owner or prior.scope.session_id != sid
+            or occurrence_key(owner, "routine", prior.source_id, prior.occurrence_id) != old["kilde_id"]
+            or occurrence_key(owner, "routine", authority.source_id, authority.occurrence_id) != new["kilde_id"]):
+        return False
+    receipt = f"{prior.occurrence_id}:inbox-accepted:{source._receipt_digest(*fields, 'accepted')}"
+    row = conn.execute(
+        "SELECT v.status, v.started_at, v.finished_at, r.lease_expires_at, r.diagnostic_code, n.idempotency_key, "
+        "e.created_at AS accepted_at, n.created_at AS queued_at, "
+        "EXISTS (SELECT 1 FROM routine_tool_effects WHERE run_id=r.run_id "
+        "        AND lease_generation=r.lease_generation AND status='outcome_unknown') AS has_unknown "
+        "FROM routine_runs r JOIN visible_runs v ON v.run_id=r.visible_run_id "
+        "AND v.user_id=r.owner_user_id AND v.session_id=r.session_id "
+        "JOIN routine_run_events e ON e.run_id=r.run_id AND e.kind='inbox_accepted' AND e.event_id=? AND e.terminal=0 "
+        "JOIN routine_runs n ON n.run_id=? AND n.routine_id=? AND n.owner_user_id=r.owner_user_id "
+        "AND n.status='queued' AND n.trigger_source='system' "
+        "AND n.started_at IS NULL AND n.finished_at IS NULL AND n.lease_generation=0 AND n.lease_expires_at IS NULL "
+        "AND n.lease_holder IS NULL AND n.visible_run_id='' AND n.session_id IN ('',r.session_id) "
+        "AND NOT EXISTS (SELECT 1 FROM routine_run_events x WHERE x.run_id=n.run_id "
+        "                AND (x.terminal=1 OR x.kind='inbox_accepted')) "
+        "AND NOT EXISTS (SELECT 1 FROM routine_tool_effects WHERE run_id=n.run_id) "
+        "WHERE r.run_id=? AND r.routine_id=? AND r.owner_user_id=? AND r.session_id=? "
+        "AND r.visible_run_id=? AND r.lease_holder=? AND r.status='running' "
+        "AND r.lease_generation>0 AND r.finished_at IS NULL AND r.started_at=e.created_at "
+        "AND NOT EXISTS (SELECT 1 FROM routine_run_events x WHERE x.run_id=r.run_id AND x.terminal=1) "
+        "AND NOT EXISTS (SELECT 1 FROM routine_tool_effects WHERE run_id=r.run_id AND status='dispatching')",
+        (receipt, authority.occurrence_id, authority.source_id, prior.occurrence_id, prior.source_id,
+         owner, sid, old["admitted_run_id"], source._lease_holder(*fields)),
+    ).fetchone()
+    if not row:
+        return False
+    if interrupted:
+        if row["status"] != "interrupted":
+            return False
+    elif (row["status"] not in ("completed", "failed", "cancelled") or not row["has_unknown"]
+          or row["diagnostic_code"] != "tool_outcome_unknown"):
+        return False
+    try:
+        current = datetime.fromisoformat(now)
+        kind, _, stamp = row["idempotency_key"].partition(":")
+        due = datetime.fromisoformat(stamp)
+        if stamp != due.isoformat() or kind not in {"schedule", "recurring"}:
+            return False
+        queued = datetime.fromisoformat(row["queued_at"])
+        ended = datetime.fromisoformat(row["finished_at"])
+        if not (datetime.fromisoformat(old["claim_expires_at"]) <= current
+                and datetime.fromisoformat(row["lease_expires_at"]) <= current
+                and datetime.fromisoformat(row["accepted_at"]) <= ended
+                and datetime.fromisoformat(row["started_at"]) <= ended < due <= queued <= current):
+            return False
+        return kind == "schedule" or _confirmed_recurring_fire(
+            conn, authority.source_id, owner, due, queued, current,
+        )
+    except (TypeError, ValueError):  # Ugyldig eller ufuldstændig tidslinje kan ikke bevise at turene er adskilt.
+        return False
+
+
+def _confirmed_recurring_fire(conn: sqlite3.Connection, routine_id: str, owner: str,
+                              due: datetime, queued: datetime, current: datetime) -> bool:
+    """A migrated key contains the due time but no task ID. Reject ambiguous links."""
+    from core.services.routine_trigger_adapters import cutover_allows
+
+    links = conn.execute(
+        "SELECT source_id FROM routine_legacy_links WHERE routine_id=? AND source_kind='recurring' LIMIT 2",
+        (routine_id,),
+    ).fetchall()
+    if len(links) != 1 or not cutover_allows("recurring", links[0]["source_id"]):
+        return False
+    try:
+        fire = conn.execute(
+            "SELECT last_fired_at,next_fire_at FROM recurring_tasks WHERE task_id=? "
+            "AND verified_owner_user_id=? AND user_id=? AND status='active' AND fire_count>0",
+            (links[0]["source_id"], owner, owner),
+        ).fetchone()
+    except sqlite3.OperationalError as exc:
+        # Legacy tables can be absent on a fresh instance. No evidence, no exception to the fence.
+        if str(exc).startswith(("no such table:", "no such column:")):
+            return False
+        raise
+    return bool(fire and due <= datetime.fromisoformat(fire["last_fired_at"]) <= queued <= current
+                < datetime.fromisoformat(fire["next_fire_at"]))

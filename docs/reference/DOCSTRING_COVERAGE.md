@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13294/24032 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13299/24037 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,8 +27,8 @@ Generated from source. 13294/24032 functions/methods documented (55%). The list 
 | `core.identity` | 90 | 179 | 50% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9091 | 16507 | 55% |
+| `core.runtime` | 1135 | 1977 | 57% |
+| `core.services` | 9093 | 16509 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 170 | 261 | 65% |
@@ -624,11 +624,11 @@ Generated from source. 13294/24032 functions/methods documented (55%). The list 
 - `core/runtime/db_heartbeat.py` :: `recent_heartbeat_runtime_ticks` (L790)
 - `core/runtime/db_heartbeat.py` :: `record_heartbeat_runtime_tick` (L639)
 - `core/runtime/db_heartbeat.py` :: `upsert_heartbeat_runtime_state` (L462)
-- `core/runtime/db_inbox_admission.py` :: `accept_claim` (L184)
+- `core/runtime/db_inbox_admission.py` :: `accept_claim` (L191)
 - `core/runtime/db_inbox_admission.py` :: `claim_item` (L134)
 - `core/runtime/db_inbox_admission.py` :: `occurrence_key` (L31)
 - `core/runtime/db_inbox_admission.py` :: `register_occurrence` (L37)
-- `core/runtime/db_inbox_admission.py` :: `settle_claim` (L273)
+- `core/runtime/db_inbox_admission.py` :: `settle_claim` (L280)
 - `core/runtime/db_inbox_alias.py` :: `ryd_til_test` (L127)
 - `core/runtime/db_inbox_decisions.py` :: `acknowledge_ci_result` (L331)
 - `core/runtime/db_instrument.py` :: `set_file_hash` (L68)
@@ -2352,7 +2352,7 @@ Generated from source. 13294/24032 functions/methods documented (55%). The list 
 - `core/services/routine_types.py` :: `RoutinePrincipal.user_id` (L75)
 - `core/services/routine_update_poll.py` :: `read_updates` (L115)
 - `core/services/routine_visible_fence.py` :: `current_fence` (L68)
-- `core/services/routine_visible_fence.py` :: `tool_allowed_for_fence` (L528)
+- `core/services/routine_visible_fence.py` :: `tool_allowed_for_fence` (L560)
 - `core/services/rule_engine.py` :: `RuleEngine.add_rule` (L84)
 - `core/services/rule_engine.py` :: `RuleEngine.clear_rules` (L92)
 - `core/services/rule_engine.py` :: `RuleEngine.get_rule` (L136)

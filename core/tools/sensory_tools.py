@@ -44,6 +44,15 @@ def _exec_record_sensory_memory(args: dict[str, Any]) -> dict[str, Any]:
     source = args.get("source")
     if source:
         metadata = {**metadata, "source": source}
+    if modality in {"visual", "mixed"}:
+        from core.services.routine_visible_fence import bind_routine_camera_time
+
+        metadata = bind_routine_camera_time(metadata)
+        if metadata is None:
+            return {
+                "status": "error",
+                "error": "Use the exact captured_at from one successful look_around in this routine run.",
+            }
     for provenance_field in ("question", "frame_hash"):
         value = args.get(provenance_field)
         if value is not None:

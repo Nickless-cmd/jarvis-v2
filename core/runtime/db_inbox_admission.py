@@ -162,7 +162,14 @@ def claim_item(post: dict, *, lease_seconds: float = 120) -> dict:
             "(admission_state='claimed' AND claim_expires_at>?))",
             (row['bruger_id'], row['session_id'], row['id'], db.STATUS_AABEN, now),
         ).fetchall()
-        if any(not _confirmed_interrupted_wake(conn, other) for other in competing):
+        for other in competing:
+            if _confirmed_interrupted_wake(conn, other):
+                continue
+            if other["origin"] == "routine" and row["origin"] == "routine":
+                from core.runtime.db_routine_inbox import parked_before_schedule
+
+                if parked_before_schedule(conn, other, row, authority=decision.authority, now=now):
+                    continue
             return {'status': 'denied', 'reason': 'session_claimed'}
         token = uuid4().hex
         until = (datetime.now(UTC) + timedelta(seconds=max(1, lease_seconds))).isoformat()

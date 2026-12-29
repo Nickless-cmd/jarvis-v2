@@ -290,14 +290,24 @@ def test_lease_receipt_mismatch_rejected(monkeypatch):
     assert st.run["status"] == "running"
 
 
-def test_legacy_user_background_parks_and_system_owner_preserved(monkeypatch):
+def test_only_authorized_background_dispatch_can_run_user_routine(monkeypatch):
     for mode in ("background", "adaptive"):
         st = _FakeStore(execution_mode=mode, include_booking=False)
         st.install(monkeypatch)
-        out = routine_dispatch.route_next(st.runner())
-        assert out.path == "pending" and not st.inbox_reg
+        runner = st.runner()
+        if mode == "background":
+            called = []
+            runner.run_once = lambda rid, *, allow_user_private: called.append((rid, allow_user_private)) or "ran"
+            assert routine_dispatch.route_next(runner) == "ran"
+            assert called == [(st.run_id, True)]
+        else:
+            assert routine_dispatch.route_next(runner).path == "pending"
+        assert not st.inbox_reg
         with pytest.raises(RoutineForbidden):
             routine_runner.RoutineRunner().run_once(st.run_id)
+
+
+def test_system_owner_preserved(monkeypatch):
     sys_st = _FakeStore(access_scope=AccessScope.SYSTEM_OWNER.value, execution_mode="background", include_booking=False)
     sys_st.install(monkeypatch)
     called = []

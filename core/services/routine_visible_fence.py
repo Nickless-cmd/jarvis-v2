@@ -91,6 +91,38 @@ def _routine_membership(visible_run_id: str) -> bool:
     return bool(post and dict(post.get("binding") or {}).get("source_kind") == "routine")
 
 
+def note_visual_capture(timestamp: str) -> None:
+    """Only the native camera handler can mark its currently dispatched effect."""
+    slot = _ACTIVE_TOOL_EFFECT.get()
+    if slot and slot["started"] and slot["name"] == "look_around" and slot["fence"].domain == "chat":
+        slot["capture"] = timestamp
+
+
+def bind_routine_camera_time(metadata: dict[str, Any]) -> dict[str, Any] | None:
+    """Require one unambiguous successful camera effect in this exact chat wakeup."""
+    from core.runtime.db_routine_inbox import read_fenced_camera_times
+    from core.services.sensory_source import canonical_source
+
+    slot = _ACTIVE_TOOL_EFFECT.get()
+    if not slot or not slot["started"] or slot["name"] != "record_sensory_memory":
+        return metadata
+    fence = slot["fence"]
+    if fence.domain != "chat" or not metadata.get("source") or canonical_source(metadata["source"]) != "natrutine":
+        return metadata
+    times = read_fenced_camera_times(
+        run_id=fence.run_id, owner=fence.owner_user_id, generation=fence.lease_generation,
+        visible_run_id=fence.visible_run_id,
+    )
+    supplied = metadata.get("captured_at")
+    if supplied is not None:
+        times = [(event, stamp) for event, stamp in times if stamp == supplied]
+    if len(times) != 1:
+        note_definitely_no_effect(tool="record_sensory_memory")
+        return None
+    event, stamp = times[0]
+    return {**metadata, "captured_at": stamp, "capture_event": event}
+
+
 def note_definitely_no_effect(*, tool: str | None = None) -> None:
     """Runtime-owned evidence (never result/model fields) that a started handler had no effect."""
     slot = _ACTIVE_TOOL_EFFECT.get()
@@ -744,6 +776,7 @@ def fenced_execute_tool(
             holder=fence.holder,
             visible_run_id=fence.visible_run_id,
             succeeded=succeeded,
+            capture=(fence.owner_user_id, slot["capture"]) if succeeded and "capture" in slot else None,
         )
     except ValueError:  # self-safe: lease udløbet under kald → fejlsvar med outcome_unknown, kræver afstemning
         return {

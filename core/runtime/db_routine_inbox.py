@@ -1138,3 +1138,51 @@ def _confirmed_recurring_fire(conn: sqlite3.Connection, routine_id: str, owner: 
         raise
     return bool(fire and due <= datetime.fromisoformat(fire["last_fired_at"]) <= queued <= current
                 < datetime.fromisoformat(fire["next_fire_at"]))
+
+
+def settle_terminal_needs_reconcile(*, now: str | None = None) -> list[dict[str, Any]]:
+    """Settle routine occurrences parked in needs_reconcile once their run is terminal.
+
+    A parked occurrence fences its whole session until someone reconciles it by
+    hand. Once the admitted routine run has reached a terminal status the
+    outcome is durable, so the occurrence is closed with that same outcome
+    instead of blocking every later occurrence in the session.
+    """
+    from core.runtime import db_inbox as db
+    from core.runtime import db_routines as _facade
+
+    stamp = now or datetime.now(UTC).isoformat()
+    settled: list[dict[str, Any]] = []
+    with _writer_connection() as conn:
+        _facade._ensure_tables(conn)
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            rows = conn.execute(
+                "SELECT i.id, i.session_id, i.admitted_run_id, r.run_id AS run_id, "
+                "r.status AS run_status FROM inbox_items i JOIN routine_runs r "
+                "ON r.visible_run_id = i.admitted_run_id AND r.owner_user_id = i.bruger_id "
+                "AND r.session_id = i.session_id "
+                "WHERE i.origin = 'routine' AND i.admission_state = 'needs_reconcile' "
+                "AND i.admitted_run_id != '' AND i.source_accepted_ack = 1 "
+                "AND r.status IN ('succeeded', 'failed', 'cancelled')"
+            ).fetchall()
+            for row in rows:
+                grund = {"succeeded": "completed", "failed": "failed",
+                         "cancelled": "cancelled"}[row["run_status"]]
+                status = {"completed": db.STATUS_DONE, "failed": db.STATUS_FEJLET,
+                          "cancelled": db.STATUS_DROP}[grund]
+                cur = conn.execute(
+                    "UPDATE inbox_items SET admission_state='terminal', status=?, "
+                    "afgjort_at=?, afgjort_grund=?, source_terminal_ack=1, "
+                    "source_callback_error='', admission_reason='reconciled_terminal_run' "
+                    "WHERE id=? AND admission_state='needs_reconcile'",
+                    (status, stamp, grund, row["id"]),
+                )
+                if cur.rowcount == 1:
+                    settled.append({"inbox_id": row["id"], "run_id": row["run_id"],
+                                    "grund": grund})
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+    return settled

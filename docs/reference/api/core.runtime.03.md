@@ -53,6 +53,7 @@ _Atomic inbox admission & settlement repository helpers for Routines._
 | function | `settle_inbox_run` | `(run_id, *, routine_id, owner_user_id, session_id, visible_run_id, holder, claim_token, claim_epoch, binding_version, expected_binding, expected_grund, outcome, diagnostic_code, booking_revision, receipt_event_id, delivery_id, now=…)` | Atomically settle an inbox-admitted routine run fenced by canonical inbox_items. | [src](../../../core/runtime/db_routine_inbox.py#L810) |
 | function | `parked_before_schedule` | `(conn, old, new, *, authority, now)` | Check under the claim writer lock whether only the old occurrence stays fenced. | [src](../../../core/runtime/db_routine_inbox.py#L1028) |
 | function | `_confirmed_recurring_fire` | `(conn, routine_id, owner, due, queued, current)` | A migrated key contains the due time but no task ID. Reject ambiguous links. | [src](../../../core/runtime/db_routine_inbox.py#L1117) |
+| function | `settle_terminal_needs_reconcile` | `(*, now=…)` | Settle routine occurrences parked in needs_reconcile once their run is terminal. | [src](../../../core/runtime/db_routine_inbox.py#L1143) |
 
 ## `core/runtime/db_routine_migration.py`
 _Private quarantine and migrated-source lookups._

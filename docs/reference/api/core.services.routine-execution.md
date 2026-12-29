@@ -54,7 +54,7 @@ _Crash reconciliation and retention sweeps for Routine work._
 | class | `RoutineReconciler` | `` | — | [src](../../../core/services/routine_reconciler.py#L10) |
 | method | `RoutineReconciler.__init__` | `(self, *, repository=…)` | — | [src](../../../core/services/routine_reconciler.py#L11) |
 | method | `RoutineReconciler.reconcile_once` | `(self, now=…)` | — | [src](../../../core/services/routine_reconciler.py#L18) |
-| method | `RoutineReconciler.sweep_retention` | `(self, now=…)` | — | [src](../../../core/services/routine_reconciler.py#L54) |
+| method | `RoutineReconciler.sweep_retention` | `(self, now=…)` | — | [src](../../../core/services/routine_reconciler.py#L58) |
 
 ## `core/services/routine_runner.py`
 _Fenced, session-neutral execution of one Routine run._

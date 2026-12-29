@@ -180,3 +180,20 @@ describe('flushOutbox', () => {
     expect(leveret).toHaveLength(1)
   })
 })
+
+import { revokeOutboxForSharing } from "./offlineOutbox"
+
+it("tilbagekaldelse fjerner koeposter for generationen med kvittering", async () => {
+  store.getItemAsync.mockResolvedValueOnce(JSON.stringify([
+    { id: "o1", kind: "chat_message", createdAt: "2026-12-29T08:00:00.000Z", attempts: 0,
+      sessionId: "s1", text: "delt", sharing: { itemKind: "chat_document", itemId: "d1", generation: 2 } },
+    { id: "o2", kind: "chat_message", createdAt: "2026-12-29T08:01:00.000Z", attempts: 0,
+      sessionId: "s1", text: "ny", sharing: { itemKind: "chat_document", itemId: "d1", generation: 3 } },
+    { id: "o3", kind: "chat_message", createdAt: "2026-12-29T08:02:00.000Z", attempts: 0,
+      sessionId: "s1", text: "privat" },
+  ]))
+  const r = await revokeOutboxForSharing("chat_document", "d1", 2)
+  expect(r.fjernet).toEqual(["o1"]); expect(r.tilbage).toBe(2)
+  expect(store.setItemAsync).toHaveBeenLastCalledWith(
+    "jarvis.mobile.offlineOutbox", expect.not.stringContaining("\"id\":\"o1\""))
+})

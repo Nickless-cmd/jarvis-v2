@@ -28,6 +28,8 @@ export type OutboxItem =
        */
       attachmentBlocks?: PersistedBlock[]
       controls?: OutboxTurnControls
+      /** Delingsreference, saa tilbagekaldelse kan ramme koeen. */
+      sharing?: { itemKind: string; itemId: string; generation: number }
       lastError?: string
     }
   | {
@@ -64,7 +66,10 @@ function validItem(x: unknown): x is OutboxItem {
   // korrupt post kunne blokere koeen for evigt ved flush: den blev aldrig
   // leveret, aldrig fjernet, og stod forrest hver gang.
   if (item.kind === 'chat_message') {
-    return typeof item.sessionId === 'string' && !!item.sessionId && typeof item.text === 'string'
+    if (typeof item.sessionId !== 'string' || !item.sessionId || typeof item.text !== 'string') return false
+    const s = item.sharing as Record<string, unknown> | undefined
+    return s === undefined || (typeof s.itemKind === 'string' && typeof s.itemId === 'string'
+      && typeof s.generation === 'number')
   }
   if (item.kind === 'approval_action') {
     return typeof item.approvalId === 'string' && !!item.approvalId
@@ -205,4 +210,27 @@ export function flushOutbox(
   const resultat = flushKaede.then(koer, koer)
   flushKaede = resultat.catch(() => undefined)
   return resultat
+}
+
+
+export interface RevokeOutboxResultat { fjernet: string[]; tilbage: number }
+
+/**
+ * Fase 3: offline-koeen som foerste tilbagekaldelses-overflade.
+ * Poster bundet til den tilbagekaldte generation (eller aeldre) for samme
+ * ting fjernes, saa de aldrig leveres efter tilbagekaldelse. Kvitteringen
+ * navngiver de fjernede id'er; tavs succes er forbudt.
+ */
+export function revokeOutboxForSharing(
+  itemKind: string, itemId: string, revokedGeneration: number,
+): Promise<RevokeOutboxResultat> {
+  return serialiser(async () => {
+    const items = await laesOutbox()
+    const fjernet = items.filter((i) => i.kind === 'chat_message' && i.sharing
+      && i.sharing.itemKind === itemKind && i.sharing.itemId === itemId
+      && i.sharing.generation <= revokedGeneration).map((i) => i.id)
+    const tilbageItems = items.filter((i) => !fjernet.includes(i.id))
+    if (fjernet.length) await saveOutbox(tilbageItems)
+    return { fjernet, tilbage: tilbageItems.length }
+  })
 }

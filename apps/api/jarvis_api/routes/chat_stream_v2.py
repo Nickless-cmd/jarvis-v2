@@ -459,6 +459,51 @@ def _skipped_v2_response(
     )
 
 
+def _dedup_receipt_v2_response(
+    *, session_id: str, client_message_id: str, message_id: str,
+    run_id: str, state: str, outcome: str, model: str, provider: str, lane: str,
+) -> StreamingResponse:
+    """Saerskilt verificerbar kvittering for en dedup-replay (PR #66).
+
+    Foer genbrugte replay reply_skipped-sekvensen, og mobilen kunne ikke
+    skelne den fra en sprunget tur: ingen onRunId, ingen onAccepted, koeen
+    blokerede i 30 s. Kvitteringen her er bundet til session,
+    client_message_id og det originale besked-id, og klienten verificerer
+    alle tre mod sin egen foresporgsel, foer den fjerner koeeposten.
+    `run_id="skipped"` i message_start er et sentinel, aldrig et aktivt run;
+    det originale run-id baeres kun som data i kvitteringen.
+    """
+    from apps.api.jarvis_api.sse_v2_events import (
+        MessageStart, MessageDelta, MessageStop, SystemEvent,
+    )
+
+    async def _gen():
+        yield MessageStart(run_id="skipped", model=model, provider=provider,
+                           lane=lane, session_id=session_id).to_sse_line()
+        yield SystemEvent(kind="dedup_receipt", payload={
+            "version": 1,
+            "session_id": session_id,
+            "client_message_id": client_message_id,
+            "message_id": message_id,
+            "run_id": run_id,
+            "state": state,
+            "outcome": outcome,
+        }).to_sse_line()
+        yield MessageDelta(stop_reason="end_turn").to_sse_line()
+        yield MessageStop().to_sse_line()
+
+    return StreamingResponse(
+        _gen(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Stream-Protocol": "v2-anthropic",
+            "X-Run-Id": "skipped",
+        },
+    )
+
+
 def _klient_katalog(http_request) -> str | None:
     """Klientens annoncerede UI-katalogversion (None = ingen handshake)."""
     from core.services.ui_catalog_version import raw_header_for_request
@@ -587,6 +632,45 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
     except Exception as exc:
         logger.warning("paste-proveniens blev ikke skrevet: %s", exc)
 
+    # Server-dedup for offline-koeen: reservationen sker FOER append/run,
+    # saa en retry efter tabt kvittering aldrig sender beskeden to gange.
+    _dedup_id = (getattr(request, "client_message_id", "") or "").strip()
+    if _dedup_id:
+        if len(_dedup_id) > 200 or not _uid:
+            raise HTTPException(status_code=400, detail="client_message_id ugyldig")
+        from core.services.outbox_dedup import reserver as _dedup_reserver
+        _dedup = _dedup_reserver(
+            _uid, _dedup_id, session_id, request.message, request.attachment_ids,
+            controls={
+                "approval_mode": request.approval_mode,
+                "thinking_mode": request.thinking_mode,
+                "mode": request.mode,
+                "research_mode": bool(request.research_mode),
+                "model": request.model,
+                "provider_choice": request.provider_choice,
+                "plan_mode": bool(request.plan_mode),
+                "local_tool_exec": bool(request.local_tool_exec),
+            },
+        )
+        if _dedup["status"] != "ny" and _dedup["status"] != "replay":
+            # Maskinlaesbar skelnen: pending/ukendt er retryable, konflikt og
+            # udloebet vindue er permanente. Klienten skal ikke parse prosa.
+            raise HTTPException(
+                status_code=409,
+                detail={"code": _dedup["code"], "retryable": _dedup["retryable"],
+                        "state": _dedup["state"]},
+            )
+        if _dedup["status"] == "replay":
+            # Oprindelig kvittering igen — intet nyt append, intet nyt run.
+            return _dedup_receipt_v2_response(
+                session_id=session_id, client_message_id=_dedup_id,
+                message_id=_dedup["message_id"], run_id=_dedup["run_id"],
+                state=_dedup["state"], outcome=_dedup["outcome"],
+                model=load_settings().visible_model_name,
+                provider=load_settings().visible_model_provider,
+                lane=load_settings().primary_model_lane,
+            )
+
     _user_msg = append_chat_message(
         session_id=session_id,
         role="user",
@@ -594,6 +678,39 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
         user_id=_uid,
         content_json=_att_json,
     )
+    if _dedup_id:
+        try:
+            # Append er ikke en kvittering: posten er 'appended', indtil
+            # accepteret arbejde eller proven terminal registreres nedenfor.
+            from core.services.outbox_dedup import registrer_besked as _dedup_registrer
+            _dedup_registrer(_uid, _dedup_id, str((_user_msg or {}).get("id") or ""))
+        except Exception:
+            logger.warning("outbox-dedup besked-registrering fejlede", exc_info=True)
+
+    # Besked-id'et foelger atomisk med accept/terminal-overgangen, saa et
+    # brud mellem registrering og accept aldrig giver en kvittering uden
+    # besked (Codex PR #66: direkte pending -> accepted afvises).
+    _dedup_message_id = str((_user_msg or {}).get("id") or "")
+
+    def _dedup_terminal(outcome: str) -> None:
+        if not _dedup_id:
+            return
+        try:
+            from core.services.outbox_dedup import terminal_uden_run
+            terminal_uden_run(_uid, _dedup_id, outcome,
+                              message_id=_dedup_message_id)
+        except Exception:
+            logger.warning("outbox-dedup terminal-registrering fejlede", exc_info=True)
+
+    def _dedup_accepter(run_id: str = "", outcome: str = "") -> None:
+        if not _dedup_id:
+            return
+        try:
+            from core.services.outbox_dedup import accepter
+            accepter(_uid, _dedup_id, run_id=run_id, outcome=outcome,
+                     message_id=_dedup_message_id)
+        except Exception:
+            logger.warning("outbox-dedup accept-registrering fejlede", exc_info=True)
 
     # Paste-store (spec 2026-07-09): den PERSISTEREDE besked beholder den kompakte
     # `[paste:<id> +N linjer]`-reference (kompakt historik), men modellen ser som
@@ -652,6 +769,7 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
                                 content=_reply, user_id=None)
         except Exception:
             pass
+        _dedup_terminal("override")
         print(f"[chat/stream/v2] override-kommando: session={session_id[:20]} "
               f"ok={_ov.get('ok')} action={_ov.get('action') or _ov.get('reason')}", flush=True)
         return _override_v2_response(
@@ -689,6 +807,7 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
                                 content=_greply, user_id=None)
         except Exception:
             pass
+        _dedup_terminal("identity_guard")
         print(f"[chat/stream/v2] identity-guard: session={session_id[:20]} "
               f"action={_guard.get('action')}", flush=True)
         return _override_v2_response(
@@ -788,6 +907,7 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
                 _beslutning.reason,
             )
         else:
+            _dedup_terminal(f"reply_skipped:{_beslutning.reason}")
             print(f"[chat/stream/v2] springer svar over ({_beslutning.reason}) session={session_id[:20]}", flush=True)
             return _skipped_v2_response(
                 _beslutning.reason, _reaktion_ud,
@@ -927,6 +1047,9 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
         finally:
             ptc_owner_presence.reset_request(_ptc_token)
             _pause_run_scope.current.reset(_pause_token)
+        # Holdbar kobling til det accepterede run, foer stroemmen aabnes:
+        # en retry efter tabt kvittering kan nu kvitteres aerligt som replay.
+        _dedup_accepter(run_id=run_id, outcome="attached" if _attached else "started")
         if not _attached:
             # TTFT-uret starter HER: i det oejeblik runnet begynder, foer noget
             # er sendt mod udbyderen. Ved `_attached` er runnet allerede i gang
@@ -1115,6 +1238,11 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
         ) if research_enabled() else start_visible_run(**_legacy_args)
     else:
         legacy_iter = start_visible_run(**_legacy_args)
+    # INGEN accept her: at oprette iteratoren beviser intet arbejde.
+    # stream_research_run er en async-generator, som ikke har koert foer
+    # foerste iteration, og start_visible_run returnerer en u-itereret
+    # stroem. Accept registreres foerst ved foerste frame nedenfor —
+    # crasher processen foer da, forbliver posten ukendt, ikke replay.
 
     # Bind the direct stream to the actual, server-created native run before
     # wrapping or translating it. Events in the stream cannot choose this id.
@@ -1129,6 +1257,16 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
             trusted_direct_run = verified_stream_run(legacy_iter, session_id=session_id, principal=principal)
     except Exception:
         logger.debug('direct stream run identity unavailable', exc_info=True)
+
+    if _dedup_id:
+        # Foerste frame = foerste virkning. Wrapperen accepterer (med det
+        # verificerede run-id, hvis det findes) foer framen gives videre;
+        # en tom/fejlende iterator accepterer aldrig.
+        from core.services.outbox_dedup import accepter_ved_foerste_frame
+        legacy_iter = accepter_ved_foerste_frame(
+            legacy_iter, _uid, _dedup_id,
+            run_id=trusted_direct_run, message_id=_dedup_message_id,
+        )
 
     if trusted_direct_run and _pause_scope is not None:
         legacy_iter = _pause_run_scope.wrap(legacy_iter, _pause_scope)

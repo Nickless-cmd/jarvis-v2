@@ -5,6 +5,9 @@ import { noterEvent } from './streamTempo'
 import type { ApiConfig } from './types'
 import { renderAckHeaders, type StreamEvent } from './sseProtocol'
 import { RenderAckCoordinator, hentRenderAck, saetRenderAck } from './renderAck'
+import { validerDedupReceiptPayload, type DedupReceipt } from './dedupReceipt'
+
+export type { DedupReceipt } from './dedupReceipt'
 
 export interface StreamRequest {
   config: ApiConfig
@@ -17,6 +20,9 @@ export interface StreamRequest {
   providerChoice?: string
   researchMode?: boolean
   attachmentIds?: string[]
+  /** Stabil idempotens-noegle fra offline-koeen (postens id). Serveren
+   *  deduper paa den, saa en retry efter tabt kvittering ikke sender to gange. */
+  clientMessageId?: string
   /** Genoptag et run der allerede kører, i stedet for at sende en ny besked.
    *
    *  Appen river strømmen ned MED VILJE når den baggrunder (Android dræber
@@ -31,6 +37,10 @@ export interface StreamRequest {
 export interface StreamHandlers {
   onEvent: (event: StreamEvent) => void
   onRunId?: (runId: string) => void
+  /** Verificeret dedup-replay-kvittering. Fyrer KUN naar serverens
+   *  kvittering matcher denne foresporgsels session + client_message_id og
+   *  baerer det originale besked-id. Er aldrig et aktivt run. */
+  onDedupReceipt?: (receipt: DedupReceipt) => void
   onReconnecting?: (attempt: number) => void
   onInterrupted?: () => void
   onError?: (error: Error) => void
@@ -371,6 +381,21 @@ export function startStream(request: StreamRequest, handlers: StreamHandlers): S
           ack?.bindRun(parsed.payload.run_id)
           handlers.onRunId?.(parsed.payload.run_id)
         }
+        // Dedup-replay-kvittering (PR #66): kun en komplet, indbyrdes
+        // konsistent kvittering bundet til DENNE foresporgsel maa kvittere
+        // koeeposten (konto/generation er hegnet af source-fencen ovenfor
+        // og den fangede config). Pending/appended/ukendt state eller
+        // modstridende felter er ikke et bevis for accepteret arbejde —
+        // det ignoreres som ukendt event, og posten bliver i koeen.
+        if (
+          parsed.type === 'system_event' &&
+          parsed.kind === 'dedup_receipt' &&
+          request.clientMessageId
+        ) {
+          const receipt = validerDedupReceiptPayload(
+            parsed.payload, request.sessionId, request.clientMessageId)
+          if (receipt) handlers.onDedupReceipt?.(receipt)
+        }
         // Maal hvor jaevnt deltaerne NAAR frem (lib/streamTempo). Ren
         // bogfoering, ingen I/O — og aldrig i vejen for streamen.
         try { noterEvent(activeRunId || undefined) } catch { /* en maaling maa ikke vaelte en stream */ }
@@ -439,7 +464,8 @@ export function startStream(request: StreamRequest, handlers: StreamHandlers): S
       model: request.model ?? '',
       provider_choice: request.providerChoice ?? '',
       research_mode: request.researchMode ?? false,
-      attachment_ids: request.attachmentIds ?? []
+      attachment_ids: request.attachmentIds ?? [],
+      client_message_id: request.clientMessageId ?? ''
     })
   })
   attach(current)
@@ -512,7 +538,8 @@ export function followSession(
       } catch {
         return // tolerér enkelt-frame-parsefejl i en passiv follow
       }
-      if (parsed.type === 'message_start' && parsed.message.id) {
+      // 'skipped' er et sentinel (skip/replay), aldrig et aktivt run.
+      if (parsed.type === 'message_start' && parsed.message.id && parsed.message.id !== 'skipped') {
         activeRunId = parsed.message.id
         ack?.bindRun(parsed.message.id)
         handlers.onRunId?.(parsed.message.id)

@@ -9,6 +9,7 @@ import { denseBlocks } from '../lib/blockHelpers'
 import type { PersistedBlock } from '../lib/persistedBlocks'
 import { beginRenderAckTurn, endRenderAckTurn } from '../lib/renderAckStore'
 import { followSession, startStream, type StreamControl, type StreamHandlers } from '../lib/streamClient'
+import { erGyldigDedupReceipt } from '../lib/dedupReceipt'
 import { hentEllerOpretRenderAck, type RenderAckCoordinator } from '../lib/renderAck'
 import {
   initialStreamState,
@@ -34,6 +35,7 @@ interface StreamContextValue {
     message: string,
     opts?: {
       onAccepted?: () => void
+      clientMessageId?: string
       onRejected?: (error: Error) => void
       model?: string
       providerChoice?: string
@@ -442,13 +444,27 @@ export function StreamProvider({ children }: { children: ReactNode }) {
             model: opts?.model,
             providerChoice: opts?.providerChoice,
             researchMode: opts?.researchMode,
-            attachmentIds: opts?.attachmentIds
+            attachmentIds: opts?.attachmentIds,
+            clientMessageId: opts?.clientMessageId
           },
           { ...handlers,
             ...(ack ? { onRenderOffer: (offer: unknown) => ack.offer(offer) } : {}),
             onReconnecting: (n: number) => { handlers.onReconnecting?.(n); ack?.reconnect() },
             onComplete: () => { handlers.onComplete?.(); endRenderAckTurn(ack) },
             onRunId: (id) => { handlers.onRunId?.(id); if (id && !acknowledged) { acknowledged = true; opts?.onAccepted?.() } },
+            // Dedup-replay: serveren har allerede accepteret posten. Kun en
+            // komplet, konsistent kvittering (accepteret arbejde med gyldigt
+            // run / dokumenteret legacy-accept, eller dokumenteret terminal
+            // uden run) bundet til denne session + client_message_id er
+            // leveringsbeviset — ikke et nyt run. Pending/appended/ukendt
+            // state kvitterer aldrig, heller ikke hvis transporten slipper
+            // den igennem: andet hegn, samme regel (lib/dedupReceipt).
+            onDedupReceipt: (receipt) => {
+              if (!acknowledged && opts?.clientMessageId
+                && erGyldigDedupReceipt(receipt, sessionId, opts.clientMessageId)) {
+                acknowledged = true; opts?.onAccepted?.()
+              }
+            },
             onError: (error) => { handlers.onError?.(error); endRenderAckTurn(ack); if (!acknowledged) opts?.onRejected?.(error) },
           }
         )

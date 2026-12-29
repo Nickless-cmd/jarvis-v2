@@ -74,7 +74,7 @@ import { bubble } from '../lib/bubbleModule'
 import { submitNotificationReply } from '../lib/push'
 import { computeRuntimePolicy } from '../lib/mobileRuntimePolicy'
 import { loadBatterySaver } from '../lib/batteryPrefs'
-import { enqueueOutboxItem, loadOutbox } from '../lib/offlineOutbox'
+import { enqueueOutboxItem, loadOutbox , outboxScope } from '../lib/offlineOutbox'
 import { intentFromUrl, type MobileIntent } from '../lib/deepLink'
 import { popRoute, pushRoute, topRoute, type MobileRoute, type MobileRouteName } from '../lib/mobileRoutes'
 import { useAuth } from '../state/AuthContext'
@@ -628,7 +628,7 @@ export function ChatScreen({
         Alert.alert('Offline', 'Åbn en eksisterende samtale før du køer en besked offline.')
         return
       }
-      await enqueueOutboxItem({
+      await enqueueOutboxItem(outboxScope(config), {
         kind: 'chat_message',
         sessionId: sessions.activeId,
         text,
@@ -636,7 +636,7 @@ export function ChatScreen({
         attachmentBlocks,
         controls: tilStreamFelter(chatCfg, kodeTilstand),
       })
-      setOutboxCount((await loadOutbox()).length)
+      setOutboxCount((await loadOutbox(outboxScope(config))).length)
       setPendingAttachments([])
       return
     }
@@ -1323,7 +1323,7 @@ export function ChatScreen({
             openRoute('activity')
             if (config) {
               void getActiveRunSnapshot(config).then(setActivityRuns).catch(() => undefined)
-              void loadOutbox().then((items) => setOutboxCount(items.length))
+              void loadOutbox(outboxScope(config)).then((items) => setOutboxCount(items.length))
             }
           }}
           onOpenSettings={() => {

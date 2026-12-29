@@ -8,34 +8,38 @@ import { useAuth } from "../state/AuthContext"
 // pille som ConnectionPill). Ingen ny menu.
 export function SharingBadge({ sharing, documentId }: { sharing?: WhoCanSee; documentId?: string }) {
   const { config } = useAuth()
-  const [hentet, setHentet] = useState<WhoCanSee | null>(sharing ?? null)
+  // Hentet status er bundet til praecis dokument + konto/server (config-
+  // objektet). Under render vises kun et match, saa dokument B aldrig
+  // viser A status, mens B hentes, og fjernede props ikke efterlader
+  // gammel status.
+  const [hentet, setHentet] = useState<{ config: unknown; documentId: string; value: WhoCanSee | null } | null>(null)
   const [tick, setTick] = useState(0)
   const tokens = useTheme()
   const styles = useStyles(makestyles)
-  useEffect(() => { if (sharing) setHentet(sharing) }, [sharing])
   useEffect(() => {
     if (!config || !documentId) return
     let alive = true
     const hent = () => { void fetchWhoCanSee(config, documentId)
-      .then((s) => { if (alive) setHentet(s) }).catch(() => { if (alive) setHentet(null) }) }
+      .then((v) => { if (alive) setHentet({ config, documentId, value: v }) })
+      .catch(() => { if (alive) setHentet({ config, documentId, value: null }) }) }
     hent()
     const id = setInterval(hent, 60000)
     return () => { alive = false; clearInterval(id) }
   }, [config, documentId])
+  const aktuel = sharing ?? (hentet && hentet.config === config && hentet.documentId === documentId ? hentet.value : null)
   useEffect(() => {
-    if (!hentet) return
-    const ms = nextSharingRefresh(hentet)
+    if (!aktuel) return
+    const ms = nextSharingRefresh(aktuel)
     if (ms === null) return
     const id = setTimeout(() => setTick((t) => t + 1), Math.min(ms + 50, 2147483647))
     return () => clearTimeout(id)
-  }, [hentet, tick])
-  if (!hentet) return null
-  sharing = hentet
-  const privat = sharing.visibility === "private" || sharing.recipients.length === 0
+  }, [aktuel, tick])
+  if (!aktuel) return null
+  const privat = aktuel.visibility === "private" || aktuel.recipients.length === 0
   return (
-    <View style={styles.root} accessibilityLabel={sharingLabel(sharing)}>
+    <View style={styles.root} accessibilityLabel={sharingLabel(aktuel)}>
       <View style={[styles.dot, { backgroundColor: privat ? tokens.color.fg3 : tokens.color.accent }]} />
-      <Text style={styles.text}>{sharingLabel(sharing)}</Text>
+      <Text style={styles.text}>{sharingLabel(aktuel)}</Text>
     </View>
   )
 }

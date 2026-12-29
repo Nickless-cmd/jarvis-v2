@@ -36,3 +36,16 @@ it('to udloeb i traek: timeren genbestilles efter foerste tick', async () => {
   await act(async () => { jest.advanceTimersByTime(2100); await Promise.resolve() })
   expect(view.queryByText(/udløbet, adgang lukket/)).toBeTruthy()
 })
+
+it("dokumentskift: B viser ikke A status, mens B hentes", async () => {
+  mockFetch.mockResolvedValueOnce({ visibility: 'shared', expires_at: null,
+    recipients: [{ user_id: 'A', expires_at: null }] })
+  const view = await render(<SharingBadge documentId="docA" />)
+  await act(async () => { await Promise.resolve() })
+  expect(view.queryByText(/Delt med A/)).toBeTruthy()
+  mockFetch.mockReturnValueOnce(new Promise(() => {}))
+  await view.rerender(<SharingBadge documentId="docB" />)
+  expect(view.queryByText(/Delt med A/)).toBeNull()
+  await view.rerender(<SharingBadge />)
+  expect(view.queryByText(/Delt med A/)).toBeNull()
+})

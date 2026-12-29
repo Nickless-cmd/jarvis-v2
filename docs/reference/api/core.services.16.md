@@ -266,12 +266,13 @@ _Incident registration for UI guard changes._
 | function | `_registrér` | `(aendringer, *, run_id)` | — | [src](../../../core/services/flade_guard_incidents.py#L9) |
 
 ## `core/services/flade_html_authority.py`
-_Conservative native-surface policy for unavailable executable HTML._
+_Kontrol af fladetyper og dokumenter til klientens sandkasse._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `contains_dynamic_type` | `(value)` | Kun type-udtryk med skabelon-placeholdere (`{kind}`) — ikke `html`. | [src](../../../core/services/flade_html_authority.py#L8) |
-| function | `contains_html_or_dynamic_type` | `(value)` | — | [src](../../../core/services/flade_html_authority.py#L35) |
+| function | `contains_dynamic_type` | `(value)` | Kun type-udtryk med skabelon-placeholdere (`{kind}`) — ikke `html`. | [src](../../../core/services/flade_html_authority.py#L4) |
+| function | `contains_html_or_dynamic_type` | `(value)` | — | [src](../../../core/services/flade_html_authority.py#L31) |
+| function | `pack_surface_documents` | `(root, *, max_chars)` | Pak HTML på en nyparset flade og dens renderbare børn. Rør ikke vilkårlige datafelter. | [src](../../../core/services/flade_html_authority.py#L51) |
 
 ## `core/services/flade_korrektion.py`
 _Ret en ødelagt ``jarvis-ui``-blok FØR svaret vises — ikke efter._

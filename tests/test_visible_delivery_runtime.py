@@ -1311,9 +1311,10 @@ def _canonical_test_token(*, user_id, **kwargs):
 @pytest.mark.parametrize('path', ['first_pass', 'followup', 'terminal'])
 @pytest.mark.parametrize('marker', ['```', '~~~', '````'])
 @pytest.mark.parametrize('prefix', ['', '> '])
-async def test_native_html_is_never_streamed_or_persisted(runtime, monkeypatch, path, marker, prefix):
+@pytest.mark.parametrize('kind', ['html', '{kind}'])
+async def test_nested_html_never_persists_unpacked(runtime, monkeypatch, path, marker, prefix, kind):
     sentinel = 'NATIVE_HTML_PRIVATE_SENTINEL'
-    surface = prefix + marker + 'jarvis-ui\n' + prefix + json.dumps({'type':'box', 'children':[{'type':'html', 'html':'<script>navigate()</script>' + sentinel}]}) + '\n' + prefix + marker
+    surface = prefix + marker + 'jarvis-ui\n' + prefix + json.dumps({'type':'box', 'children':[{'type':kind, 'html':'<script>navigate()</script>' + sentinel}]}) + '\n' + prefix + marker
     def parts(value):
         n = len(value) // 2
         return (value[:n], value[n:])
@@ -1338,6 +1339,26 @@ async def test_native_html_is_never_streamed_or_persisted(runtime, monkeypatch, 
     run = vr.VisibleRun(run_id='visible-' + 'f' * 32, session_id='html-test', lane='primary',
                         provider='deepseek', model='visible-model', user_message='task')
     frames = [f async for f in translate_to_v2(vr._stream_visible_run(run), run_id=run.run_id, session_id=run.session_id)]
-    assert sentinel not in ''.join(frames)
-    assert sentinel not in repr(runtime)
+    stream_text = ''.join(d['delta']['text'] for k, d in map(parse, frames)
+                          if k == 'content_block_delta' and d['delta']['type'] == 'text_delta')
+    if prefix or kind != 'html':
+        assert sentinel not in ''.join(frames)
+        assert sentinel not in stream_text
+        assert sentinel not in repr(runtime)
+    else:
+        # Static HTML is supported. Both the text and saved block must carry the server document.
+        from core.services.widget_dokument import er_vores_pakning
+        text, metadata = runtime[0]
+        saved = [b['text'] for b in metadata['blocks'] if b['type'] == 'text' and sentinel in b['text']]
+        assert len(saved) == 1
+        values = [text, *saved]
+        if path != 'terminal' or sentinel in stream_text:
+            values.append(stream_text)
+        else:
+            assert sentinel not in ''.join(frames)
+        for value in values:
+            node = json.loads(value.split('jarvis-ui', 1)[1].splitlines()[1])
+            document = node['children'][0]['html']
+            assert value.count(sentinel) == 1
+            assert sentinel in document and er_vores_pakning(document)
     assert sum(parse(f)[0] == 'message_stop' for f in frames) == 1

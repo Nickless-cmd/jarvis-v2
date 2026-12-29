@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13253/23952 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13254/23953 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13253/23952 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9070 | 16472 | 55% |
+| `core.services` | 9071 | 16473 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 169 | 260 | 65% |
@@ -1494,7 +1494,7 @@ Generated from source. 13253/23952 functions/methods documented (55%). The list 
 - `core/services/flade_active_recovery.py` :: `active_render_notice` (L244)
 - `core/services/flade_adoption.py` :: `noter_widget` (L197)
 - `core/services/flade_deferred_turn.py` :: `DeferredTurnAddress.public` (L28)
-- `core/services/flade_html_authority.py` :: `contains_html_or_dynamic_type` (L35)
+- `core/services/flade_html_authority.py` :: `contains_html_or_dynamic_type` (L31)
 - `core/services/flade_late_tickets.py` :: `lookup_locked` (L247)
 - `core/services/flade_layout.py` :: `layout_error` (L2)
 - `core/services/flade_map.py` :: `route_data_error` (L5)

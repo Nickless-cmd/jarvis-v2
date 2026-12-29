@@ -73,3 +73,34 @@ it('keeps script attempts opaque and includes a non-shell sibling and a failed p
   expect(line).toHaveTextContent(/filindhold.*kommando.*fejl ved program/i)
   expect(line).not.toHaveTextContent(/PRIVATE|proces|321/)
 })
+
+it.each(['bash', 'operator_bash'])('uses the same process evidence for direct %s and PTC', name => {
+  const cmd = "pgrep -af 'pilot' || echo NO_PROC"
+  const probe = {...direct, name, input:{}, partialJson:JSON.stringify({cmd}),
+    result:JSON.stringify({result:{exit_code:0, stdout:'761612 python3 pilot.py'}})}
+  const start = batch('A',child(1,'nohup python3 pilot.py & echo started $!','started 12'))
+  const {container,rerender}=render(view([start,probe]))
+  const line=container.querySelector('.rv-arbejdsknap')!
+  expect(line).toHaveTextContent('Forsøgte at starte en proces og fandt en kørende proces')
+  for (const change of [
+    {resultAfkortet:true}, {result:'761612 python3 pilot.py'},
+    {result:JSON.stringify({stdout:'761612 python3 pilot.py',exit_code:1})},
+    {result:JSON.stringify({stdout:'NO_PROC',exit_code:0})},
+    {result:JSON.stringify({stdout:'761612 python3 pilot.py',exit_code:0,truncated:true})},
+  ]) {
+    rerender(view([start,{...probe,...change}]))
+    expect(line).not.toHaveTextContent(/fandt en kørende|761612|pilot/)
+  }
+})
+
+it('recognises a script without presenting its source as separate observed actions', () => {
+  const code = "python3 - <<'PY'\nprint('PRIVATE git status')\nPY"
+  const script = {...direct, input:{command:'bash ./PRIVATE.sh'}}
+  const {container,rerender}=render(view([batch('A',child(1,code)),script]))
+  const line=container.querySelector('.rv-arbejdsknap')!
+  expect(line).toHaveTextContent('Kørte et script')
+  expect(line).not.toHaveTextContent(/PRIVATE|Git-status/)
+  rerender(view([batch('A',child(1,'git status && python3 PRIVATE.py')), {...script,status:'error'}]))
+  expect(line).toHaveTextContent('Kørte en kommando · fejl ved script')
+  expect(line).not.toHaveTextContent(/Git-status|PRIVATE/)
+})

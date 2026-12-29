@@ -16,14 +16,19 @@ const emner: Record<string, string> = {
 function emne(tool: string, cmd: string) {
   const name = tool.replace(/^operator_/, '')
   if (name !== 'bash') return emner[name] ?? (name === 'run_code' ? 'program' : 'værktøj')
-  if (/^git\s+status\b/.test(cmd)) return 'Git-status'
-  if (/^git\s+log\b/.test(cmd)) return 'Git-historik'
-  if (/^(?:sleep \d+;\s*)?(?:pgrep|ps|pidof)\b/.test(cmd)) return 'proces'
-  if (/^(?:tail|head)\b/.test(cmd)) return /\.log\b/.test(cmd) ? 'log' : 'filudsnit'
-  if (/^(?:ls|find)\b/.test(cmd)) return 'mappe'
   const action = cmd.replace(/^cd\s+[\w./-]+\s*&&\s*/, '')
   if (/^nohup\s/.test(action)) return 'processtart'
+  if (procesTjek.test(action)) return 'proces'
+  if (/^(?:python3?|bash|sh|node)\s+(?:-\s*)?<<[^<]/.test(action)) return 'script'
+  // Et sammensat shell-kald beviser ikke, hvilke delkommandoer der kørte.
+  if (/[;&|\n\x60]|\$\(/.test(action)) return 'kommando'
   if (/^python3?\s+[\w./-]+\s+--status(?:\s|$)/.test(action)) return 'status'
+  if (/^(?:python3?|bash|sh|node)\s+[\w./-]+\.(?:py|sh|bash|m?js|cjs)(?:\s|$)/.test(action)) return 'script'
+  if (/^git\s+status\b/.test(action)) return 'Git-status'
+  if (/^git\s+log\b/.test(action)) return 'Git-historik'
+  if (/^(?:pgrep|ps|pidof)\b/.test(action)) return 'proces'
+  if (/^(?:tail|head)\b/.test(action)) return /\.log\b/.test(action) ? 'log' : 'filudsnit'
+  if (/^(?:ls|find)\b/.test(action)) return 'mappe'
   return 'kommando'
 }
 
@@ -32,11 +37,15 @@ function underkald(c: PtcChild): Trin {
   const udfald = c.failureReason === 'denied' ? 'afvist' : c.failureReason === 'cancelled' ? 'afbrudt'
     : c.status === 'error' || (c.exitCode != null && c.exitCode !== 0) ? 'fejl'
     : c.status === 'done' ? 'ok' : 'uafklaret'
-  // Et startforsøg og et observeret procesmatch er uafhængige beviser.
-  const fund = c.tool === 'bash' && udfald === 'ok' && c.exitCode === 0 && !c.previewTruncated
-    && /^(?:sleep \d+;\s*)?pgrep -af ('[\w./-]+'|[\w./-]+)(?: \|\| echo NO_PROC)?$/.test(cmd)
-    && /^[1-9]\d*\s+\S/.test(c.outputPreview?.trim() ?? '')
+  const fund = c.tool === 'bash' && udfald === 'ok' && !c.previewTruncated
+    && procesFund(cmd, c.exitCode, c.outputPreview)
   return { emne: emne(c.tool, cmd), udfald, fund }
+}
+
+// Et startforsøg og et observeret procesmatch er uafhængige beviser.
+const procesTjek = /^(?:sleep \d+;\s*)?pgrep -af ('[\w./-]+'|[\w./-]+)(?: \|\| echo NO_PROC)?$/
+function procesFund(cmd: string, exit?: number, output?: string) {
+  return exit === 0 && procesTjek.test(cmd) && /^[1-9]\d*[ \t]+\S/.test(output?.trim() ?? '')
 }
 
 function liste(values: string[]) {
@@ -57,9 +66,13 @@ export function samletTitel(kald: Kald[], labels: Record<string, string>): strin
       continue
     }
     const shell = /^(operator_)?bash$/.test(b.name)
-    const udfald = b.status === 'error' || (shell && kommandoUdfald(b,false).failed) ? 'fejl'
+    const result = shell ? kommandoUdfald(b, false) : undefined
+    const cmd = shell ? visKommando(bashInput(b).command).trim() : ''
+    const udfald = b.status === 'error' || result?.failed ? 'fejl'
       : b.status !== 'done' || b.anomali || (shell && b.result == null) ? 'uafklaret' : 'ok'
-    trin.set(JSON.stringify([b.id]), {emne:emne(b.name, shell ? visKommando(bashInput(b).command).trim() : ''), udfald})
+    const fund = udfald === 'ok' && !!result && !b.resultAfkortet && !result.afkortet
+      && procesFund(cmd, result.exit, result.ud)
+    trin.set(JSON.stringify([b.id]), {emne: emne(b.name, cmd), udfald, fund})
   }
   const alle = [...trin.values()]
   const emneliste = (status: Udfald) => [...new Set(alle.filter(t => t.udfald === status).map(t => t.emne))]
@@ -75,7 +88,7 @@ export function samletTitel(kald: Kald[], labels: Record<string, string>): strin
   const start = ok.includes('processtart')
   const fund = alle.some(t => t.fund)
   const other: Record<string, string> = {
-    kommando: 'Kørte en kommando', program: 'Kørte et program', værktøj: 'Brugte et værktøj',
+    script: 'Kørte et script', kommando: 'Kørte en kommando', program: 'Kørte et program', værktøj: 'Brugte et værktøj',
     filskrivning: 'Skrev til en fil', filredigering: 'Redigerede en fil', websøgning: 'Søgte på nettet',
     filsøgning: 'Søgte efter filer',
   }

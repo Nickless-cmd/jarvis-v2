@@ -140,7 +140,8 @@ def bus_event_to_raw(event: dict[str, Any]) -> dict[str, Any] | None:
         "source": source, "source_generation": 1, "seq": int(event["id"]),
         "dedupe_key": f"bus:{int(event['id'])}", "subject": subject, "kind": kind,
         "occurred_at": occurred_at,
-        "fields": {k: v for k, v in payload.items() if k in ("channel", "reason", "error")},
+        "fields": {k: v for k, v in payload.items()
+                   if k in ("channel", "reason", "error", "generation", "previous_generation")},
     }
 
 

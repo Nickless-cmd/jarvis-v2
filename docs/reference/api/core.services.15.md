@@ -2,6 +2,21 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/edit_checkpoint.py`
+_Git-checkpoint pr. redigeringsrunde — en dårlig runde kan rulles tilbage samlet._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_load` | `()` | — | [src](../../../core/services/edit_checkpoint.py#L45) |
+| function | `_save` | `(state)` | — | [src](../../../core/services/edit_checkpoint.py#L54) |
+| function | `_git` | `(cwd, *args, timeout=…)` | — | [src](../../../core/services/edit_checkpoint.py#L62) |
+| function | `is_git_repo` | `(cwd)` | — | [src](../../../core/services/edit_checkpoint.py#L71) |
+| function | `_objekt_findes` | `(cwd, sha)` | Er stash-objektet der endnu, eller har `git gc` taget det? | [src](../../../core/services/edit_checkpoint.py#L76) |
+| function | `checkpoint` | `(cwd, session_id, *, note=…)` | Fotografér arbejdstræet. None hvis ikke et git-repo eller træet er rent. | [src](../../../core/services/edit_checkpoint.py#L82) |
+| function | `list_checkpoints` | `(session_id)` | — | [src](../../../core/services/edit_checkpoint.py#L100) |
+| function | `rollback_last` | `(session_id)` | Gendan filerne fra seneste checkpoint. Popper stakken. | [src](../../../core/services/edit_checkpoint.py#L105) |
+| function | `clear` | `(session_id)` | — | [src](../../../core/services/edit_checkpoint.py#L127) |
+
 ## `core/services/effective_policy.py`
 _Hvad GJALDT der faktisk for denne koersel — Fase 9._
 
@@ -624,14 +639,4 @@ _Runtime-owned binding carried from execution-ledger to ``tool.completed``._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `stamp_receipt_context` | `(arguments, *, call_id, operation_key, owner, workspace, execution_target, mandate, run_id, round_key)` | Return a copy carrying the exact authorized execution binding. | [src](../../../core/services/execution_receipt_context.py#L13) |
-
-## `core/services/execution_receipts.py`
-_Validation helpers for receipts stored in the existing event source._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `validate_tool_completed_receipt` | `(connect, call_id, operation_key, *, run_id=…)` | Return the one event bound to the exact call and logical operation. | [src](../../../core/services/execution_receipts.py#L15) |
-| function | `validate_dispatched_completed_receipt` | `(connect, call_id, operation_key, *, run_id, tool_name=…)` | Return the one ``tool.completed`` event proving a dispatched call finished. | [src](../../../core/services/execution_receipts.py#L86) |
-| function | `parse_scope` | `(raw_scope)` | Parse a ledger operation scope without inventing missing authority. | [src](../../../core/services/execution_receipts.py#L198) |
-| function | `same_authority` | `(left, right)` | Owner/workspace/world/mandate must all be explicit and identical. | [src](../../../core/services/execution_receipts.py#L209) |
 

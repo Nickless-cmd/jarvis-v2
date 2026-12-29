@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/content_blocks.py`
+_Rene content-blok-funktioner: tekst-projektion + serve-on-read rekonstruktion._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `content_blocks_to_text` | `(blocks)` | Flad en content-blok-array til markdown-tekst-projektionen. KUN text-blokke | [src](../../../core/services/content_blocks.py#L17) |
+| function | `reconstruct_blocks_from_legacy` | `(role, content, *, load_result)` | Serve-on-read: byg blok-array for en GAMMEL besked (uden content_json). | [src](../../../core/services/content_blocks.py#L24) |
+
 ## `core/services/context_proveniens.py`
 _Kontekst-proveniens: hvad var FAKTISK i den prompt der blev bygget._
 
@@ -193,19 +201,19 @@ _Continuity-v1 inkrement 2: indtagelse, kilde-register og degraderet tilstand._
 | method | `SourceRegistry.expected_intervals` | `(self)` | Forventet tid mellem målinger pr. kilde (kun de kilder der har et interval); bruges til at opdage huller. | [src](../../../core/services/continuity_ingest.py#L79) |
 | function | `default_registry` | `(*, provider_ok=…)` | Standardkilderne er delt LOKALT men IKKE tilladt til en ekstern udbyder. Ejeren tilmelder en kilde | [src](../../../core/services/continuity_ingest.py#L103) |
 | function | `bus_event_to_raw` | `(event)` | Map en eventbus-hændelse til en rå observation, eller None for det vi ikke kender. | [src](../../../core/services/continuity_ingest.py#L114) |
-| class | `Ingestor` | `` | — | [src](../../../core/services/continuity_ingest.py#L147) |
-| method | `Ingestor.__init__` | `(self, store, registry, *, clock, queue_limit=…, switches=…)` | — | [src](../../../core/services/continuity_ingest.py#L148) |
-| method | `Ingestor.pending_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L169) |
-| method | `Ingestor.lost_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L173) |
-| method | `Ingestor._build` | `(self, raw, spec)` | — | [src](../../../core/services/continuity_ingest.py#L177) |
-| method | `Ingestor.ingest` | `(self, raw)` | — | [src](../../../core/services/continuity_ingest.py#L195) |
-| method | `Ingestor._commit` | `(self, obs)` | — | [src](../../../core/services/continuity_ingest.py#L209) |
-| method | `Ingestor._switch_source` | `(self, name, on, by)` | — | [src](../../../core/services/continuity_ingest.py#L226) |
-| method | `Ingestor.disable_source` | `(self, name, *, by)` | Sluk én kilde. Ejeren eller en vagt må; hullet bliver eksplicit i dækningen. | [src](../../../core/services/continuity_ingest.py#L245) |
-| method | `Ingestor.enable_source` | `(self, name, *, by)` | Tænd én kilde igen. KUN ejeren selv; hullet lukkes af genaktiveringen. | [src](../../../core/services/continuity_ingest.py#L249) |
-| method | `Ingestor._enqueue` | `(self, obs)` | — | [src](../../../core/services/continuity_ingest.py#L253) |
-| method | `Ingestor.drain` | `(self)` | Tøm køen i rækkefølge, og skriv derefter de tabte intervaller. Returnerer antal bekræftede. | [src](../../../core/services/continuity_ingest.py#L264) |
-| method | `Ingestor.catch_up` | `(self, bus, *, limit=…, since=…)` | Genlæs eventbussen fra den sidst indtagne position. Idempotent via dedupe-nøglen. | [src](../../../core/services/continuity_ingest.py#L291) |
+| class | `Ingestor` | `` | — | [src](../../../core/services/continuity_ingest.py#L148) |
+| method | `Ingestor.__init__` | `(self, store, registry, *, clock, queue_limit=…, switches=…)` | — | [src](../../../core/services/continuity_ingest.py#L149) |
+| method | `Ingestor.pending_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L170) |
+| method | `Ingestor.lost_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L174) |
+| method | `Ingestor._build` | `(self, raw, spec)` | — | [src](../../../core/services/continuity_ingest.py#L178) |
+| method | `Ingestor.ingest` | `(self, raw)` | — | [src](../../../core/services/continuity_ingest.py#L196) |
+| method | `Ingestor._commit` | `(self, obs)` | — | [src](../../../core/services/continuity_ingest.py#L210) |
+| method | `Ingestor._switch_source` | `(self, name, on, by)` | — | [src](../../../core/services/continuity_ingest.py#L227) |
+| method | `Ingestor.disable_source` | `(self, name, *, by)` | Sluk én kilde. Ejeren eller en vagt må; hullet bliver eksplicit i dækningen. | [src](../../../core/services/continuity_ingest.py#L246) |
+| method | `Ingestor.enable_source` | `(self, name, *, by)` | Tænd én kilde igen. KUN ejeren selv; hullet lukkes af genaktiveringen. | [src](../../../core/services/continuity_ingest.py#L250) |
+| method | `Ingestor._enqueue` | `(self, obs)` | — | [src](../../../core/services/continuity_ingest.py#L254) |
+| method | `Ingestor.drain` | `(self)` | Tøm køen i rækkefølge, og skriv derefter de tabte intervaller. Returnerer antal bekræftede. | [src](../../../core/services/continuity_ingest.py#L265) |
+| method | `Ingestor.catch_up` | `(self, bus, *, limit=…, since=…)` | Genlæs eventbussen fra den sidst indtagne position. Idempotent via dedupe-nøglen. | [src](../../../core/services/continuity_ingest.py#L292) |
 
 ## `core/services/continuity_kernel.py`
 _Bounded Continuity Kernel — existence feel between ticks._
@@ -264,13 +272,14 @@ _Continuity-v1 inkrement 5: periodiske målinger der ikke kommer som bus-events.
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `read_heartbeat_plan` | `()` | Schedulerens plan (enabled, kill_switch, interval_minutes), eller None hvis den ikke kan læses. | [src](../../../core/services/continuity_probes.py#L34) |
-| function | `heartbeat_expected_interval_s` | `(plan)` | Forventet tid mellem AFSLUTTEDE ticks, eller None når der med vilje ikke forventes noget (pause/kill switch). | [src](../../../core/services/continuity_probes.py#L42) |
-| function | `read_presence_snapshots` | `()` | Rå tilstedeværelses-snapshots fra begge processer. Mangler/udløbet/fejl er ``None`` (cachen kaster aldrig). | [src](../../../core/services/continuity_probes.py#L59) |
-| class | `BridgePresenceProbe` | `` | — | [src](../../../core/services/continuity_probes.py#L66) |
-| method | `BridgePresenceProbe.__init__` | `(self, reader=…, *, clock)` | — | [src](../../../core/services/continuity_probes.py#L67) |
-| method | `BridgePresenceProbe.sample` | `(self)` | En rå observation hvis der findes et frisk snapshot, ellers None. Kaster aldrig. | [src](../../../core/services/continuity_probes.py#L72) |
-| method | `BridgePresenceProbe._fresh` | `(snapshot, now)` | — | [src](../../../core/services/continuity_probes.py#L98) |
+| function | `read_heartbeat_plan` | `()` | Schedulerens plan (enabled, kill_switch, interval_minutes), eller None hvis den ikke kan læses. | [src](../../../core/services/continuity_probes.py#L38) |
+| function | `heartbeat_expected_interval_s` | `(plan)` | Forventet tid mellem AFSLUTTEDE ticks, eller None når der med vilje ikke forventes noget (pause/kill switch). | [src](../../../core/services/continuity_probes.py#L46) |
+| function | `read_presence_snapshots` | `()` | Rå tilstedeværelses-snapshots fra begge processer. Mangler/udløbet/fejl er ``None`` (cachen kaster aldrig). | [src](../../../core/services/continuity_probes.py#L63) |
+| class | `BridgePresenceProbe` | `` | — | [src](../../../core/services/continuity_probes.py#L70) |
+| method | `BridgePresenceProbe.__init__` | `(self, reader=…, *, clock)` | — | [src](../../../core/services/continuity_probes.py#L71) |
+| method | `BridgePresenceProbe.sample` | `(self)` | En rå observation hvis mindst én forbindelse har et FRISKT eget livstegn, ellers None. Kaster aldrig. | [src](../../../core/services/continuity_probes.py#L76) |
+| method | `BridgePresenceProbe._number_within` | `(value, now, max_age_s)` | Et rigtigt tal (ikke bool/tekst) hvis alder er mellem -MAX_FUTURE_S og max_age_s. | [src](../../../core/services/continuity_probes.py#L119) |
+| function | `_short_hash` | `(text)` | — | [src](../../../core/services/continuity_probes.py#L126) |
 
 ## `core/services/continuity_projector.py`
 _Continuity-v1 inkrement 2: deterministisk projektion af observationer til tilstand._
@@ -281,21 +290,22 @@ _Continuity-v1 inkrement 2: deterministisk projektion af observationer til tilst
 | function | `_sort_key` | `(obs)` | — | [src](../../../core/services/continuity_projector.py#L80) |
 | function | `is_time_uncertain` | `(obs, now)` | Ur i fremtiden, før 2020 eller markeret af indtagelsen: tiden kan ikke bruges til varigheder. | [src](../../../core/services/continuity_projector.py#L87) |
 | function | `_episode_role` | `(kind)` | (familie, «open»/«close») for en REGISTRERET familie; ellers None (neutral). | [src](../../../core/services/continuity_projector.py#L97) |
-| function | `_episode_id` | `(subject, first_obs_id)` | — | [src](../../../core/services/continuity_projector.py#L110) |
-| function | `build_episodes` | `(ordered, now)` | Episoder pr. (familie, emne, scope) i forekomstrækkefølge. | [src](../../../core/services/continuity_projector.py#L116) |
-| function | `build_coverage` | `(ordered, now, expected_intervals)` | Intervaller der IKKE er observeret, plus sidste gode observation pr. kilde. | [src](../../../core/services/continuity_projector.py#L164) |
-| function | `build_obligations` | `(ordered)` | Åbne forpligtelser forbliver åbne indtil en GYLDIG lukning med evidens. | [src](../../../core/services/continuity_projector.py#L267) |
-| function | `build_optional_groups` | `(ordered)` | — | [src](../../../core/services/continuity_projector.py#L308) |
-| function | `rank_attention` | `(items, now)` | Klasse, så deadline (tidligst først, ingen sidst), så relevans, så alder (ældst først). | [src](../../../core/services/continuity_projector.py#L321) |
-| function | `_attention_items` | `(episodes, obligations, active_subjects)` | — | [src](../../../core/services/continuity_projector.py#L340) |
-| function | `compute_values` | `(observations, *, now, active_subjects=…, expected_intervals=…)` | — | [src](../../../core/services/continuity_projector.py#L365) |
-| function | `_collect_evidence` | `(values)` | — | [src](../../../core/services/continuity_projector.py#L391) |
-| class | `Projector` | `` | — | [src](../../../core/services/continuity_projector.py#L399) |
-| method | `Projector.__init__` | `(self, store, *, clock, partition, active_subjects=…, expected_intervals=…)` | — | [src](../../../core/services/continuity_projector.py#L400) |
-| method | `Projector.compute` | `(self)` | Tilstand udledt af ALLE observationer lige nu. Ingen publicering (task 5). | [src](../../../core/services/continuity_projector.py#L421) |
-| method | `Projector.now_iso` | `(self)` | — | [src](../../../core/services/continuity_projector.py#L429) |
-| method | `Projector.replay_values` | `(self)` | Tilstand genopbygget fra observationerne alene, uden at røre revisioner eller lease. | [src](../../../core/services/continuity_projector.py#L432) |
-| method | `Projector.refresh` | `(self, *, holder, ttl_s=…)` | Beregn og publicér ÉN revision under leasen. None = intet publiceret (se last_outcome). | [src](../../../core/services/continuity_projector.py#L440) |
+| function | `_generation` | `(obs)` | Forbindelsens generation hvis hændelsen bærer en læselig; ellers None (så den behandles uden generation). | [src](../../../core/services/continuity_projector.py#L110) |
+| function | `_episode_id` | `(subject, first_obs_id)` | — | [src](../../../core/services/continuity_projector.py#L116) |
+| function | `build_episodes` | `(ordered, now)` | Episoder pr. (familie, emne, scope) i forekomstrækkefølge. | [src](../../../core/services/continuity_projector.py#L122) |
+| function | `build_coverage` | `(ordered, now, expected_intervals)` | Intervaller der IKKE er observeret, plus sidste gode observation pr. kilde. | [src](../../../core/services/continuity_projector.py#L178) |
+| function | `build_obligations` | `(ordered)` | Åbne forpligtelser forbliver åbne indtil en GYLDIG lukning med evidens. | [src](../../../core/services/continuity_projector.py#L281) |
+| function | `build_optional_groups` | `(ordered)` | — | [src](../../../core/services/continuity_projector.py#L322) |
+| function | `rank_attention` | `(items, now)` | Klasse, så deadline (tidligst først, ingen sidst), så relevans, så alder (ældst først). | [src](../../../core/services/continuity_projector.py#L335) |
+| function | `_attention_items` | `(episodes, obligations, active_subjects)` | — | [src](../../../core/services/continuity_projector.py#L354) |
+| function | `compute_values` | `(observations, *, now, active_subjects=…, expected_intervals=…)` | — | [src](../../../core/services/continuity_projector.py#L379) |
+| function | `_collect_evidence` | `(values)` | — | [src](../../../core/services/continuity_projector.py#L405) |
+| class | `Projector` | `` | — | [src](../../../core/services/continuity_projector.py#L413) |
+| method | `Projector.__init__` | `(self, store, *, clock, partition, active_subjects=…, expected_intervals=…)` | — | [src](../../../core/services/continuity_projector.py#L414) |
+| method | `Projector.compute` | `(self)` | Tilstand udledt af ALLE observationer lige nu. Ingen publicering (task 5). | [src](../../../core/services/continuity_projector.py#L435) |
+| method | `Projector.now_iso` | `(self)` | — | [src](../../../core/services/continuity_projector.py#L443) |
+| method | `Projector.replay_values` | `(self)` | Tilstand genopbygget fra observationerne alene, uden at røre revisioner eller lease. | [src](../../../core/services/continuity_projector.py#L446) |
+| method | `Projector.refresh` | `(self, *, holder, ttl_s=…)` | Beregn og publicér ÉN revision under leasen. None = intet publiceret (se last_outcome). | [src](../../../core/services/continuity_projector.py#L454) |
 
 ## `core/services/continuity_records.py`
 _Continuity-v1 inkrement 2: rene datatyper for lokal kontinuitet._
@@ -649,13 +659,4 @@ _Council Memory Service — persists council conclusions to COUNCIL_LOG.md._
 | function | `_safe_epistemic_runtime_state` | `()` | — | [src](../../../core/services/council_runtime.py#L339) |
 | function | `_safe_conflict_trace` | `()` | — | [src](../../../core/services/council_runtime.py#L349) |
 | function | `get_latest_council_conclusion` | `()` | Return the most recent closed council session summary, or None. | [src](../../../core/services/council_runtime.py#L359) |
-
-## `core/services/council_settlement.py`
-_Et raad der blev afbrudt af en genstart skal AFREGNE — Fase 8._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `settle_interrupted_councils` | `()` | Afregn raad hvis proces beviseligt er vaek. Kaster aldrig. | [src](../../../core/services/council_settlement.py#L40) |
-| function | `_luk_medlemmer` | `(council_id)` | Medlemmer der stadig venter paa et doedt raad skal ikke taelle med. | [src](../../../core/services/council_settlement.py#L99) |
-| function | `_nu` | `()` | — | [src](../../../core/services/council_settlement.py#L129) |
 

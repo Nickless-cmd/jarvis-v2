@@ -49,6 +49,16 @@ _Cross-proces bro-tilstedeværelse via shared_cache (samme mønster som central_
 | function | `all_presence` | `()` | Bro-tilstedeværelse fra ALLE processer → {user_id: {process, client, capabilities, ...}}. | [src](../../../core/services/bridge_presence.py#L40) |
 | function | `process_for_user` | `(user_id)` | Hvilken proces holder en levende bro for user_id? None hvis ingen. | [src](../../../core/services/bridge_presence.py#L59) |
 
+## `core/services/bridge_state_events.py`
+_Verificerede tilstandsskift for desk-broen: channel.bridge_offline og channel.bridge_recovered._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `subject_for` | `(user_key, client_key)` | — | [src](../../../core/services/bridge_state_events.py#L24) |
+| function | `publish_offline` | `(*, user_key, client_key, generation, reason)` | — | [src](../../../core/services/bridge_state_events.py#L29) |
+| function | `publish_recovered` | `(*, user_key, client_key, generation, previous_generation)` | — | [src](../../../core/services/bridge_state_events.py#L35) |
+| function | `_emit` | `(kind, payload)` | Læg hændelsen på bussen. Aldrig en fejl tilbage til registret: tilstandsskift er observation, ikke kontrol. | [src](../../../core/services/bridge_state_events.py#L42) |
+
 ## `core/services/bro_broker.py`
 _Bro-broker — owner-styret skift mellem aktive bro-forbindelser (spec §6.6)._
 
@@ -608,12 +618,4 @@ _DIASTOLE — det følte åndedræt (LivingNeuron-council, 4. jul)._
 | function | `_observe_tempo_burn` | `(tempo, *, consuming)` | §28 burn-watch: gør tempo-drevet omkostning synlig. Da DIASTOLE kan fordoble LLM- | [src](../../../core/services/central_cadence_conductor.py#L243) |
 | function | `register_cadence_tempo_producer` | `()` | Cadence-producer ~hver 2. minut — tæt nok til en meningsfuld shadow-kurve, billig | [src](../../../core/services/central_cadence_conductor.py#L265) |
 | function | `build_cadence_tempo_surface` | `()` | Mission Control — read-only: det SHADOW-observerede tempo (ingen modulation aktiv). | [src](../../../core/services/central_cadence_conductor.py#L278) |
-
-## `core/services/central_capture.py`
-_Boundary-capture for Centralen (§10). Kør en nerve bag en grænse: enhver_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `ErrorRecord` | `` | — | [src](../../../core/services/central_capture.py#L15) |
-| function | `safe_call` | `(fn, ctx, *, nerve=…, cluster=…, klass=…)` | Returnér (resultat, None) ved succes, ellers (None, ErrorRecord). Kaster aldrig. | [src](../../../core/services/central_capture.py#L26) |
 

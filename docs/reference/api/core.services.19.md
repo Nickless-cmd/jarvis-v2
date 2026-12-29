@@ -2,6 +2,21 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/hallucination_guard.py`
+_Hallucination Guard — forced memory-check before answering._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_word_present` | `(word, text_lower)` | Word-boundary check: True if `word` appears as a standalone token (with optional plural). | [src](../../../core/services/hallucination_guard.py#L110) |
+| function | `_section_keywords_for_message` | `(message)` | Derive keywords from the message so we can find the right MEMORY section. | [src](../../../core/services/hallucination_guard.py#L126) |
+| function | `classify_question` | `(message)` | Classify the message: 'factual' | 'casual' | 'tool_call'. | [src](../../../core/services/hallucination_guard.py#L140) |
+| function | `_ws_has_content` | `(path)` | Eksistens-tjek encryption-aware: plaintext eller member .enc. | [src](../../../core/services/hallucination_guard.py#L170) |
+| function | `_find_memory_path` | `()` | Find MEMORY.md — look in runtime workspace first, then repo. | [src](../../../core/services/hallucination_guard.py#L178) |
+| function | `_find_curated_paths` | `()` | Locate all curated workspace files for hallucination-guard recall. | [src](../../../core/services/hallucination_guard.py#L207) |
+| function | `_extract_relevant_sections` | `(memory_text, keywords, max_chars=…)` | Find MEMORY.md-sektioner der matcher keywords, returnér som tekst. | [src](../../../core/services/hallucination_guard.py#L241) |
+| function | `_observe_guard_decision` | `(*, activated, reason)` | Egress-frit Central-observe af hallucination-guardens beslutning (§7.2). | [src](../../../core/services/hallucination_guard.py#L325) |
+| function | `inject_memory_into_prompt` | `(message, chat_messages, *, memory_path=…)` | Inject relevant memory as a system-role message into the prompt. | [src](../../../core/services/hallucination_guard.py#L349) |
+
 ## `core/services/handover_tools.py`
 _write_handover — værktøjet der lader mig skrive min egen overdragelse._
 
@@ -610,16 +625,4 @@ _Session-local receipt obligations. A receipt can never settle the underlying wo
 | function | `check` | `(user, turn, limit)` | Warn once per run. Never count an undisplayed item or serialize clean mutations. | [src](../../../core/services/inbox_attention.py#L216) |
 | function | `_check_scope` | `(scope, role, turn, limit)` | — | [src](../../../core/services/inbox_attention.py#L233) |
 | function | `project` | `(scope, result)` | Extend the scoped poster projection without mutating sources or creating duplicate wakes. | [src](../../../core/services/inbox_attention.py#L265) |
-
-## `core/services/inbox_batch_sources.py`
-_Read source facts for one owner batch. Never execute a wake or change its source._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `fingerprint` | `(record)` | — | [src](../../../core/services/inbox_batch_sources.py#L12) |
-| function | `family` | `(row)` | — | [src](../../../core/services/inbox_batch_sources.py#L16) |
-| function | `_agent` | `(conn, row, owner, aliases)` | — | [src](../../../core/services/inbox_batch_sources.py#L26) |
-| function | `_digest` | `(conn, row, aliases)` | Only informational reports whose exact source passed the delivery checks. | [src](../../../core/services/inbox_batch_sources.py#L62) |
-| function | `_safe_lookup` | `(fn, fallback, *args)` | — | [src](../../../core/services/inbox_batch_sources.py#L101) |
-| function | `assess` | `(conn, rows, scope, snapshot)` | Return id -> (reason, receipt candidate). Missing evidence always stays open. | [src](../../../core/services/inbox_batch_sources.py#L109) |
 

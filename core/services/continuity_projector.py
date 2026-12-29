@@ -107,6 +107,12 @@ def _episode_role(kind: str) -> tuple[str, str] | None:
     return None
 
 
+def _generation(obs: Observation) -> int | None:
+    """Forbindelsens generation hvis hændelsen bærer en læselig; ellers None (så den behandles uden generation)."""
+    raw = obs.fields.get("generation")
+    return int(raw) if isinstance(raw, str) and raw.isascii() and raw.isdecimal() else None
+
+
 def _episode_id(subject: str, first_obs_id: str) -> str:
     return "ep_" + hashlib.sha256(f"{subject}|{first_obs_id}".encode("utf-8")).hexdigest()[:12]
 
@@ -117,6 +123,7 @@ def build_episodes(ordered: list[Observation], now: datetime) -> list[Episode]:
     """Episoder pr. (familie, emne, scope) i forekomstrækkefølge."""
     open_by_key: dict[tuple[str, str, str], dict[str, Any]] = {}
     last_closed: dict[tuple[str, str, str], str] = {}
+    newest_generation: dict[tuple[str, str, str], int] = {}
     episodes: list[dict[str, Any]] = []
     for obs in ordered:
         typed = _episode_role(obs.kind)
@@ -124,6 +131,13 @@ def build_episodes(ordered: list[Observation], now: datetime) -> list[Episode]:
             continue
         family, role = typed
         key = (family, obs.subject, obs.scope)
+        generation = _generation(obs)
+        if generation is not None:
+            # En hændelse fra en ÆLDRE forbindelse (generation) end den nyeste vi har set for samme emne må hverken åbne
+            # eller lukke noget: en forsinket oprydning fra en død socket er ikke en ny tilstand for den nuværende.
+            if generation < newest_generation.get(key, generation):
+                continue
+            newest_generation[key] = generation
         current = open_by_key.get(key)
         uncertain = is_time_uncertain(obs, now)
         if role == "open":

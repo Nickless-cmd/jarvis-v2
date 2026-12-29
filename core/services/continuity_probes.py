@@ -3,13 +3,14 @@
 En måling er POSITIV evidens for at kilden blev observeret. Findes evidensen ikke, kommer der INGEN måling, og hullet
 opstår som ``no_samples`` i dækningen (spec §3.1). Aldrig en opfundet måling for at holde en kilde grøn.
 
-Bridge: bro-tilstedeværelsen genudgives kun ved register/unregister/dispatch og udløber efter 300 s, og
-``shared_cache.get`` kaster aldrig (mangler, udløbet og læsefejl er alle ``None``). En læsefejl kan derfor ikke skelnes
-fra «ingen snapshot», og en probe kan ikke melde ``unavailable`` ærligt. Et FRISKT snapshot er derimod evidens for at
-en proces lever og rapporterer, så kun det giver en måling.
+Bridge: evidensen er KLIENTENS EGET livstegn (pong/ping fra desk-broen), bevaret pr. forbindelse med en generation i
+tilstedeværelses-snapshottet. At serveren kunne SENDE en ping, at et snapshot blev genudgivet, eller at registreringen er
+tom eller blot genlæst, beviser intet og giver ingen måling. ``shared_cache.get`` kaster aldrig (mangler, udløbet og
+læsefejl er alle ``None``), så en læsefejl kan heller ikke melde ``unavailable`` ærligt: den giver bare ingen måling.
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -19,6 +20,9 @@ logger = logging.getLogger(__name__)
 
 #: Et snapshot ældre end dette er ikke evidens for NU (samme TTL som bridge_presence selv).
 BRIDGE_TTL_S = 300
+#: Hvor gammelt et klient-livstegn må være. Serveren pinger hvert 25. s, Desk svarer og pinger selv hvert 25. s, og
+#: en tavs forbindelse lukkes efter 70 s: et livstegn ældre end dette beviser ikke at forbindelsen lever nu.
+ALIVE_MAX_AGE_S = 90
 _ROLES = ("api", "runtime")
 _PREFIX = "bridge:presence:"
 
@@ -70,37 +74,57 @@ class BridgePresenceProbe:
         self._clock = clock
 
     def sample(self) -> dict[str, Any] | None:
-        """En rå observation hvis der findes et frisk snapshot, ellers None. Kaster aldrig."""
+        """En rå observation hvis mindst én forbindelse har et FRISKT eget livstegn, ellers None. Kaster aldrig."""
         try:
             snapshots = self._reader()
         except Exception as exc:  # en læsefejl er ingen måling; hullet opstår af udeblivelsen, ikke af et gæt
             logger.warning("continuity: bridge-probe kunne ikke læse (%s)", exc)
             return None
-        now = self._clock().astimezone(UTC)
-        fresh = [s for s in snapshots if isinstance(s, dict) and self._fresh(s, now)]
-        if not fresh:
+        now = self._clock().astimezone(UTC).timestamp()
+        alive: list[tuple[str, str, str, int, int]] = []  # (proces, ejer-hash, klient, generation, livstegn)
+        snapshots_with_evidence = 0
+        for snap in snapshots:
+            if not isinstance(snap, dict) or not self._number_within(snap.get("ts"), now, BRIDGE_TTL_S):
+                continue
+            found = False
+            for uid, entry in (snap.get("bridges") or {}).items():
+                clients = entry.get("clients") if isinstance(entry, dict) else None
+                for client_key, info in (clients or {}).items():
+                    if not isinstance(info, dict) or not self._number_within(info.get("alive_at"), now, ALIVE_MAX_AGE_S):
+                        continue
+                    found = True
+                    generation = info.get("generation")
+                    alive.append((
+                        str(snap.get("process") or "?"), _short_hash(str(uid)), str(client_key),
+                        generation if isinstance(generation, int) and not isinstance(generation, bool) else 0,
+                        int(info["alive_at"]),
+                    ))
+            snapshots_with_evidence += found
+        if not alive:
             return None
-        bridges = sum(len(s.get("bridges") or {}) for s in fresh)
-        # Observationens tid er snapshottenes EGEN tid, aldrig det øjeblik vi genlæste dem: ellers kan ét snapshot flytte
-        # last_good i op til 300 s og forlænge hul-tærsklen. Nøglen identificerer selve snapshottene (proces + tid), så
-        # en genlæsning er en dublet og kun en genudgivelse (ny tid) er en ny måling.
-        stamps = sorted((str(s.get("process") or "?"), int(s["ts"])) for s in fresh)
-        newest = max(ts for _, ts in stamps)
+        # Observationens tid er det NYESTE klient-livstegn (aldrig genlæsningsøjeblikket), og nøglen identificerer selve
+        # livstegnene (proces, ejer-hash, klient, generation, tid): en genlæsning er en dublet, kun et nyt livstegn eller
+        # en ny generation er en ny måling. Ejerens id indgår aldrig i klartekst.
+        alive.sort()
+        newest = max(entry[4] for entry in alive)
         return {
             "source": "bridge", "source_generation": 1,
-            "dedupe_key": "sample:bridge:" + ",".join(f"{proc}@{ts}" for proc, ts in stamps),
+            "dedupe_key": "sample:bridge:" + ",".join(f"{p}:{u}:{c}:{g}@{t}" for p, u, c, g, t in alive),
             "subject": "bridge", "kind": "bridge.sample",
             "occurred_at": datetime.fromtimestamp(newest, UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "fields": {"snapshots": str(len(fresh)), "bridges": str(bridges)},
+            "fields": {"snapshots": str(snapshots_with_evidence), "alive_clients": str(len(alive))},
         }
 
     @staticmethod
-    def _fresh(snapshot: dict[str, Any], now: datetime) -> bool:
-        ts = snapshot.get("ts")
-        if not isinstance(ts, (int, float)) or isinstance(ts, bool):
+    def _number_within(value: Any, now: float, max_age_s: float) -> bool:
+        """Et rigtigt tal (ikke bool/tekst) hvis alder er mellem -MAX_FUTURE_S og max_age_s."""
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
             return False
-        age = now.timestamp() - float(ts)
-        return -MAX_FUTURE_S <= age <= BRIDGE_TTL_S
+        return -MAX_FUTURE_S <= now - float(value) <= max_age_s
+
+
+def _short_hash(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
 
 
 #: Et snapshot må ikke ligge mere end dette ude i fremtiden (urforskydning); ellers er tidsstemplet ikke til at stole på.

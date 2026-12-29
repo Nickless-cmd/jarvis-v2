@@ -84,3 +84,43 @@ def test_en_familie_kan_ikke_registreres_med_et_overlap_mellem_aabn_og_luk():
         register_episode_family("daarlig", opens=("x",), closes=("x",))
     with pytest.raises(ValueError):
         register_episode_family("", opens=("a",), closes=("b",))
+
+
+# ── generation: en forsinket hændelse fra en ældre forbindelse ændrer ikke den nyere ────────────────────────────
+
+def G(kind, hhmm, key, generation, *, subject="bridge-a1", scope="shared"):
+    ts = f"2026-12-28T{hhmm}:00Z"
+    return Observation(source="bridge", source_generation=1, seq=None, dedupe_key=key, subject=subject, scope=scope,
+                       kind=kind, occurred_at=ts, ingested_at=ts, fields={"generation": str(generation)})
+
+
+def test_en_forsinket_offline_fra_en_aeldre_generation_aabner_ikke_en_ny_episode():
+    out = eps([G("bridge.offline", "08:00", "a", 1), G("bridge.recovered", "08:05", "b", 2),
+               G("bridge.offline", "08:06", "late", 1)])   # den gamle forbindelses sene oprydning
+    assert [(e["opened_at"], e["closed_at"]) for e in out] == [("2026-12-28T08:00:00Z", "2026-12-28T08:05:00Z")]
+
+
+def test_den_nyere_generations_egen_offline_aabner_stadig_en_episode():
+    out = eps([G("bridge.offline", "08:00", "a", 1), G("bridge.recovered", "08:05", "b", 2),
+               G("bridge.offline", "08:20", "c", 2)])
+    assert [e["closed_at"] for e in out] == ["2026-12-28T08:05:00Z", None]
+
+
+def test_en_sen_recovered_fra_en_aeldre_generation_lukker_ikke_den_nyere_episode():
+    out = eps([G("bridge.offline", "08:00", "a", 3), G("bridge.recovered", "08:03", "late", 2)])
+    assert out[0]["closed_at"] is None   # generation 2 er ældre end 3: den hører til en tidligere forbindelse
+
+
+def test_generationer_er_uafhaengige_pr_emne():
+    out = eps([G("bridge.offline", "08:00", "a", 5, subject="bridge-a1"),
+               G("bridge.offline", "08:01", "b", 1, subject="bridge-b2")])
+    assert sorted(e["subject"] for e in out) == ["bridge-a1", "bridge-b2"]   # b2's lave generation er ikke «ældre»
+
+
+@pytest.mark.parametrize("raw", ["", "x", "1.5", "-", "²", "٣", None])
+def test_en_ulaeselig_generation_behandles_som_ingen_generation(raw):
+    ts = "2026-12-28T08:00:00Z"
+    fields = {} if raw is None else {"generation": raw}
+    obs = [Observation(source="bridge", source_generation=1, seq=None, dedupe_key="a", subject="s", scope="shared",
+                       kind="bridge.offline", occurred_at=ts, ingested_at=ts, fields=fields)]
+    assert len(eps(obs)) == 1

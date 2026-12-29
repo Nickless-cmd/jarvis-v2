@@ -23,6 +23,7 @@ import hmac
 import json
 import logging
 import os
+import time
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
@@ -31,6 +32,15 @@ logger = logging.getLogger(__name__)
 logger.setLevel(logging.DEBUG)  # DIAGNOSTIC: enable bridge debug logging
 
 _DEFAULT_TIMEOUT_S = 30.0
+
+
+#: Klientens eget livstegn (Desk svarer pong på serverens ping og sender selv ping hvert 25. sekund).
+_LIVENESS_TYPES = frozenset({"pong", "ping"})
+
+
+def _now() -> float:
+    """Vægurstid i sekunder. Et eget punkt, så livstegn kan prøves uden at vente."""
+    return time.time()
 
 # ── Cross-process dispatch (runtime-proces → api-proces) ────────────────
 #
@@ -171,6 +181,9 @@ class BridgeConnection:
     platform: str = ""
     capabilities: list[str] = field(default_factory=list)
     ws: Any = None  # FastAPI WebSocket, or a fake in tests
+    # Klientens SENESTE EGET livstegn (registrering, pong eller ping), vægurstid. At serveren kunne SENDE en ping
+    # beviser kun at serveren lever; først klientens svar beviser at forbindelsen gør (Continuity-v1).
+    alive_at: float = 0.0
     # Pending entries: correlation_id → (future, owning_loop). The
     # owning_loop is needed because dispatch() may run from a worker
     # thread with its own event loop, while deliver_result() runs on
@@ -180,6 +193,18 @@ class BridgeConnection:
     # replied correctly. See test_dispatch_cross_loop_safe.
     _pending: dict[str, PendingBridgeCall] = field(default_factory=dict)
     _send_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+    def note_message(self, mtype: object) -> bool:
+        """Er en indkommen besked klientens eget livstegn? Kun pong og ping er det: et værktøjsresultat eller en
+        ukendt besked beviser ikke at forbindelsen svarer. Returnerer om den talte."""
+        if mtype in _LIVENESS_TYPES:
+            self.note_alive()
+            return True
+        return False
+
+    def note_alive(self, now: float | None = None) -> None:
+        """Registrér et livstegn FRA klienten (pong, ping eller registreringen selv)."""
+        self.alive_at = _now() if now is None else float(now)
 
     async def send_raw(self, data: dict, *, timeout_s: float = 10.0) -> None:
         """Send raw JSON over WS with lock and timeout.
@@ -423,6 +448,8 @@ class BridgeRegistry:
         # Nøglen er den KANONISKE bro-nøgle (`bridge_identity.bro_noegle`): L og K er samme ejer. `conn.user_id` forbliver det rå registrerede id.
         self._by_user: dict[str, dict[str, BridgeConnection]] = {}
         self._seq = 0
+        # (ejer, klient) → generationen der FORSVANDT. Det registret selv har set; ingen historik = ingen «recovered».
+        self._offline: dict[tuple[str, str], int] = {}
 
     @staticmethod
     def _k(user_id: str) -> str:
@@ -451,7 +478,17 @@ class BridgeRegistry:
             )
         self._seq += 1
         conn.reg_seq = self._seq
+        conn.note_alive()  # registreringen er selv en besked FRA klienten: et livstegn
         klienter[noegle] = conn
+        gone = self._offline.pop((self._k(conn.user_id), noegle), None)
+        if gone is not None:
+            try:
+                from core.services import bridge_state_events
+                bridge_state_events.publish_recovered(
+                    user_key=self._k(conn.user_id), client_key=noegle, generation=conn.reg_seq,
+                    previous_generation=gone)
+            except Exception:  # tilstandsskift er observation: en fejl her må aldrig hindre en registrering
+                logger.warning("jarvisx_bridge: recovered-hændelsen kunne ikke udsendes", exc_info=True)
         logger.info(
             "jarvisx_bridge: registered user=%s client=%s capabilities=%d andre=%s",
             conn.user_id, noegle, len(conn.capabilities),
@@ -473,7 +510,18 @@ class BridgeRegistry:
             logger.info(
                 "jarvisx_bridge: unregistered user=%s client=%s", conn.user_id, noegle,
             )
+            self._note_offline(nøgle_k, noegle, conn.reg_seq, "disconnected")
             self._publish_presence()
+
+    def _note_offline(self, user_key: str, client_key: str, generation: int, reason: str) -> None:
+        """Forbindelsen blev set forsvinde (kun kaldt når den var den AKTUELLE: en ældre generations oprydning når aldrig hertil)."""
+        self._offline[(user_key, client_key)] = generation
+        try:
+            from core.services import bridge_state_events
+            bridge_state_events.publish_offline(
+                user_key=user_key, client_key=client_key, generation=generation, reason=reason)
+        except Exception:  # tilstandsskift er observation: en fejl her må aldrig hindre en afregistrering
+            logger.warning("jarvisx_bridge: offline-hændelsen kunne ikke udsendes", exc_info=True)
 
     def _evict_if_current(self, user_id: str, conn: "BridgeConnection", *, reason: str) -> None:
         """Fjern en stale/død bro fra registret HVIS den stadig er den aktuelle for
@@ -491,6 +539,7 @@ class BridgeRegistry:
                 "jarvisx_bridge: evicted stale bridge user=%s client=%s reason=%s",
                 user_id, noegle, reason,
             )
+            self._note_offline(nøgle_k, noegle, conn.reg_seq, f"evicted:{reason}")
             self._publish_presence()
 
     @staticmethod
@@ -521,6 +570,9 @@ class BridgeRegistry:
                         k: {
                             "client": c.client, "platform": c.platform,
                             "version": self._norm_version(c.version), "capabilities": list(c.capabilities),
+                            # Livstegn og generation pr. forbindelse (Continuity-v1): læseren kan ikke tage en
+                            # genlæst snapshot for et nyt livstegn, og en ældre generation kan ikke gøre sig gældende.
+                            "alive_at": c.alive_at, "generation": c.reg_seq,
                         }
                         for k, c in klienter.items()
                     },
@@ -685,6 +737,7 @@ class BridgeRegistry:
             for conn in klienter.values():
                 conn.cancel_all_pending(reason="registry_cleared")
         self._by_user.clear()
+        self._offline.clear()  # hvad der var offline hører til de registreringer der netop blev droppet
 
     async def dispatch(
         self,

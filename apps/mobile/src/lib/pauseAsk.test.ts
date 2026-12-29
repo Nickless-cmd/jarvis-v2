@@ -159,3 +159,11 @@ test('finder spørgsmålet når serveren har hægtet sin NUDGE på resultatet', 
   expect(svar?.question).toBe('Hvilke flader?')
   expect(svar?.options).toEqual(['Desk', 'Mobil'])
 })
+
+test('genoptager kun det gemte spørgsmål på den tur der stillede det', () => {
+  const request = { ...assistant, run_id: 'r1', content_json: [
+    { type: 'tool_use' as const, id: 'tool-1', name: 'pause_and_ask', result },
+  ] }
+  expect(activePauseAsk([request], [], 'r2')).toBeNull()
+  expect(activePauseAsk([request], [], 'r1')?.toolId).toBe('tool-1')
+})

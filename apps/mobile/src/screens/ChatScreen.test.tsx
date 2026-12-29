@@ -341,7 +341,7 @@ it('sender svaret ind i det VENTENDE run i stedet for i køen', async () => {
   const api = require('../lib/apiClient')
   mockSessions.messages.push({
     id: 'ask-1', role: 'assistant', content: '', created_at: '2026-10-09T00:00:00.000Z',
-    content_json: [{ type: 'tool_use', name: 'pause_and_ask', result: JSON.stringify({
+    content_json: [{ type: 'tool_use', id: 'tool-a', name: 'pause_and_ask', result: JSON.stringify({
       kind: 'pause_and_ask', question: 'Hvilke flader?', options: ['Desk', 'Mobil'],
     }) }],
   } as never)
@@ -352,7 +352,7 @@ it('sender svaret ind i det VENTENDE run i stedet for i køen', async () => {
   await fireEvent.press(screen.getByText('Desk'))
   await fireEvent.press(screen.getByText('Send svar'))
 
-  await waitFor(() => expect(api.steerRun).toHaveBeenCalledWith(config, 'run-1', 'Desk'))
+  await waitFor(() => expect(api.steerRun).toHaveBeenCalledWith(config, 'run-1', 'Desk', 'ask:tool-a'))
   // Ingen kø-chip: svaret blev leveret, ikke lagt til side.
   expect(screen.queryByTestId('koe-chip')).toBeNull()
   expect(mockSend).not.toHaveBeenCalled()
@@ -546,7 +546,7 @@ describe('køen', () => {
     const screen = await render(<ChatScreen />)
     await act(async () => { fireEvent.press(screen.getByText('Send mocked composer')) })
     await act(async () => { fireEvent.press(screen.getByLabelText('Send nu til aktivt run')) })
-    await waitFor(() => expect(api.steerRun).toHaveBeenCalledWith(config, 'run-1', 'ret remote delen'))
+    await waitFor(() => expect(api.steerRun).toHaveBeenCalledWith(config, 'run-1', 'ret remote delen', expect.stringMatching(/^send:/)))
     expect(mockSend).not.toHaveBeenCalled()
     expect(screen.queryByTestId('koe-chip')).toBeNull()
   })

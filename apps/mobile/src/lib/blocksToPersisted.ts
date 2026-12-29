@@ -41,11 +41,16 @@ export function blocksToPersisted(blocks: ContentBlock[]): PersistedBlock[] {
       // aldrig nåede at blive kørt færdigt i denne stream; at gemme dem ville
       // efterlade en række der snurrer for evigt i historikken.
       if (b.foreloebig) continue
-      ud.push({ type: 'tool_use', name: b.name, input: b.input, tool_use_id: b.id })
+      const ptc = b.name === 'run_code' && b.roundKey
+      ud.push({ type: 'tool_use', ...(ptc ? {id:b.id, round_key:b.roundKey} : {}), name: b.name, input: b.input, tool_use_id: b.id })
       if (b.status === 'done' || b.status === 'error') {
         ud.push({
           type: 'tool_result',
           tool_use_id: b.id,
+          ...(ptc && b.ptcChildren ? {round_key:b.roundKey, ptc_children:b.ptcChildren
+            .filter(c => c.status !== 'running')
+            .map(c => ({tool_use_id:c.id, seq:c.seq, tool:c.tool, detail:c.detail,
+              status:c.status, duration_ms:c.durationMs}))} : {}),
           content: b.result ?? '',
           status: b.status === 'error' ? 'error' : 'ok',
         })

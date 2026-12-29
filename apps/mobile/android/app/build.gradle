@@ -1,11 +1,15 @@
 apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
-apply plugin: "com.google.gms.google-services"
+def companionScene = findProperty('jarvis.companionScene') == 'true'
+
 
 def projectRoot = rootDir.getAbsoluteFile().getParentFile().getAbsolutePath()
 // Explicit test-only app and JS entry; never part of a normal build.
 def protectedBridgeFixture = (findProperty('jarvis.protectedBridgeFixture') ?: 'false') == 'true'
+
+if (companionScene && protectedBridgeFixture) throw new GradleException('Select one isolated fixture only')
+if (!companionScene && !protectedBridgeFixture) apply plugin: "com.google.gms.google-services"
 
 /**
  * This is the configuration block to customize your React Native Android app.
@@ -13,6 +17,7 @@ def protectedBridgeFixture = (findProperty('jarvis.protectedBridgeFixture') ?: '
  */
 react {
     entryFile = file(["node", "-e", "require('expo/scripts/resolveAppEntry')", projectRoot, "android", "absolute"].execute(null, rootDir).text.trim())
+    if (companionScene) entryFile = file('../../test-fixtures/CompanionScene.tsx')
     if (protectedBridgeFixture) entryFile = file('../../test-fixtures/ProtectedMediaBridgeApp.tsx')
     reactNativeDir = new File(["node", "--print", "require.resolve('react-native/package.json')"].execute(null, rootDir).text.trim()).getParentFile().getAbsoluteFile()
     hermesCommand = new File(["node", "--print", "require.resolve('hermes-compiler/package.json', { paths: [require.resolve('react-native/package.json')] })"].execute(null, rootDir).text.trim()).getParentFile().getAbsolutePath() + "/hermesc/%OS-BIN%/hermesc"
@@ -105,11 +110,12 @@ android {
     namespace 'dk.srvlab.jarvis.mobile'
     defaultConfig {
         applicationId 'dk.srvlab.jarvis.mobile'
+        if (companionScene) applicationIdSuffix '.companionfixture'
         if (protectedBridgeFixture) applicationIdSuffix '.bridgefixture'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 327
-        versionName "0.2.226"
+        versionCode 338
+        versionName "0.2.237"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
 

@@ -1,6 +1,7 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ptcResult, ptcSummary } from '../lib/observedPtc'
+import { forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useRaekkeFn, useSenesteFn } from '../lib/stabileHandlinger'
-import { FlatList, LayoutAnimation, Pressable, StyleSheet, View } from 'react-native'
+import { FlatList, useWindowDimensions, LayoutAnimation, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useBundFoelger } from '../lib/voksGlid'
 import { saetStickyPrompt } from '../lib/stickyPrompt'
 import type { ContentBlock } from '../lib/sseProtocol'
@@ -10,6 +11,7 @@ import type { PersistedBlock } from '../lib/persistedBlocks'
 import { tokens } from '../theme/tokens'
 import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
 import { nextUserRow } from '../lib/messageNav'
+import { CompanionReply, ConversationContext, WaitingForJarvis } from '../companion/Conversation'
 import { MessageBubble } from './MessageBubble'
 import { InlineToolGroup, type TankeRaekke } from './InlineToolGroup'
 import { formatTid } from '../lib/arbejdslinje'
@@ -171,7 +173,7 @@ type Row = (
   /** Billeder/filer sendt MED en brugerbesked, tegnet over boblen. */
   | { kind: 'attachments'; key: string; items: PersistedBlock[]; side: 'left' | 'right' }
   | { kind: 'tool'; key: string; content: string }
-  | { kind: 'live-tool'; key: string; id?: string; name: string; body: string; running: boolean; etiket?: string; diff?: { tilfoejet: number; fjernet: number } | null; result?: string; effectClass?: string }
+  | { kind: 'live-tool'; ptcChildren?: ToolItem['ptcChildren']; compactCommand?: boolean; key: string; id?: string; name: string; body: string; running: boolean; etiket?: string; diff?: { tilfoejet: number; fjernet: number } | null; result?: string; effectClass?: string }
   | { kind: 'image-generation'; key: string }
   | { kind: 'video-generation'; key: string }
   | { kind: 'image-analysis'; key: string; kilde: string; sti: string }
@@ -180,7 +182,7 @@ type Row = (
    *  Bjørn 11/10-2026: arbejdslinjen er smeltet IND i denne række. Den var før
    *  sin egen række nederst, og de to viste næsten det samme. `arbejdslinje`
    *  og `turStart` bæres derfor her — og sættes KUN på turens sidste runde. */
-  | { kind: 'tool-group'; key: string; items: ToolItem[]; tanker?: TankeRaekke[]; sidsteRunde?: boolean
+  | { kind: 'tool-group'; compactCommands?: boolean; key: string; items: ToolItem[]; tanker?: TankeRaekke[]; sidsteRunde?: boolean
       arbejdslinje?: string | null; turStart?: number | null }
   /** Et skill-kald (skill_gate/skill_invoke) — sin EGEN linje, ikke i runden. */
   | { kind: 'skill'; key: string; kald: SkillKald }
@@ -193,8 +195,8 @@ type Row = (
    * serialiserede transcript (målt 111k tegn).
    */
   | { kind: 'compact-marker'; key: string; content: string }
-  | { kind: 'turn-header'; key: string; label: string; live: boolean; open: boolean; sekunder?: number | null }
-  | { kind: 'chat-activity'; key: string; synthesis?: string; round: string; expandable: boolean }
+  | { kind: 'turn-header'; ptc?: string; commands?: ToolItem[]; key: string; label: string; live: boolean; open: boolean; steps?: number; sekunder?: number | null }
+  | { kind: 'chat-activity'; ptc?: string; key: string; synthesis?: string; round: string; expandable: boolean }
   /** «Nye beskeder» — over den første besked man ikke har set (Claude Desktop §10). */
   | { kind: 'nye-beskeder'; key: string }
 ) & { turnId?: string; work?: boolean }
@@ -288,7 +290,7 @@ function groupToolRounds(rows: Row[]): Row[] {
     if (kald.length === 0) { out.push(...tankeRækker); return }
     const items: ToolItem[] = kald.map((r) =>
       r.kind === 'live-tool'
-        ? { label: r.etiket || describeTool(r.name, r.body, r.running, r.effectClass), running: r.running, tool: r.name, id: r.id, diff: r.diff ?? null, aendring: aendringAf(r.name, r.body), result: r.result ?? null, input: r.body }
+        ? { ptcChildren: r.ptcChildren, label: r.etiket || describeTool(r.name, r.body, r.running, r.effectClass), running: r.running, tool: r.name, id: r.id, diff: r.diff ?? null, aendring: aendringAf(r.name, r.body), result: r.result ?? null, input: r.body }
         : {
             label: describeToolResult((r as { content: string }).content),
             running: false,
@@ -299,6 +301,8 @@ function groupToolRounds(rows: Row[]): Row[] {
           }
     )
     out.push({ kind: 'tool-group', key: `group-${kald[0]!.key}`, items,
+      compactCommands: !tanker.length && kald.length <= 6 &&
+        kald.every(r => r.kind === 'live-tool' && r.compactCommand),
       tanker: tanker.length ? tanker : undefined,
       turnId: kald[0]!.turnId, work: kald[0]!.work })
   }
@@ -343,7 +347,7 @@ export function gemtTurSekunder(messages: readonly ChatMessage[], turnId: string
 
 /** Hold turens arbejde bag én linje, men lad svaret blive i FlatList som sin
  * egen række. Så kan søgning, sticky prompt og rul-til-bunden stadig finde det. */
-function medTurHoveder(rows: Row[], aaben: (id: string) => boolean): Row[] {
+function medTurHoveder(rows: Row[], aaben: (id: string) => boolean, companionCode = false): Row[] {
   const arbejde = new Map<string, Row[]>()
   for (const row of rows) {
     if (row.turnId && row.work) {
@@ -373,8 +377,11 @@ function medTurHoveder(rows: Row[], aaben: (id: string) => boolean): Row[] {
       const fortalt = summarizeRound(vaerktoejer).replace(/…$/, '') ||
         (sekunder > 0 ? `Tænkte i ${formatTid(sekunder)}` : 'Arbejdede')
       const label = vaerktoejer.length && sekunder > 0 ? `${fortalt} · ${formatTid(sekunder)}` : fortalt
-      ud.push({ kind: 'turn-header', key: `turn-${row.turnId}`, turnId: row.turnId,
-        label, live: row.turnId === 'stream', open: aaben(row.turnId) })
+      const commands = companionCode && dele.length === 1 && row.kind === 'tool-group'
+        && row.compactCommands && aaben(row.turnId) ? row.items : undefined
+      ud.push({ kind: 'turn-header', commands, key: `turn-${row.turnId}`, turnId: row.turnId,
+        label, ptc: ptcSummary(vaerktoejer), steps: vaerktoejer.length, live: row.turnId === 'stream', open: aaben(row.turnId) })
+      if (commands) continue // the original result controls now live inside the card
     }
     if (aaben(row.turnId)) ud.push(row)
   }
@@ -602,7 +609,7 @@ export function buildStreamingRows(blocks: ContentBlock[], working = false, fina
     else if (b.type === 'tool_use') {
       flush()
       rows.push({
-        kind: 'live-tool',
+        kind: 'live-tool', ptcChildren: b.ptcChildren,
         key: `stream-tool-${b.id || i}`,
         // Kaldets id baeres med, saa rundens etiket kan slaas op paa DEN.
         id: b.id,
@@ -677,6 +684,10 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
   const { config } = useAuthOptional()
   const reaktioner = useBeskedReaktioner(config, sessionId, working)
   const tokens = useTheme()
+  const companion = useContext(ConversationContext)
+  const companionCode = companion?.code === true
+  const { width } = useWindowDimensions()
+  const gutter = companion ? Math.max(17, Math.min(26, width * 0.055)) : undefined
   const styles = useStyles(makestyles)
   const reduced = useReducedMotion()
   // Under et fold styrer fold-koden selv skærmens position; så er MVCP slået fra, ellers kompenseres der to gange.
@@ -822,6 +833,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
           // filtrerer dem ud; her bygges tråden derfor af alle blokke undtagen
           // værktøjsstøj, så en fil kan få sin egen række på sin egen plads.
           const thread = (blocks ?? []).filter((b) => b.type !== 'progress')
+          const hasSummary = thread.some(b => b.type === 'tool_use_summary')
           const lastTextIdx = thread.reduce(
             (acc, b, i) => (b.type === 'text' && (b.text ?? '').trim() ? i : acc),
             -1
@@ -872,8 +884,10 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
               if (matches.length) expanded.push({ kind: 'skill-flade', key: `${m.id}-sf${bi}`, matches,
                 turnId: String(m.id), work: true })
             } else if (b.type === 'tool_use') {
+              const ptcChildren = ptcResult(b, thread)
               expanded.push({
-                kind: 'live-tool',
+                kind: 'live-tool', ptcChildren,
+                compactCommand: !!ptcChildren || (!hasSummary && b.name === 'bash' && b.status === 'done'),
                 key: `${m.id}-t${bi}`,
                 turnId: String(m.id), work: true,
                 effectClass: b.effectClass,
@@ -1029,8 +1043,13 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
   // Historikken ændrer sig ikke ved et nyt tekst-delta. Dens grupper og
   // turn-headere var ellers bygget om for hver lille bid af livestrømmen.
   const gemteGrupper = useMemo(() => groupToolRounds(persisted), [persisted])
-  const gemteHoveder = useMemo(() => medTurHoveder(gemteGrupper,
-    (id) => turnOverrides[id] ?? visning === 'verbose'), [gemteGrupper, turnOverrides, visning])
+  const cardOnly = companion?.weatherCardOnly
+  const gemteHoveder = useMemo(() => {
+    const rows = cardOnly ? gemteGrupper.filter((r) =>
+      !(r.turnId === cardOnly && r.kind === 'tool-group' && !r.tanker?.length
+        && r.items.length === 1 && r.items[0]?.tool === 'get_weather')) : gemteGrupper
+    return medTurHoveder(rows, (id) => turnOverrides[id] ?? visning === 'verbose', companionCode)
+  }, [gemteGrupper, turnOverrides, visning, cardOnly, companionCode])
   // Tekst-delta skelner ikke syntese fra slutsvar. Fold først ved bekræftet stop.
   const erAaben = (id: string) => (id === 'stream' && newStreamStarting ? undefined : turnOverrides[id])
     ?? (id === 'stream' ? automaticStreamOpen : visning === 'verbose')
@@ -1049,6 +1068,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
   if (presentation === 'chat' && working && !finalAnswerStarted && erAaben('stream') && !chatDetailsOpen) {
     const synthesis = [...grupperetLive].reverse().find((row) =>
       row.kind === 'msg' && row.work && row.message.content.trim())
+    const currentGroup = [...grupperetLive].reverse().find(row => row.kind === 'tool-group')
     const hasDetails = grupperetLive.some((row) => row.work)
     const headerIndex = nyeLive.findIndex((row) => row.kind === 'turn-header' && row.turnId === 'stream')
     nyeLive = nyeLive.filter((row) => row.turnId !== 'stream' || !row.work || row.kind === 'turn-header')
@@ -1058,6 +1078,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         kind: 'chat-activity', key: 'chat-flow-activity', turnId: 'stream', work: true,
         synthesis: synthesis?.kind === 'msg' ? synthesis.message.content.trim() : undefined,
         round: arbejdslinje || Object.values(rundeEtiketter ?? {}).at(-1) || 'Arbejder…',
+        ptc: currentGroup?.kind === 'tool-group' ? ptcSummary(currentGroup.items) : undefined,
         expandable: hasDetails,
       })
     }
@@ -1101,7 +1122,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         && gammel.text === row.text && gammel.seconds === row.seconds
         && gammel.live === row.live) stabil = gammel
       if (row.kind === 'turn-header' && gammel.kind === 'turn-header'
-        && gammel.label === row.label && gammel.open === row.open
+        && gammel.label === row.label && gammel.open === row.open && gammel.steps === row.steps && gammel.ptc === row.ptc
         && gammel.live === row.live) stabil = gammel
     }
     naesteLive.set(row.key, stabil)
@@ -1111,7 +1132,8 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
   let medHoveder = [...gemteHoveder, ...liveHoveder]
   // En tur starter før første SSE-indholdsblok. Behold samme header-nøgle,
   // så rækken ikke hopper når den første tanke eller det første værktøj lander.
-  if (working && !medHoveder.some((r) => r.kind === 'turn-header' && r.turnId === 'stream')) {
+  // Et direkte slutsvar kan stadig streame, selv om der ikke er arbejde at folde ud.
+  if (working && !finalAnswerStarted && !medHoveder.some((r) => r.kind === 'turn-header' && r.turnId === 'stream')) {
     const firstLive = medHoveder.findIndex((r) => r.turnId === 'stream')
     medHoveder.splice(firstLive < 0 ? medHoveder.length : firstLive, 0, {
       kind: 'turn-header', key: 'turn-stream', turnId: 'stream',
@@ -1227,11 +1249,19 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
   }, [stickyI, stickyTekst])
   useEffect(() => () => saetStickyPrompt(null), [])
 
+  const start = messages.find(m => m.role === 'user' || m.role === 'assistant')?.created_at
+  const time = start ? conversationTime(start) : ''
+  const label = companionCode && time ? 'Jarvis · Code · ' + time : time
   return (
     <View style={styles.listeWrap}>
     <FlatList
       ref={flatRef}
       testID="traad"
+      ListFooterComponent={label ? (
+        <Text testID="conversation-time" style={{ textAlign:'center', fontSize:12, color:companion ? '#a5b2b1' : tokens.color.fg3, marginTop:10, marginBottom:companion ? 3 : 14 }}>
+          {label}
+        </Text>
+      ) : null}
       inverted
       // Ingen linje over komponisten (Bjørn 21/9-2026: «tænke fragmenter bør
       // vises I tænke linjen i chatview og linjen over composer væk»). Den bar
@@ -1275,16 +1305,20 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
       }}
       renderItem={({ item }) => {
         if (item.kind === 'turn-header') {
+          if (gutter != null && item.live && item.turnId === 'stream' && !blocks.length && !arbejdslinje && !outputTokens) {
+            return <WaitingForJarvis gutter={gutter} />
+          }
           return <TurnHeader
-            label={item.label} live={item.live} open={item.open} sekunder={item.sekunder}
+            label={item.label} ptc={item.ptc} live={item.live} open={item.open} sekunder={item.sekunder} steps={item.steps} companion={companionCode} gutter={gutter}
             tokens={presentation === 'code' && item.turnId === 'stream' ? outputTokens : undefined}
             onToggle={toggleFor(item.turnId!)}
+            commands={item.commands}
           />
         }
         if (item.kind === 'chat-activity') {
           return <ChatFlowActivity
             synthesis={item.synthesis}
-            round={item.round}
+            round={item.round} ptc={item.ptc}
             turStart={turStart}
             expandable={item.expandable}
             onExpand={() => {
@@ -1308,7 +1342,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
             ? item.items.map((i: ToolItem) => (i.id ? resumeer[i.id] : undefined)).find(Boolean)
             : undefined
           const gruppe = <InlineToolGroup
-            items={item.items} etiket={etik} aabenFraStart={visning === 'verbose'} tanker={item.tanker}
+            items={item.items} etiket={etik} aabenFraStart={visning === 'verbose' || (companionCode && item.turnId !== 'stream' && item.items.length <= 6 && !item.tanker?.length)} tanker={item.tanker}
             streaming={working} sidste={item.sidsteRunde} svarBegyndt={finalAnswerStarted}
             arbejdslinje={item.sidsteRunde ? arbejdslinje : null}
             turStart={item.sidsteRunde ? turStart : null}
@@ -1342,9 +1376,10 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         const beskedId = String(item.message.id)
         const serverId = item.turnId && beskedId.startsWith(`${item.turnId}-b`) ? item.turnId : beskedId
         const egen = reaktioner.enabled && item.message.role === 'assistant' && !item.hideActions
-        return (
+        const bubble = (
           <MessageBubble
             message={item.message}
+            gutter={gutter}
             ack={item.ack}
             sessionId={sessionId}
             reaction={egen ? reaktioner.reactions[serverId] : undefined}
@@ -1375,10 +1410,13 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
             hideActions={item.hideActions}
           />
         )
+        return item.message.role === 'assistant' && !item.hideActions && !item.work && !item.ack
+          ? <CompanionReply id={serverId}>{bubble}</CompanionReply>
+          : bubble
       }}
       // INVERTERET: paddingTop lander visuelt NEDERST — det er dér tastaturet
       // og komponisten æder plads.
-      contentContainerStyle={[styles.content, { paddingTop: BOTTOM_CLEARANCE + bottomInset, paddingBottom: TOP_CLEARANCE + topInset }]}
+      contentContainerStyle={[styles.content, { paddingTop: BOTTOM_CLEARANCE + bottomInset, paddingBottom: (companion ? 0 : TOP_CLEARANCE) + topInset }]}
       keyboardShouldPersistTaps="handled"
     />
     </View>
@@ -1418,3 +1456,14 @@ const makestyles = (tokens: Theme) => StyleSheet.create({
     // WorkScreen. Ét tal, ét sted.
   }
 })
+
+// FlatList er vendt om. Footer står derfor over den første synlige tur.
+function conversationTime(iso: string): string {
+  const d = new Date(iso)
+  if (!Number.isFinite(d.getTime())) return ''
+  const now = new Date()
+  const day = d.toDateString() === now.toDateString() ? 'I dag'
+    : d.toLocaleDateString('da-DK', {day:'numeric', month:'short', ...(d.getFullYear() !== now.getFullYear() ? {year:'numeric'} : {})})
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return day + ' · ' + pad(d.getHours()) + '.' + pad(d.getMinutes())
+}

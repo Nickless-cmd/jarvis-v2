@@ -1,26 +1,15 @@
 import { tokens } from './tokens'
+import { accentByName, paletteFor } from './palettes'
 
-describe('design-sprog tokens (ChatGPT-paritet, målt 2026-09-02)', () => {
-  it('siden er ægte sort', () => {
-    expect(tokens.color.bg0).toBe('#000000')
-    expect(tokens.color.depth0).toBe('#000000')
-  })
-
-  it('det AKTIVE segment er mørkere end beholderen', () => {
-    // Speccen sagde det modsatte. Målingen på R2 vandt: beholder #414141,
-    // aktiv pille #222222. Testen findes for at fange en tilbagerulning.
-    expect(tokens.color.segmentTrack).toBe('#414141')
-    expect(tokens.color.segmentActive).toBe('#212121')
-    const lum = (hex: string) => parseInt(hex.slice(1, 3), 16)
-    expect(lum(tokens.color.segmentActive)).toBeLessThan(lum(tokens.color.segmentTrack))
-  })
-
-  it('accenten er lilla — ikke V1s grønne', () => {
-    // Accenten er den ENE bevidste afvigelse fra de målte ChatGPT-værdier.
-    // Se kommentaren i tokens.ts: form følger referencen, farven er Jarvis' egen.
-    expect(tokens.color.accent).toBe('#6EE7A8')
-    expect(tokens.color.accent).not.toBe('#6ee7a8')
-    expect(tokens.color.accentDim).toContain('110, 231, 168')
+describe('Companion-design på tværs af samtaler og paneler', () => {
+  it('deler mørk palette med temakonteksten', () => {
+    expect(tokens.color).toEqual(paletteFor('dark', accentByName('gron')))
+    expect(tokens.color.bg0).toBe('#0B1011')
+    expect(tokens.color.depth0).toBe(tokens.color.bg0)
+    expect(tokens.color.segmentTrack).toBe('#172122')
+    expect(tokens.color.segmentActive).toBe('#2A3536')
+    expect(tokens.color.accent).toBe('#84ECD0')
+    expect(tokens.color.accentDim).toContain('132, 236, 208')
   })
 
   it('status-grøn lever videre som sin egen farve', () => {

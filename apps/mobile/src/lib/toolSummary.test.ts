@@ -111,3 +111,8 @@ describe('Jarvis\' egen beskrivelse', () => {
     expect(describeTool('read_file', JSON.stringify({ path: '/a.py', description: 'Noget' }), false)).toBe('Læste a.py')
   })
 })
+
+it('bevarer scriptnavnet i en kort kommando og udelader resten af kommandolinjen', () => {
+  expect(describeTool('bash', JSON.stringify({command:'npm run lint -- --format compact'}), false)).toBe('Kørte npm run lint')
+  expect(describeTool('bash', JSON.stringify({command:'npm run --verbose'}), false)).toBe('Kørte npm run')
+})

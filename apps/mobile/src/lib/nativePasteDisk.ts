@@ -1,3 +1,4 @@
+import { toByteArray } from 'base64-js'
 import { NativePasteStore, type PasteDisk } from './nativePasteStore'
 import type { ApiConfig } from './types'
 const stores = new Map<string, Promise<NativePasteStore>>()
@@ -57,7 +58,14 @@ async function createDisk(scope: string): Promise<PasteDisk> {
   const aad = new TextEncoder().encode(scope)
   return {
     hash,
-    read: async () => file.exists ? new TextDecoder().decode(await crypto.aesDecryptAsync(crypto.AESSealedData.fromCombined(await file.text()), key, { additionalData: aad })) : null,
+    read: async () => {
+      if (!file.exists) return null
+      // Version 1 stores combined data as base64. Expo's Android bridge
+      // requires a ByteArray here, even though its JS type permits strings.
+      const bytes = toByteArray(await file.text())
+      const sealed = crypto.AESSealedData.fromCombined(bytes)
+      return new TextDecoder().decode(await crypto.aesDecryptAsync(sealed, key, { additionalData: aad }))
+    },
     write: async value => {
       const sealed = await crypto.aesEncryptAsync(new TextEncoder().encode(value), key, { additionalData: aad })
       const name = crypto.randomUUID() + '.tmp'

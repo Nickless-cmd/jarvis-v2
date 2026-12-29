@@ -19,6 +19,7 @@ import com.facebook.react.module.model.ReactModuleInfoProvider
  * uden metoder, og `getModule("ShareModule")` blev aldrig kaldt her.
  */
 class BubblePackage : BaseReactPackage() {
+  override fun createViewManagers(ctx: ReactApplicationContext) = listOf(CompanionWaveManager())
 
   override fun getModule(name: String, ctx: ReactApplicationContext): NativeModule? =
     when (name) {

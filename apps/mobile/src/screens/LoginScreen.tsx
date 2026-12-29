@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Linking, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Linking, Modal, ScrollView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { googleLoginResult, googleLoginStart, type GoogleLoginResult } from '../lib/apiClient'
 import { DEFAULT_API_BASE_URL } from '../lib/types'
 import { useAuth } from '../state/AuthContext'
@@ -94,9 +94,9 @@ export function LoginScreen() {
   }
 
   return (
-    <View style={styles.root}>
+    <ScrollView contentContainerStyle={styles.root} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>Jarvis</Text>
-      <Text style={styles.subtitle}>Mobile companion</Text>
+      <Text style={styles.subtitle}>Companion</Text>
       <Pressable
         accessibilityRole="button"
         disabled={googleBusy}
@@ -135,24 +135,25 @@ export function LoginScreen() {
       <Modal visible={qrOpen} animationType="slide" onRequestClose={() => setQrOpen(false)}>
         <QrScanScreen onPaired={onPaired} onClose={() => setQrOpen(false)} />
       </Modal>
-    </View>
+    </ScrollView>
   )
 }
 
 const makestyles = (tokens: Theme) => StyleSheet.create({
   root: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'center',
     padding: tokens.spacing.xl,
     backgroundColor: tokens.color.bg0
   },
   title: {
     color: tokens.color.fg1,
-    fontSize: 34,
+    fontSize: 34, textAlign: 'center',
     fontWeight: '700',
     marginBottom: tokens.spacing.sm
   },
   subtitle: {
+    textAlign: 'center',
     color: tokens.color.fg2,
     fontSize: 16,
     marginBottom: tokens.spacing.xl
@@ -166,7 +167,7 @@ const makestyles = (tokens: Theme) => StyleSheet.create({
     backgroundColor: tokens.color.bg1,
     borderColor: tokens.color.line,
     borderWidth: 1,
-    borderRadius: tokens.radius.md,
+    borderRadius: 22,
     padding: tokens.spacing.md,
     marginBottom: tokens.spacing.md
   },
@@ -176,7 +177,7 @@ const makestyles = (tokens: Theme) => StyleSheet.create({
   },
   button: {
     backgroundColor: tokens.color.accent,
-    borderRadius: tokens.radius.md,
+    borderRadius: 22,
     padding: tokens.spacing.md,
     alignItems: 'center'
   },
@@ -189,7 +190,7 @@ const makestyles = (tokens: Theme) => StyleSheet.create({
   },
   googleButton: {
     backgroundColor: '#ffffff',
-    borderRadius: tokens.radius.md,
+    borderRadius: 22,
     padding: tokens.spacing.md,
     alignItems: 'center',
     marginBottom: tokens.spacing.sm

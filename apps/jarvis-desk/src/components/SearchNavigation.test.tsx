@@ -217,6 +217,27 @@ describe('Opgaver i den fælles søgning', () => {
   const task = { side_task_id: 's-1', title: 'Havnen', prompt: 'Hent kort', tldr: 'Billeder',
     session_id: 'chat', arbejds_session: 'code', status: 'running' }
 
+  it('navngiver begge tilknyttede samtaler fra det aktuelle udsnit og fjerner forældede titler', async () => {
+    api.tasks.mockResolvedValue([task])
+    const recent = [
+      { id: 'chat', title: 'Vejret på cykelturen', updated_at: '' },
+      { id: 'code', title: 'Pilotens sidste måling', updated_at: '', kind: 'code' },
+    ]
+    const view = (ids: string[]) => <SessionSearch config={cfg} open initial="tasks"
+      onSelect={vi.fn()} onClose={vi.fn()}
+      indexes={{ recent, sessionIds: new Set(ids), session: jump, artifact: vi.fn(), gallery: vi.fn() }} />
+    const { rerender } = render(view(['chat', 'code']))
+    fireEvent.click(await screen.findByRole('button', { name: /Havnen/ }))
+    expect(screen.getByText('Vejret på cykelturen')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: /Pilotens sidste måling/ }))
+    expect(jump).toHaveBeenLastCalledWith('code')
+    rerender(view(['chat']))
+    expect(screen.queryByText('Pilotens sidste måling')).toBeNull()
+    expect(screen.getByText('Vejret på cykelturen')).toBeVisible()
+    expect(api.tasks).toHaveBeenCalledOnce()
+    expect(api.sessions).not.toHaveBeenCalled()
+  })
+
   it('kombinerer status og fritekst, bevarer valget og skelner de to samtaler', async () => {
     api.tasks.mockResolvedValue([task, { ...task, side_task_id: 's-2', title: 'Broen', status: 'completed' },
       { ...task, side_task_id: 's-3', title: 'Parken', prompt: 'Frø' }])

@@ -99,3 +99,15 @@ dialog.search-overlay::backdrop { background: transparent; }
 .search-task-progress strong, .search-task-progress b { color: var(--fg); }
 .search-task-progress p { margin: 6px 0 0; }
 .search-task h3 { overflow-wrap: anywhere; }
+
+.search-task-conversation {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.search-task-conversation span { min-width: 0; overflow-wrap: anywhere; }
+.search-task-conversation small { display: block; color: var(--fg-2, var(--fg)); }
+.search-task-conversation svg { flex: none; }

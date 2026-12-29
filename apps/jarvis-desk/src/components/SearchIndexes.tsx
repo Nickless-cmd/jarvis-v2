@@ -33,6 +33,22 @@ function taskProgress(t: SideTask) {
   }
 }
 
+function TaskConversation({ actions, id, work = false }: {
+  actions: IndexActions
+  id?: string
+  work?: boolean
+}) {
+  if (!id || !actions.sessionIds.has(id)) return null
+  const title = actions.recent?.find(session => session.id === id)?.title.trim()
+  const label = work ? 'Åbn arbejdssamtalen' : 'Åbn samtalen'
+  return <button type="button" className="index-link search-task-conversation" onClick={() => actions.session(id)}>
+    <span>
+      {title ? <><small>{work ? 'Arbejdssamtale' : 'Tilknyttet samtale'}</small><strong>{title}</strong></> : label}
+    </span>
+    <ChevronRight size={16} aria-hidden="true" />
+  </button>
+}
+
 const PREVIEW_SIZE = 6
 export function SearchIndexes({ page, config, query, actions, includeTasks, children, emptySessions, onShowTasks }: {
   includeTasks: boolean
@@ -119,18 +135,12 @@ export function SearchIndexes({ page, config, query, actions, includeTasks, chil
           <span> · {task.lukket_af}</span>}
         {progress?.text && <p><b>{progress.label}</b> {progress.text}</p>}
       </section>
+      <TaskConversation actions={actions} id={task.session_id} />
+      {workSession !== task.session_id && <TaskConversation actions={actions} id={workSession} work />}
       <button type="button" className="index-link" onClick={() => setDetail(true)}>Vis opgavedetaljer</button>
       {detail && <SideOpgaveDetalje opgave={task} config={config}
         onClose={() => setDetail(false)} onAendret={() => refresh(n => n + 1)} />}
       <p>{task.prompt || task.tldr}</p>
-      {actions.sessionIds.has(task.session_id) &&
-        <button type="button" className="index-link" onClick={() => actions.session(task.session_id)}>
-          Åbn samtalen <ChevronRight size={15} />
-        </button>}
-      {workSession && workSession !== task.session_id && actions.sessionIds.has(workSession) &&
-        <button type="button" className="index-link" onClick={() => actions.session(workSession)}>
-          Åbn arbejdssamtalen <ChevronRight size={15} />
-        </button>}
     </div>}
     <div className="search-results" hidden={!!task}>
       {children}

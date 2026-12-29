@@ -624,6 +624,15 @@ export function startStream(
         statusCode: response.status,
       })
     }
+    if (!genoptager && response.status === 409) {
+      const detail = await laesDetail(response)
+      const message = new Map([
+        ['previous_turn_busy', 'Beskeden blev ikke sendt. Vent på det igangværende svar, og prøv igen.'],
+        ['message_not_delivered', 'Beskeden er gemt, men nåede ikke den aktive tur. Send den igen, når turen er færdig.'],
+        ['duplicate_turn_pending', 'Den samme besked er allerede under behandling. Vent på svaret.'],
+      ]).get(detail)
+      if (message) throw new StreamError('refused', message, { retryable: false, statusCode: 409 })
+    }
     if (response.status === 429) {
       // Brug Retry-After hvis givet.
       const retryAfter = response.headers.get('Retry-After')

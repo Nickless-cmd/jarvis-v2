@@ -245,6 +245,18 @@ describe('5xx med forklaring → refused, ikke «Forbindelse afbrudt»', () => {
     return { udfald, afbrudt }
   }
 
+  it.each([
+    ['previous_turn_busy', 'Beskeden blev ikke sendt'],
+    ['message_not_delivered', 'Beskeden er gemt'],
+    ['duplicate_turn_pending', 'Den samme besked er allerede under behandling'],
+  ])('409 %s forklarer leveringen uden at gensende', async (detail, tekst) => {
+    const { udfald, afbrudt } = await kør(fejlSvar(409, JSON.stringify({ detail })))
+    expect(afbrudt).toBe(false)
+    expect(udfald).toMatchObject({ category: 'refused', statusCode: 409, retryable: false })
+    expect((udfald as { userMessage: () => string }).userMessage()).toContain(tekst)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
   it('503 med detail → onError med serverens ord, og ALDRIG onInterrupted', async () => {
     const { udfald, afbrudt } = await kør(fejlSvar(503, JSON.stringify({
       detail: 'Medlemschat er midlertidigt sat på pause, mens vi retter en privatlivsfejl.',

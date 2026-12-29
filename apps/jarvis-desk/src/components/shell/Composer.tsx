@@ -1,3 +1,4 @@
+import { browserMarkText, DraftMark, type BrowserDraft, type BrowserMark } from '../browser/BrowserMark'
 import { lineLabel, type PlanDraft } from '../../hooks/usePlanDraft'
 import { memo, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, ChevronDown, ChevronRight, FileText, ListChecks, Loader2, Mic, Paperclip, Plus, Puzzle, ShieldCheck, Square, X } from 'lucide-react'
@@ -166,6 +167,7 @@ export function Composer({
   onVoice,
   voiceSupported = false,
   indsaet,
+  browserDraft,
   planDraft,
   draftKey = 'chat',
   footerSlot,
@@ -244,6 +246,7 @@ export function Composer({
    * Uden den delte chat og kode om samme kladde — en kode-tekst ville dukke op
    * i chatfeltet.
    */
+  browserDraft?: BrowserDraft
   planDraft?: PlanDraft
   draftKey?: string
 }) {
@@ -295,9 +298,10 @@ export function Composer({
     items: pasteItems, sendState: pasteSendState, references: pasteReferences, available: pasteAvailable,
     add: pasteAdd, remove: pasteRemove, syncAll: pasteSyncAll, retry: pasteRetry, markSent: pasteMarkSent,
   } = pastes
-  const tomt = !planDraft?.items.length && !text.trim() && attachments.length === 0 && pasteItems.length === 0
+  const tomt = !browserDraft?.mark && !planDraft?.items.length && !text.trim() && attachments.length === 0 && pasteItems.length === 0
   const [pasteFejl, setPasteFejl] = useState<string | null>(null)
   const sendBegaeretRef = useRef(false)
+  const markAtSend = useRef<BrowserMark | null>(null)
   const doSendRef = useRef<() => void>(() => { /* sat nedenfor */ })
   // Besked-historik: pil op/ned genkalder tidligere sendte beskeder (shell / Claude
   // Code-stil). histIdx=-1 → redigerer draft; 0..N-1 → indeks i historikken (localStorage-
@@ -527,7 +531,10 @@ export function Composer({
     // fortsat state, som der ER committet naar effekten kører.
     const t = emojify((tekstOverstyring ?? text).trim())  // :) ;) :P → 🙂 😉 😛 (vises som emoji i boblen)
     const ready = attachments.filter((a) => a.id && !a.error)
-    if (!t && !planDraft?.items.length && ready.length === 0 && pasteItems.length === 0) return
+    // A previous send can be waiting for an upload. Never include a mark
+    // added later, or a reference removed while waiting.
+    const approvedMark = browserDraft?.mark === markAtSend.current ? markAtSend.current : null
+    if (!t && !approvedMark && !planDraft?.items.length && ready.length === 0 && pasteItems.length === 0) return
     if (persistPrivateText) pushComposerHistory(t)
     else if (t) {
       const history = memberHistory.current
@@ -564,7 +571,10 @@ export function Composer({
       void pasteMarkSent()
       const lines = planDraft?.items.map(r => 'Filreference · ' + lineLabel(r)).join('\n')
       if (lines) planDraft?.clear()
-      onSend(lines ? [finalText, lines].filter(Boolean).join('\n\n') : finalText, {
+      const area = approvedMark ? browserMarkText(approvedMark) : null
+      markAtSend.current = null
+      if (area) browserDraft?.clear()
+      onSend([finalText, lines, area].filter(Boolean).join('\n\n'), {
         planMode,
         permission,
         attachments: readyAttachments,
@@ -587,7 +597,7 @@ export function Composer({
     // modellen ser den fulde tekst præcis én gang (`project_paste_for_model` på serveren).
     const suffix = pasteReferences.join('\n')
     emit(t ? `${t}\n\n${suffix}` : suffix)
-  }, [planDraft, text, attachments, pasteItems, pasteSendState, pasteReferences, pasteSyncAll, pasteMarkSent, config, isOwner, persistPrivateText, selModel, memberTier, provChoice, planMode, permission, thinkMode, projektId, onSend])
+  }, [browserDraft, planDraft, text, attachments, pasteItems, pasteSendState, pasteReferences, pasteSyncAll, pasteMarkSent, config, isOwner, persistPrivateText, selModel, memberTier, provChoice, planMode, permission, thinkMode, projektId, onSend])
   doSendRef.current = doSend
 
   // Anden halvdel af vent-og-send: når den sidste upload har fået svar (eller
@@ -635,8 +645,9 @@ export function Composer({
       rydText()
       return
     }
+    markAtSend.current = browserDraft?.mark ?? null
     doSend(tekstOverstyring)
-  }, [doSend, text, setText])
+  }, [browserDraft, doSend, text, setText])
 
   // @fil-komplettering. Kun for ejeren: endpointet læser værtens disk.
   const filnavne = useFileMention(config, isOwner)
@@ -835,6 +846,7 @@ export function Composer({
           <ContextRing tokens={contextTokens} compactAt={ringDenominator} overheadTokens={overheadTokens} modelLabel={currentModelLabel} onManualCompact={compacting ? undefined : onManualCompact} />
         </div>
       )}
+      {browserDraft?.mark && <DraftMark draft={browserDraft} />}
       {planDraft?.items.map(item => (
         <button type="button" className="composer-line-ref" key={lineLabel(item)}
           aria-label={'Fjern filreference ' + lineLabel(item)} title={lineLabel(item)}

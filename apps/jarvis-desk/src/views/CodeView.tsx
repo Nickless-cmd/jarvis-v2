@@ -1,3 +1,4 @@
+import { useBrowserDraft } from '../components/browser/BrowserMark'
 import { useMessageDestination } from '../hooks/useMessageDestination'
 import type { Destination } from '../hooks/useDeskHistory'
 import { usePlanDraft } from '../hooks/usePlanDraft'
@@ -898,9 +899,10 @@ export function CodeView({
 
   const preferenceScope = environmentScope(settings?.apiBaseUrl ?? '', auth?.canonical_user_id || auth?.user_id, 'code')
   const planDraft = usePlanDraft(preferenceScope, sessionId, JSON.stringify([kind, effRoot]))
+  const browserDraft = useBrowserDraft(isOwner && sessionId === sessions.activeId && !sessions.ikkeDelt ? planDraft.key : '')
   const composer = (
     <Composer
-      planDraft={planDraft}
+      browserDraft={browserDraft} planDraft={planDraft}
       // 4/12-2026 (Bjørn): «sluk lige for contekts ringen i composer. den er
       // daekket af den i environtment panelet». Ringen findes allerede i
       // miljø-feltet, saa den samme maaling stod to steder i samme flade.
@@ -1187,6 +1189,7 @@ export function CodeView({
   ) : null
 
   const toolPanels = buildCodeTools(dock, {
+    browserDraft,
     file: wrongWorkspace ? undefined : file,
     config, kind, effRoot, ready, wsPath, isOwner, sessionId,
     tools: environmentEvidence.tools, panel,

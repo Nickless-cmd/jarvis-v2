@@ -142,6 +142,7 @@ export function CodePanelButtons({ dock }: { dock: CodeDock }) {
 }
 
 interface ToolContext {
+  browserDraft?: ComponentProps<typeof JarvisBrowserPanel>['browserDraft']
   file?: CodeFile
   config: ComponentProps<typeof TerminalPanel>['config'] | undefined
   kind: 'workstation' | 'container'
@@ -225,6 +226,7 @@ export function buildCodeTools(dock: CodeDock, context: ToolContext) {
       id: 'browser',
       node: (
         <JarvisBrowserPanel
+          browserDraft={context.browserDraft}
           config={config}
           aaben={browserOpen && (!fuldRude || fuldRude === 'browser')}
           fuld={fuldRude === 'browser'}

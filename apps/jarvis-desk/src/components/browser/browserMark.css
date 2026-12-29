@@ -1,0 +1,24 @@
+.jbrowser-hul { position: relative; }
+.browser-mark-chip, .browser-mark-pick, .browser-mark-preview button {
+  display: inline-flex; align-items: center; gap: 6px; border-radius: var(--radius-lg);
+  padding: 5px 9px; font: inherit; border: 1px solid var(--line); cursor: pointer;
+  background: var(--bg-2); color: var(--fg-1);
+}
+.browser-mark-chip { margin: 3px 4px; font-size: 12px; }
+.browser-mark-preview {
+  display: flex; flex: 1 1 100%; gap: 8px; align-items: center; flex-wrap: wrap;
+  padding: 7px 0 2px; border-top: 1px solid var(--line);
+}
+.browser-mark-preview > span:nth-child(2) { flex: 1 1 145px; line-height: 1.45; }
+.browser-mark-preview button:first-of-type, .browser-mark-chip:hover,
+.browser-mark-pick:hover { background: color-mix(in srgb, var(--accent) 15%, var(--bg-2)); }
+.browser-mark-map {
+  position: relative; display: inline-block; flex: none;
+  height: 42px; max-width: 90px; min-width: 12px; border-radius: var(--radius-xs);
+  background: var(--bg-3); outline: 1px solid var(--line);
+}
+.browser-mark-map > span {
+  position: absolute; background: var(--accent, currentColor); min-width: 2px; min-height: 2px;
+  border-radius: 1px;
+}
+.browser-mark-chip .browser-mark-map { height: 18px; max-width: 36px; }

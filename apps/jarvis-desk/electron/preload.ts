@@ -1,3 +1,4 @@
+import type { Area } from './areaPicker'
 import type { ControlAction, ControlState } from './browserControl'
 /**
  * Preload — eneste bro mellem renderer og main process.
@@ -31,6 +32,8 @@ export interface JarvisDeskBridge {
   /** Jarvis' egen browser i panelet. Rendereren melder sit rektangel; main
    *  ejer visningen. Se electron/jarvisBrowser.ts. */
   browser: {
+    pickArea: (id: number) => Promise<Area | null>
+    cancelArea: () => Promise<void>
     onControl: (fn: (state: ControlState) => void) => () => void
     control: (action?: ControlAction, version?: string) => Promise<ControlState>
     saetRect: (r: { x: number; y: number; width: number; height: number }) => Promise<boolean>
@@ -191,6 +194,8 @@ const bridge: JarvisDeskBridge = {
     set: (cfg) => ipcRenderer.invoke('config:set', cfg),
   },
   browser: {
+    pickArea: id => ipcRenderer.invoke('browser:area', browserVersion, id),
+    cancelArea: () => ipcRenderer.invoke('browser:area-cancel'),
     onControl: fn => {
       const listener = (_event: Electron.IpcRendererEvent, state: ControlState) => fn(state)
       ipcRenderer.on('browser:changed', listener)

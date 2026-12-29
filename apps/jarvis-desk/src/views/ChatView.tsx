@@ -1,3 +1,4 @@
+import { useBrowserDraft } from '../components/browser/BrowserMark'
 import { useMessageDestination } from '../hooks/useMessageDestination'
 import type { Destination } from '../hooks/useDeskHistory'
 import { usePlanDraft } from '../hooks/usePlanDraft'
@@ -842,10 +843,11 @@ export function ChatView({
 
   const preferenceScope = environmentScope(settings?.apiBaseUrl ?? '', auth?.canonical_user_id || auth?.user_id, 'chat')
   const planDraft = usePlanDraft(preferenceScope, sessionId, 'chat')
+  const browserDraft = useBrowserDraft(auth?.role === 'owner' && sessionId === sessions.activeId && !sessions.ikkeDelt ? planDraft.key : '')
   const composer = (
     <>
       <Composer
-        planDraft={planDraft}
+        browserDraft={browserDraft} planDraft={planDraft}
         /* `streaming` er kun MIT EGET svar. Et væknings-/baggrunds-run kører ad
            `followState`/`bgActive` og satte derfor aldrig stop-knappen — Bjørn
            12/11-2026: «jeg har aldrig mulighed for at afbryde en wakeup stream».
@@ -1091,6 +1093,7 @@ export function ChatView({
       id: 'browser',
       node: (
         <JarvisBrowserPanel
+          browserDraft={browserDraft}
           config={cfgSkinne}
           aaben={browserOpen && (!fuldRude || fuldRude === 'browser')}
           fuld={fuldRude === 'browser'}

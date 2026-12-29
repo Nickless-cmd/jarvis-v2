@@ -1,3 +1,4 @@
+import { MarkButton, type AreaBridge, type BrowserDraft } from './BrowserMark'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ApiConfig } from '../../lib/tokenRenewal'
 import {
@@ -20,7 +21,7 @@ interface Fane {
   henter: boolean
 }
 
-interface Bro {
+interface Bro extends AreaBridge {
   onControl?: (fn: (state: BrowserControl) => void) => () => void
   control?: (action?: ControlAction, version?: string) => Promise<BrowserControl>
   saetRect: (r: { x: number; y: number; width: number; height: number }) => Promise<boolean>
@@ -73,7 +74,8 @@ function faneNavn(f: Fane): string {
  * ruden kunne åbne about:blank og derefter ingenting. En browser uden
  * adresselinje er et vindue uden håndtag.
  */
-export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, config }: {
+export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, config, browserDraft }: {
+  browserDraft?: BrowserDraft
   aaben: boolean
   /** API-adgang til WS-streamen. Bruges KUN når Electron-broen mangler (PWA). */
   config?: ApiConfig | null
@@ -541,6 +543,10 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
           <span role="status">{unavailable ? 'Styring ikke bekræftet'
             : pending === 'take' ? 'Venter på Jarvis …' : pending === 'release' ? 'Giver styringen tilbage …'
             : !control ? 'Forbinder …' : control.mode === 'user' ? 'Du styrer · Jarvis er på pause' : 'Jarvis styrer'}</span>
+          {browserDraft && control?.mode === 'user' && !pending && aktiv && (
+            <MarkButton key={JSON.stringify([browserDraft.key, control.version, aktiv.id])} page={aktiv.url}
+              draft={browserDraft} tab={aktiv.id} native={elektronBro()} holder={holder} />
+          )}
           <button type="button" disabled={!unavailable && (!control || !!pending)}
             style={{ color: 'inherit', font: 'inherit', background: 'transparent', border: '1px solid var(--line)',
               borderRadius: 12, padding: '5px 10px', cursor: 'pointer' }}

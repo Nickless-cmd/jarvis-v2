@@ -1,3 +1,4 @@
+import { cancelBrowserArea } from './browserArea'
 import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { browserControl, type ControlAction } from './browserControl'
 import * as jb from './jarvisBrowser'
@@ -28,6 +29,15 @@ export function registerBrowserIpc(host: () => BrowserWindow | null) {
       return handler(arg) ?? true
     })
   }
+  ipcMain.handle('browser:area', async (event, version: string, id: number) => {
+    shell(event)
+    browserControl.requireUser(version)
+    const area = await jb.markerOmraade(id)
+    shell(event)
+    browserControl.requireUser(version)
+    return area
+  })
+  ipcMain.handle('browser:area-cancel', event => { shell(event); cancelBrowserArea() })
   input('vaelg', id => jb.vaelg(Number(id)))
   input('luk', id => jb.luk(Number(id)))
   input('aabn', url => jb.aabnFane(String(url)))

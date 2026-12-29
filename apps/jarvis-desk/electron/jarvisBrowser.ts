@@ -42,6 +42,7 @@
  * api.srvlab.dk` som præfiks og er en anden vært. `URL.origin` sammenlignes
  * som helhed.
  */
+import { cancelBrowserArea, selectBrowserArea } from './browserArea'
 import { WebContentsView, BrowserWindow, shell, session as elSession } from 'electron'
 
 export interface Faneblad {
@@ -147,6 +148,12 @@ function fjernInputLag(): void {
   if (!lag.webContents.isDestroyed()) lag.webContents.close()
 }
 
+export function markerOmraade(id: number) {
+  const page = faner.find(f => f.id === id && f.id === aktivId)?.view.webContents
+  if (!vaert || !page || !synlig || !brugerInput || rect.width < 1 || rect.height < 1) return null
+  return selectBrowserArea(vaert, page, rect)
+}
+
 function anvendBounds(): void {
   const aktiv = faner.find(x => x.id === aktivId)
   const vis = synlig && !!aktiv && rect.width > 0 && rect.height > 0
@@ -171,6 +178,7 @@ function anvendBounds(): void {
 
 export function saetBrugerInput(enabled: boolean): void {
   if (brugerInput === enabled) return
+  cancelBrowserArea()
   brugerInput = enabled
   try {
     anvendBounds()
@@ -186,6 +194,7 @@ export function saetVaert(win: BrowserWindow): void {
   vaert = win
   win.once('closed', () => {
     if (win !== vaert) return
+    cancelBrowserArea()
     vaert = null
     synlig = false
     fjernInputLag()
@@ -199,6 +208,7 @@ export function saetVaert(win: BrowserWindow): void {
 /** Opret en fane. Første kald bliver den aktive. */
 export function aabnFane(url: string): Faneblad {
   if (!vaert) throw new Error('browserpanelet har intet vindue endnu')
+  cancelBrowserArea()
   const view = new WebContentsView({
     webPreferences: {
       // Jarvis' browser er en BRUGERFLADE, ikke en udvidelse af appen: ingen
@@ -341,6 +351,7 @@ export function skriv(tekst: string, id = aktivId): void {
 export function luk(id: number): void {
   const i = faner.findIndex((x) => x.id === id)
   if (i < 0) return
+  cancelBrowserArea()
   const [f] = faner.splice(i, 1)
   vaert?.contentView.removeChildView(f.view)
   f.view.webContents.close()
@@ -352,16 +363,19 @@ export function luk(id: number): void {
 
 export function vaelg(id: number): void {
   if (!faner.some((x) => x.id === id)) return
+  cancelBrowserArea()
   aktivId = id
   anvendBounds()
 }
 
 export function saetRect(r: { x: number; y: number; width: number; height: number }): void {
+  if (rect.width !== Math.round(r.width) || rect.height !== Math.round(r.height)) cancelBrowserArea()
   rect = { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }
   anvendBounds()
 }
 
 export function saetSynlig(v: boolean): void {
+  if (!v) cancelBrowserArea()
   synlig = Boolean(v)
   anvendBounds()
 }

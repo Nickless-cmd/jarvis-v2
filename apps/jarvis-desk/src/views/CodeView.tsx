@@ -1024,7 +1024,7 @@ export function CodeView({
   const chatFlow = useChatFlow()
   const railAnchors = useRailAnkre(
     settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : null,
-    sessionId, visibleMessages, stream.status === 'idle', fastgjorte.pins,
+    sessionId, sessions.messages, stream.status === 'idle', fastgjorte.pins,
   )
 
   // Nye beskeder: HVAD der skete meldes her — om der må flyttes på rullen afgør

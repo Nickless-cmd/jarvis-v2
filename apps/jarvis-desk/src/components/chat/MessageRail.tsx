@@ -1,3 +1,4 @@
+import { useRailJump } from './useRailJump'
 import { SavedRail } from './SavedRail'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { useSkinneSynlig } from '../../lib/railSynlighed'
@@ -27,7 +28,7 @@ export interface RailAnchor {
  * fortalte hvor samtalen sluttede, hvilket man i forvejen ved. En
  * indholdsfortegnelse uden position er en liste.
  *
- * Nu følger markeringen scroll-positionen (IntersectionObserver på de faktiske
+ * Nu følger markeringen scroll-positionen (målt på de faktiske
  * beskeder). Klik scroller.
  *
  * **1:1 med Codex (4/10-2026).** Bjørn sendte fem skærmbilleder og bad om
@@ -86,52 +87,52 @@ export function MessageRail({
     const c = containerRef.current
     if (!c || anchors.length < 2) return
     let ventende = 0
+    // Kun en sammenhængende hale er monteret. Et tidligere kapitel kan
+    // derfor være aktivt, selv om ingen kapiteloverskrift er i DOM'en.
+    const ids = [...new Set(anchors.map(a => a.id))]
+    const indeks = new Map(ids.map((id, i) => [id, i]))
     const beregn = () => {
       ventende = 0
-      const top = c.getBoundingClientRect().top
-      let valgt: string | null = null
-      for (const a of anchors) {
-        const el = c.querySelector(`[data-rail-id="${CSS.escape(a.id)}"]`)
-        if (!el) continue
-        const r = el.getBoundingClientRect()
-        // 8px slæk: et anker der lige akkurat rører toppen regnes som passeret.
-        if (r.top - top <= 8) valgt = a.id
-        else break               // ankrene står i rækkefølge — resten er under
+      const top = c.getBoundingClientRect().top + 8
+      const rækker = c.querySelectorAll<HTMLElement>('[data-rail-id]')
+      let valgt = rækker.length ? ids.length - 1 : 0
+      for (const el of rækker) {
+        const i = indeks.get(el.dataset.railId!)
+        if (i === undefined) continue
+        if (el.getBoundingClientRect().top > top) {
+          valgt = Math.max(0, i - 1)
+          break
+        }
+        valgt = i
       }
-      // Står man over det første anker, er man i det første afsnit.
-      setAktivId(valgt ?? anchors[0]?.id ?? null)
+      setAktivId(ids[valgt] ?? null)
     }
     const planlaeg = () => {
       if (ventende) return
       ventende = requestAnimationFrame(beregn)
     }
+    const ændringer = new MutationObserver(planlaeg)
+    ændringer.observe(c, { childList: true })
+    const størrelse = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(planlaeg) : null
+    størrelse?.observe(c)
     beregn()
     c.addEventListener('scroll', planlaeg, { passive: true })
     return () => {
+      ændringer.disconnect()
+      størrelse?.disconnect()
       c.removeEventListener('scroll', planlaeg)
       if (ventende) cancelAnimationFrame(ventende)
     }
   }, [containerRef, anchors])
+
+  const jump = useRailJump(containerRef, sikrRendering)
 
   // Skinnen trækkes tilbage naar transcriptet er for smalt — den ville ellers
   // folde sig ud hen over samtalen. Kriteriet er transcriptets EGEN bredde,
   // ikke vinduets: aabner man kode-panelet krymper transcriptet uden at
   // vinduet roerer sig. (spec punkt 3.5)
   if (!synlig && !onTogglePin) return null
-  if (anchors.length < 2) return null
-
-  const jump = (id: string) => {
-    const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
-    const c = containerRef.current
-    const el = c?.querySelector<HTMLElement>(`[data-rail-id="${CSS.escape(id)}"]`)
-    if (el) { el.scrollIntoView({ behavior, block: 'start' }); return }
-    // Ikke monteret (ældre end vinduet): hent den ind, og hop så snart den står i DOM'en.
-    if (sikrRendering?.(id)) {
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        containerRef.current?.querySelector<HTMLElement>(`[data-rail-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior, block: 'start' })
-      }))
-    }
-  }
+  if (anchors.length < 2 && !(onTogglePin && anchors[0]?.slags === 'fastgjort')) return null
 
   if (onTogglePin) return <SavedRail anchors={anchors} active={aktivId} jump={jump} togglePin={onTogglePin} />
 

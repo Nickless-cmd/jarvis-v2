@@ -741,9 +741,11 @@ export function ChatView({
   // Fastgjorte beskeder staar paa skinnen ved siden af kapitlerne — det er
   // det pin-knappen er koblet til (Bjoern 18/9-2026).
   const fastgjorte = useFastgjorte(sessionId)
+  const activeSession = sessions.sessions.find((s) => s.id === sessionId)
+  // Mens en dyb kodehenvisning åbner, kan Chat være monteret i ét billede.
   const railAnchors = useRailAnkre(
     settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : null,
-    sessionId, visibleMessages, stream.status === 'idle', fastgjorte.pins,
+    activeSession?.kind === 'code' ? null : sessionId, sessions.messages, stream.status === 'idle', fastgjorte.pins, !activeSession,
   )
   const isEmpty =
     !sessionId ||
@@ -984,7 +986,6 @@ export function ChatView({
     })
   }, [sessionId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const activeSession = sessions.sessions.find((s) => s.id === sessionId)
   const chatTitle = activeSession?.title || (isEmpty ? 'Ny samtale' : 'Samtale')
   const skinneAaben = !!settings && (envOpen || terminalOpen || filesOpen || jobsOpen || changesOpen || browserOpen || desktopOpen || artifactsOpen || plansOpen || prOpen || sideOpgaveOpen)
   const cfgSkinne = useMemo(

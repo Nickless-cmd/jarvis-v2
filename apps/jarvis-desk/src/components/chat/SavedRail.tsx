@@ -18,7 +18,10 @@ export function SavedRail({ anchors, active, jump, togglePin }: {
   const id = useId()
   const open = state !== 'closed'
   const count = Math.min(5, anchors.length)
-  const index = Math.max(0, anchors.findIndex(a => a.id === active))
+  // Et kompakteringspunkt og det følgende kapitel kan dele samme mål.
+  const current = anchors.find(a => a.id === active && a.slags !== 'komprimering')
+    ?? anchors.find(a => a.id === active) ?? anchors[0]
+  const index = current ? anchors.indexOf(current) : 0
   const tick = Math.round(index * (count - 1) / Math.max(1, anchors.length - 1))
   const saved = anchors.filter(a => a.slags === 'fastgjort')
   const cancel = useCallback(() => window.clearTimeout(timer.current), [])
@@ -66,7 +69,7 @@ export function SavedRail({ anchors, active, jump, togglePin }: {
       {Array.from({ length: count }, (_, n) => <i key={n} aria-hidden className={n === tick ? 'here' : ''} />)}
     </button>
     {open && <div id={id} className="saved-pop" onFocus={() => { cancel(); setState('held') }}>
-      <div className="saved-cap">I samtalen · {anchors.length} steder
+      <div className="saved-cap">I samtalen · {anchors.length} {anchors.length === 1 ? 'sted' : 'steder'}
         <button type="button" aria-pressed={pins} onClick={() => setPins(v => !v)}><Pin size={13} /> Fastgjorte {saved.length}</button>
       </div>
       <div ref={list} className="saved-list">
@@ -75,7 +78,7 @@ export function SavedRail({ anchors, active, jump, togglePin }: {
           const pinned = a.slags === 'fastgjort'
           const label = pinned ? 'Frigør' : 'Fastgør'
           return <div key={(a.slags === 'komprimering' ? 'compact:' : 'message:') + a.id} className="saved-item">
-            <button type="button" aria-current={a === anchors[index] || undefined} title={a.label}
+            <button type="button" aria-current={a === current || undefined} title={a.label}
               onClick={() => { close(); trigger.current?.focus({ preventScroll: true }); jump(a.id) }}>
               <span>{a.label}</span>
               {a.svar && <small>{a.svar}</small>}

@@ -244,6 +244,18 @@ def test_stream_der_blot_sluttede_er_ikke_gyldig_afslutning(store, monkeypatch):
     assert sw.wakeup_digest("s1") is not None
 
 
+def test_manifest_for_en_anden_session_flytter_den_ikke(store, monkeypatch):
+    """Codex' modprøve: _confirm_wakeup_for_attempt tog session_id men kontrollerede det ikke,
+    så et s2-manifest i et s1-forsøg flyttede s2."""
+    _install_bus(monkeypatch, [_ev(1)])
+    foreign = sw.prepare_wakeup("s2")
+    vm = _stream_with(monkeypatch, [_done()], manifest=foreign)
+    _run(vm)  # forsøget kører på session s1
+    assert sw.last_seen_event_id("s2") == 0 and sw.last_seen_event_id("s1") == 0
+    assert sw.wakeup_digest("s2") is not None
+    assert foreign.manifest_id not in sw._CONFIRMED
+
+
 def test_forsoeg_uden_manifest_roerer_intet(store, monkeypatch):
     _install_bus(monkeypatch, [_ev(1)])
     vm = _stream_with(monkeypatch, [_done()], manifest=None)

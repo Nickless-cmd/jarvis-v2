@@ -279,6 +279,10 @@ def _apply_visible_ollama_options(payload: dict) -> None:
 # overskrivbare i tests (det re-armende inter-byte-watchdog er ellers svært at
 # verificere hermetisk uden at vente 30s). FIRST_BYTE = warmup+first-token,
 # INTER_BYTE = max-idle MELLEM to linjer når streamen først er i live.
+#: Ollamas done_reason-værdier der betyder «svaret er afsluttet». length/error/cancelled/load/unload
+#: og alt ukendt er bevidst IKKE med: ukendt udfald kvitteres aldrig (Continuity-v1 R3).
+_CLEAN_OLLAMA_DONE_REASONS = frozenset({"stop"})
+
 _OLLAMA_FIRST_BYTE_BUDGET_S = 90
 _OLLAMA_INTER_BYTE_BUDGET_S = 30
 
@@ -488,6 +492,9 @@ def _stream_ollama_model(
         # terminalt event; saw_malformed = vi sprang ≥1 dårlig chunk over. Hvis
         # streamen slutter uden done EFTER et skip → typed retryable malformed.
         saw_done = False
+        # `event.get("done")` er SANDFÆRDIG for strengen "false"; kun boolsk True er providerens
+        # terminale markør (Codex' modprøve, Continuity-v1 R3).
+        done_is_bool_true = False
         done_reason = ""  # providerens eget udfald fra done-eventet ("stop", "length", ...)
         saw_malformed = False
         with response_cm as response:
@@ -548,6 +555,7 @@ def _stream_ollama_model(
 
                 if event.get("done"):
                     saw_done = True
+                    done_is_bool_true = event.get("done") is True
                     done_reason = str(event.get("done_reason") or "").strip()
                     if not parts and delta:
                         terminal_response = delta
@@ -640,8 +648,12 @@ def _stream_ollama_model(
             cache_miss_tokens=cache_miss,
             provider_finish_reason=done_reason,
             # En stream der blot SLUTTEDE (droppet forbindelse, ren EOF) har ikke set
-            # providerens done, og en afkortet (``length``) er ikke en afslutning.
-            completion_confirmed=saw_done and done_reason != "length",
+            # providerens done. Kræver boolsk True OG en kendt positiv terminalgrund: en
+            # afkortet (``length``), ``error``, ``cancelled`` eller en grund vi ikke kender
+            # er ikke en afslutning. Ukendt udfald kvitteres aldrig.
+            completion_confirmed=(
+                saw_done and done_is_bool_true and done_reason in _CLEAN_OLLAMA_DONE_REASONS
+            ),
         )
     )
 

@@ -392,6 +392,15 @@ def _confirm_wakeup_for_attempt(attempt, done: VisibleModelStreamDone, session_i
     manifest = attempt.manifest
     if manifest is None:
         return
+    # Manifestet hører til en bestemt session. Et manifest for s2 i et forsøg på s1 må
+    # aldrig flytte s2 (Codex' modprøve): sammenlign med samme normalisering som
+    # session_wakeup bruger.
+    if manifest.session_id != str(session_id or "_default"):
+        logger.warning(
+            "wake-up manifest for session %s afvist i forsøg på session %s",
+            manifest.session_id, session_id or "_default",
+        )
+        return
     if not getattr(done.result, "completion_confirmed", False):
         return
     try:

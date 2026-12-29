@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 import core.services.cheap_provider_runtime as cheap
 import core.services.visible_model as visible_model
 import core.services.visible_model_adapters as adapters
@@ -88,6 +90,44 @@ def test_stream_uden_finish_reason_er_ikke_bekraeftet(monkeypatch):
     done = _compat_done()
 
     assert done.text == "Svar uden slutmarkør." and done.completion_confirmed is False
+
+
+def _compat_included(monkeypatch, request_text):
+    """Kør den rigtige STREAM-gren af compat-adapteren med et manifest på forsøget."""
+    from core.services import turn_spans
+    from core.services.session_wakeup import WakeupManifest
+
+    manifest = WakeupManifest(
+        manifest_id="m1", session_id="s1", binding=("", "", "", ""),
+        text="Siden vi sidst snakkede:\n- [09:00:00] runtime.error: boom",
+        last_id=0, scanned_to=1, covered=frozenset({1}),
+    )
+    _stub_compat(monkeypatch, _event("stop"))
+    monkeypatch.setattr(adapters, "_build_visible_chat_messages_for_github", lambda **_k: [
+        {"role": "system", "content": request_text(manifest)},
+        {"role": "user", "content": "hej"},
+    ])
+    attempt, token = turn_spans.begin()
+    attempt.manifest = manifest
+    try:
+        list(visible_model._stream_openai_compatible_model(
+            provider="deepseek", model="deepseek-v4-flash", message="hej",
+        ))
+    finally:
+        turn_spans.release(token)
+    return attempt.manifest
+
+
+def test_compat_stream_endelig_request_med_digesten_bevarer_daekningen(monkeypatch):
+    m = _compat_included(monkeypatch, lambda manifest: "regler\n" + manifest.text)
+    assert m.included is True and m.covered == frozenset({1})
+
+
+def test_compat_stream_endelig_request_uden_digesten_kvitteres_ikke(monkeypatch):
+    """Før målte jeg kun execute-grenen; stream-grenen, som danner den bekræftede StreamDone,
+    blev ikke målt efter profil-tilpasning."""
+    m = _compat_included(monkeypatch, lambda manifest: "regler uden hale")
+    assert m.included is False and m.covered == frozenset()
 
 
 # ── Responses (openai) ──────────────────────────────────────────────────────
@@ -221,6 +261,25 @@ def test_ollama_endelig_request_med_digesten_bevarer_dækningen(monkeypatch):
 def test_ollama_endelig_request_uden_digesten_kvitteres_ikke(monkeypatch):
     m = _ollama_included(monkeypatch, lambda manifest: "regler uden hale")
     assert m.included is False and m.covered == frozenset()
+
+
+def _ollama_final(monkeypatch, done_event):
+    return _ollama_done(monkeypatch, [{"message": {"content": "Svar"}, "done": False}, done_event])
+
+
+def test_ollama_done_som_streng_false_er_ikke_bekraeftet(monkeypatch):
+    """`event.get("done")` er sandfærdig for strengen "false" (Codex' modprøve)."""
+    done = _ollama_final(monkeypatch, {"message": {"content": ""}, "done": "false",
+                                        "done_reason": "stop"})
+    assert done.completion_confirmed is False
+
+
+@pytest.mark.parametrize("reason", ["error", "cancelled", "load", "unload", "", "ukendt"])
+def test_ollama_done_true_med_ikke_ren_grund_er_ikke_bekraeftet(monkeypatch, reason):
+    done = _ollama_final(monkeypatch, {"message": {"content": ""}, "done": True,
+                                        "done_reason": reason})
+    assert done.provider_finish_reason == reason
+    assert done.completion_confirmed is False
 
 
 def test_ollama_done_med_length_er_ikke_bekraeftet(monkeypatch):

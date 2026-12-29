@@ -328,6 +328,8 @@ def _stream_openai_compatible_model(
         chat_messages, target_profile=_profile, has_tools=True, strict=False,
     )
     chat_messages = _adapted.messages
+    from core.services import turn_spans as _turn_spans
+    _turn_spans.note_request(chat_messages)  # den endelige request i STREAM-grenen, efter profil-tilpasning
     _continuity = _adapted.report
     if _adapted.unresolved_capabilities:
         logger.warning(

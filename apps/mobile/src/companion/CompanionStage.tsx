@@ -27,7 +27,7 @@ import { useTheme, useStyles, type Theme } from '../theme/ThemeContext'
 import { weatherLandscape } from './landscape'
 import { degrees, type Forecast } from './weather'
 
-const Wave = requireNativeComponent<ViewProps & { moving: boolean }>('JarvisCompanionWave')
+const Wave = requireNativeComponent<ViewProps & { moving: boolean; compact: boolean }>('JarvisCompanionWave')
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 const white = '#f2f6f5'
 
@@ -548,7 +548,7 @@ export function CompanionStage(p: StageProps) {
             transform: transition.waveTransform,
           }}
         >
-          <Wave pointerEvents="none" style={{ flex: 1 }} moving={foreground && motion && p.active} />
+          <Wave compact={!p.home && !leavingHome} pointerEvents="none" style={{ flex: 1 }} moving={foreground && motion && p.active} />
         </Animated.View>
       </View>
     </Animated.View>

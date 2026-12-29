@@ -194,19 +194,24 @@ def _view(job):
     return authorized_view_current(job.store, "shared", LOCAL)
 
 
+def _hb_gaps(job):
+    """Heartbeats huller. Bridge har sin egen frist og — uden en forbindelse — sit eget baseline-hul (se test_continuity_coverage_scope_and_baseline)."""
+    return [g for g in _view(job)["unknown_intervals"] if g["source"] == "heartbeat"]
+
+
 def test_heartbeat_ticks_giver_last_good_og_stilhed_giver_et_ikke_opfundet_hul(job):
     runtime, clock, bus, _ = job
     bus.events.append(_tick(1, T0))
     runtime.tick()
     assert _view(runtime)["last_good"]["heartbeat"]["at"] == "2026-12-29T12:00:00Z"
-    assert _view(runtime)["unknown_intervals"] == []
+    assert _hb_gaps(runtime) == []
     deadline = 2 * (15 * 60 + HEARTBEAT_TOLERANCE_S)   # to udeblevne forventede ticks: planens interval + tolerance
     clock.now = T0 + timedelta(seconds=deadline)
     runtime.tick()
-    assert _view(runtime)["unknown_intervals"] == []   # præcis på fristen er der endnu ikke et hul
+    assert _hb_gaps(runtime) == []   # præcis på fristen er der endnu ikke et hul
     clock.now = T0 + timedelta(seconds=deadline + 1)
     runtime.tick()
-    gaps = _view(runtime)["unknown_intervals"]
+    gaps = _hb_gaps(runtime)
     assert [(g["source"], g["state"], g["reason"], g["end"]) for g in gaps] == [("heartbeat", "unknown", "no_samples", None)]
 
 
@@ -285,7 +290,7 @@ def test_en_probe_der_kaster_vaelter_ikke_tikket(job):
     runtime.probes = [Bad()]
     bus.events.append(_tick(1, T0))
     out = runtime.tick()
-    assert out["status"] == "ok" and out["added"] == 1       # heartbeat-målingen kom med alligevel
+    assert out["status"] == "ok" and out["added"] == 3       # heartbeat-målingen + de to tilmeldinger kom med alligevel
 
 
 # ── heartbeat-fristen udledes af schedulerens egen plan ─────────────────────
@@ -311,7 +316,7 @@ def test_en_planlagt_pause_giver_ikke_et_falsk_hul(job):
     runtime.plan.update(enabled=False)
     clock.now = T0 + timedelta(hours=6)
     runtime.tick()
-    assert _view(runtime)["unknown_intervals"] == []  # heartbeat er slukket med vilje: ingen forventning, ingen hul
+    assert _hb_gaps(runtime) == []  # heartbeat er slukket med vilje: ingen forventning, ingen hul
 
 
 def test_en_aendring_af_intervallet_slaar_igennem_ved_naeste_tick(job):
@@ -321,7 +326,7 @@ def test_en_aendring_af_intervallet_slaar_igennem_ved_naeste_tick(job):
     runtime.plan.update(interval_minutes=5)            # konfigurationen strammes
     clock.now = T0 + timedelta(seconds=2 * (5 * 60 + HEARTBEAT_TOLERANCE_S) + 1)
     runtime.tick()
-    assert [g["source"] for g in _view(runtime)["unknown_intervals"]] == ["heartbeat"]
+    assert [g["source"] for g in _hb_gaps(runtime)] == ["heartbeat"]
 
 
 def test_en_plan_der_ikke_kan_laeses_bruger_standarden_og_vaelter_ikke_tikket(job):
@@ -349,7 +354,7 @@ def test_en_planaendring_genberegner_med_det_samme_og_venter_ikke_paa_den_period
     runtime.plan.update(interval_minutes=5)
     clock.now = T0 + timedelta(seconds=2 * (5 * 60 + HEARTBEAT_TOLERANCE_S) + 1)
     assert runtime.tick()["refreshed"] is True         # kun planændringen kan have udløst det
-    assert [g["source"] for g in _view(runtime)["unknown_intervals"]] == ["heartbeat"]
+    assert [g["source"] for g in _hb_gaps(runtime)] == ["heartbeat"]
 
 
 # ── grænser og nøgler der ikke må kunne drive ───────────────────────────────

@@ -182,19 +182,30 @@ def build_coverage(
 
     Et hul er enten udtrykkeligt (``source.unavailable``/``.disabled``/``.backfill``) eller
     udledt af et forventet interval uden prøver. Det udledte hul får årsagen ``no_samples`` og
-    aldrig en opfundet forklaring. En deaktiveret kilde er et valg og fyldes aldrig ud."""
-    by_source: dict[str, list[Observation]] = {}
+    aldrig en opfundet forklaring. En deaktiveret kilde er et valg og fyldes aldrig ud.
+
+    Dækning er pr. (kilde, scope): genindskrives en kilde under et andet scope, kan et privat faktum aldrig lukke, forlænge eller
+    lægge evidens på et delt interval (det ville blive relabelet og kunne ikke filtreres i visningen). Kun det NUVÆRENDE scope
+    (kildens nyeste observation) bedømmes på alder; et ældre scope er historik og beholder sine egne eksplicitte intervaller.
+
+    En kilde der aldrig har målt har en baseline: ``source.monitoring_started`` (tilmeldingen). Fristen regnes fra den ældste
+    tilmelding, så en kilde der aldrig leverer en eneste måling stadig ender som et eksplicit hul. Tilmeldingen er hverken en måling
+    eller «seneste gode», og den nulstiller aldrig alderen på en måling der findes."""
+    by_source: dict[tuple[str, str], list[Observation]] = {}
+    current_scope: dict[str, str] = {}
     for obs in ordered:
         if obs.kind.startswith("source.") or obs.kind.endswith(".sample"):
-            by_source.setdefault(obs.source, []).append(obs)
+            by_source.setdefault((obs.source, obs.scope), []).append(obs)
+            current_scope[obs.source] = obs.scope
 
     intervals: list[CoverageInterval] = []
     last_good: dict[str, dict[str, str]] = {}
-    for source, events in by_source.items():
+    for (source, scope), events in by_source.items():
         expected = expected_intervals.get(source)
-        scope = events[0].scope
+        judge_age = current_scope[source] == scope
         open_iv: dict[str, Any] | None = None
         last_sample: Observation | None = None
+        baseline: Observation | None = None  # ældste tilmelding FØR første måling
         skip_gap_check = False
 
         def _close(at: str, evidence: str) -> None:
@@ -212,20 +223,24 @@ def build_coverage(
                 if open_iv is not None and open_iv["state"] == "unavailable":
                     _close(obs.occurred_at, obs.obs_id)
                     skip_gap_check = True
+                reference = last_sample if last_sample is not None else baseline
                 if (
-                    expected and last_sample is not None and not skip_gap_check
+                    expected and reference is not None and not skip_gap_check
                     and open_iv is None
-                    and (parse_utc(obs.occurred_at) - parse_utc(last_sample.occurred_at)).total_seconds()
+                    and (parse_utc(obs.occurred_at) - parse_utc(reference.occurred_at)).total_seconds()
                     > STALE_FACTOR * expected
                 ):
                     intervals.append(CoverageInterval(
-                        source=source, scope=scope, start=last_sample.occurred_at, end=obs.occurred_at,
+                        source=source, scope=scope, start=reference.occurred_at, end=obs.occurred_at,
                         state="unknown", reason="no_samples",
-                        evidence_ids=(last_sample.obs_id, obs.obs_id),
+                        evidence_ids=(reference.obs_id, obs.obs_id),
                     ))
                 skip_gap_check = False
                 last_sample = obs
                 last_good[source] = {"at": obs.occurred_at, "scope": obs.scope}
+            elif obs.kind.endswith(".monitoring_started"):
+                if baseline is None:
+                    baseline = obs  # den ÆLDSTE tilmelding er baselinen; en genstart rykker den ikke. En måling går forud (se reference)
             elif obs.kind.endswith(".unavailable"):
                 if open_iv is None:
                     open_iv = {"state": "unavailable", "start": obs.occurred_at,
@@ -258,6 +273,7 @@ def build_coverage(
                     evidence_ids=(obs.obs_id,),
                 ))
 
+        reference = last_sample if last_sample is not None else baseline
         if open_iv is not None:
             intervals.append(CoverageInterval(
                 source=source, scope=scope, start=open_iv["start"], end=None,
@@ -265,14 +281,14 @@ def build_coverage(
                 evidence_ids=tuple(open_iv["evidence"]),
             ))
         elif (
-            expected and last_sample is not None
-            and (now - parse_utc(last_sample.occurred_at)).total_seconds() > STALE_FACTOR * expected
+            expected and judge_age and reference is not None
+            and (now - parse_utc(reference.occurred_at)).total_seconds() > STALE_FACTOR * expected
         ):
             intervals.append(CoverageInterval(
-                source=source, scope=scope, start=last_sample.occurred_at, end=None,
-                state="unknown", reason="no_samples", evidence_ids=(last_sample.obs_id,),
+                source=source, scope=scope, start=reference.occurred_at, end=None,
+                state="unknown", reason="no_samples", evidence_ids=(reference.obs_id,),
             ))
-    intervals.sort(key=lambda i: (parse_utc(i.start), i.source, i.state))
+    intervals.sort(key=lambda i: (parse_utc(i.start), i.source, i.scope, i.state))
     return intervals, last_good
 
 

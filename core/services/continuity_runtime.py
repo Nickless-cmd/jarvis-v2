@@ -22,6 +22,7 @@ from core.services.continuity_probes import (
     BridgePresenceProbe, heartbeat_expected_interval_s, read_heartbeat_plan,
 )
 from core.services.continuity_projector import Projector
+from core.services.continuity_records import utc_iso
 from core.services.continuity_runtime_status import RuntimeStatus
 from core.services.continuity_store import ContinuityStore
 from core.services.continuity_switches import Switches
@@ -61,6 +62,7 @@ class ContinuityRuntime:
         self.probes = list(probes) if probes is not None else [BridgePresenceProbe(clock=clock)]
         self.probe_every_s = probe_every_s
         self._last_probe: datetime | None = None
+        self._enrolled: set[str] = set()
         self.heartbeat_plan = heartbeat_plan
 
     def _apply_heartbeat_plan(self) -> bool:
@@ -78,6 +80,25 @@ class ContinuityRuntime:
         else:
             self.projector.expected_intervals["heartbeat"] = expected
         return expected != before
+
+    def _enroll(self) -> int:
+        """Skriv ét tilmeldingsfaktum pr. kilde der forventes målt. Det er baselinen for en kilde der aldrig leverer en måling:
+        uden den fandtes der intet at regne en frist fra, og en kilde der aldrig målte ville ikke give et hul.
+
+        Nøglen er stabil (ikke pr. proces), så den ÆLDSTE tilmelding bliver ved med at være baselinen over genstarter. Tilmeldingen er
+        hverken en måling eller «seneste gode». En afvist eller ubekræftet tilmelding prøves igen næste tick."""
+        added = 0
+        for source in sorted(self.projector.expected_intervals):
+            if source in self._enrolled:
+                continue
+            result = self.ingestor.ingest({
+                "source": source, "source_generation": 1, "dedupe_key": f"monitoring_started:{source}", "subject": source,
+                "kind": "source.monitoring_started", "occurred_at": utc_iso(self._clock()), "fields": {},
+            })
+            if result in ("added", "duplicate", "unconfirmed"):  # ubekræftet ligger allerede i køen
+                self._enrolled.add(source)
+                added += result == "added"
+        return added
 
     def _run_probes(self) -> int:
         """Kør probene når der er gået et interval siden sidst. En probe der kaster, taber kun sin egen måling."""
@@ -122,6 +143,7 @@ class ContinuityRuntime:
                     break
             added += self._run_probes()
             plan_changed = self._apply_heartbeat_plan()
+            added += self._enroll()
             self.ingestor.drain()
             self._ticks += 1
             due = added > 0 or plan_changed or self._ticks % self._refresh_every == 0 or self.store.current_revision("shared") is None

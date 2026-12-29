@@ -58,7 +58,7 @@ def test_et_tick_skriver_et_hjerteslag_med_tal(world):
     beat = status.read()
     assert beat == {
         "last_tick_at": "2026-12-29T12:00:00Z", "age_s": 0, "interval_s": 30, "stale": False, "status": "ok",
-        "added": 2, "error": None, "ticks": 1, "pending": 0, "lost": 0, "degraded": False, "last_bus_id": 2,
+        "added": 4, "error": None, "ticks": 1, "pending": 0, "lost": 0, "degraded": False, "last_bus_id": 2,
     }
 
 
@@ -91,7 +91,8 @@ def test_koeen_og_tabt_daekning_staar_i_hjerteslaget(world):
     job.store.add_observation = lambda obs: (_ for _ in ()).throw(OSError(28, "No space left on device"))
     job.tick()
     beat = status.read()
-    assert (beat["pending"], beat["lost"], beat["degraded"]) == (1, 1, True)
+    # kø på 1: den første af 4 (2 hændelser + 2 tilmeldinger) venter, de 3 øvrige er tabt og står som tabt dækning
+    assert (beat["pending"], beat["lost"], beat["degraded"]) == (1, 3, True)
 
 
 def test_en_ren_laeser_opretter_aldrig_tabellen_og_ser_umaalt(tmp_path):
@@ -113,7 +114,7 @@ def test_fladen_viser_jobbets_hjerteslag_fra_en_anden_proces(world, tmp_path, mo
     assert (tmp_path / DB_NAME).exists()
     job.tick()
     out = build_continuity_surface(now=clock.now)
-    assert out["runtime"]["status"] == "ok" and out["runtime"]["added"] == 2 and out["runtime"]["stale"] is False
+    assert out["runtime"]["status"] == "ok" and out["runtime"]["added"] == 4 and out["runtime"]["stale"] is False
     assert out["pending_delivery"] == {"pending": 0, "lost": 0, "degraded": False, "stale": False}
     later = build_continuity_surface(now=clock.now + timedelta(seconds=600))
     assert later["runtime"]["stale"] is True and later["pending_delivery"]["stale"] is True
@@ -152,5 +153,5 @@ def test_et_hjerteslag_der_ikke_kan_skrives_vaelter_ikke_jobbet(world):
     real = status.write
     job.status.write = lambda **kw: (_ for _ in ()).throw(OSError("laas"))
     out = job.tick()
-    assert out["status"] == "ok" and out["added"] == 2  # indtagelsen lykkedes; kun målingen af den fejlede
+    assert out["status"] == "ok" and out["added"] == 4  # indtagelsen lykkedes; kun målingen af den fejlede
     job.status.write = real

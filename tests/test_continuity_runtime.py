@@ -34,6 +34,11 @@ class Bus:
         return [e for e in self.events if e["id"] > after_id][:limit]
 
 
+def _events(job):
+    """Indtagne hændelser uden tilmeldingerne (source.monitoring_started), der er baseline og ikke en hændelse."""
+    return [(i, o) for i, o in job.store.observations(limit=100_000) if o.kind != "source.monitoring_started"]
+
+
 def _ev(i, kind="heartbeat.degraded"):
     return {"id": i, "kind": kind, "payload": {"subject": "hb"}, "created_at": "2026-12-29T11:55:00+00:00"}
 
@@ -54,9 +59,10 @@ def make(tmp_path, monkeypatch):
 def test_et_tick_indtager_publicerer_og_rapporterer(make):
     job = make([_ev(1), _ev(2, "heartbeat.recovered"), _ev(3, "ukendt.kind")])
     out = job.tick()
-    assert out == {"status": "ok", "added": 2, "refreshed": True, "error": None}
+    # 2 bus-hændelser + 2 tilmeldinger (bridge og heartbeat) første gang
+    assert out == {"status": "ok", "added": 4, "refreshed": True, "error": None}
     rev = job.store.current_revision("shared")
-    assert rev is not None and {o.source for _, o in job.store.observations()} == {"heartbeat"}
+    assert rev is not None and {o.source for _, o in _events(job)} == {"heartbeat"}
 
 
 def test_naeste_tick_laeser_kun_nyt_og_er_idempotent(make):
@@ -64,13 +70,13 @@ def test_naeste_tick_laeser_kun_nyt_og_er_idempotent(make):
     job.tick()
     again = job.tick()
     assert again["added"] == 0 and job.bus.asked[-1] == 2  # fra den sidst sete id, ikke fra en genlæsning
-    assert len(job.store.observations()) == 2
+    assert len(_events(job)) == 2
 
 
 def test_en_stor_bagkatalog_laeses_i_flere_batches(make):
     job = make([_ev(i) for i in range(1, 451)], batch=200)
-    assert job.tick()["added"] == 450
-    assert len(job.store.observations()) == 450
+    assert job.tick()["added"] == 450 + 2  # + tilmeldingerne
+    assert len(_events(job)) == 450
 
 
 def test_kontakten_ingest_slukker_indtagelsen_uden_at_roere_noget(make):
@@ -163,19 +169,21 @@ def test_markoeren_husker_ogsaa_hvad_der_ikke_kunne_indtages(make):
 def test_en_ventende_koe_toemmes_naar_lageret_er_tilbage(make):
     job = make([_ev(1)])
     real = job.store.add_observation
-    calls = {"n": 0}
+    down = {"on": True}
 
     def flaky(obs):
-        calls["n"] += 1
-        if calls["n"] <= 2:  # indtagelsen OG drain i samme tick prøver og fejler; først næste tick lykkes det
+        if down["on"]:  # lageret er nede i hele det første tick (indtagelse, tilmelding og drain)
             raise OSError(28, "No space left on device")
         return real(obs)
 
     job.store.add_observation = flaky
     first = job.tick()
-    assert first["added"] == 0 and job.ingestor.pending_count == 1 and job.store.observations() == []
+    # hændelsen OG de to tilmeldinger (bridge, heartbeat) venter i køen, ingen er tabt
+    assert first["added"] == 0 and job.ingestor.pending_count == 3 and job.store.observations() == []
+    down["on"] = False
     second = job.tick()
-    assert job.ingestor.pending_count == 0 and len(job.store.observations()) == 1  # drain flyttede den over
+    assert job.ingestor.pending_count == 0 and len(_events(job)) == 1  # drain flyttede dem over
+    assert len(job.store.observations()) == 3
     assert second["status"] == "ok"
 
 

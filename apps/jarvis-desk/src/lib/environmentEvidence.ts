@@ -1,7 +1,9 @@
+import { evidenceKey } from './evidenceIdentity'
 import { kilderFraTekst, WEB_TOOLS, type Kilde } from './kilder'
 import type { ContentBlock } from './sseProtocol'
 
 export interface ToolEvidence {
+  round?: string
   id: string
   name: string
   input: Record<string, unknown>
@@ -10,6 +12,7 @@ export interface ToolEvidence {
 }
 
 export interface SourceEvidence extends Kilde {
+  round?: string
   /** Captured with the link, never resolved against a later run's tool map. */
   recordedTool?: ToolEvidence
   run?: string
@@ -215,9 +218,12 @@ function agentReferences(tool: ToolEvidence): AgentReference[] {
   return refs
 }
 
+export function sourceKey(source: SourceEvidence) {
+  return JSON.stringify([source.message, source.run, source.url, source.round])
+}
+
 function addSource(target: Map<string, SourceEvidence>, source: SourceEvidence): void {
-  const key = source.message || source.run
-    ? JSON.stringify([source.message, source.run, source.url]) : source.url
+  const key = sourceKey(source)
   if (!target.has(key)) target.set(key, source)
 }
 
@@ -236,7 +242,8 @@ export function buildEnvironmentEvidence(
         continue
       }
       if (block.type !== 'tool_use' || !block.id) continue
-      toolMap.set(block.id, {
+      toolMap.set(evidenceKey(block.id, block.roundKey), {
+        round: block.roundKey,
         id: block.id,
         name: block.name,
         input: parsedInput(block),
@@ -255,7 +262,7 @@ export function buildEnvironmentEvidence(
     for (const source of kilderFraTekst(JSON.stringify(tool.input))) {
       addSource(sourceMap, {
         ...source,
-        toolUseId: tool.id,
+        round: tool.round, toolUseId: tool.id,
         toolName: tool.name,
         input: tool.input,
         origin: 'tool_input',
@@ -265,7 +272,7 @@ export function buildEnvironmentEvidence(
       for (const source of kilderFraTekst(tool.result)) {
         addSource(sourceMap, {
           ...source,
-          toolUseId: tool.id,
+          round: tool.round, toolUseId: tool.id,
           toolName: tool.name,
           input: tool.input,
           resultExcerpt: tool.result.slice(0, 4000),
@@ -274,9 +281,11 @@ export function buildEnvironmentEvidence(
       }
     }
   }
+  // En teksthenvisning til samme URL giver ikke en ekstra kilde uden runde.
+  const linked = new Set([...sourceMap.values()].map(s => s.url))
   for (const text of assistantTexts) {
     for (const source of kilderFraTekst(text)) {
-      addSource(sourceMap, { ...source, origin: 'assistant_text' })
+      if (!linked.has(source.url)) addSource(sourceMap, { ...source, origin: 'assistant_text' })
     }
   }
 
@@ -287,7 +296,7 @@ export function buildEnvironmentEvidence(
   const sources = [...sourceMap.values()]
   if (origin) for (const source of sources) {
     Object.assign(source, origin)
-    if (source.toolUseId) source.recordedTool = toolMap.get(source.toolUseId)
+    if (source.toolUseId) source.recordedTool = toolMap.get(evidenceKey(source.toolUseId, source.round))
   }
   return { tools, sources, agents: [...agentMap.values()] }
 }
@@ -299,7 +308,7 @@ export function mergeEnvironmentEvidence(
   const sources = new Map<string, SourceEvidence>()
   const agents = new Map<string, AgentReference>()
   for (const set of sets) {
-    for (const tool of set.tools) tools.set(tool.id, tool)
+    for (const tool of set.tools) tools.set(evidenceKey(tool.id, tool.round), tool)
     for (const source of set.sources) addSource(sources, source)
     for (const agent of set.agents) agents.set(agent.agentId, agent)
   }
@@ -308,7 +317,7 @@ export function mergeEnvironmentEvidence(
 
 export function sourcesForTool(tool: ToolEvidence): SourceEvidence[] {
   const block: ContentBlock = {
-    type: 'tool_use', id: tool.id, name: tool.name, input: tool.input,
+    type: 'tool_use', id: tool.id, roundKey: tool.round, name: tool.name, input: tool.input,
     status: tool.status, ...(tool.result === undefined ? {} : { result: tool.result }),
   }
   return buildEnvironmentEvidence([[block]]).sources

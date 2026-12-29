@@ -1,3 +1,4 @@
+import { roundNote } from '../../lib/evidenceIdentity'
 import { useMemo, useRef, useState } from 'react'
 import type { RunLog } from '../../lib/answerProof'
 import './testReport.css'
@@ -24,7 +25,7 @@ export function TestReport({ log }: { log: RunLog }) {
   const target = useRef<HTMLElement>(null)
   const lines = selected == null ? [] : log.text.split('\n')
   return <div className="captured-report">
-    <strong>Testlog · {log.id} · exit {log.exit}</strong>
+    <strong>Testlog · {log.id}{roundNote(log.round)} · exit {log.exit}</strong>
     {errors.slice(0, limit).map(({ index, name }) =>
       <button key={index} type="button" aria-pressed={selected === index} title={name}
         onClick={() => {

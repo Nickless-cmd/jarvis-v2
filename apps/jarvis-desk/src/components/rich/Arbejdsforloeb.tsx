@@ -1,3 +1,4 @@
+import { blockKeys } from './blockKeys'
 import { annotationFor } from '../../lib/roundAnnotations'
 /**
  * Fælles arbejdsrunder og synteser til turens præsentation i Chat og Code.
@@ -293,13 +294,14 @@ const Arbejdsdetaljer = memo(function Arbejdsdetaljer({ elementer, aaben, stream
   config?: ApiConfig
   beskedId?: string
 }) {
+  const key = blockKeys()
   return (
     <div className="rv-arbejdsdetaljer" hidden={!aaben}>
       {!meta && aaben && elementer.every(e => e.slags === 'blok' && e.blok.type === 'thinking')
         && <span className="rv-arbejdsmeta">Ingen synlige værktøjskald</span>}
       {meta && <span className="rv-arbejdsmeta" data-ptc-udfald={ptcUdfald || undefined}>{meta}</span>}
       {elementer.map((e, i) => <Element key={e.slags === 'blok'
-        ? (e.blok.type === 'tool_use' ? JSON.stringify([e.blok.roundKey, e.blok.id]) : ('blokId' in e.blok && e.blok.blokId) || e.noegle || i)
+        ? (e.blok.type === 'tool_use' ? key('tool', e.blok.id, e.blok.roundKey) : ('blokId' in e.blok && e.blok.blokId) || e.noegle || i)
         : i} e={e} streaming={streaming} hale={hale} config={config} beskedId={beskedId} />)}
     </div>
   )

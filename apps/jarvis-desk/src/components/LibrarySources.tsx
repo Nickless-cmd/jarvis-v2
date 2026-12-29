@@ -1,3 +1,4 @@
+import { roundNote } from '../lib/evidenceIdentity'
 import { useState } from 'react'
 import { Globe } from 'lucide-react'
 import { linkKey, useLibraryIndex } from '../contexts/SourceLibrary'
@@ -26,7 +27,7 @@ export function LibrarySources({ query, close }: { query: string; close: () => v
       run: r.run, message: r.message, at: r.at, extra: keywords(r.item),
     })),
     ...index.sources.filter(s => s.message).map(s => ({
-      kind: 'web' as const, key: linkKey(s), label: s.url, Icon: Globe,
+      kind: 'web' as const, key: linkKey(s), label: s.url + roundNote(s.round), Icon: Globe,
       run: s.run, message: s.message, at: s.at, extra: ['web', s.domaene],
     })),
   ].filter(row => !q || [row.label, row.run, row.message, ...row.extra].some(v => v?.toLocaleLowerCase().includes(q)))

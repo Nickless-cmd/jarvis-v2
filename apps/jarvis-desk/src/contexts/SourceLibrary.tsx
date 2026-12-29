@@ -2,7 +2,7 @@ import { createContext, useContext, useLayoutEffect, useState, useSyncExternalSt
 import { lavVaerdiLager } from '../lib/vaerdiLager'
 import { useSenesteFn } from '../lib/stabileHandlinger'
 import type { RecordedSource } from '../lib/recordedSources'
-import type { SourceEvidence } from '../lib/environmentEvidence'
+import { sourceKey as linkKey, type SourceEvidence } from '../lib/environmentEvidence'
 
 export type SourceRequest = { key: string; kind: 'web' | 'record'; session: string }
 type Library = {
@@ -11,9 +11,7 @@ type Library = {
   reveal: (key: string, kind: SourceRequest['kind']) => boolean
 }
 
-export function linkKey(source: SourceEvidence) {
-  return JSON.stringify([source.message, source.run, source.url])
-}
+export { linkKey }
 
 // Use the mounted view's already filtered evidence. The library never
 // reads raw session history or requests a second copy from the server.

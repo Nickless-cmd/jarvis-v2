@@ -1,3 +1,4 @@
+import { evidenceKey } from './evidenceIdentity'
 import type { ChatMessage } from './apiTypes'
 import { collectAnswerProof } from './answerProof'
 import { detectArtifacts, type Artifact } from './artifacts'
@@ -9,7 +10,7 @@ type Item =
   | { kind: 'journal'; service: string; call: string; text: string }
   | { kind: 'test'; log: Proof['tests'][number] }
   | { kind: 'change'; change: Proof['changes'][number] }
-  | { kind: 'read'; file: FileExcerpt; call: string }
+  | { kind: 'read'; file: FileExcerpt; call: string; round?: string }
   | { kind: 'attachment'; file: FilReference }
   | { kind: 'code'; artifact: Artifact }
 
@@ -62,6 +63,7 @@ export function recordedSources(m: ChatMessage, base: string): RecordedSource[] 
     item, key: JSON.stringify([m.id, m.run_id, item.kind, id]),
     message: m.id, run: m.run_id, at: m.created_at,
   })
+  const reads = new Set<string>()
   const seen = new Set<string>()
   for (const [index, b] of m.content.entries()) {
     if (!b) continue
@@ -82,7 +84,11 @@ export function recordedSources(m: ChatMessage, base: string): RecordedSource[] 
     }
     if (b.type === 'tool_use' && b.name === 'read_file' && b.id && m.run_id) {
       const file = recordedExcerpt(b)
-      if (file) add({ kind: 'read', file, call: b.id }, index)
+      const key = evidenceKey(b.id, b.roundKey)
+      if (file && !reads.has(key)) {
+        reads.add(key)
+        add({ kind: 'read', file, call: b.id, round: b.roundKey }, key)
+      }
     }
     if (b.type === 'text' && b.text?.includes('```')) {
       detectArtifacts([b]).forEach((artifact, i) => add({ kind: 'code', artifact }, index + '-' + i))
@@ -90,8 +96,8 @@ export function recordedSources(m: ChatMessage, base: string): RecordedSource[] 
   }
   if (m.role === 'assistant') {
     const { tests, changes } = collectAnswerProof(m.content)
-    for (const log of tests) add({ kind: 'test', log }, log.id)
-    for (const change of changes) add({ kind: 'change', change }, change.id)
+    for (const log of tests) add({ kind: 'test', log }, evidenceKey(log.id, log.round))
+    for (const change of changes) add({ kind: 'change', change }, evidenceKey(change.id, change.round))
   }
   return rows
 }

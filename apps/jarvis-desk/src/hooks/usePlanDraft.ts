@@ -1,3 +1,4 @@
+import { roundNote } from '../lib/evidenceIdentity'
 import { useMemo, useState } from 'react'
 
 export interface LineReference {
@@ -5,12 +6,13 @@ export interface LineReference {
   line: number
   run: string
   call: string
+  round?: string
   message?: string
   revision?: string
 }
 
 export function lineLabel(item: LineReference) {
-  return item.path + ':' + item.line + ' · tur ' + item.run + ' · kald ' + item.call +
+  return item.path + ':' + item.line + ' · tur ' + item.run + ' · kald ' + item.call + roundNote(item.round) +
     (item.message ? ' · besked ' + item.message : '') +
     (item.revision ? ' · revision ' + item.revision : '')
 }

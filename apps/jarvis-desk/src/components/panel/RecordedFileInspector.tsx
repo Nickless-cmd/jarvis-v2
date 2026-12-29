@@ -1,3 +1,4 @@
+import { roundNote } from '../../lib/evidenceIdentity'
 import { useLayoutEffect, useRef } from 'react'
 import type { InspectorTarget } from '../../lib/inspectorTargets'
 import './recordedFile.css'
@@ -28,7 +29,7 @@ export function RecordedFileInspector({ target, onBack }: {
     <strong>{location.path}</strong>
     <p>L{excerpt.first}–{last} · {excerpt.clipped ? 'Afkortet læsning' : 'Gemt læsning'}</p>
     <small>{excerpt.revision ? 'Git-revision ' + excerpt.revision : 'Git-revision ikke oplyst'}</small>
-    <small>Tur {location.run} · besked {location.message} · kald {location.call}</small>
+    <small>Tur {location.run} · besked {location.message} · kald {location.call}{roundNote(location.round)}</small>
     <div className="recorded-lines" ref={body}>
       {excerpt.lines.map((value, i) => {
         const number = excerpt.first + i

@@ -1,3 +1,4 @@
+import { roundNote } from '../../lib/evidenceIdentity'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { ChevronRight, Code2, FileDiff, FileText, ListChecks, MessageSquare, Paperclip, ScrollText } from 'lucide-react'
 import { TestReport } from '../rich/TestReport'
@@ -24,9 +25,9 @@ export function SourceOrigin({ message, at, run }: { message?: string; at?: stri
 export function sourceDescription(item: RecordedSource['item']) {
   switch (item.kind) {
     case 'journal': return { Icon: ScrollText, label: 'Journal · ' + item.service }
-    case 'read': return { Icon: FileText, label: item.file.path.split('/').pop() + ' · L' + item.file.first + '–' + (item.file.first + item.file.lines.length - 1) }
-    case 'change': return { Icon: FileDiff, label: 'Diff · ' + item.change.path.split('/').pop() }
-    case 'test': return { Icon: ListChecks, label: 'Testlog · exit ' + item.log.exit }
+    case 'read': return { Icon: FileText, label: item.file.path.split('/').pop() + ' · L' + item.file.first + '–' + (item.file.first + item.file.lines.length - 1) + roundNote(item.round) }
+    case 'change': return { Icon: FileDiff, label: 'Diff · ' + item.change.path.split('/').pop() + roundNote(item.change.round) }
+    case 'test': return { Icon: ListChecks, label: 'Testlog · exit ' + item.log.exit + roundNote(item.log.round) }
     case 'attachment': return { Icon: Paperclip, label: item.file.navn }
     case 'code': return { Icon: Code2, label: item.artifact.title }
   }
@@ -38,10 +39,10 @@ function Detail({ row: { item, message, run }, draft, open }: Actions & { row: R
   switch (item.kind) {
     case 'journal': return <><small>Uddrag · kald {item.call}</small><pre>{item.text}</pre></>
     case 'test': return <TestReport log={item.log} />
-    case 'change': return <><small>Kald {item.change.id}</small>
+    case 'change': return <><small>Kald {item.change.id}{roundNote(item.change.round)}</small>
       <DiffView filename={item.change.path} oldText={item.change.oldText} newText={item.change.newText} /></>
     case 'read': return draft?.key && run
-      ? <FileLines run={run} draft={draft} call={{ id: item.call, name: 'read_file', message, status: 'done', file: item.file }} />
+      ? <FileLines run={run} draft={draft} call={{ id: item.call, round: item.round, name: 'read_file', message, status: 'done', file: item.file }} />
       : <><small>{item.file.path}</small><pre>{item.file.lines.join('\n')}</pre></>
     case 'code': return open ? <button type="button" className="work-row"
       onClick={() => open({ type: 'artifact', artifact: item.artifact })}>Vis kode</button>

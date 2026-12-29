@@ -150,3 +150,33 @@ it('omits a partial line and refuses a shortened revision on a clipped historica
     path: '/repo/a.ts', first: 40, lines: ['hele linjen'], clipped: true,
   })
 })
+
+it('holder genbrugte kald adskilt ved opslag og ændret rækkefølge i én besked', () => {
+  const part = (n: number) => sample(String(n)).content.map(b => b.type === 'tool_use'
+    ? { ...b, roundKey: 'A:round:' + n } : b)
+  const read = (ids: number[]) => messageEvidence([row('A', ids.flatMap(part))], base)
+  const { records, history } = read([1, 2])
+  expect(records).toHaveLength(6)
+  expect(new Set(records.map(r => r.key))).toHaveLength(6)
+  expect(history.sources.map(s => s.recordedTool?.input.query)).toEqual(['1', '2'])
+  const ui = render(<RecordedSources records={records} />)
+  fireEvent.click(screen.getByText(/Testlog .*runde 2/))
+  ui.rerender(<RecordedSources records={read([2, 1]).records} />)
+  expect(screen.getByText('log-2')).toBeVisible()
+  expect(screen.queryByText('log-1')).toBeNull()
+  fireEvent.click(screen.getByText(/a.ts · L40.*runde 1/))
+  ui.rerender(<RecordedSources records={records} />)
+  expect(screen.getByText('1 valgt')).toBeVisible()
+  ui.rerender(<RecordedSources records={read([2]).records} />)
+  expect(screen.getByText(/ikke længere tilgængelig/)).toBeVisible()
+})
+
+it('åbner webkilden med den valgte rundes resultat selv om svaret omtaler samme URL', () => {
+  const calls = [1, 2].map(n => ({...sample(String(n)).content[0]!, roundKey: 'web:round:' + n}))
+  const { history } = messageEvidence([row('web', [...calls, {type: 'text', text: 'https://docs.example.org/a'}])], base)
+  const open = vi.fn()
+  render(<EnvironmentSources sources={history.sources} open={open} />)
+  fireEvent.click(screen.getByText('docs.example.org · 2'))
+  fireEvent.click(screen.getByRole('button', {name: /docs.example.org.*runde 2/}))
+  expect(open.mock.lastCall![0].recordedTool.input.query).toBe('2')
+})

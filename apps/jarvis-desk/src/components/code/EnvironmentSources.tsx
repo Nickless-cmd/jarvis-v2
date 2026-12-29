@@ -1,3 +1,4 @@
+import { roundNote } from '../../lib/evidenceIdentity'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { linkKey, type SourceRequest } from '../../contexts/SourceLibrary'
 import { ChevronRight, Copy } from 'lucide-react'
@@ -43,7 +44,7 @@ export function EnvironmentSources({ sources, open, request, preferenceScope }: 
         <div className="env-url">
         {open ? <button type="button" className="miljoe-fil-btn" title={item.url} onClick={() => open(item)}
           ref={key === request?.key ? target : undefined}>
-          <span className="miljoe-filnavn">{items.size > 1 ? item.url : host}</span>
+          <span className="miljoe-filnavn">{items.size > 1 ? item.url : host}{roundNote(item.round)}</span>
         </button> : <span className="miljoe-filnavn" title={item.url}>{item.url}</span>}
         <button type="button" className="desk-head-btn" title="Kopiér link"
           aria-label={'Kopiér ' + item.url} onClick={() => void copy(item.url)}><Copy size={13} /></button>

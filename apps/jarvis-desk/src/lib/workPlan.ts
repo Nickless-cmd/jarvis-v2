@@ -1,3 +1,4 @@
+import { evidenceKey } from './evidenceIdentity'
 import type { ChatMessage } from './apiTypes'
 import type { ContentBlock } from './sseProtocol'
 import { unwrapToolResult } from './environmentEvidence'
@@ -142,8 +143,10 @@ export function planHistory(messages: ChatMessage[]) {
     if (message.role !== 'assistant' || !message.run_id || !message.id) continue
     const group = groups.get(message.run_id) ?? new Map<string, Source>()
     for (const b of message.content) {
-      if (b?.type === 'tool_use' && b.id && (b.status === 'done' || group.get(b.id)?.block.status !== 'done')) {
-        group.set(b.id, { block: b, message: message.id })
+      if (b?.type !== 'tool_use' || !b.id) continue
+      const key = evidenceKey(b.id, b.roundKey)
+      if (b.status === 'done' || group.get(key)?.block.status !== 'done') {
+        group.set(key, { block: b, message: message.id })
       }
     }
     if (group.size) groups.set(message.run_id, group)
@@ -156,8 +159,10 @@ export function workPlans(session: string, history: ReturnType<typeof planHistor
   if (live?.id) {
     const group = new Map(groups.get(live.id))
     for (const b of live.blocks) {
-      if (b?.type !== 'tool_use' || !b.id || group.get(b.id)?.block.status === 'done') continue
-      group.set(b.id, { block: b })
+      if (b?.type !== 'tool_use' || !b.id) continue
+      const key = evidenceKey(b.id, b.roundKey)
+      if (group.get(key)?.block.status === 'done') continue
+      group.set(key, { block: b })
     }
     groups.delete(live.id)
     groups.set(live.id, group)

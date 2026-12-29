@@ -1,3 +1,4 @@
+import { evidenceKey, roundNote } from '../../lib/evidenceIdentity'
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PanelContext } from '../../contexts/PanelContext'
 import type { InspectorTarget } from '../../lib/inspectorTargets'
@@ -30,7 +31,7 @@ type Detail = { run: string; step: string; text: string; call?: PlanCall }
 export function FileLines({ run, call, draft }: { run: string; call: PlanCall; draft: PlanDraft }) {
   const file = call.file!
   const [line, select] = useState(file.first)
-  const ref = { path: file.path, line, run, call: call.id, message: call.message, revision: file.revision }
+  const ref = { path: file.path, line, run, call: call.id, round: call.round, message: call.message, revision: file.revision }
   const panel = useContext(PanelContext)
   const jump = useRef<HTMLButtonElement>(null)
   const opened = useRef<InspectorTarget | null>(null)
@@ -42,7 +43,7 @@ export function FileLines({ run, call, draft }: { run: string; call: PlanCall; d
   const added = draft.items.some(r => lineLabel(r) === lineLabel(ref))
   return <>
     <p>{file.path} · L{file.first}–{file.first + file.lines.length - 1}</p>
-    <small>Gemt læsning · {call.id}{file.clipped ? ' · afkortet' : ''}</small>
+    <small>Gemt læsning · {call.id}{roundNote(call.round)}{file.clipped ? ' · afkortet' : ''}</small>
     {panel && call.message && <button className="work-row" type="button" ref={jump} onClick={() => {
       const target: InspectorTarget = { type: 'recorded-file', location: ref, excerpt: file }
       opened.current = target
@@ -80,7 +81,8 @@ export function WorkPlan({ source, expanded, toggle }: {
   const [detail, show] = useState<Detail>()
   const plan = plans.find(p => p.run === (detail?.run ?? pinned ?? liveId ?? plans[0]?.run))
   const step = plan?.steps.find(s => s.id === detail?.step && s.text === detail.text)
-  const available = !detail?.call || step?.calls.some(c => c.id === detail.call?.id && c.file &&
+  const available = !detail?.call || step?.calls.some(c => c.id === detail.call?.id && c.round === detail.call.round &&
+    (!detail.call.message || c.message === detail.call.message) && c.file &&
     c.file.path === detail.call.file?.path && c.file.first === detail.call.file.first &&
     c.file.revision === detail.call.file.revision &&
     c.file.lines.length === detail.call.file.lines.length && c.file.lines.every((v, i) => detail.call?.file?.lines[i] === v))
@@ -127,12 +129,12 @@ export function WorkPlan({ source, expanded, toggle }: {
             <p>{step.event.name} · {step.event.id}{step.event.message && ' · besked ' + step.event.message}</p>
             {step.calls.length > 0 && <small>Kald efter trinmarkeringen</small>}
             {step.calls.map(c => c.file
-              ? <button className="work-row" type="button" key={c.id}
-                  ref={node => { if (node && node.dataset.call === previous.current?.call?.id) fileButton.current = node }}
+              ? <button className="work-row" type="button" key={evidenceKey(c.id, c.round)}
+                  ref={node => { if (node && c.id === previous.current?.call?.id && c.round === previous.current.call.round) fileButton.current = node }}
                   data-call={c.id} onClick={() => show({ ...detail, call: c })} title={c.file.path}>
-                  <FileText size={14} />{c.file.path} · L{c.file.first}–{c.file.first + c.file.lines.length - 1}
+                  <FileText size={14} />{c.file.path} · L{c.file.first}–{c.file.first + c.file.lines.length - 1}{roundNote(c.round)}
                 </button>
-              : <p key={c.id}>{c.name} · {c.id} · {c.status === 'error' ? 'Fejl' : c.status === 'running' ? 'Kører' : 'Registreret'}
+              : <p key={evidenceKey(c.id, c.round)}>{c.name} · {c.id}{roundNote(c.round)} · {c.status === 'error' ? 'Fejl' : c.status === 'running' ? 'Kører' : 'Registreret'}
                   {c.name === 'read_file' && ' · linjer utilgængelige'}</p>)}
           </>}
         </> : <>

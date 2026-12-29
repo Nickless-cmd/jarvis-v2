@@ -100,3 +100,31 @@ it('reads actual paired tool_use and tool_result blocks and hides incomplete fil
   expect(plan?.steps[0]?.calls[0]?.file?.lines).toEqual(['a'])
   expect(plan?.steps[0]?.calls[1]?.file).toBeUndefined()
 })
+
+it('holder samme fil, linje og kald-id i to runder adskilt gennem valg, retur og kladde', () => {
+  const read = (n: number) => ({ ...reading('første\nvalgt'), roundKey: 'A:round:' + n })
+  const items = [message('A', [list, read(1), read(2)])]
+  const ui = render(<Fixture items={items} />)
+  fireEvent.click(button(/Find kilden/))
+  expect(screen.getAllByRole('button', { name: /main.ts · L41/ })).toHaveLength(2)
+  for (const n of [1, 2]) {
+    const name = new RegExp('main.ts .*runde ' + n)
+    fireEvent.click(button(name))
+    fireEvent.click(button(/42.*valgt/))
+    fireEvent.click(button(/Føj linje 42/))
+    fireEvent.click(button(/Tilbage til trinnet/))
+    expect(button(name)).toHaveFocus()
+  }
+  expect(screen.getAllByRole('button', { name: /Fjern filreference/ })).toHaveLength(2)
+  fireEvent.click(button(/main.ts .*runde 2/))
+  ui.rerender(<Fixture items={[message('A', [list, read(1)])]} />)
+  expect(screen.getByText(/ikke længere tilgængeligt/)).toBeVisible()
+  expect(send).not.toHaveBeenCalled()
+})
+
+it('bevarer aktive og gemte kald med samme id og deduplikerer replay af en runde', () => {
+  const read = (n: number) => ({ ...reading('a\nb'), roundKey: 'A:round:' + n })
+  const history = planHistory([message('A', [list, read(1)])])
+  const plan = workPlans('a', history, { id:'A', blocks:[read(1), read(2)] })[0]
+  expect(plan?.steps[0]?.calls.map(c => c.round)).toEqual(['A:round:1','A:round:2'])
+})

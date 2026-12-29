@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { expect, it } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import type { ContentBlock } from '../../lib/sseProtocol'
 import { MessageRow } from './MessageRow'
 
@@ -53,4 +53,25 @@ it('rejects prose, incomplete calls, malformed output, mixed commands and a mism
   ]
   render(row('no-proof', 'chat', false, blocks))
   expect(screen.queryByLabelText('Dokumentation for dette svar')).toBeNull()
+})
+
+it.each(['chat','code'] as const)('bevarer begge runders testlog og diff uden at gentage replay i %s', mode => {
+  const errors = vi.spyOn(console, 'error')
+  onTestFinished(() => { errors.mockRestore() })
+  const part = (n: number) => evidence(String(n)).map(b => b.type === 'tool_use'
+    ? { ...b, id: b.name, roundKey: 'same:round:' + n } : b)
+  const view = render(row('same', mode, false, [...part(1), ...part(2), ...part(2)]))
+  const region = screen.getByRole('region', { name: 'Dokumentation for dette svar' })
+  fireEvent.click(within(region).getByText('Se tests'))
+  expect(within(region).getByText('FEJL-1')).toBeVisible()
+  expect(within(region).getByText('FEJL-2')).toBeVisible()
+  expect(region).toHaveTextContent('runde 2')
+  fireEvent.click(within(region).getByText('Gennemgå diff'))
+  expect(region).toHaveTextContent('efter-1')
+  expect(region).toHaveTextContent('efter-2')
+  expect(region.querySelectorAll('.diffview')).toHaveLength(2)
+  view.rerender(row('same', mode, false, part(2)))
+  expect(region).not.toHaveTextContent('efter-1')
+  expect(region).toHaveTextContent('efter-2')
+  expect(errors.mock.calls.filter(([msg]) => String(msg).includes('same key'))).toEqual([])
 })

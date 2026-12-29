@@ -1,3 +1,4 @@
+import { evidenceKey, roundNote } from '../../lib/evidenceIdentity'
 import { useId, useState } from 'react'
 import { FileDiff, ListChecks } from 'lucide-react'
 import type { ContentBlock } from '../../lib/sseProtocol'
@@ -28,8 +29,8 @@ export function AnswerEvidence({ blocks, fresh }: { blocks: ContentBlock[]; fres
       aria-controls={showing ? id : undefined} onClick={() => setDetail(d => d === 'diff' ? null : 'diff')}>
       <FileDiff size={14} /> Gennemgå diff</button>}
     {showing && <div id={id} className="answer-proof" tabIndex={0}>
-      {detail === 'test' ? tests.map(t => <TestReport key={t.id} log={t} />)
-        : changes.map(c => <DiffView key={c.id} filename={c.path} oldText={c.oldText} newText={c.newText} />)}
+      {detail === 'test' ? tests.map(t => <TestReport key={evidenceKey(t.id, t.round)} log={t} />)
+        : changes.map(c => <DiffView key={evidenceKey(c.id, c.round)} filename={c.path + roundNote(c.round)} oldText={c.oldText} newText={c.newText} />)}
     </div>}
   </section>
 }

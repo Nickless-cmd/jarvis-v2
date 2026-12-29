@@ -189,6 +189,11 @@ def stop_continuity_runtime(timeout_s: float = 5.0) -> bool:
     if run is None:
         return True
     run.stop.set()
+    if run.thread is threading.current_thread():
+        # Kaldt fra selve jobtråden (fx et tick der beder om stop): en tråd kan ikke vente på sig selv, og join ville kaste
+        # RuntimeError og dræbe tråden midt i tikket. Eventet er sat, så loopet slutter af sig selv efter dette tick; at det
+        # ER stoppet er endnu ikke konstateret, så svaret er False og referencen bevares til en udefrakommende stop bekræfter.
+        return False
     run.thread.join(timeout=timeout_s)  # UDEN for låsen: en langsom stop må ikke blokere en samtidig start-forespørgsel
     if run.thread.is_alive():
         logger.warning(

@@ -357,3 +357,82 @@ def test_en_langsom_stop_blokerer_ikke_en_samtidig_start_forespoergsel(lifecycle
     assert time.monotonic() - started < 0.5           # svaret kom straks og ventede ikke på stoppets timeout
     slow.release.set()
     stopper.join(5)
+
+
+def test_stop_kaldt_fra_selve_jobtraaden_venter_ikke_paa_sig_selv(lifecycle):
+    """En tråd kan ikke vente på sig selv: join på den aktuelle tråd kaster RuntimeError og ville dræbe tråden midt i tikket.
+    Stop fra et tick sætter derfor eventet, melder 'ikke konstateret stoppet' (False) og lader loopet slutte af sig selv."""
+    queue, built = lifecycle
+    seen: dict = {}
+
+    class SelfStopper(_Job):
+        def tick(self):
+            self.ticks += 1
+            try:
+                seen["result"] = rt.stop_continuity_runtime(timeout_s=1)
+            except BaseException as exc:  # noqa: BLE001 - testen skal se enhver fejl, ikke kun én type
+                seen["error"] = repr(exc)
+            self.counted.set()
+
+    job = SelfStopper()
+    queue.append(job)
+    assert rt.start_continuity_runtime(interval_s=0.01) is True
+    assert job.counted.wait(5)
+    run = rt._run
+    run.thread.join(5)
+    assert not run.thread.is_alive()                         # loopet sluttede af sig selv, fordi eventet var sat
+    assert seen == {"result": False} and job.ticks == 1      # ingen RuntimeError, og ikke et tick mere
+    assert rt.stop_continuity_runtime(timeout_s=1) is True   # udefra bekræftes det, og referencen ryddes
+    assert rt._run is None
+
+
+def _blokeret_mens_laasen_holdes(handling) -> bool:
+    """Hold livscyklus-låsen udefra: handlingen må IKKE fuldføre før låsen slippes, og SKAL fuldføre bagefter. (Samme teknik som
+    for broregistret: en tilfældig samtidighedstest kan overleve en fjernet lås, en holdt lås kan ikke.)"""
+    done = threading.Event()
+    rt._lifecycle.acquire()
+    try:
+        thread = threading.Thread(target=lambda: (handling(), done.set()))
+        thread.start()
+        blokeret = not done.wait(0.3)
+    finally:
+        rt._lifecycle.release()
+    faerdig = done.wait(5)
+    thread.join(5)
+    return blokeret and faerdig
+
+
+def test_start_venter_paa_livscyklus_laasen(lifecycle):
+    assert _blokeret_mens_laasen_holdes(lambda: rt.start_continuity_runtime(interval_s=0.05))
+
+
+def test_stop_laeser_registreringen_under_livscyklus_laasen(lifecycle):
+    """Første lås-sektion i stop, målt ALENE: et langsomt tick og kort timeout, så stop aldrig når den anden sektion."""
+    queue, _ = lifecycle
+    slow = _Job(hold_first=True)
+    queue.append(slow)
+    rt.start_continuity_runtime(interval_s=0.01)
+    assert slow.entered.wait(5)
+    assert _blokeret_mens_laasen_holdes(lambda: rt.stop_continuity_runtime(timeout_s=0.05))
+
+
+def test_stop_rydder_registreringen_under_livscyklus_laasen(lifecycle):
+    """Anden lås-sektion, målt ALENE: låsen tages FØRST efter at stop har passeret den første og venter i sin join."""
+    queue, _ = lifecycle
+    slow = _Job(hold_first=True)
+    queue.append(slow)
+    rt.start_continuity_runtime(interval_s=0.01)
+    assert slow.entered.wait(5)
+    done = threading.Event()
+    stopper = threading.Thread(target=lambda: (rt.stop_continuity_runtime(timeout_s=5), done.set()))
+    stopper.start()
+    time.sleep(0.3)                       # stop har passeret sin første lås og står i join
+    rt._lifecycle.acquire()
+    try:
+        slow.release.set()                # tikket slutter, join kommer tilbage...
+        assert not done.wait(0.3)         # ...men oprydningen af registreringen venter på låsen
+    finally:
+        rt._lifecycle.release()
+    assert done.wait(5)
+    stopper.join(5)
+    assert rt._run is None

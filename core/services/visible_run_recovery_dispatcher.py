@@ -196,13 +196,30 @@ def _svar_tekst(run_id: str, session_id: str) -> str:
 
 
 def _laes_svar_tekst(run_id: str, session_id: str) -> str:
+    """En tekst der afgør om runnet svarede: et rigtigt svar hvis ét findes.
+
+    Målt 29/12-2026 (codex-review): et run kan skrive en fremskridtstekst
+    FØRST og et rigtigt svar SENERE. Den første ikke-tomme tekst er da en
+    fremskridtstekst, og hvis den alene bedømmer, genstartes et run der
+    allerede har svaret. Derfor undersøges ALLE runnets beskeder: findes der
+    ét rigtigt svar (ikke et løfte om en handling), returneres det. Er alle
+    tekster fremskridts- eller løftetekster, returneres den første — så
+    bedømmer `svar_beviser_faerdig` dem som «ikke et svar».
+    """
     from core.services.besked_run_kobling import beskeder_for
     from core.services.chat_sessions import get_message_content
+    from core.services.hollow_promise_guard import is_promise_of_action
+
+    foerste = ""
     for mid in beskeder_for(run_id):
         tekst = get_message_content(mid, session_id=session_id)
-        if tekst and tekst.strip():
+        if not (tekst and tekst.strip()):
+            continue
+        if not foerste:
+            foerste = tekst
+        if not is_promise_of_action(tekst):
             return tekst
-    return ""
+    return foerste
 
 
 def recover_due_once(*, owner: str | None = None) -> dict[str, object]:

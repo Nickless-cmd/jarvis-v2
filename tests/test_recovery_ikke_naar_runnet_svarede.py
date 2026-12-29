@@ -84,6 +84,58 @@ def test_run_der_har_svaret_genoptages_ikke(spawn, _isolerede_poster):
     assert spawn == []
 
 
+# ── ET RIGTIGT SVAR SENERE I SAMME RUN ER STADIG ET SVAR (29/12-2026) ──────
+
+
+def test_rigtigt_svar_efter_fremskridtstekst_droppes(
+    spawn, _isolerede_poster, monkeypatch
+):
+    """Codex-review: fremskridtstekst FØRST, rigtigt svar SENERE i samme run.
+
+    _laes_svar_tekst læste kun den første ikke-tomme tekst og genstartede et
+    run der allerede havde svaret. Alle runnets beskeder skal undersøges.
+    """
+    _forladt_opgave("visible-sent-svar", grund="pending-tool-intent")
+    K.noter("message-1", "visible-sent-svar")
+    K.noter("message-2", "visible-sent-svar")
+    tekster = {
+        "message-1": "Jeg undersøger nu den anden måling.",
+        "message-2": "Den anden måling var 22 grader.",
+    }
+    monkeypatch.setattr(
+        "core.services.chat_sessions.get_message_content",
+        lambda mid, **kw: tekster.get(mid, ""),
+    )
+
+    svar = D.recover_due_once()
+
+    assert svar["started"] == 0, "runnet svarede i sin anden besked"
+    assert svar["error"] == "koerslen-svarede-selv"
+    assert spawn == []
+
+
+def test_flere_rene_fremskridtstekster_genoptages(
+    spawn, _isolerede_poster, monkeypatch
+):
+    """Modprøven: kun fremskridtstekster er stadig ikke et svar."""
+    _forladt_opgave("visible-kun-fremskridt", grund="pending-tool-intent")
+    K.noter("message-1", "visible-kun-fremskridt")
+    K.noter("message-2", "visible-kun-fremskridt")
+    tekster = {
+        "message-1": "Jeg kigger i dagbogen nu.",
+        "message-2": "Lad mig hive dagens log frem.",
+    }
+    monkeypatch.setattr(
+        "core.services.chat_sessions.get_message_content",
+        lambda mid, **kw: tekster.get(mid, ""),
+    )
+
+    svar = D.recover_due_once()
+
+    assert svar["started"] == 1
+    assert len(spawn) == 1
+
+
 def test_run_uden_svar_genoptages_stadig(spawn, _isolerede_poster):
     """Kontrollen: uden et svar er opgaven forladt og SKAL genoptages."""
     _forladt_opgave("visible-uden-svar")

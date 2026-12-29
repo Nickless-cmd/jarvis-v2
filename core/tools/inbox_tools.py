@@ -107,7 +107,8 @@ INBOX_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "IKKE en endnu ikke fyret vaekning som brugt. Dette er den ene "
                 "af to maader en blokerende post frigives — et blik paa `inbox` "
                 "frigiver ikke. Er posten en `side-`-opgave, kraever lukningen "
-                "et `bevis` for hvad der faktisk blev gjort."
+                "et `bevis` for hvad der faktisk blev gjort. Et projiceret agentresultat "
+                "(asg-…) kvitteres med inbox_ack og afventer derefter bevis fra kilden."
             ),
             "parameters": {
                 "type": "object",

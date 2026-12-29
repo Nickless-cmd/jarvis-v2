@@ -550,8 +550,13 @@ def select_tools_for_copilot(
     by_name, malformed_names, unregistered_names = index_catalog_definitions(
         tools, registered_names=registered_names,
     )
+    from core.tools.tool_scoping import CHAT_SENSE_TOOLS, current_tool_scope
+
+    required = required_native_tool_names()
+    if stable_only and current_tool_scope() == "chat":
+        required += tuple(name for name in CHAT_SENSE_TOOLS if name in by_name)
     required_in_catalog = resolve_required_in_catalog(
-        required_native_tool_names(),
+        required,
         by_name,
         authorized_names=authorized_names,
         registered_names=registered_names,

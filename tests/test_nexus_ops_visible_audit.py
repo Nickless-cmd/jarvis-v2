@@ -211,6 +211,12 @@ def test_calls_returns_journal_rows_with_timing(db):
     assert first["duration_ms"] == 123
     assert first["parent_call_id"] is None
     assert res["coverage"]["parentage_recorded"] is False
+    assert res["coverage"]["observed_children"] == 0
+    assert res["coverage"]["children_unknown"] is True
+    assert res["coverage"]["timing_joined"] == 1
+    assert res["coverage"]["round_key_present"] == 2
+    assert res["proxy"]["kind"] == "parent_duration_upper_bound"
+    assert res["proxy"]["ptc_parents"] == 1
 
 
 def test_calls_round_filter(db):

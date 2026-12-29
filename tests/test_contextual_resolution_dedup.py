@@ -17,7 +17,7 @@ from core.services import contextual_resolution as cr
 def kilder(monkeypatch):
     """Alle fire kilder tomme som udgangspunkt; hver test fylder den ene."""
     monkeypatch.setattr(
-        "core.services.session_milestones.get_session_milestones", lambda sid, **kw: []
+        "core.services.conversation_history.get_context_turns", lambda sid, **kw: []
     )
     monkeypatch.setattr(
         "core.services.open_loop_signal_tracking.build_runtime_open_loop_signal_surface",
@@ -40,7 +40,7 @@ def kilder(monkeypatch):
 def test_aktuelt_besked_udelukkes_foer_udvaelgelse(kilder):
     """Kandidaten med den aktuelle beskeds id fjernes før ``top``/udvælgelse."""
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [
             {"anchor_id": "m1", "title": "paste-proveniens"},
             {"anchor_id": "m2", "title": "paste-proveniens i content_json"},
@@ -58,7 +58,7 @@ def test_aktuelt_besked_udelukkes_foer_udvaelgelse(kilder):
 def test_identisk_tekst_men_anden_identitet_bevares(kilder):
     """En historisk besked med identisk tekst men andet id må ikke fjernes."""
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [
             {"anchor_id": "m1", "title": "paste-proveniens"},
             {"anchor_id": "m2", "title": "paste-proveniens"},
@@ -75,7 +75,7 @@ def test_identisk_tekst_men_anden_identitet_bevares(kilder):
 def test_uden_identitet_fjernes_ikke_paa_tekst_lighed(kilder):
     """Uden autoritativ identitet må en identisk-tekst-kandidat ikke fjernes."""
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens"}],
     )
     res = cr.resolve_context("paste-proveniens", session_id="")
@@ -86,7 +86,7 @@ def test_uden_identitet_fjernes_ikke_paa_tekst_lighed(kilder):
 def test_frigjort_plads_fyldes_ikke_af_irrelevant(kilder):
     """Når den aktuelle besked fjernes, må en under-tærsklen-kandidat ikke rykke ind."""
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [
             {"anchor_id": "m1", "title": "paste-proveniens"},
             {"anchor_id": "m2", "title": "helt andet emne om vejret"},

@@ -150,6 +150,7 @@ def vaerktoejer_for_session(
     """
     from core.services.visible_model_fence_seam import (
         RoutineFenceDenied,
+        active_routine_tools_payload,
         assert_request_allowed,
         filter_returned_tools,
         has_active_routine_fence,
@@ -161,6 +162,10 @@ def vaerktoejer_for_session(
         return None
     assert_request_allowed(session_id=sid)
     routine_active = has_active_routine_fence(session_id=sid)
+    if routine_active:
+        rutine_payload = active_routine_tools_payload(session_id=sid)
+        if rutine_payload is not None:
+            return filter_returned_tools(rutine_payload, session_id=sid)
     try:
         from core.services.session_tool_pin import _er_chat_scope, _med_garanterede, get_pinned
         laast = get_pinned(sid)
@@ -225,6 +230,7 @@ def vaerktoejer_for_turen(
     """
     from core.services.visible_model_fence_seam import (
         RoutineFenceDenied,
+        active_routine_tools_payload,
         assert_request_allowed,
         filter_returned_tools,
         has_active_routine_fence,
@@ -237,6 +243,10 @@ def vaerktoejer_for_turen(
 
     assert_request_allowed(session_id=session_id)
     routine_active = has_active_routine_fence(session_id=session_id)
+    if routine_active:
+        rutine_payload = active_routine_tools_payload(session_id=session_id)
+        if rutine_payload is not None:
+            return filter_returned_tools(rutine_payload, session_id=session_id)
 
     def _fallback_visible() -> list[dict[str, Any]]:
         return select_tools_for_visible(

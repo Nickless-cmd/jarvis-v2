@@ -2,6 +2,23 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/regret_engine.py`
+_Regret Engine — systematisk tracking af fortrydelser og læring._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_now_iso` | `()` | — | [src](../../../core/services/regret_engine.py#L28) |
+| function | `_clamp` | `(value, default=…, lo=…, hi=…)` | — | [src](../../../core/services/regret_engine.py#L32) |
+| function | `_ensure_table` | `()` | — | [src](../../../core/services/regret_engine.py#L44) |
+| function | `compute_regret_level` | `(*, expected_outcome, actual_outcome, confidence_before=…, confidence_after=…)` | Compute regret level ∈ [0, 1] from outcome mismatch + confidence drop. | [src](../../../core/services/regret_engine.py#L78) |
+| function | `_row_to_dict` | `(row)` | — | [src](../../../core/services/regret_engine.py#L108) |
+| function | `open_or_update_regret` | `(*, decision_id, context=…, expected_outcome, actual_outcome, lesson=…, confidence_before=…, confidence_after=…, linked_run_id=…, linked_session_id=…, linked_incident_id=…)` | Open a new regret, or update an existing open one for this decision_id. | [src](../../../core/services/regret_engine.py#L119) |
+| function | `resolve_regret` | `(*, regret_id, actual_outcome=…, lesson=…, confidence_after=…)` | Mark a regret as resolved. Optionally update final outcome + lesson. | [src](../../../core/services/regret_engine.py#L256) |
+| function | `list_regrets` | `(*, status=…, limit=…)` | — | [src](../../../core/services/regret_engine.py#L303) |
+| function | `summarize_regrets` | `()` | — | [src](../../../core/services/regret_engine.py#L326) |
+| function | `reconcile_open_regrets` | `(*, close_below=…)` | Auto-resolve regrets whose level has decayed below the threshold. | [src](../../../core/services/regret_engine.py#L359) |
+| function | `build_regret_engine_surface` | `()` | MC surface — returns current regret state for Mission Control. | [src](../../../core/services/regret_engine.py#L400) |
+
 ## `core/services/regulation_homeostasis_signal_tracking.py`
 _Regulation/homeostasis signal tracking — migrated onto signal_tracking_framework._
 
@@ -637,16 +654,4 @@ _Unwired server producer for a source-bound routine archive intention._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `prepare_archive` | `(routine_id)` | — | [src](../../../core/services/routine_action_prepare_v2.py#L20) |
-
-## `core/services/routine_attachment_authority.py`
-_Attachment authority derived from a fenced background routine run._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_claim` | `(conn, run_id, holder, generation)` | — | [src](../../../core/services/routine_attachment_authority.py#L10) |
-| function | `ensure_claimed_session` | `(run_id, holder, generation, title)` | Stamp only a newly created session using the owner from a live claim. | [src](../../../core/services/routine_attachment_authority.py#L24) |
-| function | `bind` | `(run_id, holder, generation, session_id)` | — | [src](../../../core/services/routine_attachment_authority.py#L54) |
-| function | `reset` | `(token)` | — | [src](../../../core/services/routine_attachment_authority.py#L58) |
-| function | `bound_session` | `()` | — | [src](../../../core/services/routine_attachment_authority.py#L62) |
-| function | `principal` | `()` | None means no routine binding; empty means a rejected routine binding. | [src](../../../core/services/routine_attachment_authority.py#L67) |
 

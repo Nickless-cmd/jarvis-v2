@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/prompt_future_resolution.py`
+_Bounded future resolution extracted from prompt_contract (same deadlines)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `resolve_future` | `(future, name, *, started, phase_timeout, default=…, max_s=…)` | — | [src](../../../core/services/prompt_future_resolution.py#L10) |
+
 ## `core/services/prompt_heartbeat_self_knowledge.py`
 _Heartbeat self-knowledge section builder._
 
@@ -567,24 +574,4 @@ _Small, owner-visible PTC previews. Never serialize the argument or result envel
 | function | `_clean` | `(value, limit)` | Mask before clipping. Ambiguous multiline or opaque values stay hidden. | [src](../../../core/services/ptc_display.py#L30) |
 | function | `start_preview` | `(ctx, run, name, args)` | — | [src](../../../core/services/ptc_display.py#L41) |
 | function | `result_preview` | `(name, result)` | — | [src](../../../core/services/ptc_display.py#L59) |
-
-## `core/services/ptc_native_bash.py`
-_Owner Code only. The sandbox submits data to the existing visible Bash executor._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `available` | `(role, scope, session_id, *, for_prompt=…)` | — | [src](../../../core/services/ptc_native_bash.py#L16) |
-| function | `valid_args` | `(args)` | — | [src](../../../core/services/ptc_native_bash.py#L40) |
-| class | `HostWait` | `` | Only time in exclusive native calls can extend bridge wall time. CPU limits stay fixed. | [src](../../../core/services/ptc_native_bash.py#L46) |
-| method | `HostWait.__init__` | `(self, cancelled)` | — | [src](../../../core/services/ptc_native_bash.py#L49) |
-| method | `HostWait.stopped` | `(self)` | — | [src](../../../core/services/ptc_native_bash.py#L55) |
-| method | `HostWait.unknown` | `(self)` | — | [src](../../../core/services/ptc_native_bash.py#L58) |
-| method | `HostWait.elapsed` | `(self)` | — | [src](../../../core/services/ptc_native_bash.py#L62) |
-| function | `claim` | `(approval_id)` | — | [src](../../../core/services/ptc_native_bash.py#L72) |
-| function | `_expire` | `(approval_id)` | — | [src](../../../core/services/ptc_native_bash.py#L82) |
-| class | `_ApprovalFailure` | `` | Observation for the host only. The sandbox still receives an ordinary rejection. | [src](../../../core/services/ptc_native_bash.py#L93) |
-| method | `_ApprovalFailure.__init__` | `(self, reason, message)` | — | [src](../../../core/services/ptc_native_bash.py#L96) |
-| function | `_approval` | `(sr, wave, host, check)` | — | [src](../../../core/services/ptc_native_bash.py#L101) |
-| function | `_native` | `(wave, cid, args, host, check)` | — | [src](../../../core/services/ptc_native_bash.py#L152) |
-| function | `execute` | `(ctx, child, args, host)` | — | [src](../../../core/services/ptc_native_bash.py#L181) |
 

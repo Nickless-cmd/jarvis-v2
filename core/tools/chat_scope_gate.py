@@ -60,6 +60,7 @@ def chat_scope_afvisning(name: str, arguments: dict[str, Any] | None) -> dict[st
     if _scope() != "chat":
         return None
     from core.tools.tool_scoping import (
+        CHAT_SENSE_TOOLS,
         allowed_tool_names,
         is_chat_forbidden_tool,
     )
@@ -67,7 +68,18 @@ def chat_scope_afvisning(name: str, arguments: dict[str, Any] | None) -> dict[st
     if is_chat_forbidden_tool(name):
         return _afvist(name, f"'{name}' er shell, mutation eller arbejdsdispatch og findes ikke i Chat Mode.")
     try:
-        tilladt = allowed_tool_names(role=_role(), scope="chat", all_names={name})
+        role = _role()
+        if name in CHAT_SENSE_TOOLS:
+            from core.tools.native_tool_gate import is_disabled
+
+            if is_disabled(name):
+                return _afvist(name, "Værktøjet er låst af ejeren.")
+        tilladt = allowed_tool_names(role=role, scope="chat", all_names={name})
+        if name not in tilladt and role == "owner":
+            from core.services.routine_visible_fence import chat_routine_read_or_archive_allowed
+
+            if chat_routine_read_or_archive_allowed(name, arguments or {}):
+                return None
     except Exception:
         # Fail-closed i Chat: kan kataloget ikke afgøres, udføres et ukendt navn ikke.
         logger.warning("chat_scope_gate: katalog-opslag fejlede for %r — afviser", name, exc_info=True)

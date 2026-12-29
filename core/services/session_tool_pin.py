@@ -32,6 +32,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Iterable
 
+from core.tools.tool_scoping import CHAT_SENSE_TOOLS
+
 logger = logging.getLogger(__name__)
 
 _KEY_PREFIX = "session_tool_pin:"
@@ -46,7 +48,7 @@ _MAX_NAMES = 400
 # gælder inden for scopets katalog: `_intersect_allowed` skærer stadig mod
 # `allowed_names`, så et navn uden for det autoriserede katalog aldrig
 # slipper igennem garantien.
-CHAT_GARANTEREDE: tuple[str, ...] = ("vaelg_flade",)
+CHAT_GARANTEREDE: tuple[str, ...] = ("vaelg_flade", *CHAT_SENSE_TOOLS)
 
 
 def _er_chat_scope(session_id: str) -> bool:
@@ -183,7 +185,7 @@ def _med_garanterede(navne: list[str], *, chat_scope: bool = False) -> list[str]
     En forening der kaster ville braekke hvert vaerktoejskald.
 
     ``chat_scope`` (B0): i chat-scope forenes ogsaa ``CHAT_GARANTEREDE``
-    (`vaelg_flade`). Uden for chat-scope er saettet byte-identisk med foer,
+    (`vaelg_flade` og sanserne). Uden for chat-scope er saettet byte-identisk med foer,
     saa Code-arrayet aendres ikke af garantien.
     """
     chat_ekstra = set(CHAT_GARANTEREDE) if chat_scope else set()

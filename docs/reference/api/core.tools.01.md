@@ -241,7 +241,7 @@ _Chat Mode B+: eksekveringsgrænsen for modellens Chat-scope._
 | function | `_role` | `()` | — | [src](../../../core/tools/chat_scope_gate.py#L38) |
 | function | `_afvist` | `(name, grund)` | — | [src](../../../core/tools/chat_scope_gate.py#L47) |
 | function | `chat_scope_afvisning` | `(name, arguments)` | Returnér et afvisnings-resultat hvis kaldet ligger uden for B+-Chat, ellers None. | [src](../../../core/tools/chat_scope_gate.py#L58) |
-| function | `_mcp_afvisning` | `(args)` | — | [src](../../../core/tools/chat_scope_gate.py#L82) |
+| function | `_mcp_afvisning` | `(args)` | — | [src](../../../core/tools/chat_scope_gate.py#L94) |
 
 ## `core/tools/ci_subscribe_tools.py`
 _CI-abonnement — «sig til når DENNE kørsel er afgjort»._
@@ -373,13 +373,13 @@ _Contextual tool pruning for GitHub Copilot / OpenAI-compatible providers._
 | function | `_recent_tool_counts` | `()` | — | [src](../../../core/tools/copilot_tool_pruning.py#L489) |
 | function | `_keyword_score_for_categories` | `(user_message)` | Return {tool_name: keyword_score} based on category keyword hits. | [src](../../../core/tools/copilot_tool_pruning.py#L499) |
 | function | `select_tools_for_copilot` | `(tools, *, user_message=…, session_id=…, max_tools=…, stable_only=…, authorized_names=…, registered_names=…)` | Return at most ``max_tools`` tool definitions, prioritised for this call. | [src](../../../core/tools/copilot_tool_pruning.py#L515) |
-| function | `agent_contract_pinned` | `()` | De syv agent-vaerktoejer, FASTE i Jarvis' flade naar motoren er taendt (§7.3). | [src](../../../core/tools/copilot_tool_pruning.py#L637) |
-| function | `flag_gated_pilot_names` | `()` | Navne paa flag-gatede pilot-vaerktoejer hvis flag er AABNE lige nu. | [src](../../../core/tools/copilot_tool_pruning.py#L647) |
-| function | `_faestn_kraevede` | `(selected_names, seen, by_name, max_tools, user_message, *, required_in_catalog=…)` | Saet de vaerktoejer ind der SKAL overleve kappen, og skaer resten. | [src](../../../core/tools/copilot_tool_pruning.py#L689) |
-| function | `_meld_afskaarne` | `(by_name, sendt, max_tools)` | Navngiv de forrangs-vaerktoejer loftet skar vaek. Aendrer ikke arrayet. | [src](../../../core/tools/copilot_tool_pruning.py#L736) |
-| function | `spor_skill_match` | `(user_message)` | Spor at et skill matchede. Fæstner INGENTING — og det er hele rettelsen. | [src](../../../core/tools/copilot_tool_pruning.py#L749) |
-| function | `_stable_idx` | `(name)` | Deterministic tiebreak — lexicographic by name. | [src](../../../core/tools/copilot_tool_pruning.py#L803) |
-| function | `select_tools_for_visible` | `(tools, *, user_message=…, session_id=…, max_tools=…, authorized_names=…, registered_names=…)` | Provider-neutral pruning wrapper for the visible lane. | [src](../../../core/tools/copilot_tool_pruning.py#L808) |
+| function | `agent_contract_pinned` | `()` | De syv agent-vaerktoejer, FASTE i Jarvis' flade naar motoren er taendt (§7.3). | [src](../../../core/tools/copilot_tool_pruning.py#L642) |
+| function | `flag_gated_pilot_names` | `()` | Navne paa flag-gatede pilot-vaerktoejer hvis flag er AABNE lige nu. | [src](../../../core/tools/copilot_tool_pruning.py#L652) |
+| function | `_faestn_kraevede` | `(selected_names, seen, by_name, max_tools, user_message, *, required_in_catalog=…)` | Saet de vaerktoejer ind der SKAL overleve kappen, og skaer resten. | [src](../../../core/tools/copilot_tool_pruning.py#L694) |
+| function | `_meld_afskaarne` | `(by_name, sendt, max_tools)` | Navngiv de forrangs-vaerktoejer loftet skar vaek. Aendrer ikke arrayet. | [src](../../../core/tools/copilot_tool_pruning.py#L741) |
+| function | `spor_skill_match` | `(user_message)` | Spor at et skill matchede. Fæstner INGENTING — og det er hele rettelsen. | [src](../../../core/tools/copilot_tool_pruning.py#L754) |
+| function | `_stable_idx` | `(name)` | Deterministic tiebreak — lexicographic by name. | [src](../../../core/tools/copilot_tool_pruning.py#L808) |
+| function | `select_tools_for_visible` | `(tools, *, user_message=…, session_id=…, max_tools=…, authorized_names=…, registered_names=…)` | Provider-neutral pruning wrapper for the visible lane. | [src](../../../core/tools/copilot_tool_pruning.py#L813) |
 
 ## `core/tools/counterfactual_tools.py`
 _Counterfactual reflection tools — read-only exposition._

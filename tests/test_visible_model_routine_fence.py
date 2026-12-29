@@ -227,3 +227,31 @@ def test_turens_vaerktoejer_restricts_pinned_unified_fallback_and_preserves_huma
         monkeypatch.setattr(settings_mod, "load_settings", lambda: SimpleNamespace(visible_tools_unified=False))
         with pytest.raises(rvf.RoutineFenceDenied):
             tv.vaerktoejer_for_turen(catalog, user_message="check", session_id=sid2)
+
+
+def test_session_vaekning_baerer_rutinens_vaerktoejspayload(model_fence_world, monkeypatch):
+    """Session-vækningen skal have rutinens eget værktøjssæt — ikke chat-kataloget.
+
+    Natrutinen kørte som in_session-vækning og fik chat-kataloget uden
+    sanseværktøjer. Rutinens egen payload (kerne-sættet ∩ tilladte) skal derfor
+    bæres af session-vækningen når en aktiv rutine-fence ejer sessionen.
+    """
+    _owner, _code, _code2, _ctx, admit = model_fence_world
+    from core.runtime import settings as settings_mod
+    from core.services import routine_visible_fence as rvf, turens_vaerktoejer as tv
+
+    monkeypatch.setattr("core.tools.autonomous_tool_policy.allowed_tools_for_origin",
+                        lambda o: frozenset({"read_file", "look_around", "write_file", "search",
+                                             "read_tool_result", "call_loaded_tool"}))
+    view, _run_id, sid, fence = admit(tools=("read_file", "look_around"))
+    # Chat-kataloget indeholder IKKE sanseværktøjet look_around.
+    chat_catalog = [_tool_def(n) for n in ("read_file", "write_file", "search")]
+    monkeypatch.setattr(settings_mod, "load_settings", lambda: SimpleNamespace(visible_tools_unified=True))
+
+    with rvf.activate_visible_routine_fence(fence):
+        out = tv.vaerktoejer_for_turen(chat_catalog, user_message="sans", session_id=sid)
+
+    names = {d["function"]["name"] for d in out}
+    assert names == {"read_file", "look_around"}, names
+    assert "write_file" not in names
+    assert "search" not in names

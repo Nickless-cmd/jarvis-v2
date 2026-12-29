@@ -35,3 +35,18 @@ def filter_returned_tools(
     """Validate live routine fence (raising RoutineFenceDenied if invalid), then intersect."""
     assert_model_round_allowed(session_id=session_id)
     return filter_tool_definitions(definitions)
+
+
+def active_routine_tools_payload(*, session_id: str | None = None) -> list[dict[str, Any]] | None:
+    """Rutinens eget værktøjsskema når en aktiv rutine-fence bærer sessionen.
+
+    None betyder «ingen aktiv rutine» — den almindelige tur skal ikke røres.
+    """
+    fence, err = resolve_active_or_persisted_fence(session_id=str(session_id or ""))
+    if err:
+        raise RoutineFenceDenied(err)
+    if fence is None:
+        return None
+    from core.services.routine_visible_fence import routine_tools_payload_for_fence
+
+    return routine_tools_payload_for_fence(fence)

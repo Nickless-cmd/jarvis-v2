@@ -238,7 +238,7 @@ def _annuller_vaekning_id(vaekning_id: str) -> bool:
     der er bare intet at annullere.
     """
     vid = str(vaekning_id or "").strip()
-    if not vid:
+    if not vid or vid.startswith("inbox-"):
         return False
     try:
         from core.services.self_wakeup import cancel_wakeup
@@ -532,39 +532,37 @@ def snooze(side_task_id: str, *, until: str, reason: str = "") -> dict[str, Any]
                 "error": ("en igangvaerende opgave kan ikke udskydes — saet den i koe "
                           "foerst (activate_side_task status=queued)")}
 
-    vid = _book_vaekning({**forud, "not_before": iso}, nu=nu)
-
+    # Inbox resolves the authoritative record itself. Persist the deadline
+    # before registration and never call a resolver under the side-task lock.
     with med_laas(_STATE_KEY):
         items = _load_all()
         found = next((r for r in items if r.get("side_task_id") == side_task_id), None)
-        old = str((found or {}).get("status") or "")
-        fejl = ""
-        if found is None:
-            fejl = f"unknown side_task_id {side_task_id}"
-        elif old in _TERMINALE or old in ACTIVE_STATUSES:
-            fejl = f"side task {side_task_id} er nu {old} og kan ikke udskydes"
-        if fejl:
-            # Tilstanden naaede at skifte mellem laesningen og laasen. Den
-            # netop bookede vækning skal ikke staa tilbage og ringe paa doeren
-            # for en opgave der er lukket.
-            gammel = vid
-            vid = ""
-        else:
-            gammel = str(found.get("vaekning_id") or "")
-            found["not_before"] = iso
-            found["snoozed_at"] = nu.isoformat()
-            found["snooze_reason"] = str(reason).strip()[:500]
-            found["updated_at"] = nu.isoformat()
-            if vid:
-                found["vaekning_id"] = vid
-            else:
-                found.pop("vaekning_id", None)
-            _save_all(items)
-    # Annulleringen ligger UDEN for låsen — samme grund som bookingen ovenfor.
-    if gammel and gammel != vid:
+        if found is None or found.get("status") in _TERMINALE | ACTIVE_STATUSES:
+            return {"status": "error", "error": f"side task {side_task_id} kan ikke udskydes"}
+        gammel = str(found.pop("vaekning_id", "") or "")
+        found.pop("elapsed_inbox_timer", None)
+        found.update(not_before=iso, snoozed_at=nu.isoformat(),
+                     snooze_reason=str(reason).strip()[:500], updated_at=nu.isoformat())
+        _save_all(items)
+        snapshot = dict(found)
+
+    from core.services.side_task_inbox_adapter import retime
+    if gammel and not gammel.startswith("inbox-"):
         _annuller_vaekning_id(gammel)
-    if fejl:
-        return {"status": "error", "error": fejl}
+        gammel = ""
+    moved = retime(snapshot, gammel) if snapshot.get("inbox_origin") else False
+    vid = moved or _book_vaekning(snapshot, nu=nu)
+    # Recheck even if registration failed. A concurrent close or a newer
+    # snooze must win, including when submit returned no key.
+    with med_laas(_STATE_KEY):
+        items = _load_all()
+        found = next((r for r in items if r.get("side_task_id") == side_task_id), None)
+        if (not found or found.get("not_before") != iso or found.get("snoozed_at") != nu.isoformat()
+                or found.get("status") in _TERMINALE | ACTIVE_STATUSES):
+            return {"status": "error", "error": "side task changed during registration"}
+        if vid and found.get("vaekning_id") != vid:
+            found["vaekning_id"] = vid
+            _save_all(items)
     return {"status": "ok", "side_task_id": side_task_id,
             "not_before": iso, "vaekning_id": vid}
 
@@ -593,7 +591,11 @@ def vaagn(side_task_id: str, *, reason: str = "") -> dict[str, Any]:
             found["vaagnet_reason"] = str(reason)[:500]
         found["updated_at"] = datetime.now(UTC).isoformat()
         _save_all(items)
-    annulleret = _annuller_vaekning_id(gammel) if gammel else False
+    if gammel.startswith("inbox-"):
+        from core.services.side_task_inbox_adapter import retime
+        annulleret = bool(retime(found, gammel))
+    else:
+        annulleret = _annuller_vaekning_id(gammel) if gammel else False
     return {"status": "ok", "side_task_id": side_task_id,
             "vaekning_annulleret": annulleret}
 
@@ -1124,8 +1126,11 @@ def verify_side_task(side_task_id: str) -> dict[str, Any]:
             "antal_i_lageret": len(poster), "record": dict(record)}
 
 
-def list_alle(*, maks: int = 50) -> list[dict[str, Any]]:
-    """ALLE opgaver, nyeste først — også de lukkede.
+def list_alle(*, maks: int = 50, med_alle_aabne: bool = False) -> list[dict[str, Any]]:
+    """Nyeste opgaver på tværs af status, inklusive lukkede.
+
+    Når med_alle_aabne er sat, får panelet også åbne poster uden for vinduet.
+    Brug samme læsning, så et statusskift ikke kan give to versioner.
 
     Bjørn 3/10-2026: «desk har ikk noget panel der viser opgaver der er
     flagged selv om jeg har trykket dem væk». `/cowork/side-tasks` svarer kun
@@ -1139,7 +1144,10 @@ def list_alle(*, maks: int = 50) -> list[dict[str, Any]]:
     """
     poster = sorted(_load_all(), key=lambda r: str(r.get("created_at", "")),
                     reverse=True)
-    return poster[:max(1, int(maks))]
+    graense = max(1, int(maks))
+    if med_alle_aabne:
+        return [r for i, r in enumerate(poster) if i < graense or r.get("status") in _AABNE]
+    return poster[:graense]
 
 
 _REDIGERBARE_FELTER: Final[frozenset[str]] = frozenset(
@@ -1893,6 +1901,9 @@ def fej_faerdige(*, stilstand_minutter: float | None = None) -> dict[str, Any]:
                     f_nb = _fremtid(f.get("not_before"))
                     if f_nb is None or f_nb > nu:
                         continue  # ryddet eller udskudt igen imens
+                    if str(f.get("vaekning_id") or "").startswith("inbox-"):
+                        from core.services.side_task_inbox_adapter import occurrence
+                        f["elapsed_inbox_timer"] = {"attempt": occurrence(f), "due": f["not_before"]}
                     f.pop("not_before", None)
                     f.pop("vaekning_id", None)
                     f["vaagnet_at"] = nu.isoformat()
@@ -1908,7 +1919,12 @@ def fej_faerdige(*, stilstand_minutter: float | None = None) -> dict[str, Any]:
             # om. `_ventende_vaekning_ids` svarer None når den IKKE kunne læses;
             # så booker vi ikke, for vi ville ikke kunne se at der allerede står
             # én, og hver fejning ville lægge et led til.
-            if str(r.get("vaekning_id") or ""):
+            if str(r.get("vaekning_id") or "").startswith("inbox-"):
+                from core.services.side_task_inbox_adapter import timer_missing
+                if not timer_missing(r):
+                    svar["venter"] += 1
+                    continue
+            elif r.get("vaekning_id"):
                 if ventende is None:
                     ventende = _ventende_vaekning_ids()
                 if ventende is None or str(r.get("vaekning_id")) in ventende:
@@ -1921,7 +1937,7 @@ def fej_faerdige(*, stilstand_minutter: float | None = None) -> dict[str, Any]:
             with med_laas(_STATE_KEY):
                 items = _load_all()
                 f = next((x for x in items if x.get("side_task_id") == tid), None)
-                if f is None or not f.get("not_before"):
+                if f is None or f.get("not_before") != r.get("not_before"):
                     continue
                 f["vaekning_id"] = vid
                 _save_all(items)

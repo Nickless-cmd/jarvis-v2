@@ -38,12 +38,43 @@ def test_initial_actor_registry_is_exact() -> None:
         "claude",
         "agy",
         "muse",
+        "muse2",
     }
     assert ACTOR_REGISTRY["bjorn"].actor_type == "human"
     assert all(
         ACTOR_REGISTRY[name].actor_type == "agent"
-        for name in ("jarvis", "codex", "opus", "claude", "agy", "muse")
+        for name in ("jarvis", "codex", "opus", "claude", "agy", "muse", "muse2")
     )
+
+
+def test_muse_and_muse2_are_separate_authors_and_confusion_is_rejected() -> None:
+    # Begge kan krediteres hver for sig med egne trailere.
+    for actor in ("muse", "muse2"):
+        message = render_attributed_message(
+            "fix: x", _attribution(actor=actor, origin="delegated")
+        )
+        assert validate_commit_message(message) == ()
+        assert f"Actor: {actor}" in message
+
+    # Ukendt forfatter afvises — navnet skal være muse2, ikke kaldenavnet finch.
+    assert validate_commit_message(
+        "fix: x\n\nActor: finch\nActor-Type: agent\nRun-ID: manual-20261229T120000Z-1a2b3c4d\n"
+        "Session-ID: none\nOrigin: delegated\nApproved-By: bjorn\n"
+    ) == ("unknown Actor: finch",)
+
+    # En origin der ikke tilhører agent-aktører afvises for begge.
+    for actor in ("muse", "muse2"):
+        assert validate_commit_message(
+            f"fix: x\n\nActor: {actor}\nActor-Type: agent\n"
+            "Run-ID: manual-20261229T120000Z-1a2b3c4d\nSession-ID: none\n"
+            "Origin: manual\nApproved-By: bjorn\n"
+        ) == (f"Origin 'manual' is not allowed for Actor '{actor}'",)
+
+    # Actor-Type skal være agent — ikke human.
+    assert validate_commit_message(
+        "fix: x\n\nActor: muse2\nActor-Type: human\nRun-ID: manual-20261229T120000Z-1a2b3c4d\n"
+        "Session-ID: none\nOrigin: delegated\nApproved-By: bjorn\n"
+    ) == ("Actor-Type 'human' does not match Actor 'muse2'",)
 
 
 def test_rendered_message_round_trips_through_git_validator() -> None:

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13234/23928 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13245/23942 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13234/23928 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9053 | 16451 | 55% |
+| `core.services` | 9064 | 16464 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -36,7 +36,7 @@ Generated from source. 13234/23928 functions/methods documented (55%). The list 
 | `core.services.visible_runs_sections` | 38 | 64 | 59% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
-| `core.tools` | 760 | 1439 | 52% |
+| `core.tools` | 760 | 1440 | 52% |
 | `core.tools.agent_dispatch_tool` | 0 | 1 | 0% |
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
@@ -629,9 +629,9 @@ Generated from source. 13234/23928 functions/methods documented (55%). The list 
 - `core/runtime/db_lessons.py` :: `get_lesson` (L186)
 - `core/runtime/db_lessons.py` :: `list_lessons` (L193)
 - `core/runtime/db_lessons.py` :: `record_repeat` (L250)
-- `core/runtime/db_private_brain.py` :: `get_private_brain_record` (L355)
-- `core/runtime/db_private_brain.py` :: `insert_private_brain_record` (L179)
-- `core/runtime/db_private_brain.py` :: `list_private_brain_records` (L219)
+- `core/runtime/db_private_brain.py` :: `get_private_brain_record` (L362)
+- `core/runtime/db_private_brain.py` :: `insert_private_brain_record` (L186)
+- `core/runtime/db_private_brain.py` :: `list_private_brain_records` (L226)
 - `core/runtime/db_private_notes.py` :: `ensure_private_notes_tables` (L15)
 - `core/runtime/db_private_notes.py` :: `list_recent_protected_inner_voices` (L416)
 - `core/runtime/db_private_notes.py` :: `recent_private_growth_notes` (L276)
@@ -1263,10 +1263,10 @@ Generated from source. 13234/23928 functions/methods documented (55%). The list 
 - `core/services/consolidation_target_signal_tracking.py` :: `build_runtime_consolidation_target_signal_surface` (L55)
 - `core/services/consolidation_target_signal_tracking.py` :: `refresh_runtime_consolidation_target_signal_statuses` (L51)
 - `core/services/consolidation_target_signal_tracking.py` :: `track_runtime_consolidation_target_signals_for_visible_turn` (L41)
-- `core/services/contextual_resolution.py` :: `Candidate.as_dict` (L143)
-- `core/services/contextual_resolution.py` :: `Resolution.as_dict` (L169)
-- `core/services/contextual_resolution.py` :: `contextual_resolution_enabled` (L181)
-- `core/services/contextual_resolution.py` :: `set_contextual_resolution_enabled` (L185)
+- `core/services/contextual_resolution.py` :: `Candidate.as_dict` (L145)
+- `core/services/contextual_resolution.py` :: `Resolution.as_dict` (L171)
+- `core/services/contextual_resolution.py` :: `contextual_resolution_enabled` (L183)
+- `core/services/contextual_resolution.py` :: `set_contextual_resolution_enabled` (L187)
 - `core/services/contextual_resolution_continuity.py` :: `ensure_tables` (L98)
 - `core/services/contract_evolution.py` :: `build_contract_evolution_surface` (L148)
 - `core/services/conversation_lookback.py` :: `should_look_back` (L419)
@@ -2274,24 +2274,24 @@ Generated from source. 13234/23928 functions/methods documented (55%). The list 
 - `core/services/routine_reconciler.py` :: `RoutineReconciler.sweep_retention` (L54)
 - `core/services/routine_run_recorder.py` :: `RoutineRunRecorder.append` (L10)
 - `core/services/routine_run_recorder.py` :: `RoutineRunRecorder.list` (L24)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.assert_current` (L410)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.claim` (L392)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.complete_success` (L477)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.get_failure_count` (L489)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.get_run` (L428)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.list_open_tool_effects` (L462)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.next_queued_run` (L434)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.reclaim` (L398)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.record_tool_dispatch_started` (L438)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.renew` (L420)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.settle_tool_dispatch` (L450)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.transition` (L465)
-- `core/services/routine_runner.py` :: `RoutineRunner.cancel` (L924)
-- `core/services/routine_runner.py` :: `RoutineRunner.dispatch_tool` (L649)
-- `core/services/routine_runner.py` :: `RoutineRunner.record_execution_failure` (L930)
-- `core/services/routine_runner.py` :: `RoutineRunner.record_execution_success` (L927)
-- `core/services/routine_runner.py` :: `RoutineRunner.run_next` (L855)
-- `core/services/routine_runner.py` :: `RoutineRunner.run_once` (L699)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.assert_current` (L420)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.claim` (L402)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.complete_success` (L487)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.get_failure_count` (L499)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.get_run` (L438)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.list_open_tool_effects` (L472)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.next_queued_run` (L444)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.reclaim` (L408)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.record_tool_dispatch_started` (L448)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.renew` (L430)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.settle_tool_dispatch` (L460)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.transition` (L475)
+- `core/services/routine_runner.py` :: `RoutineRunner.cancel` (L934)
+- `core/services/routine_runner.py` :: `RoutineRunner.dispatch_tool` (L659)
+- `core/services/routine_runner.py` :: `RoutineRunner.record_execution_failure` (L940)
+- `core/services/routine_runner.py` :: `RoutineRunner.record_execution_success` (L937)
+- `core/services/routine_runner.py` :: `RoutineRunner.run_next` (L865)
+- `core/services/routine_runner.py` :: `RoutineRunner.run_once` (L709)
 - `core/services/routine_runtime.py` :: `RoutineRuntime.claim_count_after_stop` (L125)
 - `core/services/routine_runtime.py` :: `RoutineRuntime.reconciler_is_alive` (L122)
 - `core/services/routine_runtime.py` :: `RoutineRuntime.start` (L100)
@@ -2339,7 +2339,7 @@ Generated from source. 13234/23928 functions/methods documented (55%). The list 
 - `core/services/routine_types.py` :: `RoutinePrincipal.user_id` (L75)
 - `core/services/routine_update_poll.py` :: `read_updates` (L115)
 - `core/services/routine_visible_fence.py` :: `current_fence` (L68)
-- `core/services/routine_visible_fence.py` :: `tool_allowed_for_fence` (L455)
+- `core/services/routine_visible_fence.py` :: `tool_allowed_for_fence` (L528)
 - `core/services/rule_engine.py` :: `RuleEngine.add_rule` (L84)
 - `core/services/rule_engine.py` :: `RuleEngine.clear_rules` (L92)
 - `core/services/rule_engine.py` :: `RuleEngine.get_rule` (L136)
@@ -2555,8 +2555,8 @@ Generated from source. 13234/23928 functions/methods documented (55%). The list 
 - `core/services/session_inbox.py` :: `pending_count` (L402)
 - `core/services/session_inbox.py` :: `stop_session_inbox` (L534)
 - `core/services/session_permission.py` :: `saet_permission` (L82)
-- `core/services/session_tool_pin.py` :: `build_session_tool_pin_surface` (L331)
-- `core/services/session_tool_pin.py` :: `clear` (L157)
+- `core/services/session_tool_pin.py` :: `build_session_tool_pin_surface` (L333)
+- `core/services/session_tool_pin.py` :: `clear` (L159)
 - `core/services/session_view.py` :: `saet_visning` (L58)
 - `core/services/session_wakeup.py` :: `last_seen_event_id` (L88)
 - `core/services/session_wakeup.py` :: `mark_seen` (L92)
@@ -2571,18 +2571,18 @@ Generated from source. 13234/23928 functions/methods documented (55%). The list 
 - `core/services/short_ttl_cache.py` :: `ShortTTLCache.get_or_compute` (L32)
 - `core/services/short_ttl_cache.py` :: `ShortTTLCache.invalidate` (L56)
 - `core/services/shutdown_window_daemon.py` :: `build_shutdown_window_surface` (L168)
-- `core/services/side_task_inbox_adapter.py` :: `authority_for` (L42)
-- `core/services/side_task_inbox_adapter.py` :: `authorization_evidence` (L19)
-- `core/services/side_task_inbox_adapter.py` :: `capture_origin` (L7)
-- `core/services/side_task_inbox_adapter.py` :: `occurrence` (L37)
-- `core/services/side_task_inbox_adapter.py` :: `resolve_authority` (L65)
-- `core/services/side_task_inbox_adapter.py` :: `source_event` (L97)
-- `core/services/side_task_inbox_adapter.py` :: `submit` (L83)
-- `core/services/side_task_inbox_adapter.py` :: `wake_gate` (L71)
+- `core/services/side_task_inbox_adapter.py` :: `authority_for` (L45)
+- `core/services/side_task_inbox_adapter.py` :: `authorization_evidence` (L22)
+- `core/services/side_task_inbox_adapter.py` :: `capture_origin` (L10)
+- `core/services/side_task_inbox_adapter.py` :: `occurrence` (L40)
+- `core/services/side_task_inbox_adapter.py` :: `resolve_authority` (L70)
+- `core/services/side_task_inbox_adapter.py` :: `source_event` (L102)
+- `core/services/side_task_inbox_adapter.py` :: `submit` (L88)
+- `core/services/side_task_inbox_adapter.py` :: `wake_gate` (L76)
 - `core/services/side_tasks.py` :: `content_hash` (L303)
-- `core/services/side_tasks.py` :: `get` (L901)
-- `core/services/side_tasks.py` :: `list_pending` (L601)
-- `core/services/side_tasks.py` :: `mark_autonomy_exhausted_reported` (L889)
+- `core/services/side_tasks.py` :: `get` (L903)
+- `core/services/side_tasks.py` :: `list_pending` (L603)
+- `core/services/side_tasks.py` :: `mark_autonomy_exhausted_reported` (L891)
 - `core/services/signal_decay_daemon.py` :: `build_signal_decay_surface` (L98)
 - `core/services/signal_decay_daemon.py` :: `get_signal_decay_stats` (L91)
 - `core/services/signal_noise_guard.py` :: `build_bounded_hypothesis_text` (L185)
@@ -2991,11 +2991,11 @@ Generated from source. 13234/23928 functions/methods documented (55%). The list 
 - `core/tools/tool_definition_v2.py` :: `all_definitions` (L240)
 - `core/tools/tool_schema_contract.py` :: `Brud.haard` (L72)
 - `core/tools/tool_schema_contract.py` :: `haarde` (L180)
-- `core/tools/tool_scoping.py` :: `reset_local_exec` (L763)
-- `core/tools/tool_scoping.py` :: `reset_tool_scope` (L741)
-- `core/tools/tool_scoping.py` :: `set_local_exec` (L759)
-- `core/tools/tool_scoping.py` :: `set_tool_scope` (L737)
-- `core/tools/tool_scoping.py` :: `tool_scope` (L768)
+- `core/tools/tool_scoping.py` :: `reset_local_exec` (L767)
+- `core/tools/tool_scoping.py` :: `reset_tool_scope` (L745)
+- `core/tools/tool_scoping.py` :: `set_local_exec` (L763)
+- `core/tools/tool_scoping.py` :: `set_tool_scope` (L741)
+- `core/tools/tool_scoping.py` :: `tool_scope` (L772)
 - `core/tools/wake_word_tool.py` :: `wake_word_status` (L217)
 - `core/tools/workspace_capabilities.py` :: `classify_workspace_execution_mode` (L1877)
 - `core/tools/workspace_capabilities.py` :: `get_capability_invocation_truth` (L562)

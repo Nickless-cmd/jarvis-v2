@@ -57,16 +57,17 @@ _Fil-tool executors (read_file / write_file / edit_file / read_tool_result /_
 | function | `_noter_laesning_guard` | `(path, args)` | Registrér `path` som LÆST i denne session — nøglen read-before-write-vagten slår op i. | [src](../../../core/tools/file_tools_exec.py#L134) |
 | function | `_noter_laesning` | `(target, args)` | Fælles for begge læsestier: read-before-write-guarden og live-fremhævningen. | [src](../../../core/tools/file_tools_exec.py#L166) |
 | function | `_laes_stor_fil` | `(target, args, *, opened=…)` | Læs en STOR fil uden at indlæse den: afvis binære, stream et linjeinterval, ellers | [src](../../../core/tools/file_tools_exec.py#L172) |
-| function | `_exec_read_file` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L261) |
-| function | `_exec_read_tool_result` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L379) |
-| function | `_exec_read_self_docs` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L473) |
-| function | `_trust_giver_adgang` | `(args)` | Har dette kald adgang til at springe «uden for workspace»-kortet over? | [src](../../../core/tools/file_tools_exec.py#L489) |
-| function | `_confined_gate` | `(args, path, kind)` | Klassifikation for bundet skrivning. Ingen resolve()/canonicalize: stien er ``normpath``. | [src](../../../core/tools/file_tools_exec.py#L530) |
-| function | `_exec_write_file_confined` | `(args, path, content)` | Skrivning i bundet scope: descriptor-relativ aabning, ingen .enc, ingen omdirigering. | [src](../../../core/tools/file_tools_exec.py#L546) |
-| function | `_exec_edit_file_confined` | `(args, path, old_text, new_text)` | Redigering i bundet scope: ÉN read-write descriptor til laes og skriv (ingen TOCTOU). | [src](../../../core/tools/file_tools_exec.py#L571) |
-| function | `_exec_write_file` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L620) |
-| function | `linjetal` | `(gammel, ny, erstatninger)` | (tilføjet, fjernet) for én erstatning ganget op — git-diff-semantik. | [src](../../../core/tools/file_tools_exec.py#L713) |
-| function | `_exec_edit_file` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L745) |
+| function | `_missing_read_target` | `(path)` | — | [src](../../../core/tools/file_tools_exec.py#L261) |
+| function | `_exec_read_file` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L269) |
+| function | `_exec_read_tool_result` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L387) |
+| function | `_exec_read_self_docs` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L481) |
+| function | `_trust_giver_adgang` | `(args)` | Har dette kald adgang til at springe «uden for workspace»-kortet over? | [src](../../../core/tools/file_tools_exec.py#L497) |
+| function | `_confined_gate` | `(args, path, kind)` | Klassifikation for bundet skrivning. Ingen resolve()/canonicalize: stien er ``normpath``. | [src](../../../core/tools/file_tools_exec.py#L538) |
+| function | `_exec_write_file_confined` | `(args, path, content)` | Skrivning i bundet scope: descriptor-relativ aabning, ingen .enc, ingen omdirigering. | [src](../../../core/tools/file_tools_exec.py#L554) |
+| function | `_exec_edit_file_confined` | `(args, path, old_text, new_text)` | Redigering i bundet scope: ÉN read-write descriptor til laes og skriv (ingen TOCTOU). | [src](../../../core/tools/file_tools_exec.py#L579) |
+| function | `_exec_write_file` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L628) |
+| function | `linjetal` | `(gammel, ny, erstatninger)` | (tilføjet, fjernet) for én erstatning ganget op — git-diff-semantik. | [src](../../../core/tools/file_tools_exec.py#L721) |
+| function | `_exec_edit_file` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L753) |
 
 ## `core/tools/force_handlers.py`
 _Force-handlere — værktøjer der kører EFTER et menneske har godkendt._
@@ -311,14 +312,14 @@ _De tre indbakke-værktøjer: `inbox`, `inbox_done`, `inbox_drop`._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_bruger` | `()` | Den autentificerede bruger. Tom streng når ingen er bundet. | [src](../../../core/tools/inbox_tools.py#L179) |
-| function | `_tekst` | `(v)` | Visningen som ÉN tekst. Tomme sektioner udelades helt. | [src](../../../core/tools/inbox_tools.py#L227) |
-| function | `_strip_runtime` | `(arguments)` | Fjern runtime-injicerede `_runtime_*`-selectors; de er ikke bruger-input. | [src](../../../core/tools/inbox_tools.py#L260) |
-| function | `_exec_inbox` | `(arguments=…, **_kw)` | Scope-afgraenset indbakke-laesning (overview/items/detail). Skriver intet. | [src](../../../core/tools/inbox_tools.py#L267) |
-| function | `_exec_inbox_done` | `(arguments=…, **_kw)` | — | [src](../../../core/tools/inbox_tools.py#L277) |
-| function | `_blokeret_for_autonom` | `(post_id, bruger)` | Grund til at NÆGTE en autonom afvisning — ellers tom streng. | [src](../../../core/tools/inbox_tools.py#L298) |
-| function | `_exec_inbox_drop` | `(arguments=…, **_kw)` | — | [src](../../../core/tools/inbox_tools.py#L337) |
-| function | `_exec_inbox_ack` | `(arguments=…, **_kw)` | — | [src](../../../core/tools/inbox_tools.py#L363) |
+| function | `_bruger` | `()` | Den autentificerede bruger. Tom streng når ingen er bundet. | [src](../../../core/tools/inbox_tools.py#L180) |
+| function | `_tekst` | `(v)` | Visningen som ÉN tekst. Tomme sektioner udelades helt. | [src](../../../core/tools/inbox_tools.py#L228) |
+| function | `_strip_runtime` | `(arguments)` | Fjern runtime-injicerede `_runtime_*`-selectors; de er ikke bruger-input. | [src](../../../core/tools/inbox_tools.py#L261) |
+| function | `_exec_inbox` | `(arguments=…, **_kw)` | Scope-afgraenset indbakke-laesning (overview/items/detail). Skriver intet. | [src](../../../core/tools/inbox_tools.py#L268) |
+| function | `_exec_inbox_done` | `(arguments=…, **_kw)` | — | [src](../../../core/tools/inbox_tools.py#L278) |
+| function | `_blokeret_for_autonom` | `(post_id, bruger)` | Grund til at NÆGTE en autonom afvisning — ellers tom streng. | [src](../../../core/tools/inbox_tools.py#L299) |
+| function | `_exec_inbox_drop` | `(arguments=…, **_kw)` | — | [src](../../../core/tools/inbox_tools.py#L338) |
+| function | `_exec_inbox_ack` | `(arguments=…, **_kw)` | — | [src](../../../core/tools/inbox_tools.py#L364) |
 
 ## `core/tools/jarvis_brain_tools.py`
 _Visible Jarvis' værktøjer til hjernen._

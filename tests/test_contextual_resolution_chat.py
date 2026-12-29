@@ -16,7 +16,7 @@ from core.services import contextual_resolution_chat as chat
 def kilder(monkeypatch):
     """Alle kilder tomme; flag til. Hver test fylder den ene den bruger."""
     monkeypatch.setattr(
-        "core.services.session_milestones.get_session_milestones", lambda sid, **kw: []
+        "core.services.conversation_history.get_context_turns", lambda sid, **kw: []
     )
     monkeypatch.setattr(
         "core.services.open_loop_signal_tracking.build_runtime_open_loop_signal_surface",
@@ -39,7 +39,7 @@ def kilder(monkeypatch):
 def test_flag_fra_giver_tom_sektion(kilder):
     kilder.setattr(cr, "get_runtime_state_value", lambda key, default=None: default)
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens"}],
     )
     assert chat.build_chat_mode_contract_section("paste-proveniens") == ""
@@ -47,7 +47,7 @@ def test_flag_fra_giver_tom_sektion(kilder):
 
 def test_ingen_relation_giver_tom_sektion(kilder):
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [{"anchor_id": "m1", "title": "helt andet emne om vejret"}],
     )
     assert chat.build_chat_mode_contract_section("sorter en liste i python") == ""
@@ -55,7 +55,7 @@ def test_ingen_relation_giver_tom_sektion(kilder):
 
 def test_kontrakten_baerer_chat_reglerne_og_konteksten(kilder):
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens i content_json"}],
     )
     kilder.setattr(cr, "_aktuelt_besked_id", lambda session_id="": "message-aktuel")
@@ -75,7 +75,7 @@ def test_kun_relevansvalgte_spor_ikke_alle(kilder):
     lighed klassificere den som den aktuelle besked og fjerne den.
     """
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [
             {"anchor_id": "m0", "title": "helt andet emne om vejret"},
             {"anchor_id": "m1", "title": "paste-proveniens"},
@@ -91,7 +91,7 @@ def test_sektionen_overlever_lean_runde_2(kilder):
     from core.services import visible_followup_lean as vl
 
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens"}],
     )
     kilder.setattr(cr, "_aktuelt_besked_id", lambda session_id="": "message-aktuel")
@@ -119,7 +119,7 @@ def test_sektionen_overlever_lean_runde_2(kilder):
 
 def test_relationer_opdateres_pr_tur(kilder):
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [
             {"anchor_id": "m1", "title": "paste-proveniens"},
             {"anchor_id": "m2", "title": "P0 ejer-gate paa milestones"},

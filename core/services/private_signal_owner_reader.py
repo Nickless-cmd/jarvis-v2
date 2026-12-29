@@ -1,7 +1,7 @@
 """Owner-bound private inner and temporal signals for visible prompts."""
 from __future__ import annotations
 
-from core.services.run_owner_proof import _has_columns, proven_owner_runs_sql
+from core.services.run_owner_proof import _has_columns, prompt_owner_predicate
 
 
 def recent_owner_inner_notes(user_id: str, *, limit: int = 5) -> list[dict[str, object]]:
@@ -19,14 +19,14 @@ def recent_owner_inner_notes(user_id: str, *, limit: int = 5) -> list[dict[str, 
         }
         if not _has_columns(conn, "private_inner_notes", columns):
             return []
-        proven_runs = proven_owner_runs_sql(conn)
+        owner_check = prompt_owner_predicate(conn)
         rows = conn.execute(
             f"""
             SELECT note_id, source, run_id, work_id, status, note_kind, focus,
                    uncertainty, identity_alignment, work_signal, private_summary,
                    created_at
-            FROM private_inner_notes
-            WHERE run_id IN ({proven_runs})
+            FROM private_inner_notes AS r
+            WHERE {owner_check}
               AND (work_id = '' OR work_id = 'visible-work:' || run_id)
             ORDER BY id DESC LIMIT :limit
             """,
@@ -50,14 +50,14 @@ def latest_owner_temporal_signal(user_id: str) -> dict[str, object] | None:
         }
         if not _has_columns(conn, "private_temporal_promotion_signals", columns):
             return None
-        proven_runs = proven_owner_runs_sql(conn)
+        owner_check = prompt_owner_predicate(conn)
         row = conn.execute(
             f"""
             SELECT signal_id, source, run_id, work_id, rhythm_state,
                    rhythm_window, promotion_target, promotion_action,
                    promotion_confidence, created_at
-            FROM private_temporal_promotion_signals
-            WHERE run_id IN ({proven_runs})
+            FROM private_temporal_promotion_signals AS r
+            WHERE {owner_check}
               AND (work_id = '' OR work_id = 'visible-work:' || run_id)
             ORDER BY id DESC LIMIT 1
             """,

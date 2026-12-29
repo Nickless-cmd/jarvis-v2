@@ -7,7 +7,7 @@ an independent owner fallback.
 from __future__ import annotations
 
 
-from core.services.run_owner_proof import _has_columns, proven_owner_runs_sql
+from core.services.run_owner_proof import _has_columns, prompt_owner_predicate
 
 
 def recent_owner_retained_records(user_id: str, *, limit: int = 5) -> list[dict[str, object]]:
@@ -25,14 +25,14 @@ def recent_owner_retained_records(user_id: str, *, limit: int = 5) -> list[dict[
         }
         if not _has_columns(conn, "private_retained_memory_records", retained_columns):
             return []
-        proven_runs = proven_owner_runs_sql(conn)
+        owner_check = prompt_owner_predicate(conn)
         rows = conn.execute(
             f"""
             SELECT r.record_id, r.source, r.run_id, r.work_id,
                    r.retained_value, r.retained_kind, r.retention_scope,
                    r.retention_horizon, r.confidence, r.created_at
             FROM private_retained_memory_records AS r
-            WHERE r.run_id IN ({proven_runs})
+            WHERE {owner_check}
               AND (r.work_id = '' OR r.work_id = 'visible-work:' || r.run_id)
             ORDER BY r.id DESC LIMIT :limit
             """,

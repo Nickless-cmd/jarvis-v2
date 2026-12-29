@@ -77,6 +77,13 @@ def _ensure_private_brain_records_table(conn: sqlite3.Connection) -> None:
         "CREATE INDEX IF NOT EXISTS idx_private_brain_records_type "
         "ON private_brain_records(record_type, id DESC)"
     )
+    # All links, including archived or ownerless rows, count in the prompt's
+    # run-owner proof. Older databases may still need the user_id migration.
+    if {"run_id", "user_id"} <= _kolonner:
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_private_brain_records_run_owner "
+            "ON private_brain_records(run_id, user_id)"
+        )
     # PARTIAL + COVERING, målt 13/10-2026: semantic_indexer's sweeper kalder
     # backfill_all() hvert 5. minut (288x/døgn), og dens id-query
     #   SELECT record_id FROM private_brain_records

@@ -267,3 +267,32 @@ def test_b0_kill_switch_slaar_garantien_fra(state, monkeypatch):
     names, src = STP.resolve("chat9", ["bash"], allowed_names={"bash", "vaelg_flade"})
     assert src == "router"
     assert "vaelg_flade" not in names
+
+
+def test_chat_senses_stable_on_new_and_warm_pins(state, monkeypatch, isolated_runtime):
+    from core.tools.tool_scoping import tool_scope
+    from core.tools.tool_definition_listing import get_tool_definitions
+    from core.tools.copilot_tool_pruning import select_tools_for_visible
+    from core.services.turens_vaerktoejer import vaerktoejer_for_session, vaerktoejer_for_turen
+
+    def names(items):
+        return [d["function"]["name"] for d in items]
+
+    expected = {"look_around", "mic_listen"}
+    with tool_scope("chat"):
+        for role in ("guest", "member", "partner", ""):
+            assert expected.isdisjoint(names(get_tool_definitions(role=role)))
+        chat = get_tool_definitions(role="owner")
+        assert expected <= set(names(chat))
+        for sid in ("fresh", "warm"):
+            if sid == "warm":
+                STP.pin(sid, ["web_fetch", "web_search"])
+            initial = vaerktoejer_for_turen(chat, user_message="hej", session_id=sid)
+            later = vaerktoejer_for_turen(chat, user_message="lyt og se", session_id=sid)
+            assert expected <= set(names(initial))
+            assert initial == later == vaerktoejer_for_session(chat, session_id=sid)
+            assert expected <= set(names(select_tools_for_visible(chat, user_message="hej", session_id=sid)))
+            monkeypatch.setattr("core.tools.native_tool_gate.disabled_tools", lambda: {"mic_listen"})
+            locked = get_tool_definitions(role="owner")
+            assert "mic_listen" not in names(vaerktoejer_for_session(locked, session_id=sid))
+            monkeypatch.setattr("core.tools.native_tool_gate.disabled_tools", lambda: set())

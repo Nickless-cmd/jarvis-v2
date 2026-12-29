@@ -147,12 +147,17 @@ function pauseIn(blocks: (PersistedBlock | ContentBlock)[]): PauseAsk | null {
 }
 
 export function activePauseAsk(messages: ChatMessage[], live: ContentBlock[], runId?: string): PauseAsk | null {
-  let active: PauseAsk | null = null
-  for (const message of messages) {
-    if (message.role === 'user') active = null
-    if (message.role === 'assistant' && (!runId || !message.run_id || message.run_id === runId)) active = pauseIn(parseBlocks(message) ?? []) ?? active
+  const current = pauseIn(denseBlocks(live))
+  if (current) return current
+  // Only the most recent unanswered question after the last user turn can win.
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]!
+    if (message.role === 'user') break
+    if (message.role !== 'assistant' || (runId && message.run_id && message.run_id !== runId)) continue
+    const question = pauseIn(parseBlocks(message) ?? [])
+    if (question) return question
   }
-  return pauseIn(denseBlocks(live)) ?? active
+  return null
 }
 
 /** The active question has one host above the composer, not another tool row. */

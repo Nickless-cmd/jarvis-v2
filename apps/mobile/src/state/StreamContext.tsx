@@ -311,7 +311,7 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         // Scenarie 44: tabte/udeladte rammer → hent den gemte tur (sandheden).
         const resyncSid = sessionId || ejerRef.current
         if (event.type === 'system_event' && (event.kind === 'relay_gap' || event.kind === 'projection_omitted') && config && resyncSid) {
-          void select(config, resyncSid).catch(() => undefined)
+          void select(config, resyncSid, true).catch(() => undefined)
         }
         if (event.type === 'message_stop') {
           ack?.finish()
@@ -327,7 +327,7 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         }
         const savedOffset = control.current?.getOffset() ?? 0
         setReconnecting(true)
-        void Promise.all([select(config, sid), getActiveRunSnapshot(config)])
+        void Promise.all([select(config, sid, true), getActiveRunSnapshot(config)])
           .then(([, runs]) => {
             const live = runs.find((item) => item.sessionId === sid && item.runId)
             if (live) {
@@ -597,7 +597,7 @@ export function StreamProvider({ children }: { children: ReactNode }) {
             }
             updateState((prev) => streamReducer(prev, event))
             if (event.type === 'system_event' && (event.kind === 'relay_gap' || event.kind === 'projection_omitted')) {
-              void select(config, sessionId).catch(() => undefined)
+              void select(config, sessionId, true).catch(() => undefined)
             }
             if (event.type === 'message_stop') { followAck?.finish(); persistAssistantSnapshot('done') }
           },
@@ -614,7 +614,7 @@ export function StreamProvider({ children }: { children: ReactNode }) {
             if (!erAktuel()) return
             followControl.current = null
             followedRunRef.current = null
-            void select(config, sessionId).catch(() => undefined)
+            void select(config, sessionId, true).catch(() => undefined)
           },
           onError: () => {
             if (!erAktuel()) return

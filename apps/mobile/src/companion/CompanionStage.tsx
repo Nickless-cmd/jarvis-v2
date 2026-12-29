@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import {
   AccessibilityInfo,
   Animated,
@@ -31,29 +31,51 @@ const Wave = requireNativeComponent<ViewProps & { moving: boolean }>('JarvisComp
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 const white = '#f2f6f5'
 
-export function useMotion() {
-  const [reduce, set] = useState(true)
-  useEffect(() => {
-    let alive = true
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((v) => {
-        if (alive) set(v)
-      })
-      .catch(() => {})
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', set)
-    return () => {
-      alive = false
-      sub?.remove()
+// A single preference read serves the stage, sheets and forecast cells. Never
+// hold a modal invisible while waiting for an Android bridge callback.
+let animate = false
+let stopMotion: (() => void) | undefined
+const listeners = new Set<() => void>()
+function subscribeMotion(listener: () => void) {
+  listeners.add(listener)
+  if (!stopMotion) {
+    let current = true
+    let changed = false
+    const update = (reduced: boolean) => {
+      if (!current || animate === !reduced) return
+      animate = !reduced
+      listeners.forEach(notify => notify())
     }
-  }, [])
-  return !reduce
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', reduced => {
+      changed = true
+      update(reduced)
+    })
+    void AccessibilityInfo.isReduceMotionEnabled().then(v => {
+      if (!changed) update(v)
+    }).catch(() => {})
+    stopMotion = () => { current = false; sub?.remove(); animate = false }
+  }
+  return () => {
+    listeners.delete(listener)
+    if (!listeners.size) {
+      stopMotion?.()
+      stopMotion = undefined
+    }
+  }
+}
+const motionSnapshot = () => animate
+export function useMotion() {
+  return useSyncExternalStore(subscribeMotion, motionSnapshot)
 }
 
 function useProgress(home: boolean, ms: number, motion: boolean) {
-  const value = useRef(new Animated.Value(home ? 0 : 1)).current
+  const [value] = useState(() => new Animated.Value(home ? 0 : 1))
+  const previous = useRef(home)
   useEffect(() => {
     const target = home ? 0 : 1
-    if (!motion) {
+    const changed = previous.current !== home
+    previous.current = home
+    if (!motion || !changed) {
       value.setValue(target)
       return
     }
@@ -105,11 +127,12 @@ export function Header({
         onPress={home ? menu : back}
         onLongPress={home ? undefined : menu}
         style={s.circle}
-        hitSlop={5}
+        hitSlop={7}
+        android_ripple={{ color: color.accentGhost, radius: 20 }}
         testID="topbar-venstre"
       >
         {home ? (
-          <Svg width={21} height={21} viewBox="0 0 24 24">
+          <Svg pointerEvents="none" width={21} height={21} viewBox="0 0 24 24">
             <Path d="M3 6h18M3 12h13M3 18h8" stroke={color.fg1} strokeWidth={1.8} strokeLinecap="round" />
           </Svg>
         ) : (
@@ -124,6 +147,8 @@ export function Header({
               key={label}
               accessibilityRole="tab"
               accessibilityState={{ selected }}
+              hitSlop={{ top: 5, bottom: 5, left: i === 0 ? 4 : 0, right: i === 1 ? 4 : 0 }}
+              android_ripple={{ color: color.accentGhost, radius: 22 }}
               style={[s.tab, selected && s.active, { paddingHorizontal: width < 340 ? 14 : 22, minWidth: width >= 360 ? 78 : 0 }]}
               onPress={() => mode(i === 1)}
             >
@@ -142,7 +167,8 @@ export function Header({
         accessibilityLabel={busy ? 'Profil og indstillinger · arbejder' : 'Profil og indstillinger'}
         onPress={profile}
         style={[s.circle, s.avatar]}
-        hitSlop={5}
+        hitSlop={7}
+        android_ripple={{ color: color.accentGhost, radius: 20 }}
         testID="topbar-mere"
       >
         <Text style={{ color: color.accentText, fontWeight: '600', fontSize: 15 }}>{initial}</Text>
@@ -175,6 +201,7 @@ export function ActionRow({
     <Pressable
       accessibilityRole="button"
       onPress={action}
+      android_ripple={{ color: color.accentGhost }}
       style={({ pressed }) => [
         s.line,
         divider && { borderTopWidth: 1, borderTopColor: color.glassLine },
@@ -199,6 +226,14 @@ export function ActionRow({
   )
 }
 
+const WeatherScene = memo(function WeatherScene({ night, description }: { night?: boolean; description?: string }) {
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <SvgXml width="100%" height="100%" xml={weatherLandscape(night, description)} />
+    </View>
+  )
+})
+
 export function WeatherCard({
   city,
   weather,
@@ -219,12 +254,11 @@ export function WeatherCard({
     <Pressable
       accessibilityRole="button"
       onPress={open}
+      android_ripple={{ color: '#ffffff22', foreground: true }}
       testID="companion-weather"
       style={[s.sky, small && { minHeight: 114, paddingHorizontal: 16, paddingVertical: 13 }]}
     >
-      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        <SvgXml width="100%" height="100%" xml={weatherLandscape(weather?.night, desc)} />
-      </View>
+      <WeatherScene night={weather?.night} description={desc} />
       <View style={{ flexDirection: 'row', gap: 5, alignItems: 'center', paddingRight: 28 }}>
         <MapPin color={white} size={15} />
         <Text numberOfLines={1} style={{ color: white, fontSize: 13, fontWeight: '500', flexShrink: 1 }}>
@@ -299,7 +333,7 @@ export function CompanionStage(p: StageProps) {
   const waveH = h <= 540 ? 86 : small ? h * 0.17 : medium ? h * 0.19 : Math.min(232, h * 0.23)
   const font = clamp(w * 0.077, 28, 37)
   const motion = useMotion()
-  const appear = useRef(new Animated.Value(1)).current
+  const [appear] = useState(() => new Animated.Value(1))
   const lastLaunch = useRef(p.launch)
   useEffect(() => {
     const changed = lastLaunch.current !== p.launch
@@ -336,7 +370,7 @@ export function CompanionStage(p: StageProps) {
   const fade = useProgress(p.home, fadeMs, motion),
     slide = useProgress(p.home, 480, motion),
     ribbon = useProgress(p.home, 630, motion)
-  const scroll = useRef(new Animated.Value(0)).current
+  const [scroll] = useState(() => new Animated.Value(0))
   const homeRef = useRef<import('react-native').ScrollView>(null)
   useEffect(() => {
     if (p.home) {
@@ -344,17 +378,33 @@ export function CompanionStage(p: StageProps) {
       homeRef.current?.scrollTo({ y: 0, animated: false })
     }
   }, [p.home, scroll])
-  const shift = (v: Animated.Value, a: number, b: number) =>
-    v.interpolate({ inputRange: [0, 1], outputRange: [a, b] })
+  // Keep the native animation graph attached while chat tokens arrive.
+  const transition = useMemo(() => {
+    const shift = (v: Animated.Value, a: number, b: number) =>
+      v.interpolate({ inputRange: [0, 1], outputRange: [a, b] })
+    const chatOpacity = fade.interpolate({ inputRange: [0, 0.48, 1], outputRange: [0, 0, 1] })
+    return {
+      stage: { opacity: shift(appear, 0.15, 1), transform: [{ scale: shift(appear, 0.97, 1) }] },
+      chat: { opacity: chatOpacity, transform: [{ translateY: shift(slide, 22, 0) }] },
+      mask: { opacity: chatOpacity },
+      home: {
+        opacity: fade.interpolate({ inputRange: [0, 0.48, 1], outputRange: [1, 0, 0] }),
+        transform: [{ translateY: shift(slide, 0, -28) }, { scale: shift(slide, 1, 0.97) }],
+      },
+      waveOpacity: scroll.interpolate({ inputRange: [0, 75], outputRange: [1, 0], extrapolate: 'clamp' }),
+      waveTransform: [
+        { translateY: shift(ribbon, 0, 17 - waveH / 2) },
+        { scaleX: shift(ribbon, 1, 0.24) },
+        { scaleY: shift(ribbon, 1, 0.21) },
+      ],
+    }
+  }, [appear, fade, ribbon, scroll, slide, waveH])
   const onScroll = useMemo(
     () => Animated.event([{ nativeEvent: { contentOffset: { y: scroll } } }], { useNativeDriver: true }),
     [scroll],
   )
   return (
-    <Animated.View style={[s.stage, p.shaded && { filter: [{ blur: 5 }] }, {
-      opacity: shift(appear, 0.15, 1),
-      transform: [{ scale: shift(appear, 0.97, 1) }],
-    }]}>
+    <Animated.View style={[s.stage, p.shaded && { filter: [{ blur: 5 }] }, transition.stage]}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         <Svg width="100%" height="100%">
           <Defs>
@@ -375,10 +425,7 @@ export function CompanionStage(p: StageProps) {
           style={[
             StyleSheet.absoluteFill,
             // Lad den udgående tekst forsvinde, før næste lag bliver synligt.
-            {
-              opacity: fade.interpolate({ inputRange: [0, 0.48, 1], outputRange: [0, 0, 1] }),
-              transform: [{ translateY: shift(slide, 22, 0) }],
-            },
+            transition.chat,
           ]}
         >
           {p.children}
@@ -397,14 +444,13 @@ export function CompanionStage(p: StageProps) {
               pointerEvents={p.home ? 'auto' : 'none'}
               importantForAccessibility={p.home ? 'auto' : 'no-hide-descendants'}
               showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
+              keyboardShouldPersistTaps="always"
+              keyboardDismissMode="on-drag"
+              removeClippedSubviews={false}
               style={[
                 StyleSheet.absoluteFill,
-                {
-                  bottom: p.bottom,
-                  opacity: fade.interpolate({ inputRange: [0, 0.48, 1], outputRange: [1, 0, 0] }),
-                  transform: [{ translateY: shift(slide, 0, -28) }, { scale: shift(slide, 1, 0.97) }],
-                },
+                { bottom: p.bottom },
+                transition.home,
               ]}
               contentContainerStyle={{
                 flexGrow: 1,
@@ -479,10 +525,7 @@ export function CompanionStage(p: StageProps) {
         )}
         <Animated.View
           pointerEvents="none"
-          style={[
-            s.mask,
-            { opacity: fade.interpolate({ inputRange: [0, 0.48, 1], outputRange: [0, 0, 1] }) },
-          ]}
+          style={[s.mask, transition.mask]}
         >
           <Svg width="100%" height="100%">
             <Defs>
@@ -501,17 +544,11 @@ export function CompanionStage(p: StageProps) {
             top: 0,
             width: '100%',
             height: waveH,
-            opacity: p.home
-              ? scroll.interpolate({ inputRange: [0, 75], outputRange: [1, 0], extrapolate: 'clamp' })
-              : 1,
-            transform: [
-              { translateY: shift(ribbon, 0, 17 - waveH / 2) },
-              { scaleX: shift(ribbon, 1, 0.24) },
-              { scaleY: shift(ribbon, 1, 0.21) },
-            ],
+            opacity: p.home ? transition.waveOpacity : 1,
+            transform: transition.waveTransform,
           }}
         >
-          <Wave style={{ flex: 1 }} moving={foreground && motion && p.active} />
+          <Wave pointerEvents="none" style={{ flex: 1 }} moving={foreground && motion && p.active} />
         </Animated.View>
       </View>
     </Animated.View>

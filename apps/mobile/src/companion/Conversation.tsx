@@ -1,5 +1,5 @@
 import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import {
   Animated,
   Easing,
@@ -13,8 +13,7 @@ import {
 import { Cloud, CloudRain, CloudSnow, Sun, Moon, ArrowUpRight } from 'lucide-react-native'
 import { forecastActions, type FollowUp, type Topic } from './followUps'
 import { degrees, type Forecast } from './weather'
-import { useReducedMotion } from '../lib/useReducedMotion'
-import { WeatherCard } from './CompanionStage'
+import { useMotion, WeatherCard } from './CompanionStage'
 
 type Controls = {
   weather?: Forecast | null
@@ -32,8 +31,8 @@ export const ConversationContext = createContext<Controls | null>(null)
 
 function Appear({ delay, children, cell = false }: { delay: number; children: ReactNode; cell?: boolean }) {
   const s = useStyles(styles)
-  const motion = !useReducedMotion()
-  const alpha = useRef(new Animated.Value(0)).current
+  const motion = useMotion()
+  const [alpha] = useState(() => new Animated.Value(motion ? 0 : 1))
   useEffect(() => {
     if (!motion) return
     const a = Animated.timing(alpha, {
@@ -54,8 +53,8 @@ function Appear({ delay, children, cell = false }: { delay: number; children: Re
 // placeholder only owns the time before the first block arrives.
 export function WaitingForJarvis({ gutter }: { gutter: number }) {
   const s = useStyles(styles)
-  const phase = useRef(new Animated.Value(0)).current
-  const reduced = useReducedMotion()
+  const [phase] = useState(() => new Animated.Value(0))
+  const reduced = !useMotion()
   useEffect(() => {
     if (reduced) return
     phase.setValue(0)
@@ -231,14 +230,18 @@ export function Suggestions({
 }) {
   const s = useStyles(styles)
   const { color } = useTheme()
-  const { width } = useWindowDimensions()
+  const { width, fontScale } = useWindowDimensions()
+  // Padding lives inside the ScrollView's touch surface. Keep that surface
+  // below the Desk picker (34 inset + 44 minimum row + 11 border/padding).
+  const top = code ? 45 + Math.max(44, Math.ceil(40 * fontScale)) : 52
   return (
     <ScrollView
       testID="start-suggestions"
-      keyboardShouldPersistTaps="handled"
-      style={[StyleSheet.absoluteFill, { bottom }]}
+      keyboardShouldPersistTaps="always"
+      keyboardDismissMode="on-drag"
+      style={[StyleSheet.absoluteFill, { top, bottom }]}
       contentContainerStyle={{
-        paddingTop: 52,
+        paddingTop: code ? 12 : 0,
         paddingBottom: 14,
         paddingHorizontal: Math.max(17, Math.min(26, width * 0.055)),
         gap: 10,

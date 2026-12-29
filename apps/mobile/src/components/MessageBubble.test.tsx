@@ -1,3 +1,4 @@
+import * as sources from '../lib/kilder'
 import { act, fireEvent, render, within } from '@testing-library/react-native'
 import { MessageBubble } from './MessageBubble'
 import type { ChatMessage } from '../lib/types'
@@ -530,4 +531,19 @@ describe("Jarvis' eget billede hører til beskeden", () => {
     )
     expect(s.queryByTestId('attachment-wrap')).toBeNull()
   })
+})
+
+it('et tryk på en besked genlæser ikke turens værktøjssvar', async () => {
+  const read = jest.spyOn(sources, 'kilderFraBlokke')
+  try {
+    const message = { ...base, role:'assistant', content:'Se kilden' } as ChatMessage
+    const ui = await render(<MessageBubble message={message} kildeBlokke={[
+      {type:'tool_result', content:'https://example.org/historie'},
+    ]}/>)
+    expect(read).toHaveBeenCalled()
+    read.mockClear()
+    await fireEvent.press(ui.getByTestId('msg-body'))
+    expect(ui.getByLabelText('Læs op')).toBeTruthy()
+    expect(read).not.toHaveBeenCalled()
+  } finally { read.mockRestore() }
 })

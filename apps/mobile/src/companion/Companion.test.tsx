@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
-import { Text } from 'react-native'
+import { AccessibilityInfo, StyleSheet, Text } from 'react-native'
 import { CompanionReply, ConversationContext } from './Conversation'
 import { Composer } from '../components/Composer'
 import { CompanionFrame, useCompanion, profileIntro } from './Companion'
@@ -370,4 +370,36 @@ it('bevarer en kladde ved et aktivt valgt opfølgningsforslag uden at sende', as
   await fireEvent.press(v.getByText('Min mail'))
   expect(input.props.value).toBe('På vej hjem.\nHvilke mails skal jeg være opmærksom på?')
   expect(send).not.toHaveBeenCalled()
+})
+
+it('holder forslagenes trykflade under Desk-vælgeren ved en tom Code-samtale', async () => {
+  const screen = await render(<Host code />)
+  await fireEvent.press(screen.getByText('Fortsæt samtalen'))
+  const list = await screen.findByTestId('start-suggestions')
+  expect(StyleSheet.flatten(list.props.style).top).toBeGreaterThanOrEqual(89)
+  expect(list.props.keyboardShouldPersistTaps).toBe('always')
+  await fireEvent.press(screen.getByText('Find relevante tests'))
+  expect(await screen.findByDisplayValue('Hvilke tests dækker ændringerne i dette arbejdsområde?')).toBeTruthy()
+})
+
+it('åbner og lukker profilen mens Android stadig henter indstillinger for bevægelse', async () => {
+  const preference = jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled')
+    .mockImplementation(() => new Promise<boolean>(() => {}))
+  try {
+    const view = await render(<Host />)
+    await fireEvent.press(view.getByTestId('topbar-mere'))
+    expect(await view.findByText('Startskærm')).toBeTruthy()
+    await fireEvent.press(view.getByLabelText('Luk'))
+    expect(view.queryByText('Startskærm')).toBeNull()
+    await view.unmount()
+  } finally {
+    preference.mockRestore()
+  }
+})
+
+it('bevarer vejrværktøjer med Unicode-escapes efter store, uvedkommende svar', () => {
+  const reading = event()
+  reading.content_json = String(reading.content_json).replace('get_weather', 'get_\\u0077eather')
+  const other = { ...event(), content_json: JSON.stringify([{ type: 'text', text: 'a'.repeat(50000) }]) }
+  expect(latestWeather([reading, other], now)?.city).toBe('Svendborg')
 })

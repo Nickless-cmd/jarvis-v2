@@ -26,8 +26,14 @@ export function latestWeather(messages: ChatMessage[], now: number): Forecast | 
     if (m.role !== 'assistant') continue
     const at = Date.parse(m.created_at)
     if (!valid(at) || at > now || now - at >= 3600000) continue
-    const rows = parseBlocks(m) ?? []
-    for (const use of [...rows].reverse()) {
+    // Avoid parsing large transcripts and data URLs just to find weather.
+    // Unicode-escaped JSON can encode tool names, so keep the full parser there.
+    const rawBlocks = m.content_json
+    if (typeof rawBlocks === 'string' && !rawBlocks.includes('get_weather') && !rawBlocks.includes('\\u')) continue
+    const rows = parseBlocks(m)
+    if (!rows) continue
+    for (let j = rows.length - 1; j >= 0; j--) {
+      const use = rows[j]!
       if (use.type !== 'tool_use' || use.name !== 'get_weather' || use.status === 'error') continue
       const result = use.id && rows.find((b) => b.type === 'tool_result' && b.tool_use_id === use.id)
       if (result && result.status === 'error') continue

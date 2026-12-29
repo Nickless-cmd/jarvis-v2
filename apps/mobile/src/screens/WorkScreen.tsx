@@ -172,11 +172,11 @@ export function WorkScreen({ active, onExit, onJobsClose, topInset = 72, syncSig
   // en fejl — hans tanker er ikke noget rummet KRÆVER for at fungere.
   const [thoughts, setThoughts] = useState<Thought[]>([])
   useEffect(() => {
-    if (!config) return
+    if (!config || active === false) return
     let cancelled = false
     void fetchThoughts(config).then((t) => { if (!cancelled) setThoughts(t) })
     return () => { cancelled = true }
-  }, [config, tick])
+  }, [config, tick, active])
   // Sprunget over = lokal afvisning. Serveren har ingen 'denied'-status for
   // capability-requests, så kortet forbliver pending server-side. Den
   // asynkrone model gør at intet run blokerer imens.
@@ -194,35 +194,45 @@ export function WorkScreen({ active, onExit, onJobsClose, topInset = 72, syncSig
   // lukke den — derfor står den øverst, ikke i indstillinger.
   const [kanal, setKanal] = useState<OperatorChannel | null>(null)
 
+  const generation = useRef(0)
+  const visibleSession = active === false ? null : sessions.activeId
   const load = useCallback(async () => {
     if (!config) return
-    try {
-      const [r, a, d] = await Promise.all([
-        fetchRuns(config, 20),
-        fetchApprovals(config, 20),
-        fetchDecisions(config).catch(() => null)
-      ])
-      const rev = await fetchWorkReviews(config).catch(() => [])
+    const ticket = ++generation.current
+    const live = () => generation.current === ticket
+    // Keep approval badges current while chatting, but skip task history,
+    // reviews and operator status until the pane is actually visible.
+    const details = active === false ? null : Promise.all([
+      fetchRuns(config, 20),
+      fetchWorkReviews(config).catch(() => []),
+      fetchOperatorChannel(config, visibleSession ?? undefined).catch(() => null),
+    ]).then(([r, rev, channel]) => {
+      if (!live()) return
       setReviews(rev)
-      // Fejler kaldet, står feltet tomt frem for at lægge en fejlbjælke over
-      // de godkendelser der FAKTISK blokerer et run — samme regel som tankerne.
-      setKanal(await fetchOperatorChannel(config, sessions.activeId ?? undefined).catch(() => null))
-      if (d) {
-        setDecisions(d.items)
-        setUbesvarede(d.expiredUnanswered)
-      }
+      setKanal(channel)
       const merged = [r.active_run, ...r.recent_runs].filter((x): x is McRun => Boolean(x))
       const seen = new Set<string>()
       setRuns(merged.filter((x) => (seen.has(x.run_id) ? false : (seen.add(x.run_id), true))))
-      setApprovals(a.requests)
-      setError(null)
+    })
+    try {
+      const badge = Promise.all([fetchApprovals(config, 20), fetchDecisions(config).catch(() => null)])
+        .then(([a, d]) => {
+          if (!live()) return
+          if (d) {
+            setDecisions(d.items)
+            setUbesvarede(d.expiredUnanswered)
+          }
+          setApprovals(a.requests)
+        })
+      await Promise.all([badge, details])
+      if (live()) setError(null)
     } catch (e) {
-      setError({ titel: 'Kunne ikke hente arbejde',
+      if (live()) setError({ titel: 'Kunne ikke hente arbejde',
                  detalje: e instanceof Error ? e.message : 'Ukendt fejl' })
     } finally {
-      setLoading(false)
+      if (live() && active !== false) setLoading(false)
     }
-  }, [config])
+  }, [config, active, visibleSession])
 
   useEffect(() => {
     void load().finally(() => {
@@ -356,6 +366,8 @@ export function WorkScreen({ active, onExit, onJobsClose, topInset = 72, syncSig
   useEffect(() => {
     onPendingCount?.(venter)
   }, [venter, onPendingCount])
+
+  if (active === false && tab !== 'new') return null
 
   // Traaden ligger OVENPAA listen frem for at erstatte den: lukker man den,
   // staar man samme sted i listen som da man dykkede ned.

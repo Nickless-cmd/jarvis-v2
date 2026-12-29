@@ -37,7 +37,7 @@ import { CompanionStage, ActionRow, Header } from './CompanionStage'
 import { Sheet, Choice, Access, useSheetStyles } from './Sheet'
 import { ImportantMail } from './ImportantMail'
 import { useHomeWeather } from './useHomeWeather'
-import { degrees, latestWeather, weatherIntro } from './weather'
+import { degrees, latestWeather, weatherIntro, type Forecast } from './weather'
 import { ConversationContext, Hours, Suggestions } from './Conversation'
 import { latestNews, News } from './News'
 import { followUps } from './followUps'
@@ -199,12 +199,11 @@ interface Props {
   children: ReactNode
 }
 
-function Weather({ p }: { p: Props }) {
+function Weather({ p, chat }: { p: Props; chat: Forecast | null }) {
   const ui = useSheetStyles()
   const { color } = useTheme()
   const { city, recent, save, show, begin } = p.state
   const { liveCity, weather } = p.state
-  const chat = latestWeather(p.messages, Date.now())
   const forecast = p.state.home && liveCity ? weather.data : chat ?? weather.data
   const [value, set] = useState(city || forecast?.city || '')
   const ask = () => {
@@ -280,7 +279,8 @@ export function profileIntro(city: string | undefined, hour: number) {
   return 'Din ' + part + ' i ' + city
 }
 
-function Tools({ p, weatherCity }: { p: Props; weatherCity?: string }) {
+function Tools({ p, forecast }: { p: Props; forecast: Forecast | null }) {
+  const weatherCity = forecast?.city
   const ui = useSheetStyles()
   const { show, panel, access, recent, save, city, failed, begin } = p.state
   const close = () => show(null)
@@ -320,7 +320,7 @@ function Tools({ p, weatherCity }: { p: Props; weatherCity?: string }) {
         />
       )
     case 'weather':
-      return <Weather p={p} />
+      return <Weather p={p} chat={forecast} />
     case 'start':
       return (
         <Sheet title="Hvordan skal jeg åbne?" close={close} back={() => show('profile')}>
@@ -455,7 +455,7 @@ export function CompanionFrame(p: Props) {
       clearInterval(timer)
       sub.remove()
     }
-  }, [home, p.nav?.active])
+  }, [p.nav?.active])
   // The latest message may be newer than the last one-minute clock tick.
   const forecast = useMemo(
     () => (p.nav ? latestWeather(p.messages, Date.now()) : null),
@@ -486,11 +486,15 @@ export function CompanionFrame(p: Props) {
     }),
     [forecast, last, p.messages, p.code, p.busy, p.pending, show, p.state.stepsFor],
   )
-  const news = useMemo(() => (p.error ? null : latestNews(p.posts)), [p.error, p.posts])
+  const { news, count, preview } = useMemo(() => {
+    const news = p.error ? null : latestNews(p.posts)
+    const count = news || p.error ? 0 : p.posts?.reduce((n, post) =>
+      !post.foraeldet && !post.kan_afgoere && post.slags !== 'release' ? n + 1 : n, 0)
+    return { news, count, preview: news?.tekst.replace(/\s+/g, ' ') }
+  }, [p.error, p.posts])
   if (!p.nav) return <>{p.children}</>
   const greeting = greetingFor(new Date(now), new Date(now).getDate())
   const first = p.name !== 'Jarvis' ? p.name.trim().split(/\s+/)[0] : ''
-  const count = p.posts?.filter((x) => !x.foraeldet && !x.kan_afgoere && x.slags !== 'release').length
   return (
     <>
       <CompanionStage
@@ -525,8 +529,8 @@ export function CompanionFrame(p: Props) {
         onWeather={() => show('weather')}
         news={news?.titel ?? 'Aktivitet'}
         description={
-          news
-            ? news.tekst.replace(/\s+/g, ' ')
+          preview
+            ? preview
             : p.error
               ? 'Kunne ikke hente aktivitet · prøv igen'
               : count === 1
@@ -551,18 +555,20 @@ export function CompanionFrame(p: Props) {
         resume={begin}
       >
         <View
+          pointerEvents={home ? 'none' : 'box-none'}
+          collapsable={false}
           style={{ flex: 1, backgroundColor: theme.scheme === 'light' ? theme.color.bg0 : 'transparent' }}
         >
           <ConversationContext.Provider value={reply}>{p.children}</ConversationContext.Provider>
           {!home && p.loading && !p.messages.length && (
-            <ActivityIndicator accessibilityLabel="Henter samtale" style={{ position: 'absolute', top: '30%', alignSelf: 'center' }} color={theme.color.accent} />
+            <ActivityIndicator pointerEvents="none" accessibilityLabel="Henter samtale" style={{ position: 'absolute', top: '30%', alignSelf: 'center' }} color={theme.color.accent} />
           )}
           {!home && !p.loading && !p.busy && !p.pending && (!p.code || p.hasSession !== false) && p.messages.length === 0 && (
             <Suggestions code={p.code} bottom={p.bottom} city={p.state.city} draft={p.draft} />
           )}
         </View>
       </CompanionStage>
-      <Tools p={p} weatherCity={forecast?.city} />
+      {p.state.panel && <Tools p={p} forecast={forecast} />}
     </>
   )
 }

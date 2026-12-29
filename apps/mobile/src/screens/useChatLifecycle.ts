@@ -1,4 +1,4 @@
-import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
+import { useEffect, useLayoutEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { AppState, type AppStateStatus } from 'react-native'
 import notifee, { EventType } from '@notifee/react-native'
 import { cancelRunById, denyTool, getActiveRunSnapshot, getModelOptions, whoami } from '../lib/apiClient'
@@ -212,51 +212,48 @@ export function useChatLifecycle({
     }
   }, [config])
 
-  // Skift af flade henter listen om OG tager den rigtige samtale med.
-  //
-  // Bjørn 18/10-2026: «hvis jeg skifter fra code mode til chat mode skifter
-  // chatview ikk til enten den sidste aktive session i chat mode eller ny chat
-  // skærmen». Effekten hentede kun listen — `activeId` stod urørt, så man blev
-  // i den samtale man kom fra, nu vist i den forkerte flade.
-  //
-  // Samme løsning som desk: den man FORLADER gemmes under sin egen flade, og
-  // den nye flade åbner sin egen huskede samtale — eller en ny chat. Samtalen
-  // slås op i listen, så en slettet samtale ikke genopstår som en tom flade.
-  //
-  // Foerste gang springes over - effekten ovenfor har lige hentet.
+  // Detaljeruten kontrollerer både ejerskab og Desk-deling. Lad den
+  // åbne den huskede samtale uden at vente på den fulde menu.
   const forrigeArt = useRef(art)
   const changing = useRef(false)
-  useEffect(() => {
+  const visited = useRef<Partial<Record<'chat' | 'code', string>>>({})
+  useLayoutEffect(() => {
     if (forrigeArt.current === art || !config) return
     const forrige = forrigeArt.current
     forrigeArt.current = art
-    // A deep link has already selected the destination. Never write its ID
-    // into the old slot or replace it with a previous session.
     if (sessions.activeSession?.kind === art) {
-      void sessions.refresh(config, art).catch(() => undefined)
+      changing.current = false
+      setChanging?.(false)
+      void sessions.refresh(config, art, true).catch(() => undefined)
       return
     }
     const forladt = sessions.activeId
-    if (forladt) void saveLastSession(forladt, forrige === 'code')
-    // Unbind the old session before async selection. Never write its ID
-    // into the other mode's slot while that slot is being loaded.
+    if (forladt) {
+      visited.current[forrige] = forladt
+      void saveLastSession(forladt, forrige === 'code')
+    }
     changing.current = true
     let cancelled = false
-    sessions.newChat()
+    sessions.newChat(true)
     setChanging?.(true)
     void (async () => {
-      const liste = await sessions.refresh(config, art).catch(() => null)
-      const plads = await loadLastSession(art === 'code')
+      const known = visited.current[art]
+      const plads = known ? { id: known, kode: art === 'code' } : await loadLastSession(art === 'code')
       if (cancelled) return
-      if (plads && (liste ?? []).some((s) => s.id === plads.id)) {
-        await sessions.select(config, plads.id).catch(() => undefined)
-      } else if (art === 'code' && !plads && liste?.[0]) {
-        await sessions.select(config, liste[0].id).catch(() => undefined)
-      } else if (art === 'code' && plads) {
-        // A missing entry may be revoked or archived. Only its own GET
-        // settles that, and a different session must never inherit the draft.
-        await sessions.select(config, plads.id).catch(() => undefined)
+      const direct = plads && plads.kode === (art === 'code') && !plads.id.startsWith('routine-')
+      if (direct) {
+        const opening = sessions.select(config, plads.id, false, art)
+        // Avoid competing with the transcript or queuing menu requests for
+        // every intermediate tab when the user immediately switches back.
+        try { await opening } finally {
+          if (!cancelled) void sessions.refresh(config, art, true).catch(() => undefined)
+        }
+        return
       }
+      const liste = await sessions.refresh(config, art, true)
+      if (cancelled) return
+      const target = plads ? liste.find(s => s.id === plads.id) : art === 'code' ? liste[0] : undefined
+      if (target) await sessions.select(config, target.id, false, art)
     })().catch(() => undefined).finally(() => {
       if (!cancelled) {
         changing.current = false
@@ -272,7 +269,9 @@ export function useChatLifecycle({
 
   const selected = sessions.activeSession
   useEffect(() => {
-    setWs({ kind: selected?.workspace_kind || 'container', root: selected?.workspace_root || 'repo' })
+    const kind = selected?.workspace_kind || 'container'
+    const root = selected?.workspace_root || 'repo'
+    setWs(prev => prev.kind === kind && prev.root === root ? prev : { kind, root })
   }, [sessions.activeId, selected?.workspace_kind, selected?.workspace_root])
 
   // Stream dør når appen baggrunder (Android dræber SSE), men kørslen fortsætter
@@ -324,7 +323,7 @@ export function useChatLifecycle({
         // Gen-synkronisér: A3 lader runnet køre færdigt server-side mens appen er
         // i baggrunden → ved retur henter vi sessionen så det færdige svar vises.
         // Begge dele: den ene dækker "blev færdig", den anden "kører endnu".
-        sessions.select(config, sessions.activeId).catch(() => undefined)
+        sessions.select(config, sessions.activeId, true).catch(() => undefined)
       }
     })
     return () => sub.remove()
@@ -349,6 +348,7 @@ export function useChatLifecycle({
       serverBusyRef.current = false
       return
     }
+    if (policy.activeRunPollMs <= 0) return
     const sid = sessions.activeId
     // Ny samtale: kanten skal kunne fyre for DEN. Maerket var den forrige
     // samtales «travl», og saa koblede pollen aldrig paa et run i den nye.
@@ -357,7 +357,10 @@ export function useChatLifecycle({
       serverBusyRef.current = false
     }
     let cancelled = false
+    let pending = false
     const tick = async () => {
+      if (pending) return
+      pending = true
       try {
         const runs = await getActiveRunSnapshot(config)
         if (cancelled) return
@@ -378,7 +381,7 @@ export function useChatLifecycle({
         }
       } catch {
         /* behold sidste — ingen flicker ved netværks-blip */
-      }
+      } finally { pending = false }
     }
     void tick()
     const id = policy.activeRunPollMs > 0 ? setInterval(() => void tick(), policy.activeRunPollMs) : null

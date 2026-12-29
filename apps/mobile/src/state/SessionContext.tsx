@@ -41,13 +41,13 @@ interface SessionContextValue {
    * altid på en ny chat i stedet for den huskede samtale.
    */
   refresh: (config: ApiConfig, art?: 'chat' | 'code', background?: boolean) => Promise<ChatSession[]>
-  select: (config: ApiConfig, sessionId: string, background?: boolean) => Promise<ChatSession>
+  select: (config: ApiConfig, sessionId: string, background?: boolean, expectedKind?: 'chat' | 'code') => Promise<ChatSession>
   create: (config: ApiConfig, titel?: string, art?: 'chat' | 'code', beforeActivate?: (id: string) => void) => Promise<ChatSession>
   appendLocalMessage: (message: ChatMessage) => void
   mergeRoutineUpdates: (sessionId: string, messages: ChatMessage[]) => void
   replaceMessages: (messages: ChatMessage[]) => void
   /** Ryd aktiv samtale → tom chat-skærm (session oprettes først ved første send). */
-  newChat: () => void
+  newChat: (switching?: boolean) => void
 }
 
 const SessionContext = createContext<SessionContextValue | null>(null)
@@ -88,7 +88,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           if (!background && ticket === listGeneration.current && !opening.current) setLoading(false)
         }
       },
-      select: async (config, sessionId, background = false) => {
+      select: async (config, sessionId, background = false, expectedKind) => {
         // A delayed Desk refresh must never supersede a tap or mode change.
         if (background && (opening.current || activeIdRef.current !== sessionId)) {
           throw new Error('Session selection superseded')
@@ -141,10 +141,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           }
           const result = await getSession(config, sessionId)
           if (generation !== selectionGeneration.current) throw new Error('Session selection superseded')
+          if (expectedKind && (result.session.kind !== expectedKind || result.session.archived)) {
+            throw new Error('Samtalen hører ikke til her')
+          }
           const sameSession = activeIdRef.current === null || activeIdRef.current === result.session.id
           activeIdRef.current = result.session.id
           setActiveId(result.session.id)
           setActiveSession(result.session)
+          if (expectedKind) setSessions(rows => rows.some(r => r.id === sessionId) ? rows : [result.session, ...rows])
           // 304: intet nyt fra serveren — lad listen være, så 2.672 beskeder
           // ikke flettes og tegnes forfra ved hver poll. KUN hvis det netop er
           // DEN liste vi sidst flettede ind; er listen skiftet siden (ny
@@ -249,7 +253,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
        * Findes fordi fladeskiftet skal kunne lande på «ny chat» når fladen
        * ikke har en husket samtale (Bjørn 18/10-2026).
        */
-      newChat: () => {
+      newChat: (switching = false) => {
+        if (switching) {
+          listGeneration.current++
+          setSessions([])
+        }
         selectionGeneration.current++
         opening.current = false
         setActiveSession(null)
@@ -321,7 +329,17 @@ function assistantFinalText(message: ChatMessage): string {
  * en runde stadig → broen SKAL bevares. Afdublering på BÅDE id og bruger-tekst
  * (klient-id ≠ server-id for den persisterede kopi).
  */
+// Only optimistic messages need text/ID reconciliation. Do not decode every
+// assistant block in a long Desk session to compare it to an empty local list.
+const confirmed = new WeakMap<ChatMessage[], LocalMessage[]>()
 function mergeServer(local: LocalMessage[], server: ChatMessage[]): LocalMessage[] {
+  if (!local.some(m => m.clientStatus === 'optimistic_user' || m.clientStatus === 'server_missing_keep_stream')) {
+    const cached = confirmed.get(server)
+    if (cached) return cached
+    const rows = server.map(m => ({ ...m, clientStatus: 'server_confirmed' as const }))
+    confirmed.set(server, rows)
+    return rows
+  }
   const serverIds = new Set(server.map((m) => m.id))
   const serverUserTexts = new Set(
     server.filter((m) => m.role === 'user').map(userText).filter(Boolean)

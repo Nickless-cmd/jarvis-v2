@@ -72,3 +72,24 @@ it('måler markdown-arbejdet pr. delta', async () => {
   expect(r.parsesPrDelta).toBeLessThanOrEqual(1.5)
   expect(r.tegnPrDelta).toBeLessThan(700)
 })
+
+it('genbruger gemte Code-tider under nye svar og opdaterer dem ved skift af historik', async () => {
+  const messages = samtale(2)
+  const answer = messages[1]!
+  answer.created_at = '2026-09-19T12:00:17Z'
+  answer.content_json = [
+    { type:'thinking', text:'Plan' },
+    { type:'text', text:'Gemt svar' },
+  ]
+  const ui = await render(<MessageList messages={messages} blocks={[]} presentation="code"/>)
+  expect(ui.getByText('17s')).toBeTruthy()
+  const parse = jest.spyOn(Date, 'parse')
+  try {
+    await ui.rerender(<MessageList messages={messages} blocks={levende(2)} presentation="code"/>)
+    await ui.rerender(<MessageList messages={messages} blocks={levende(3)} presentation="code"/>)
+    expect(parse).not.toHaveBeenCalledWith(answer.created_at)
+    const next = [messages[0]!, {...answer, created_at:'2026-09-19T12:00:25Z'}]
+    await ui.rerender(<MessageList messages={next} blocks={[]} presentation="code"/>)
+    expect(ui.getByText('25s')).toBeTruthy()
+  } finally { parse.mockRestore() }
+})

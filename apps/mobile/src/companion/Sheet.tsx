@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  AccessibilityInfo,
   Animated,
   AppState,
   Easing,
@@ -16,7 +15,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Camera, MapPin, Bell, Mic, X } from 'lucide-react-native'
 import { useTheme, useStyles, type Theme } from '../theme/ThemeContext'
-import { ActionRow } from './CompanionStage'
+import { ActionRow, useMotion } from './CompanionStage'
 import type { Tilladelse } from '../lib/onboarding'
 import { alleredeGivneTilladelser, bedOmTilladelse } from '../lib/permissionRequests'
 
@@ -41,14 +40,23 @@ export function Sheet({
   const ui = useSheetStyles()
   const { color } = useTheme()
   const { bottom } = useSafeAreaInsets()
-  const visible = useRef(true)
-  useEffect(() => {
-    visible.current = true
-    return () => {
-      visible.current = false
+  const motion = useMotion()
+  const [enter] = useState(motion)
+  const [y] = useState(() => new Animated.Value(enter ? 55 : 0))
+  const opacity = useMemo(() => y.interpolate({ inputRange: [0, 55], outputRange: [1, 0] }), [y])
+  useLayoutEffect(() => { Keyboard.dismiss() }, [])
+  useLayoutEffect(() => {
+    if (!enter || !motion) {
+      y.setValue(0)
+      return
     }
-  }, [])
-  const y = useRef(new Animated.Value(55)).current
+    const slide = Animated.timing(y, {
+      toValue: 0, duration: 300, easing: Easing.out(Easing.cubic),
+      useNativeDriver: true, isInteraction: false,
+    })
+    slide.start()
+    return () => slide.stop()
+  }, [enter, motion, y])
   const ref = useRef<ScrollView>(null)
   useEffect(() => {
     ref.current?.scrollTo({ y: 0, animated: false })
@@ -60,20 +68,7 @@ export function Sheet({
       visible
       onRequestClose={back}
       animationType="none"
-      onShow={() => {
-        Keyboard.dismiss()
-        void AccessibilityInfo.isReduceMotionEnabled()
-          .catch(() => true)
-          .then((reduced) => {
-            if (!visible.current) return
-            Animated.timing(y, {
-              toValue: 0,
-              duration: reduced ? 0 : 300,
-              easing: Easing.out(Easing.cubic),
-              useNativeDriver: true,
-            }).start()
-          })
-      }}
+      hardwareAccelerated
     >
       <View style={{ flex: 1, justifyContent: 'flex-end' }}>
         <Pressable
@@ -86,7 +81,7 @@ export function Sheet({
             ui.sheet,
             ownScroll && { height: '94%', paddingHorizontal: 0 },
             {
-              opacity: y.interpolate({ inputRange: [0, 55], outputRange: [1, 0] }),
+              opacity,
               transform: [{ translateY: y }],
               paddingBottom: ownScroll ? Math.max(22, bottom) : bottom + 22,
             },
@@ -105,6 +100,7 @@ export function Sheet({
                       <Text style={{ color: color.accentText }}>·</Text>
                       <Pressable
                         style={{ flexShrink: 1, paddingVertical: 10 }}
+                        hitSlop={6}
                         onPress={shortcut.press}
                         accessibilityRole="button"
                       >
@@ -117,6 +113,7 @@ export function Sheet({
                   accessibilityLabel="Luk"
                   accessibilityRole="button"
                   onPress={close}
+                  hitSlop={6}
                   style={ui.close}
                 >
                   <X size={21} color={color.fg1} />
@@ -125,7 +122,8 @@ export function Sheet({
               <Text accessibilityRole="header" style={ui.h2}>
                 {title}
               </Text>
-              <ScrollView ref={ref} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              <ScrollView ref={ref} keyboardShouldPersistTaps="always" keyboardDismissMode="on-drag"
+                removeClippedSubviews={false} showsVerticalScrollIndicator={false}>
                 {children}
               </ScrollView>
             </>

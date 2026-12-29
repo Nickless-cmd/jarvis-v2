@@ -22,7 +22,20 @@ class CompanionWave(context: ThemedReactContext) : View(context) {
   private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
   }
-  private val path = Path()
+  // Share the x-dependent terms across all 42 curves. Draw two batches of
+  // line segments instead of tessellating a separate changing Path per curve.
+  private val steps = 96
+  private val sin1 = DoubleArray(steps+1)
+  private val cos1 = DoubleArray(steps+1)
+  private val sin2 = DoubleArray(steps+1)
+  private val cos2 = DoubleArray(steps+1)
+  private val drift = DoubleArray(steps+1)
+  private val bright = FloatArray(6 * steps * 4)
+  private val fine = FloatArray(36 * steps * 4)
+  private val envelope = DoubleArray(steps+1) {
+    val u = 2.0 * it / steps - 1
+    exp(-4.6*u*u)
+  }
   private val matrix = Matrix()
   private val glow = RadialGradient(0f,0f,1f,0x7012816e,0x00005555,Shader.TileMode.CLAMP)
   private val ramp = LinearGradient(0f,0f,1f,0f,
@@ -54,19 +67,46 @@ class CompanionWave(context: ThemedReactContext) : View(context) {
     paint.shader = ramp
     paint.style = Paint.Style.STROKE
     val phase = sin(t*.72)*.75
+    for (j in 0..steps) {
+      val u = 2.0*j/steps - 1
+      val z = u*10 + phase
+      val scale = amp*envelope[j]
+      sin1[j] = scale*sin(z)
+      cos1[j] = scale*cos(z)
+      sin2[j] = .43*scale*sin(z*1.6-t)
+      cos2[j] = .43*scale*cos(z*1.6-t)
+      drift[j] = mid + .33*scale*cos(5*u+t*1.3)
+    }
+    var thickIndex = 0
+    var thinIndex = 0
     for (i in 0..41) {
       val k = i/41.0
       val a = .9+.28*cos(t+k*4)
-      paint.strokeWidth = if (i%8 == 0) 1.55f else .65f
-      path.rewind()
-      for (x in 0..ceil(w.toDouble()).toInt() step 2) {
-        val u = x/cx-1.0
-        val z = u*10+phase
-        val y = mid+amp*exp(-4.6*u*u)*(sin(z+3.1*k-1.6)*a+.43*sin(z*1.6-t+4*k)+.33*cos(5*u+t*1.3))
-        if (x==0) path.moveTo(0f,y.toFloat()) else path.lineTo(x.toFloat(),y.toFloat())
+      val c1 = a*cos(3.1*k-1.6)
+      val s1 = a*sin(3.1*k-1.6)
+      val c2 = cos(4*k)
+      val s2 = sin(4*k)
+      val thick = i%8 == 0
+      val lines = if (thick) bright else fine
+      var cursor = if (thick) thickIndex else thinIndex
+      for (j in 0..steps) {
+        val x = w*j/steps
+        val y = (drift[j]+sin1[j]*c1+cos1[j]*s1+sin2[j]*c2+cos2[j]*s2).toFloat()
+        if (j > 0) {
+          lines[cursor++] = x
+          lines[cursor++] = y
+        }
+        if (j < steps) {
+          lines[cursor++] = x
+          lines[cursor++] = y
+        }
       }
-      canvas.drawPath(path,paint)
+      if (thick) thickIndex = cursor else thinIndex = cursor
     }
+    paint.strokeWidth = 1.55f
+    canvas.drawLines(bright,paint)
+    paint.strokeWidth = .65f
+    canvas.drawLines(fine,paint)
     paint.shader = null
     paint.style = Paint.Style.FILL
     for (i in 0..75) {

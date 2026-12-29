@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { planlaegPreview } from '../lib/filePreview'
 import { aabnUdgivetFil, blokUrl } from '../lib/aabnFil'
@@ -30,7 +30,7 @@ import { FullscreenImagePreview } from './FullscreenImagePreview'
  * billede Jarvis havde lavet havnede i brugerens side og så ud som om brugeren
  * havde sendt det. Derfor `side` — målt 13/9-2026 på telefonen.
  */
-export function MessageAttachments({ items, side = 'right', kantlos = false }: {
+export const MessageAttachments = memo(function MessageAttachments({ items, side = 'right', kantlos = false }: {
   items: PersistedBlock[]
   /** Hvilken side af tråden vedhæftningen hører til. */
   side?: 'left' | 'right'
@@ -202,7 +202,7 @@ export function MessageAttachments({ items, side = 'right', kantlos = false }: {
       ) : null}
     </View>
   )
-}
+})
 
 /** 1536 → «1,5 kB». Dansk komma, og aldrig flere cifre end nogen orker at læse. */
 export function formatSize(bytes: number): string {

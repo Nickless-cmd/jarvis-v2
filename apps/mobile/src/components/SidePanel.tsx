@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useMemo, useRef, useState } from 'react'
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { Sheet } from '../companion/Sheet'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { X, Activity, Boxes, Code2, Eye, Image as ImageIcon, MessageCircle, MessageSquare, MessagesSquare, MoreVertical, Pin, Search, SlidersHorizontal, SquarePen, Terminal } from 'lucide-react-native'
@@ -139,7 +139,7 @@ export function SidePanel({
   displayName: string
   sessions: ChatSession[]
   activeId: string | null
-  onSelectSession: (sessionId: string) => void
+  onSelectSession: (sessionId: string) => void | Promise<boolean>
   onNewSession?: () => void
   onOpenSettings: () => void
   /** Indstillinger for den AKTIVE samtale — model, værktøjer, stemme. */
@@ -182,6 +182,27 @@ export function SidePanel({
   const styles = useStyles(makestyles)
   const { t } = useI18n()
   const [query, setQuery] = useState('')
+  const list = useRef<FlatList<ChatSession>>(null)
+  const pending = useRef<{ id: string } | null>(null)
+  const [opening, setOpening] = useState<string | null>(null)
+  const openRow = (id: string) => {
+    if (pending.current?.id === id) return
+    const result = onSelectSession(id)
+    if (!result) return
+    const ticket = { id }
+    pending.current = ticket
+    setOpening(id)
+    const finish = () => {
+      if (pending.current !== ticket) return
+      pending.current = null
+      setOpening(null)
+    }
+    void result.then(finish, finish)
+  }
+  const search = (value: string) => {
+    setQuery(value)
+    list.current?.scrollToOffset({ offset: 0, animated: false })
+  }
   // Soegefeltet er foldet sammen som standard: det blev brugt sjaeldent og
   // fyldte en linje hele tiden. Ikonet i toppen folder det ud.
   const [soegAaben, setSoegAaben] = useState(false)
@@ -244,7 +265,10 @@ export function SidePanel({
               accessibilityRole="button"
               accessibilityLabel={soegAaben ? t('side.closeSearch') : t('side.searchConversations')}
               accessibilityState={{ expanded: soegAaben }}
-              onPress={() => setSoegAaben((v) => !v)}
+              onPress={() => {
+                if (soegAaben) search('')
+                setSoegAaben(v => !v)
+              }}
               hitSlop={8}
               style={styles.gear}
             >
@@ -261,7 +285,7 @@ export function SidePanel({
               <TextInput
                 autoFocus
                 value={query}
-                onChangeText={setQuery}
+                onChangeText={search}
                 placeholder={t('side.searchConversations')}
                 placeholderTextColor={tokens.color.fg3}
                 style={styles.search}
@@ -274,64 +298,74 @@ export function SidePanel({
               ud af det. Et felt baerer sit eget navn. */}
           {/* Tilstands-hjernen (19/9-2026): hvad kræver dig — tavs når intet gør. */}
           <OpmaerksomhedsLinje onAabn={onSelectSession} />
-          <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-          <View style={styles.felter}>
-            {bubbleSupported && activeId ? (
-              <Felt ikon={<MessageCircle size={17} color={tokens.color.fg2} strokeWidth={1.8} />}
-                    navn={t('side.moveChatToBubble')} onPress={onFloatActive} />
-            ) : null}
-            {inHousehold && onOpenSenses ? (
-              // Skjuler kun noget der ALLEREDE er lukket: /companion/senses
-              // afviser alle uden for husstanden med 403 i auth-laget.
-              // Forskellen på en dør og et gardin — her er gardinet.
-              <Felt testID="open-senses"
-                    ikon={<Eye size={18} color={tokens.color.fg2} strokeWidth={1.8} />}
-                    navn={t('side.sensesArchive')} onPress={onOpenSenses} />
-            ) : null}
-            {onOpenArtifacts ? (
-              <Felt testID="open-artifacts"
-                    ikon={<Boxes size={17} color={tokens.color.fg2} strokeWidth={1.8} />}
-                    navn={t('side.artifacts')} onPress={onOpenArtifacts} />
-            ) : null}
-            {onOpenBilleder && activeId ? (
-              // Kraever en AKTIV samtale: feltet hedder «Billeder» og betyder
-              // billederne HER. Uden en samtale ville det foere til en tom
-              // skaerm der ser ud som om der ingen billeder findes.
-              <Felt testID="open-billeder"
-                    ikon={<ImageIcon size={17} color={tokens.color.fg2} strokeWidth={1.8} />}
-                    navn={t('side.images')} onPress={onOpenBilleder} />
-            ) : null}
-            {onOpenActivity ? (
-              <Felt testID="open-activity"
-                    ikon={<Activity size={17} color={tokens.color.fg2} strokeWidth={1.8} />}
-                    navn={t('side.activity')} onPress={onOpenActivity} badge={activityAntal}
-                    fejl={activityFejl} />
-            ) : null}
-            {onOpenChatSettings ? (
-              <Felt testID="open-chat-settings"
-                    ikon={<SlidersHorizontal size={17} color={tokens.color.fg2} strokeWidth={1.8} />}
-                    navn={t('side.thisConversation')} onPress={onOpenChatSettings} />
-            ) : null}
-            {/* SAMME felt, to retninger. Bjørn bad om «et tilbage til chat felt
-                i panelet når man er i code mode» — men en dør der kun åbner
-                indad efterlader code-fladen uden en indgang, og porten han
-                beskrev (QR'en) findes ikke: `/auth/pair/*` udsteder et
-                login-token og binder ikke telefonen til en desk-instans.
-                Derfor bærer feltet begge veje. */}
-            {onSkiftFlade ? (
-              <Felt testID="skift-flade"
-                    ikon={kodeTilstand
-                      ? <MessagesSquare size={17} color={tokens.color.fg2} strokeWidth={1.8} />
-                      : <Terminal size={17} color={tokens.color.fg2} strokeWidth={1.8} />}
-                    navn={kodeTilstand ? t('topbar.backToChat') : t('app.code')}
-                    onPress={() => onSkiftFlade(!kodeTilstand)} />
-            ) : null}
-          </View>
-
-            {filtered.length === 0 ? (
-              <Text style={styles.empty}>{query ? t('side.noMatches') : t('side.noConversations')}</Text>
-            ) : (
-              filtered.map((session) => {
+          <FlatList
+            ref={list}
+            data={filtered}
+            keyExtractor={session => session.id}
+            initialNumToRender={8}
+            maxToRenderPerBatch={6}
+            windowSize={5}
+            removeClippedSubviews={false}
+            keyboardShouldPersistTaps="always"
+            keyboardDismissMode="on-drag"
+            contentContainerStyle={styles.body}
+            ListHeaderComponent={
+              <View style={styles.felter}>
+                {bubbleSupported && activeId ? (
+                  <Felt ikon={<MessageCircle size={17} color={tokens.color.fg2} strokeWidth={1.8} />}
+                        navn={t('side.moveChatToBubble')} onPress={onFloatActive} />
+                ) : null}
+                {inHousehold && onOpenSenses ? (
+                  // Skjuler kun noget der ALLEREDE er lukket: /companion/senses
+                  // afviser alle uden for husstanden med 403 i auth-laget.
+                  // Forskellen på en dør og et gardin — her er gardinet.
+                  <Felt testID="open-senses"
+                        ikon={<Eye size={18} color={tokens.color.fg2} strokeWidth={1.8} />}
+                        navn={t('side.sensesArchive')} onPress={onOpenSenses} />
+                ) : null}
+                {onOpenArtifacts ? (
+                  <Felt testID="open-artifacts"
+                        ikon={<Boxes size={17} color={tokens.color.fg2} strokeWidth={1.8} />}
+                        navn={t('side.artifacts')} onPress={onOpenArtifacts} />
+                ) : null}
+                {onOpenBilleder && activeId ? (
+                  // Kraever en AKTIV samtale: feltet hedder «Billeder» og betyder
+                  // billederne HER. Uden en samtale ville det foere til en tom
+                  // skaerm der ser ud som om der ingen billeder findes.
+                  <Felt testID="open-billeder"
+                        ikon={<ImageIcon size={17} color={tokens.color.fg2} strokeWidth={1.8} />}
+                        navn={t('side.images')} onPress={onOpenBilleder} />
+                ) : null}
+                {onOpenActivity ? (
+                  <Felt testID="open-activity"
+                        ikon={<Activity size={17} color={tokens.color.fg2} strokeWidth={1.8} />}
+                        navn={t('side.activity')} onPress={onOpenActivity} badge={activityAntal}
+                        fejl={activityFejl} />
+                ) : null}
+                {onOpenChatSettings ? (
+                  <Felt testID="open-chat-settings"
+                        ikon={<SlidersHorizontal size={17} color={tokens.color.fg2} strokeWidth={1.8} />}
+                        navn={t('side.thisConversation')} onPress={onOpenChatSettings} />
+                ) : null}
+                {/* SAMME felt, to retninger. Bjørn bad om «et tilbage til chat felt
+                    i panelet når man er i code mode» — men en dør der kun åbner
+                    indad efterlader code-fladen uden en indgang, og porten han
+                    beskrev (QR'en) findes ikke: `/auth/pair/*` udsteder et
+                    login-token og binder ikke telefonen til en desk-instans.
+                    Derfor bærer feltet begge veje. */}
+                {onSkiftFlade ? (
+                  <Felt testID="skift-flade"
+                        ikon={kodeTilstand
+                          ? <MessagesSquare size={17} color={tokens.color.fg2} strokeWidth={1.8} />
+                          : <Terminal size={17} color={tokens.color.fg2} strokeWidth={1.8} />}
+                        navn={kodeTilstand ? t('topbar.backToChat') : t('app.code')}
+                        onPress={() => onSkiftFlade(!kodeTilstand)} />
+                ) : null}
+              </View>
+            }
+            ListEmptyComponent={<Text style={styles.empty}>{query ? t('side.noMatches') : t('side.noConversations')}</Text>}
+            ListFooterComponent={<TeamsPanel config={config} onSelectSession={onSelectSession} />}
+            renderItem={({ item: session }) => {
                 const aktiv = session.id === activeId
                 const arbejder = workingIds.includes(session.id)
                 const ulaest = Boolean(unreadIds[session.id])
@@ -342,7 +376,8 @@ export function SidePanel({
                   <Pressable
                     key={session.id}
                     accessibilityRole="button"
-                    onPress={() => onSelectSession(session.id)}
+                    accessibilityState={{ busy: opening === session.id }}
+                    onPress={() => openRow(session.id)}
                     style={({ pressed }) => [
                       styles.sessionRow,
                       aktiv ? styles.sessionActive : null,
@@ -370,7 +405,9 @@ export function SidePanel({
                       {/* 3. Pulsen, ikke prikken — og paa sin EGEN plads FOER
                           menuen. Foer laa prikken absolut OVEN over de tre
                           prikker, saa de to signaler stod oven paa hinanden. */}
-                      {arbejder || ulaest ? (
+                      {opening === session.id ? (
+                        <ActivityIndicator testID="session-opening" size="small" color={tokens.color.accent} />
+                      ) : arbejder || ulaest ? (
                         <View testID={arbejder ? 'session-puls-arbejder' : 'session-puls-ulaest'}>
                           {arbejder
                             ? <AnimeretPuls size={14} farve={tokens.color.accent} />
@@ -400,10 +437,8 @@ export function SidePanel({
                     </Text>
                   </Pressable>
                 )
-              })
-            )}
-            <TeamsPanel config={config} onSelectSession={onSelectSession} />
-          </ScrollView>
+            }}
+          />
 
           {/* Knapperne bliver under listen, også ved lang historik. */}
           <View style={styles.dock} pointerEvents="box-none">

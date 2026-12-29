@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { fireEvent, render, waitFor } from '@testing-library/react-native'
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { SidePanel } from './SidePanel'
 import { I18nProvider } from '../i18n/I18nContext'
@@ -314,4 +314,36 @@ it('prikken findes ikke laengere i raekken', () => {
   expect(kilde).not.toContain('unreadDot')
   expect(kilde).not.toContain('HeartbeatDot')
   expect(kilde).toContain('AnimeretPuls')
+})
+
+it('viser kun et udsnit ved åbning, søger i hele historikken og nulstiller lukket søgning', async () => {
+  const history = Array.from({ length: 1500 }, (_, i) => ({
+    id: 's' + i, title: 'Samtale ' + i, updated_at: '2026-06-18T10:00:00',
+  }))
+  const select = jest.fn()
+  const view = await wrap(<SidePanel open {...base} sessions={history} onSelectSession={select} />)
+  expect(view.getByText('Samtale 0')).toBeTruthy()
+  expect(view.queryByText('Samtale 1499')).toBeNull()
+  await fireEvent.press(view.getByTestId('panel-search-toggle'))
+  await fireEvent.changeText(await view.findByPlaceholderText('Søg samtaler'), '1499')
+  await fireEvent.press(await view.findByText('Samtale 1499'))
+  expect(select).toHaveBeenCalledTimes(1)
+  expect(select).toHaveBeenCalledWith('s1499')
+  await fireEvent.press(view.getByTestId('panel-search-toggle'))
+  expect(await view.findByText('Samtale 0')).toBeTruthy()
+})
+
+it('viser straks det valgte tryk og genstarter ikke et langsomt opslag ved dobbelttryk', async () => {
+  let finish!: (ok: boolean) => void
+  const onSelect = jest.fn(() => new Promise<boolean>(resolve => { finish = resolve }))
+  const view = await wrap(<SidePanel open {...base} onSelectSession={onSelect} />)
+  await fireEvent.press(await view.findByText('Anden samtale'))
+  expect(view.getByTestId('session-opening')).toBeTruthy()
+  await fireEvent.press(view.getByText('Anden samtale'))
+  expect(onSelect).toHaveBeenCalledTimes(1)
+  await act(async () => { finish(false) })
+  expect(view.queryByTestId('session-opening')).toBeNull()
+  await fireEvent.press(view.getByText('Anden samtale'))
+  expect(onSelect).toHaveBeenCalledTimes(2)
+  await act(async () => { finish(true) })
 })

@@ -2,7 +2,7 @@ import { makestyles } from './chatScreenStyles'
 import { useGenoptagelsesVarsel } from './useGenoptagelsesVarsel'
 import { useChatLifecycle } from './useChatLifecycle'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Animated, AppState, BackHandler, Linking, Modal, Pressable, Text, View } from 'react-native'
+import { Alert, AppState, BackHandler, Linking, Modal, Pressable, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { laesPins, skiftPin } from '../lib/pinnedMessages'
 import { byggeKontekster, type KontekstSlags } from '../lib/recentContexts'
@@ -201,6 +201,7 @@ export function ChatScreen({
   const arbejder = stream.state.status === 'working'
   useEffect(() => {
     if (!config || !kodeTilstand) { setGit(null); return }
+    if (changing || companion) return // Git-badgen findes kun i den klassiske header.
     let stoppet = false
     const hent = () => {
       getGitStatus(config, ws.kind, ws.root)
@@ -213,7 +214,7 @@ export function ChatScreen({
     const t = setInterval(hent, arbejder ? 4_000 : 20_000)
     return () => { stoppet = true; clearInterval(t) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config, kodeTilstand, arbejder, ws.kind, ws.root])
+  }, [config, kodeTilstand, arbejder, ws.kind, ws.root, changing, !!companion])
 
   // OPSAMLING AF VENTENDE GODKENDELSER (20/9-2026).
   //
@@ -233,7 +234,7 @@ export function ChatScreen({
     const t = setInterval(hent, arbejder ? 4_000 : 15_000)
     return () => { stoppet = true; clearInterval(t) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config, arbejder, sessions.activeId])
+  }, [config, arbejder])
 
   const aktivTitel = (sessions.sessions ?? []).find((x) => x.id === sessions.activeId)?.title || ''
   useEffect(() => {
@@ -253,7 +254,7 @@ export function ChatScreen({
     const sid = sessions.activeId
     // Kun i code-fladen — som git-tilstanden. Et opslag der aldrig vises er
     // et kald pr. 12. sekund pr. bruger for ingenting.
-    if (!config || !sid || !kodeTilstand) { onKontekst?.(null); return }
+    if (!config || !sid || !kodeTilstand || changing || sessions.activeSession?.kind === 'chat') { onKontekst?.(null); return }
     let stoppet = false
     const hent = () => {
       getContextUsage(config, sid)
@@ -266,7 +267,7 @@ export function ChatScreen({
     const t = setInterval(hent, 12_000)
     return () => { stoppet = true; clearInterval(t) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config, sessions.activeId, kodeTilstand])
+  }, [config, sessions.activeId, kodeTilstand, changing])
 
   useEffect(() => {
     if (compactSignal <= 0 || !config || !sessions.activeId) return
@@ -286,7 +287,8 @@ export function ChatScreen({
     const id = setInterval(tick, 2500)
     return () => { cancelled = true; clearInterval(id) }
   }, [panelOpen, config])
-  const unreadIds = computeUnread(sessions.sessions ?? [], lastSeen, sessions.activeId)
+  const unreadIds = useMemo(() => computeUnread(sessions.sessions ?? [], lastSeen, sessions.activeId),
+    [sessions.sessions, lastSeen, sessions.activeId])
   const listRef = useRef<MessageListHandle>(null)
   /** En widget bad om at sige noget i samtalen.
    *
@@ -532,13 +534,6 @@ export function ChatScreen({
   useEffect(() => {
     void loadBatterySaver().then(setBatterySaver)
   }, [])
-
-  // Blød session-overgang (§3.6): fade besked-fladen ind ved samtale-skift.
-  const sessionFade = useRef(new Animated.Value(1)).current
-  useEffect(() => {
-    sessionFade.setValue(0)
-    Animated.timing(sessionFade, { toValue: 1, duration: tokens.motion.durBase, useNativeDriver: true }).start()
-  }, [sessions.activeId, sessionFade])
 
   useChatLifecycle({
     config, sessions, stream, routeIntent, routed, setChanging, connectivity, art, kodeTilstand, onSkiftFlade,
@@ -908,28 +903,35 @@ export function ChatScreen({
     if (config) opretSession().catch(() => Alert.alert('Kunne ikke oprette samtalen'))
   }
 
-  const lastUserMessage = [...sessions.messages].reverse().find((message) => message.role === 'user')
+  const lastUserMessage = useMemo(() => {
+    for (let i = sessions.messages.length - 1; i >= 0; i--) {
+      if (sessions.messages[i]?.role === 'user') return sessions.messages[i]
+    }
+  }, [sessions.messages])
   const canRetry =
     !!lastUserMessage && (stream.state.status === 'interrupted' || stream.state.status === 'error')
   // Er der overhovedet et kort at gøre plads til? Afgør om afstandsklodsen
   // nedenfor findes — en klods uden noget at holde afstand fra er bare et hul.
   // Banneret taeller med: det ligger i samme blok som kortene, og uden det
   // ville det mangle den afstandsklods der holder det over komposeren.
-  const pendingPauseAsk = activePauseAsk(
+  const levendeBlokke = useMemo(() => visibleStreamBlocks(stream.state),
+    [stream.state.blocks, stream.state.provisionalText, stream.state.provisionalBlockIndex])
+  const pendingPauseAsk = useMemo(() => activePauseAsk(
     sessions.messages,
-    stream.state.status === 'working' ? visibleStreamBlocks(stream.state) : [],
+    stream.state.status === 'working' ? levendeBlokke : [],
     stream.state.status === 'working' ? stream.state.activeRunId ?? undefined : serverBusy ? activeRunId : undefined,
-  )
+  ), [sessions.messages, levendeBlokke, stream.state.status, stream.state.activeRunId, serverBusy, activeRunId])
   // Render-ACK-attribution skal bruge blokkens OPRINDELIGE strømindeks.
   // `withoutPauseAsk` nedenfor fjerner pause-blokken fra visningslisten, så
   // positionen i den filtrerede liste peger på naboblokkens tilbud (mount
   // af B kvitterer A). Stempl indekset på FØR filtrering, så det følger
   // blokken gennem listen til fladens identitet.
-  const levendeBlokke = visibleStreamBlocks(stream.state)
   const annoteredeBlokke = useMemo(
     () => medOprindeligtIndeks(levendeBlokke),
     [levendeBlokke],
   )
+  const visibleBlocks = useMemo(() => erLevendeAfloest(sessions.messages, stream.state.status) ? [] : (withoutPauseAsk(annoteredeBlokke) ?? []),
+    [sessions.messages, stream.state.status, annoteredeBlokke])
   // 22/12-2026: En tool-godkendelse blokerer den stream den kom fra — kun dens
   // egen samtale maa tegne kortet (samme regel som desk's GodkendelsesKort).
   // `opsamlVentende` samler stadig ejerens kort paa tvaers af samtaler, saa det
@@ -976,7 +978,7 @@ export function ChatScreen({
               Alert.alert('Vedhæftninger i kladden', 'Send eller fjern dem, før du skifter mellem Chat og Code.')
               return
             }
-            if (!changing) onSkiftFlade?.(toCode)
+            onSkiftFlade?.(toCode)
           }} draft={tekst=>setIndsaet(p=>({tekst,n:p.n+1}))}
           action={key=>({
             menu:()=>setPanelOpen(true), newChat:()=>{ routed.current=true; sessions.newChat() }, settings:()=>openRoute('settings'), search:()=>{begin();setSoegAaben(true)},
@@ -989,7 +991,7 @@ export function ChatScreen({
             kamera:()=>setCameraOpen(true), lokation:()=>void handleKontekst('lokation'),
             mikrofon:()=>{voice.exit();void dictation.start()}, push:()=>companion?.push(),
           })[key]()}>
-        <Animated.View style={{ flex: 1, opacity: sessionFade, marginTop: companion ? 34 : 0, overflow: 'hidden' }}>
+        <View style={{ flex: 1, marginTop: companion ? 34 : 0, overflow: 'hidden' }}>
           {companion && kodeTilstand && !changing && (!sessions.loading || sessions.activeId) && (
             <RemoteCodeBar rows={sessions.sessions ?? []} id={sessions.activeId} failed={remote.failed}
               revoked={!!sessions.sessionLoadError} refresh={remote.refresh} select={handleSelectSession} />
@@ -1006,7 +1008,7 @@ export function ChatScreen({
               outputTokens={stream.state.usage.output}
               topInset={companion ? 10 : topInset}
               messages={sessions.messages}
-              blocks={erLevendeAfloest(sessions.messages, stream.state.status) ? [] : (withoutPauseAsk(annoteredeBlokke) ?? [])}
+              blocks={visibleBlocks}
               // Liveness-værnet (spejlet fra desk 3/10-2026, `8b054042f`):
               // serverens «kører»-svar dækker også runnets EFTERSLÆB —
               // `/active-runs` melder først færdig når `mark_done` er kørt til
@@ -1049,7 +1051,7 @@ export function ChatScreen({
             />
             </WidgetPrompt.Provider>
           )}
-        </Animated.View>
+        </View>
         </CompanionFrame>
         {!startside && !showGreeting ? (
           <ScrollToBottom

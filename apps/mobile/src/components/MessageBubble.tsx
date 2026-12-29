@@ -1,6 +1,6 @@
 import { NativePasteText } from './NativePasteText'
 import { Brain, Check, Copy, MoreHorizontal, Pin, PinOff, Plus, RotateCw, Share2, Square, TextCursorInput, ThumbsDown, ThumbsUp, Volume2, History } from 'lucide-react-native'
-import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, memo, useContext, useEffect, useMemo, useState } from 'react'
 import Markdown from 'react-native-markdown-display'
 import MarkdownIt from 'markdown-it'
 import { enforceStructure } from '../lib/enforceStructure'
@@ -227,10 +227,11 @@ export const MessageBubble = memo(function MessageBubble({
   // blok igen (målt 19/9-2026: 6 parses og ~1.260 tegn pr. delta før).
   // Et færdigt svar skal parses som ét dokument, så referencelinks og andre
   // konstruktioner på tværs af afsnit kan opløses (som i desk).
-  const blokke = useMemo(() => {
-    const md = enforceStructure(message.content)
-    return streaming ? delIBlokke(md) : [md]
-  }, [message.content, streaming])
+  const isUser = message.role === 'user'
+  // Den samme normalisering bruges til markdown og begge render-kvitteringer.
+  // Brugerens tekst håndteres af NativePasteText og skal ikke parses.
+  const md = useMemo(() => isUser ? message.content : enforceStructure(message.content),
+    [isUser, message.content])
   // Render-ACK-identitet pr. FOREKOMST. Konteksten bærer ikke længere et
   // opslag på fence-kode: to identiske fences delte opslag, og mount af den
   // anden kvitterede den førstes tilbud. I stedet skæres beskeden i
@@ -246,7 +247,7 @@ export const MessageBubble = memo(function MessageBubble({
   // kvitteres først når den er lukket og dermed et eget segment.
   const ackSegmenter = useMemo(() => {
     if (ackBlockIndex === undefined || !sessionId || !runId) return null
-    if (enforceStructure(message.content) !== message.content) return null
+    if (md !== message.content || !md.includes('jarvis-ui')) return null
     const fences = jarvisUiFences(message.content)
     if (!fences.length) return null
     const segmenter: Array<
@@ -275,13 +276,16 @@ export const MessageBubble = memo(function MessageBubble({
       segmenter.push({ kind: 'tekst', tekst: message.content.slice(pos) })
     }
     return segmenter
-  }, [ackBlockIndex, sessionId, runId, message.content])
+  }, [ackBlockIndex, sessionId, runId, message.content, md])
+  const blokke = useMemo(() => {
+    if (isUser || ackSegmenter) return []
+    return streaming ? delIBlokke(md) : [md]
+  }, [isUser, ackSegmenter, md, streaming])
   const ackKilde = useMemo(
-    () => (ack ? { source: ack, content: message.content, md: enforceStructure(message.content) } : null),
-    [ack, message.content],
+    () => (ack ? { source: ack, content: message.content, md } : null),
+    [ack, message.content, md],
   )
   const { config } = useAuthOptional()
-  const isUser = message.role === 'user'
   const [speaking, setSpeaking] = useState(false)
   const [copied, setCopied] = useState(false)
   // Tommelen SENDER nu. Kanalen findes (`/chat/messages/{id}/feedback`), og
@@ -319,7 +323,8 @@ export const MessageBubble = memo(function MessageBubble({
   // Handlingsrækken findes kun under assistentens færdige svar (se nedenfor) — der bor reaktions-«+» som i desk.
   // Frisk = højst 15 s gammel ved montering: så glider en flade ind når den gemte besked afløser den levende, men en gammel
   // samtale der åbnes (eller en række der scrolles tilbage til) ikke animerer.
-  const frisk = useRef(!isUser && Date.now() - Date.parse(String(message.created_at)) < 15000).current
+  const [recent] = useState(() => Date.now() - Date.parse(String(message.created_at)) < 15000)
+  const frisk = !isUser && recent
   const reaktionIRaekken = !!onReaction && !streaming && !isUser && !hideActions
   // Handlingerne er SKJULT til man trykker på beskeden (22/12-2026, Bjørn) — og ligger UDEN FOR boblen.
   const [visHandlinger, setVisHandlinger] = useState(false)
@@ -328,20 +333,21 @@ export const MessageBubble = memo(function MessageBubble({
   // tool_result-indhold — ikke fra om han tilfældigvis citerede adressen i
   // svaret. Før dette forsvandt de i det sekund streamen stoppede, fordi den
   // persisterede visning kun tegner tool_use og «Kilder» kun læste teksten.
-  const sources: Kilde[] = isUser
-    ? []
-    : kilderPrDomaene(kilderFraBlokke(kildeBlokke, message.content))
+  const sources = useMemo<Kilde[]>(() => {
+    if (isUser || (!kildeBlokke?.length && !message.content.includes('://'))) return []
+    return kilderPrDomaene(kilderFraBlokke(kildeBlokke, message.content))
+  }, [isUser, kildeBlokke, message.content])
 
   // Et færdigt svar afløser en live-boble med et nyt id. Hvis den får samme
   // mount-animation, blinker hele teksten væk netop når streamen stopper.
-  const animateEntrance = streaming || isUser
-  const enter = useRef(new Animated.Value(animateEntrance ? 0 : 1)).current
+  const animateEntrance = streaming || (isUser && recent)
+  const [enter] = useState(() => new Animated.Value(animateEntrance ? 0 : 1))
   useEffect(() => {
     if (animateEntrance) {
       Animated.spring(enter, { toValue: 1, useNativeDriver: true, speed: 16, bounciness: 6 }).start()
     }
   }, [enter, animateEntrance])
-  const enterScale = enter.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] })
+  const enterScale = useMemo(() => enter.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }), [enter])
 
   // Kun assistentens EGNE filer. Dine uploads har deres egen række over boblen
   // og skal ikke igennem her (se `vedhaeftninger`).

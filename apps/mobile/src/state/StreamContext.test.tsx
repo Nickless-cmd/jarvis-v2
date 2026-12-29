@@ -92,7 +92,7 @@ it('reconcile refreshes transcript and active runs without inventing message_sto
   const handlers = mockStartStream.mock.calls[0][1] as StreamHandlers
 
   await act(async () => { handlers.onReconcile?.('unknown') })
-  await waitFor(() => expect(mockSelect).toHaveBeenCalledWith(config, 'session-1'))
+  await waitFor(() => expect(mockSelect).toHaveBeenCalledWith(config, 'session-1', true))
 
   expect(mockGetActiveRunSnapshot).toHaveBeenCalledWith(config)
   expect(screen.getByText('done')).toBeTruthy()

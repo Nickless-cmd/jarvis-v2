@@ -456,3 +456,28 @@ it('afviser kvitteringer for en anden aktiv tur eller en besked uden køplads', 
     await expect(steerRun(config, 'current', 'valg', 'ask:one')).rejects.toThrow('kvittering')
   }
 })
+
+it('genbruger Chat og Code efter serverens 304, aldrig på tværs af login eller efter afvist adgang', async () => {
+  _nulstilSessionCache()
+  const f = global.fetch as jest.Mock
+  const ok = (id: string) => ({
+    ok: true, status: 200, headers: { get: () => id },
+    json: async () => ({ session: { id, messages: [{ id }] } }),
+  })
+  const tag = () => f.mock.calls.at(-1)[1].headers['If-None-Match']
+  f.mockResolvedValueOnce(ok('chat')).mockResolvedValueOnce(ok('desk'))
+  const first = await getSession(config, 'chat')
+  await getSession(config, 'desk')
+  f.mockResolvedValueOnce({ status: 304, headers: { get: () => 'chat' } })
+  expect((await getSession(config, 'chat')).messages).toBe(first.messages)
+  expect(tag()).toBe('chat')
+  f.mockResolvedValueOnce(ok('desk'))
+  await getSession({ ...config }, 'desk')
+  expect(tag()).toBeUndefined()
+  f.mockResolvedValueOnce({ ok: false, status: 403, headers: { get: () => null }, json: async () => ({}) })
+  await expect(getSession(config, 'desk')).rejects.toMatchObject({ statusCode: 403 })
+  expect(tag()).toBe('desk')
+  f.mockResolvedValueOnce(ok('desk'))
+  await getSession(config, 'desk')
+  expect(tag()).toBeUndefined()
+})

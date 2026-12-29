@@ -262,41 +262,46 @@ export async function createSession(
 
 type SessionSvar = { session: ChatSession & { messages?: ChatMessage[] } }
 
-/** Seneste hentede session og dens ETag — kun ÉN, den der er åben.
- *
- *  Målt 19/9-2026: Bjørns session var 21,5 MB JSON (2.672 beskeder), og
- *  telefonen hentede den HELE ved hver poll-resync — 67 gange på 10 minutter.
- *  Desk slipper, fordi browseren selv revaliderer med ETag'en og får 304.
- *  React Native har ingen HTTP-cache, så det gør vi her: send ETag'en tilbage,
- *  og svarer serveren 304, genbruges det vi allerede har. */
-let sidsteSession: { account: ApiConfig; id: string; etag: string; svar: SessionSvar } | null = null
+// Keep up to two histories for the current authenticated config. Switching
+// still requires a server response (access and Desk sharing precede 304).
+type History = { etag: string; svar: SessionSvar }
+let histories = new WeakMap<ApiConfig, Map<string, History>>()
 
 export function _nulstilSessionCache(): void {
-  sidsteSession = null
+  histories = new WeakMap()
 }
 
 export async function getSession(
   config: ApiConfig,
   sessionId: string
 ): Promise<{ session: ChatSession; messages: ChatMessage[]; uaendret: boolean }> {
-  const kendt = sidsteSession?.id === sessionId && sidsteSession.account === config ? sidsteSession : null
+  const cache = histories.get(config) ?? new Map<string, History>()
+  histories.set(config, cache)
+  const kendt = cache.get(sessionId)
   let etag: string | null = null
   const raw = await apiFetch<SessionSvar | typeof IKKE_AENDRET>(
     config,
     `/chat/sessions/${encodeURIComponent(sessionId)}`,
     { ifNoneMatch: kendt?.etag, paaEtag: (e) => { etag = e } }
   ).catch((error) => {
-    if (kendt && sidsteSession === kendt && (error?.statusCode === 403 || error?.statusCode === 404)) {
-      sidsteSession = null
+    if ([401, 403, 404].includes(error?.statusCode)) {
+      cache.delete(sessionId)
     }
     throw error
   })
 
-  if (raw === IKKE_AENDRET && kendt) {
+  if (raw === IKKE_AENDRET && kendt && cache.get(sessionId) === kendt) {
+    cache.delete(sessionId)
+    cache.set(sessionId, kendt)
     return { session: kendt.svar.session, messages: kendt.svar.session.messages ?? [], uaendret: true }
   }
   const svar = raw as SessionSvar
-  sidsteSession = etag ? { account: config, id: sessionId, etag, svar } : null
+  if (raw === IKKE_AENDRET || svar.session?.id !== sessionId) throw new Error('Session selection superseded')
+  cache.delete(sessionId)
+  if (etag) {
+    cache.set(sessionId, { etag, svar })
+    if (cache.size > 2) cache.delete(cache.keys().next().value!)
+  }
 
   return {
     session: svar.session,

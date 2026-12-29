@@ -635,3 +635,37 @@ it('Desk 404 fjerner både transcript og binding. Netudfald bevarer dem.', async
   expect(result.current.sessionLoadError).toBeTruthy()
   await expect(result.current.select(config, 'desk', true)).rejects.toThrow('superseded')
 })
+
+it('et sent svar fra Code eller Desk-listen kan ikke overskrive det sidste tryk på Chat', async () => {
+  const { result } = await renderHook(useSessions, { wrapper: SessionProvider })
+  let finish!: (v: unknown) => void, finishList!: (v: unknown) => void
+  mockGetSession.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  mockListSessions.mockReturnValueOnce(new Promise(resolve => { finishList = resolve }))
+  const desk = { id: 'desk', kind: 'code' }
+  const chat = { id: 'chat', kind: 'chat' }
+  mockGetSession.mockResolvedValueOnce({ session: chat, messages: [{ id: 'latest' }] })
+  await act(async () => {
+    const slow = result.current.select(config, 'desk', false, 'code')
+    const list = result.current.refresh(config, 'code', true)
+    result.current.newChat(true)
+    await result.current.select(config, 'chat', false, 'chat')
+    finish({ session: desk, messages: [{ id: 'old' }] })
+    finishList([desk])
+    await expect(slow).rejects.toThrow('superseded')
+    await list
+  })
+  expect(result.current.sessions).toEqual([chat])
+  expect(result.current.activeId).toBe('chat')
+  expect(result.current.messages.map(row => row.id)).toEqual(['latest'])
+  expect(result.current.loading).toBe(false)
+})
+
+it.each([{ kind: 'chat' }, { kind: 'code', archived: true }])('afviser en gemt Code-genvej med forkert flade eller arkivstatus %j', async flags => {
+  const { result } = await renderHook(useSessions, { wrapper: SessionProvider })
+  mockGetSession.mockResolvedValueOnce({ session: { id: 'old', ...flags }, messages: [{ id: 'm' }] })
+  await act(async () => {
+    await expect(result.current.select(config, 'old', false, 'code')).rejects.toThrow()
+  })
+  expect(result.current.activeId).toBeNull()
+  expect(result.current.messages).toEqual([])
+})

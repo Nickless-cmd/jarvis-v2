@@ -185,20 +185,15 @@ it('fladeskiftet tager den rigtige samtale med — ikke den man kom fra', () => 
   const cs = chatMedLivscyklus()
   const start = cs.indexOf('const forrigeArt = useRef(art)')
   expect(start).toBeGreaterThan(-1)
-  const blok = cs.slice(start, start + 1200)
-
-  // 1) Den FLADEDE plads gemmes under den flade man forlader.
-  expect(blok).toMatch(/saveLastSession\(forladt, forrige === 'code'\)/)
-  // 2) Den NYE flades eget spor læses — ikke det fælles.
-  expect(blok).toMatch(/loadLastSession\(art === 'code'\)/)
-  // 3) Kun en samtale der findes i DENNE flades liste må åbnes. Uden det ville
-  //    et skift vise en code-samtale i chat-fladen, som er fejlen selv.
-  //    Listen SKAL komme fra refresh' returværdi: `sessions.sessions` er den
-  //    forrige flades liste, og så fandt opslaget aldrig noget.
-  expect(blok).toMatch(/const liste = await sessions\.refresh\(config, art\)/)
-  expect(blok).toMatch(/\(liste \?\? \[\]\)\.some\(\(s\) => s\.id === plads\.id\)/)
-  // 4) Uden en husket samtale: den tomme chat-skærm, ikke den man kom fra.
-  expect(blok).toMatch(/sessions\.newChat\(\)/)
+  const blok = cs.slice(start, cs.indexOf('}, [art, config])', start))
+  expect(blok).toContain("saveLastSession(forladt, forrige === 'code')")
+  expect(blok).toContain("loadLastSession(art === 'code')")
+  expect(blok).toContain('sessions.newChat(true)')
+  // The detail GET authorizes the target. An old untyped ID still needs list membership.
+  expect(blok).toContain('sessions.select(config, plads.id, false, art)')
+  expect(blok).toContain('liste.find(s => s.id === plads.id)')
+  expect(blok.indexOf('const opening =')).toBeLessThan(blok.indexOf('await sessions.refresh'))
+  expect(cs).not.toContain('if (!changing) onSkiftFlade?.(toCode)')
 })
 
 it('samtalens art spoerges KUN naar fladen er uvist', () => {
@@ -229,7 +224,7 @@ it('og henter ÉN gang til naar streamen slutter', () => {
   // Det sidste vaerktoejskald kan skrive efter det sidste tick. Hentningen
   // kommer af at `arbejder` staar i afhaengighederne.
   const cs = chatMedLivscyklus()
-  expect(cs).toMatch(/\}, \[config, kodeTilstand, arbejder, ws\.kind, ws\.root\]\)/)
+  expect(cs).toMatch(/\}, \[config, kodeTilstand, arbejder, ws\.kind, ws\.root, changing, !!companion\]\)/)
 })
 
 it('kontekst-ringen vises KUN i code-fladen', () => {
@@ -239,7 +234,7 @@ it('kontekst-ringen vises KUN i code-fladen', () => {
   expect(app).toMatch(/kontekst=\{mode === 'snak' && kodeTilstand \? kontekst : null\}/)
   // ... og saa skal den heller ikke HENTES i chat.
   const cs = chatMedLivscyklus()
-  expect(cs).toMatch(/if \(!config \|\| !sid \|\| !kodeTilstand\) \{ onKontekst\?\.\(null\); return \}/)
+  expect(cs).toMatch(/if \(!config \|\| !sid \|\| !kodeTilstand \|\| changing \|\| sessions\.activeSession\?\.kind === 'chat'\) \{ onKontekst\?\.\(null\); return \}/)
 })
 
 it('titlen i headeren AABNER workspace-vaelgeren', () => {
@@ -304,7 +299,7 @@ it('koerende vaerktoejer staar INLINE i traaden, ikke som et kort ved siden af',
   const cs = chatMedLivscyklus()
   expect(cs).not.toMatch(/LiveToolCard/)
   // ... og raekken bruger serverens EGEN etiket.
-  const ml = kilde('components/MessageList.tsx')
+  const ml = kilde('components/messageRows.ts')
   expect(ml).toMatch(/r\.etiket \|\| describeTool\(/)
 })
 
@@ -329,7 +324,7 @@ it('linjetallene kommer fra KALDET, ikke fra et faelles arbejdstrae', () => {
   // Den gamle badge maalte serverens repo, som er FAELLES - enhver bruger
   // kunne dermed se hvad ANDRE havde liggende uafsluttet. Tallene pr. kald
   // kan kun vise hvad DETTE kald gjorde, saa problemet kan ikke opstaa igen.
-  const ml = kilde('components/MessageList.tsx')
+  const ml = kilde('components/messageRows.ts')
   expect(ml).toMatch(/diff: diffFraResultat\(b\.result\) \?\? toolDiff\(b\.name, b\.partialJson \|\| b\.input\)/)
   const g = kilde('components/InlineToolGroup.tsx')
   expect(g).toMatch(/summerDiff\(items\)/)
@@ -338,7 +333,7 @@ it('linjetallene kommer fra KALDET, ikke fra et faelles arbejdstrae', () => {
 it('linjetallene pr. vaerktoejskald er MAALT, med argumenterne som faldback', () => {
   // 14/9: serveren maaler nu. Gaettet beholdes fordi et koerende kald ikke
   // HAR et resultat endnu — uden det ville linjen staa tom under arbejdet.
-  const ml = kilde('components/MessageList.tsx')
+  const ml = kilde('components/messageRows.ts')
   expect(ml).toMatch(/diffFraResultat\(b\.result\)/)
   // `partialJson` FOER `input`: under streaming ligger argumenterne i strengen,
   // og uden den raekkefoelge manglede «+12 −4» netop paa edit-runderne.
@@ -370,7 +365,7 @@ it('taenkningen og vaerktoejerne OVERLEVER at streamen slutter', () => {
 it('kun den SIDSTE tankeraekke er i gang', () => {
   // Alt foer den er overhalet af noget der kom bagefter; det er selve beviset
   // for at den er faerdig. Foer pulsede de alle resten af streamen.
-  const ml = kilde('components/MessageList.tsx')
+  const ml = kilde('components/messageRows.ts')
   expect(ml).toMatch(/if \(sidste\?\.kind === 'thinking'\) sidste\.live = true/)
 })
 

@@ -1,7 +1,7 @@
 """CDP-screencast af Jarvis' server-side browser — kilden til PWA'ens delte browser.
 
 Playwrights sync-API maa ikke kaldes fra asyncio-loopet; alt gaar gennem
-``run_in_playwright``. To fakta om sync-API'et former designet:
+``_panel_worker``. To fakta om sync-API'et former designet:
 
 * CDP-events (``Page.screencastFrame``) leveres KUN mens worker-traaden kalder
   ind i Playwright. Worker'en sidder ellers og blokerer paa sin kommandokoe.
@@ -19,7 +19,7 @@ import threading
 from typing import Any, Callable
 from urllib.parse import urlparse
 
-from core.browser.playwright_session import run_in_playwright
+from core.browser.playwright_session import _panel_worker
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +66,7 @@ class ScreencastSession:
         self._acks: list[int] = []
         self._lock = threading.Lock()
 
-    # ── kaldes KUN fra worker-traaden (inde i run_in_playwright) ──────────
+    # ── kaldes KUN fra worker-traaden (inde i _panel_worker) ──────────
     def _on_frame(self, params: dict) -> None:
         try:
             raw = base64.b64decode(params.get("data") or "")
@@ -135,14 +135,14 @@ class ScreencastSession:
 
     # ── kaldes fra enhver traad ────────────────────────────────────────────
     def start(self) -> None:
-        run_in_playwright(self._start_fn, timeout=30.0)
+        _panel_worker(self._start_fn, timeout=30.0)
 
     def pump(self) -> None:
-        run_in_playwright(self._pump_fn, timeout=10.0)
+        _panel_worker(self._pump_fn, timeout=10.0)
 
     def stop(self) -> None:
         try:
-            run_in_playwright(self._stop_fn, timeout=5.0)
+            _panel_worker(self._stop_fn, timeout=5.0)
         except Exception:  # worker kan vaere doed eller optaget; stop er best-effort
             pass
 

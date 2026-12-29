@@ -194,15 +194,15 @@ _Browser control tools for Jarvis — Playwright-backed._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_update_status` | `(status, *, url=…, title=…)` | — | [src](../../../core/tools/browser_tools.py#L33) |
-| function | `_exec_browser_navigate` | `(args)` | — | [src](../../../core/tools/browser_tools.py#L162) |
-| function | `_exec_browser_read` | `(args)` | — | [src](../../../core/tools/browser_tools.py#L183) |
-| function | `_exec_browser_click` | `(args)` | — | [src](../../../core/tools/browser_tools.py#L208) |
-| function | `_exec_browser_type` | `(args)` | — | [src](../../../core/tools/browser_tools.py#L226) |
-| function | `_exec_browser_submit` | `(args)` | — | [src](../../../core/tools/browser_tools.py#L244) |
-| function | `_exec_browser_screenshot` | `(args)` | — | [src](../../../core/tools/browser_tools.py#L263) |
-| function | `_exec_browser_find_tabs` | `(args)` | — | [src](../../../core/tools/browser_tools.py#L278) |
-| function | `_exec_browser_switch_tab` | `(args)` | — | [src](../../../core/tools/browser_tools.py#L296) |
+| function | `_update_status` | `(status, *, url=…, title=…)` | — | [src](../../../core/tools/browser_tools.py#L34) |
+| function | `_exec_browser_navigate` | `(args)` | — | [src](../../../core/tools/browser_tools.py#L163) |
+| function | `_exec_browser_read` | `(args)` | — | [src](../../../core/tools/browser_tools.py#L184) |
+| function | `_exec_browser_click` | `(args)` | — | [src](../../../core/tools/browser_tools.py#L209) |
+| function | `_exec_browser_type` | `(args)` | — | [src](../../../core/tools/browser_tools.py#L227) |
+| function | `_exec_browser_submit` | `(args)` | — | [src](../../../core/tools/browser_tools.py#L245) |
+| function | `_exec_browser_screenshot` | `(args)` | — | [src](../../../core/tools/browser_tools.py#L265) |
+| function | `_exec_browser_find_tabs` | `(args)` | — | [src](../../../core/tools/browser_tools.py#L280) |
+| function | `_exec_browser_switch_tab` | `(args)` | — | [src](../../../core/tools/browser_tools.py#L298) |
 
 ## `core/tools/calendar_tools.py`
 _Calendar tools — Google Calendar with .ics fallback._

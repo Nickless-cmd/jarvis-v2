@@ -249,7 +249,8 @@ _Billing / Stripe-integration (spec §21.6) — SKELET._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `browser_stream` | `(ws)` | Jarvis' browser som JPEG-frames (binære beskeder) + input tilbage. | [src](../../../apps/api/jarvis_api/routes/browser_stream.py#L16) |
+| function | `browser_stream` | `(ws)` | Jarvis' browser som JPEG-frames (binære beskeder) + input tilbage. | [src](../../../apps/api/jarvis_api/routes/browser_stream.py#L20) |
+| function | `_stream` | `(ws, view)` | Serve the single owner display, independently of automation access. | [src](../../../apps/api/jarvis_api/routes/browser_stream.py#L56) |
 
 ## `apps/api/jarvis_api/routes/central.py`
 _Real-time Central-vindue til owner (jarvis-desk code mode)._

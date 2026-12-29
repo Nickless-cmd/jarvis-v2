@@ -19,6 +19,7 @@ import base64
 import logging
 from typing import Any
 
+from core.browser.activity import target as action_target, track
 from core.browser.playwright_session import run_in_playwright
 
 logger = logging.getLogger(__name__)
@@ -172,7 +173,7 @@ def _exec_browser_navigate(args: dict[str, Any]) -> dict[str, Any]:
             ctx.page.goto(url, timeout=15000, wait_until="domcontentloaded")
             return {"title": ctx.page.title(), "url": ctx.page.url}
 
-        r = run_in_playwright(_do)
+        r = run_in_playwright(track("navigate", _do))
         _update_status("idle", url=r["url"], title=r["title"])
         return {"status": "ok", "url": r["url"], "title": r["title"]}
     except Exception as exc:
@@ -191,7 +192,7 @@ def _exec_browser_read(args: dict[str, Any]) -> dict[str, Any]:
                 text = text[:_MAX_READ_CHARS] + "…"
             return {"text": text, "url": ctx.page.url}
 
-        r = run_in_playwright(_do)
+        r = run_in_playwright(track("read", _do))
         _update_status("idle", url=r["url"])
         return {
             "status": "ok",
@@ -212,10 +213,10 @@ def _exec_browser_click(args: dict[str, Any]) -> dict[str, Any]:
     try:
         def _do(ctx):
             _update_status("acting", url=ctx.page.url)
-            ctx.page.locator(selector).click(timeout=10000)
+            action_target(ctx, ctx.page.locator(selector), "click", click=True).click(timeout=10000)
             return ctx.page.url
 
-        url = run_in_playwright(_do)
+        url = run_in_playwright(track("click", _do))
         _update_status("idle", url=url)
         return {"status": "ok", "url": url}
     except Exception as exc:
@@ -231,9 +232,9 @@ def _exec_browser_type(args: dict[str, Any]) -> dict[str, Any]:
     try:
         def _do(ctx):
             _update_status("acting", url=ctx.page.url)
-            ctx.page.locator(selector).fill(text, timeout=10000)
+            action_target(ctx, ctx.page.locator(selector), "type").fill(text, timeout=10000)
 
-        run_in_playwright(_do)
+        run_in_playwright(track("type", _do))
         _update_status("idle")
         return {"status": "ok", "selector": selector}
     except Exception as exc:
@@ -247,12 +248,13 @@ def _exec_browser_submit(args: dict[str, Any]) -> dict[str, Any]:
         def _do(ctx):
             _update_status("acting", url=ctx.page.url)
             if selector:
-                ctx.page.locator(selector).press("Enter", timeout=10000)
+                action_target(ctx, ctx.page.locator(selector), "submit").press("Enter", timeout=10000)
             else:
-                ctx.page.locator("button[type=submit], input[type=submit]").first.click(timeout=10000)
+                button = ctx.page.locator("button[type=submit], input[type=submit]").first
+                action_target(ctx, button, "submit", click=True).click(timeout=10000)
             return ctx.page.url
 
-        url = run_in_playwright(_do)
+        url = run_in_playwright(track("submit", _do))
         _update_status("idle", url=url)
         return {"status": "ok", "url": url}
     except Exception as exc:
@@ -267,7 +269,7 @@ def _exec_browser_screenshot(args: dict[str, Any]) -> dict[str, Any]:
             png_bytes = ctx.page.screenshot(type="png", timeout=15000)
             return {"image_b64": base64.b64encode(png_bytes).decode("ascii"), "url": ctx.page.url}
 
-        r = run_in_playwright(_do)
+        r = run_in_playwright(track("screenshot", _do))
         _update_status("idle", url=r["url"])
         return {"status": "ok", "image_b64": r["image_b64"], "url": r["url"], "format": "png"}
     except Exception as exc:
@@ -287,7 +289,7 @@ def _exec_browser_find_tabs(args: dict[str, Any]) -> dict[str, Any]:
                     tabs.append({"tab_index": i, "url": "", "title": ""})
             return tabs
 
-        tabs = run_in_playwright(_do)
+        tabs = run_in_playwright(track("tabs", _do))
         return {"status": "ok", "tabs": tabs, "count": len(tabs)}
     except Exception as exc:
         return {"status": "error", "error": str(exc)[:300]}
@@ -308,7 +310,7 @@ def _exec_browser_switch_tab(args: dict[str, Any]) -> dict[str, Any]:
             ctx.switch_page(page)
             return {"url": page.url, "title": page.title()}
 
-        r = run_in_playwright(_do)
+        r = run_in_playwright(track("switch", _do))
         _update_status("idle", url=r["url"], title=r["title"])
         return {"status": "ok", "url": r["url"], "title": r["title"], "tab_index": int(tab_index)}
     except IndexError as exc:

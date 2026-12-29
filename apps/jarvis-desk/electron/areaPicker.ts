@@ -30,7 +30,7 @@ export function pickArea(host: HTMLElement, signal?: AbortSignal): Promise<Area 
     layer.append(box, tip)
     host.append(layer)
     layer.focus({ preventScroll: true })
-    let start: { x: number; y: number; id: number } | null = null
+    let start: { x: number; y: number; id: number; bounds: DOMRect; stale: boolean } | null = null
     let selection: Area | null = null
     function cancel() { finish(null) }
     function paint(area: Area) {
@@ -38,6 +38,7 @@ export function pickArea(host: HTMLElement, signal?: AbortSignal): Promise<Area 
       Object.assign(box.style, { display: 'block', left: x+'px', top: y+'px', width: w+'px', height: h+'px' })
     }
     function finish(value: Area | null) {
+      start = null
       signal?.removeEventListener('abort', cancel)
       window.removeEventListener('keydown', key, true)
       window.removeEventListener('resize', cancel)
@@ -91,6 +92,16 @@ export function pickArea(host: HTMLElement, signal?: AbortSignal): Promise<Area 
     function draw(e: PointerEvent): Area | null {
       if (!start || e.pointerId !== start.id) return null
       const r = layer.getBoundingClientRect()
+      // The panel can move without a window resize. Keep the pointer captured
+      // until release, but never mix coordinates from two different layouts.
+      const b = start.bounds
+      if (start.stale || r.width !== b.width || r.height !== b.height || r.left !== b.left || r.top !== b.top) {
+        start.stale = true
+        box.style.display = 'none'
+        tip.textContent = 'Panelet flyttede sig. Slip og markér igen.'
+        layer.append(tip)
+        return null
+      }
       const width = Math.round(r.width), height = Math.round(r.height)
       if (!width || !height) return null
       const x = Math.max(0, Math.min(width, Math.round(e.clientX - r.left)))
@@ -108,17 +119,19 @@ export function pickArea(host: HTMLElement, signal?: AbortSignal): Promise<Area 
       if (!e.isPrimary || e.button !== 0 || start) return
       e.preventDefault()
       const r = layer.getBoundingClientRect()
-      start = { x: Math.round(e.clientX-r.left), y: Math.round(e.clientY-r.top), id: e.pointerId }
+      start = { x: Math.round(e.clientX-r.left), y: Math.round(e.clientY-r.top), id: e.pointerId, bounds: r, stale: false }
       selection = null
       tip.remove()
-      layer.setPointerCapture(e.pointerId)
+      try { layer.setPointerCapture(e.pointerId) } catch { cancel(); return }
       draw(e)
     }
     layer.onpointermove = draw
     layer.onpointerup = e => {
       if (start?.id === e.pointerId) { e.preventDefault(); finish(draw(e)) }
     }
-    layer.onpointercancel = cancel
+    layer.onlostpointercapture = layer.onpointercancel = e => {
+      if (start?.id === e.pointerId) cancel()
+    }
     layer.oncontextmenu = e => e.preventDefault()
     layer.onwheel = e => e.preventDefault()
     window.addEventListener('keydown', key, true)

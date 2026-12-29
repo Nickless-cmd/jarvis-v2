@@ -89,3 +89,36 @@ it('allows pointer selection after a keyboard nudge and ignores Enter during the
   send('pointerup', 120)
   expect(await result).toEqual({ x: 25, y: 22, w: 50, h: 1, width: 200, height: 100 })
 })
+
+it.each(['resize', 'move', 'return', 'capture', 'uncaptured'])('cancels a pointer drag on panel change or lost capture (%s)', async reason => {
+  const { host, layer, result } = begin()
+  layer.setPointerCapture = vi.fn()
+  if (reason === 'uncaptured') layer.setPointerCapture = () => { throw new DOMException('Pointer ended') }
+  const pointer = (kind: string, id = 1) => Object.assign(
+    new MouseEvent(kind, { button: 0, clientX: kind === 'pointerdown' ? 205 : 100, clientY: 72 }),
+    { pointerId: id, isPrimary: true },
+  ) as PointerEvent
+  layer.onpointerdown!(pointer('pointerdown'))
+  if (reason === 'uncaptured') {
+    expect(host.childElementCount).toBe(0)
+    expect(await result).toBeNull()
+    return
+  }
+  layer.onlostpointercapture?.(pointer('lostpointercapture', 2))
+  expect(host.childElementCount).toBe(1)
+  if (reason === 'capture') {
+    layer.onlostpointercapture?.(pointer('lostpointercapture'))
+  } else {
+    layer.getBoundingClientRect = () => reason === 'move'
+      ? new DOMRect(65, 50, 200, 100)
+      : new DOMRect(45, 50, 180, 100)
+    if (reason === 'return') {
+      layer.onpointermove!(pointer('pointermove'))
+      expect(layer.textContent).toContain('Slip og markér igen')
+      layer.getBoundingClientRect = () => new DOMRect(45, 50, 200, 100)
+    }
+    layer.onpointerup!(pointer('pointerup'))
+  }
+  expect(host.childElementCount).toBe(0)
+  expect(await result).toBeNull()
+})

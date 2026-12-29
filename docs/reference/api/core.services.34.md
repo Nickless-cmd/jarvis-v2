@@ -459,12 +459,13 @@ _Eventbus → visible-prompt wake-up digest._
 | function | `_load_delivered` | `(sid)` | — | [src](../../../core/services/session_wakeup.py#L226) |
 | function | `_save_delivered` | `(sid, ids)` | — | [src](../../../core/services/session_wakeup.py#L238) |
 | function | `_format_event` | `(ev)` | — | [src](../../../core/services/session_wakeup.py#L248) |
-| function | `_fetch_since` | `(last_id)` | — | [src](../../../core/services/session_wakeup.py#L264) |
-| function | `prepare_wakeup` | `(session_id)` | Byg digesten og dens manifest. Ingen sideeffekt på mærket. | [src](../../../core/services/session_wakeup.py#L275) |
-| function | `wakeup_digest` | `(session_id)` | Digest-teksten alene. Ren forberedelse — kvitterer aldrig. | [src](../../../core/services/session_wakeup.py#L352) |
-| function | `_record_delivery` | `(manifest, *, position, attempt_id, run_id, round_key)` | Afgrænset leveringslog (spec §4, «Delivery record»). Kun id'er og | [src](../../../core/services/session_wakeup.py#L358) |
-| function | `confirm_delivery` | `(manifest, *, attempt_id=…, run_id=…, round_key=…)` | Kvittér for netop dette manifest, når modelforsøget der bar det er | [src](../../../core/services/session_wakeup.py#L385) |
-| function | `_commit_locked` | `(manifest, *, attempt_id, run_id, round_key)` | Selve commit'en. Kaldes KUN under ``_COMMIT_LOCK``. | [src](../../../core/services/session_wakeup.py#L432) |
+| function | `_group_key` | `(ev)` | — | [src](../../../core/services/session_wakeup.py#L276) |
+| function | `_fetch_since` | `(last_id)` | — | [src](../../../core/services/session_wakeup.py#L288) |
+| function | `prepare_wakeup` | `(session_id)` | Byg digesten og dens manifest. Ingen sideeffekt på mærket. | [src](../../../core/services/session_wakeup.py#L299) |
+| function | `wakeup_digest` | `(session_id)` | Digest-teksten alene. Ren forberedelse — kvitterer aldrig. | [src](../../../core/services/session_wakeup.py#L377) |
+| function | `_record_delivery` | `(manifest, *, position, attempt_id, run_id, round_key)` | Afgrænset leveringslog (spec §4, «Delivery record»). Kun id'er og | [src](../../../core/services/session_wakeup.py#L383) |
+| function | `confirm_delivery` | `(manifest, *, attempt_id=…, run_id=…, round_key=…)` | Kvittér for netop dette manifest, når modelforsøget der bar det er | [src](../../../core/services/session_wakeup.py#L410) |
+| function | `_commit_locked` | `(manifest, *, attempt_id, run_id, round_key)` | Selve commit'en. Kaldes KUN under ``_COMMIT_LOCK``. | [src](../../../core/services/session_wakeup.py#L457) |
 
 ## `core/services/settlement_shadow.py`
 _Skygge-sammenligning: er den nye afregning enig med den kørende kode?_

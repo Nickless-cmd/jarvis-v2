@@ -384,13 +384,15 @@ def stream_visible_model(
 
 
 def _confirm_wakeup_for_attempt(attempt, done: VisibleModelStreamDone, session_id: str | None) -> None:
-    """Kvittér for det manifest forsøgets assembly bar. En svar der blev afkortet
-    (``length``) tæller ikke som gyldig afslutning: en gentaget digest koster
-    intet, en tabt hændelse koster det hele."""
+    """Kvittér for det manifest forsøgets assembly bar — men kun hvis adapteren SÅ
+    providerens egen terminale markør (``completion_confirmed``). En stream der
+    blot sluttede, en afkortet tekst, et lokalt reservesvar og en fortsættelse
+    der fejlede tæller ikke: en gentaget digest koster intet, en tabt hændelse
+    koster det hele. ``finish_reason`` er UI-udfaldet og bruges ikke her."""
     manifest = attempt.manifest
     if manifest is None:
         return
-    if str(getattr(done.result, "finish_reason", "") or "") == "length":
+    if not getattr(done.result, "completion_confirmed", False):
         return
     try:
         from core.services.inference_identity import current_identity
@@ -625,6 +627,8 @@ def _build_visible_input(
         })
 
     _insert_typed_system_tail_before_current_user(items, dynamic_tail)
+    from core.services import turn_spans
+    turn_spans.note_request(items)
 
     # Cache-sonde (slukket; touch /tmp/jarvis-msgdump). Sammenligner denne turs
     # beskeds-array med forrige turs og printer hvor langt det byte-identiske
@@ -744,6 +748,8 @@ def _build_visible_chat_messages_for_github(
         messages.append({"role": "user", "content": model_message})
 
     _insert_system_tail_before_current_user(messages, dynamic_tail)
+    from core.services import turn_spans
+    turn_spans.note_request(messages)
 
     # ── Hans egne øjne (6/9-2026) ────────────────────────────────────────
     # Billeder på DENNE tur lægges ind som rigtige indholdsblokke, når den

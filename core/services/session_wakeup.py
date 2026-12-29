@@ -247,6 +247,9 @@ def _save_delivered(sid: str, ids: set[int]) -> None:
 
 def _format_event(ev: dict[str, Any]) -> str:
     kind = str(ev.get("kind", "?"))
+    subject = _group_key(ev)[1]
+    if subject:
+        kind = f"{kind} ({subject})"  # to emner af samme type skal kunne skelnes i teksten
     payload = ev.get("payload") or {}
     # Pick the most informative single field: error > message > summary > focus.
     detail = ""
@@ -259,6 +262,27 @@ def _format_event(ev: dict[str, Any]) -> str:
     if detail:
         return f"- [{ts}] {kind}: {detail}"
     return f"- [{ts}] {kind}"
+
+
+# Payload-felter der kan bære hvad en hændelse handler OM, i prioriteret rækkefølge.
+# En producent uden nogen af dem grupperes efter type alene (som før). Listen er en
+# antagelse om producenternes feltnavne, ikke en kontrakt.
+_SUBJECT_KEYS = (
+    "subject", "incident_id", "approval_id", "component", "service",
+    "channel", "tool", "target", "name", "run_id",
+)
+
+
+def _group_key(ev: dict[str, Any]) -> tuple[str, str]:
+    payload = ev.get("payload")
+    subject = ""
+    if isinstance(payload, dict):
+        for key in _SUBJECT_KEYS:
+            val = payload.get(key)
+            if val:
+                subject = str(val)[:60]
+                break
+    return (str(ev.get("kind", "")), subject)
 
 
 def _fetch_since(last_id: int) -> list[dict[str, Any]]:
@@ -320,32 +344,33 @@ def prepare_wakeup(session_id: str | None) -> WakeupManifest | None:
     # Newest first. 2026-06-22 (Jarvis' review): collapse repeated identical
     # events into ONE line with a count — "cheap_lane_provider_failed ×5" —
     # instead of five near-identical bullets. It's telemetry, not five events.
+    #
+    # Continuity-v1 R1: grupperet pr. TYPE OG EMNE. To `incident.opened` for forskellige
+    # emner blev før til én linje («B ×2»); det skjuler at der er to hændelser.
     notable_sorted = sorted(notable, key=_event_id, reverse=True)
-    kind_counts = Counter(str(e.get("kind", "")) for e in notable_sorted)
-    shown_kinds: set[str] = set()
+    group_counts = Counter(_group_key(e) for e in notable_sorted)
+    shown_groups: set[tuple[str, str]] = set()
     bullets: list[str] = []
     for e in notable_sorted:
-        k = str(e.get("kind", ""))
-        if k in shown_kinds:
+        g = _group_key(e)
+        if g in shown_groups:
             continue
         if len(bullets) >= _MAX_DIGEST_EVENTS:
             break
-        shown_kinds.add(k)
+        shown_groups.add(g)
         line = _format_event(e)
-        if kind_counts[k] > 1:
-            line = f"{line} (×{kind_counts[k]})"
+        if group_counts[g] > 1:
+            line = f"{line} (×{group_counts[g]})"
         bullets.append(line)
 
-    covered = frozenset(
-        _event_id(e) for e in notable if str(e.get("kind", "")) in shown_kinds
-    )
-    omitted_kinds = len(kind_counts) - len(shown_kinds)
+    covered = frozenset(_event_id(e) for e in notable if _group_key(e) in shown_groups)
+    omitted_groups = len(group_counts) - len(shown_groups)
     header = (
         "Siden vi sidst snakkede er disse hændelser sket i baggrunden "
         "(nævn dem kun hvis relevant for nu):"
     )
-    if omitted_kinds > 0:
-        bullets.append(f"- (+{omitted_kinds} flere hændelsesarter afventer til næste tur)")
+    if omitted_groups > 0:
+        bullets.append(f"- (+{omitted_groups} flere hændelsesgrupper afventer til næste tur)")
     return WakeupManifest(text=header + "\n" + "\n".join(bullets), covered=covered, **base)
 
 

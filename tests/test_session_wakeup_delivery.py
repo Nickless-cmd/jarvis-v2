@@ -57,9 +57,13 @@ def _ev(i, kind="runtime.error", **payload):
             "payload": payload or {"error": f"fejl {i}"}}
 
 
-def _done(finish_reason=""):
+def _done(confirmed=True, finish_reason="stop", provider_finish_reason="stop"):
+    """Et afsluttet forsøg. ``finish_reason`` er UI-udfaldet; kun adapterens
+    ``completion_confirmed`` (providerens egen markør) kan kvittere en leverance."""
     return VisibleModelStreamDone(result=VisibleModelResult(
-        text="ok", input_tokens=1, output_tokens=1, cost_usd=0.0, finish_reason=finish_reason,
+        text="ok", input_tokens=1, output_tokens=1, cost_usd=0.0,
+        finish_reason=finish_reason, provider_finish_reason=provider_finish_reason,
+        completion_confirmed=confirmed,
     ))
 
 
@@ -99,7 +103,7 @@ def test_fem_linjers_graensen_taber_ikke_den_sjette_art(store, monkeypatch):
     m = sw.prepare_wakeup("s1")
     shown = [k for k in kinds if k in m.text]
     assert len(shown) == 5
-    assert "+1 flere hændelsesarter" in m.text
+    assert "+1 flere hændelsesgrupper" in m.text
     sw.confirm_delivery(m)
     left = sw.wakeup_digest("s1")
     hidden = [k for k in kinds if k not in shown]
@@ -214,12 +218,30 @@ def test_annulleret_stream_kvitterer_ikke(store, monkeypatch):
     assert sw.last_seen_event_id("s1") == 0
 
 
-def test_afkortet_svar_er_ikke_gyldig_afslutning(store, monkeypatch):
+def test_afkortet_svar_med_ui_udfald_stop_er_ikke_gyldig_afslutning(store, monkeypatch):
+    """Adapteren omskriver finish_reason til «stop» efter en mislykket fortsættelse. Det er
+    UI-udfaldet og må ikke kunne kvittere; kun providerens egen markør tæller."""
     _install_bus(monkeypatch, [_ev(1)])
     m = sw.prepare_wakeup("s1")
-    vm = _stream_with(monkeypatch, [_done(finish_reason="length")], manifest=m)
+    vm = _stream_with(
+        monkeypatch,
+        [_done(confirmed=False, finish_reason="stop", provider_finish_reason="length")],
+        manifest=m,
+    )
     _run(vm)
     assert sw.last_seen_event_id("s1") == 0
+
+
+def test_stream_der_blot_sluttede_er_ikke_gyldig_afslutning(store, monkeypatch):
+    _install_bus(monkeypatch, [_ev(1)])
+    m = sw.prepare_wakeup("s1")
+    vm = _stream_with(
+        monkeypatch, [_done(confirmed=False, finish_reason="", provider_finish_reason="")],
+        manifest=m,
+    )
+    _run(vm)
+    assert sw.last_seen_event_id("s1") == 0
+    assert sw.wakeup_digest("s1") is not None
 
 
 def test_forsoeg_uden_manifest_roerer_intet(store, monkeypatch):
@@ -256,6 +278,67 @@ def test_soemmen_melder_forsoeget_til_centralen_ogsaa_naar_det_fejler(store, mon
     assert event["cluster"] == "stream" and event["nerve"] == "turn_spans"
     assert event["outcome"] == "error" and event["session_id"] == "s1"
     assert event["total_ms"] >= 0 and "dispatch_split" in event["missing"]
+
+
+# ── R1: emner og paginering ─────────────────────────────────────────────────
+
+def test_to_emner_af_samme_type_forbliver_to_linjer(store, monkeypatch):
+    """Før blev to `incident.opened` for emnerne A og B til én linje med «B ×2»."""
+    _install_bus(monkeypatch, [
+        _ev(1, kind="incident.opened", subject="A"),
+        _ev(2, kind="incident.opened", subject="B"),
+    ])
+    text = sw.prepare_wakeup("s1").text
+    assert "incident.opened (A)" in text and "incident.opened (B)" in text
+    assert "×2" not in text
+
+
+def test_gentagelser_af_samme_emne_slaas_stadig_sammen(store, monkeypatch):
+    _install_bus(monkeypatch, [_ev(i, kind="incident.opened", subject="A") for i in (1, 2, 3)])
+    text = sw.prepare_wakeup("s1").text
+    assert text.count("incident.opened (A)") == 1 and "(×3)" in text
+
+
+def test_over_200_haendelser_og_otte_grupper_taber_intet(store, monkeypatch):
+    """Alle ID'er skal kunne regnes for: pagination gennem flere digests, intet tabt."""
+    kinds = [f"runtime.k{i}_failed" for i in range(8)]
+    events = [_ev(i, kind=kinds[i % 8]) for i in range(2, 452)]  # 450 hændelser, 8 grupper
+    _install_bus(monkeypatch, events)
+    store["session_wakeup_marks"] = {"s1": 1}  # ikke første tur: sporet bruger 200-vinduet
+    seen: set[int] = set()
+    for _ in range(80):
+        m = sw.prepare_wakeup("s1")
+        if m is None:
+            break
+        seen |= set(m.covered)
+        sw.confirm_delivery(m)
+    else:
+        raise AssertionError("pagineringen terminerede ikke")
+    assert seen == {e["id"] for e in events}
+    assert sw.last_seen_event_id("s1") == 451
+
+
+# ── R2/R3: to forsøg på samme session ───────────────────────────────────────
+
+def test_forsoeg_a_e1_og_b_e1_e2_kun_a_lykkes_e2_bliver_staaende(store, monkeypatch):
+    bus = _install_bus(monkeypatch, [_ev(1)])
+    a = sw.prepare_wakeup("s1")                        # A ser e1
+    bus.events.append(_ev(2, kind="runtime.k2_failed"))
+    b = sw.prepare_wakeup("s1")                        # B ser e1 og e2 (afbrydes senere)
+    assert a.covered == {1} and b.covered == {1, 2}
+    assert sw.confirm_delivery(a) == 1                 # kun A afsluttes gyldigt
+    assert sw.last_seen_event_id("s1") == 1
+    assert "runtime.k2_failed" in sw.wakeup_digest("s1")  # e2 skal stadig kunne hentes
+
+
+def test_forsoeg_b_lykkes_foerst_og_det_gamle_forsoeg_a_ruller_intet_tilbage(store, monkeypatch):
+    bus = _install_bus(monkeypatch, [_ev(1)])
+    a = sw.prepare_wakeup("s1")
+    bus.events.append(_ev(2, kind="runtime.k2_failed"))
+    b = sw.prepare_wakeup("s1")
+    assert sw.confirm_delivery(b) == 2
+    assert sw.confirm_delivery(a) == 2                 # sent svar fra det gamle forsøg: ingen regression
+    assert sw.last_seen_event_id("s1") == 2 and sw.wakeup_digest("s1") is None
 
 
 # ── ende-til-ende gennem den rigtige assembly ───────────────────────────────

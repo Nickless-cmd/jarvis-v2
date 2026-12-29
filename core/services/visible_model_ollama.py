@@ -367,6 +367,8 @@ def _stream_ollama_model(
     _apply_visible_ollama_options(payload)
     if tools:
         payload["tools"] = tools
+    from core.services import turn_spans as _turn_spans
+    _turn_spans.note_request(messages)  # den endelige request, efter profil-tilpasning og vindues-trim
 
     prompt_estimate = sum(len(str(m.get("content", ""))) for m in messages) // 4
 
@@ -486,6 +488,7 @@ def _stream_ollama_model(
         # terminalt event; saw_malformed = vi sprang ≥1 dårlig chunk over. Hvis
         # streamen slutter uden done EFTER et skip → typed retryable malformed.
         saw_done = False
+        done_reason = ""  # providerens eget udfald fra done-eventet ("stop", "length", ...)
         saw_malformed = False
         with response_cm as response:
             watchdog_response["resp"] = response
@@ -545,6 +548,7 @@ def _stream_ollama_model(
 
                 if event.get("done"):
                     saw_done = True
+                    done_reason = str(event.get("done_reason") or "").strip()
                     if not parts and delta:
                         terminal_response = delta
                     prompt_eval_count = int(
@@ -634,6 +638,10 @@ def _stream_ollama_model(
             reasoning_content=reasoning_text,
             cache_hit_tokens=cache_hit,
             cache_miss_tokens=cache_miss,
+            provider_finish_reason=done_reason,
+            # En stream der blot SLUTTEDE (droppet forbindelse, ren EOF) har ikke set
+            # providerens done, og en afkortet (``length``) er ikke en afslutning.
+            completion_confirmed=saw_done and done_reason != "length",
         )
     )
 

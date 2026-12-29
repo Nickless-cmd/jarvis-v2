@@ -56,9 +56,11 @@ _Ydre timing-spans for ét modelforsøg (Continuity-v1 §9.2) og forsøgets bær
 | function | `current` | `()` | — | [src](../../../core/services/turn_spans.py#L67) |
 | function | `build_span` | `()` | Mål én assembly-build på det aktuelle forsøg. No-op uden forsøg. | [src](../../../core/services/turn_spans.py#L72) |
 | function | `note_event` | `(attempt, *, has_text)` | — | [src](../../../core/services/turn_spans.py#L90) |
-| function | `_ms` | `(seconds)` | — | [src](../../../core/services/turn_spans.py#L98) |
-| function | `spans_ms` | `(attempt)` | Spans, total, residual og navnene på det der ikke kunne måles. | [src](../../../core/services/turn_spans.py#L102) |
-| function | `finish` | `(attempt, *, outcome, session_id)` | Luk forsøget og meld det til Centralen. Kaster aldrig. | [src](../../../core/services/turn_spans.py#L134) |
+| function | `_flatten_text` | `(obj)` | Al tekst i en request-struktur (beskeder, indholdsblokke), nøgler udeladt. | [src](../../../core/services/turn_spans.py#L98) |
+| function | `note_request` | `(request)` | Mål om forsøgets wake-up-tekst FAKTISK står i den færdige request. | [src](../../../core/services/turn_spans.py#L109) |
+| function | `_ms` | `(seconds)` | — | [src](../../../core/services/turn_spans.py#L126) |
+| function | `spans_ms` | `(attempt)` | Spans, total, residual og navnene på det der ikke kunne måles. | [src](../../../core/services/turn_spans.py#L130) |
+| function | `finish` | `(attempt, *, outcome, session_id)` | Luk forsøget og meld det til Centralen. Kaster aldrig. | [src](../../../core/services/turn_spans.py#L162) |
 
 ## `core/services/turn_tail_timing.py`
 _Hvor bliver sekunderne af EFTER svaret er skrevet færdigt?_

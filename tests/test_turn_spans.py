@@ -87,6 +87,47 @@ def test_build_span_uden_forsoeg_er_en_no_op():
     assert turn_spans.current() is None
 
 
+def _manifest(text="Siden vi sidst snakkede:\n- [09:00:00] runtime.error: fejl"):
+    from core.services.session_wakeup import WakeupManifest
+
+    return WakeupManifest(
+        manifest_id="m1", session_id="s1", binding=("", "", "", ""), text=text,
+        last_id=0, scanned_to=1, covered=frozenset({1}),
+    )
+
+
+def test_note_request_beholder_inklusionen_naar_teksten_staar_i_requesten():
+    attempt, token = turn_spans.begin()
+    attempt.manifest = _manifest()
+    request = [{"role": "system", "content": [{"type": "input_text", "text": "x\n" + attempt.manifest.text}]}]
+    turn_spans.note_request(request)
+    turn_spans.release(token)
+    assert attempt.manifest.included is True and attempt.manifest.covered == frozenset({1})
+
+
+def test_note_request_nedgraderer_naar_halen_blev_fjernet():
+    attempt, token = turn_spans.begin()
+    attempt.manifest = _manifest()
+    turn_spans.note_request([{"role": "user", "content": "hej"}])
+    turn_spans.release(token)
+    assert attempt.manifest.included is False and attempt.manifest.covered == frozenset()
+
+
+def test_note_request_opgraderer_aldrig_og_roerer_ikke_et_manifest_uden_tekst():
+    attempt, token = turn_spans.begin()
+    attempt.manifest = _manifest().with_inclusion(False)
+    turn_spans.note_request([{"role": "system", "content": attempt.manifest.text}])
+    assert attempt.manifest.included is False  # en gang udeladt, forbliver udeladt
+    attempt.manifest = _manifest(text=None)
+    turn_spans.note_request([])
+    turn_spans.release(token)
+    assert attempt.manifest.included is True
+
+
+def test_note_request_uden_forsoeg_er_en_no_op():
+    turn_spans.note_request([{"role": "user", "content": "hej"}])
+
+
 def test_release_gendanner_konteksten():
     attempt, token = turn_spans.begin()
     assert turn_spans.current() is attempt

@@ -95,6 +95,34 @@ def note_event(attempt: TurnAttempt, *, has_text: bool) -> None:
         attempt.first_text = now
 
 
+def _flatten_text(obj: Any) -> str:
+    """Al tekst i en request-struktur (beskeder, indholdsblokke), nøgler udeladt."""
+    if isinstance(obj, str):
+        return obj
+    if isinstance(obj, dict):
+        return "\n".join(_flatten_text(v) for v in obj.values())
+    if isinstance(obj, (list, tuple)):
+        return "\n".join(_flatten_text(v) for v in obj)
+    return ""
+
+
+def note_request(request: Any) -> None:
+    """Mål om forsøgets wake-up-tekst FAKTISK står i den færdige request.
+
+    Kaldes dér hvor beskedlisten er endelig (efter tail-indsættelse, vindues-trim og
+    profil-tilpasning), ikke på assemblyens tekst: build_chat_mode_dynamic_tail,
+    trim og serialisering kan fjerne eller omskrive halen. Kan kun NEDGRADERE
+    inklusionen — en tekst der er udeladt én gang bliver ikke «med» igen, og
+    ``covered`` er allerede tømt. No-op uden forsøg, manifest eller tekst."""
+    attempt = _CURRENT.get()
+    manifest = getattr(attempt, "manifest", None)
+    text = getattr(manifest, "text", None)
+    if attempt is None or not text or not manifest.included:
+        return
+    if text not in _flatten_text(request):
+        attempt.manifest = manifest.with_inclusion(False)
+
+
 def _ms(seconds: float) -> int:
     return int(round(seconds * 1000))
 

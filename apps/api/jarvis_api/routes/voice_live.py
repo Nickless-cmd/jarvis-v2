@@ -30,11 +30,13 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
+from .jarvis_live import router as jarvis_live_router
 from .speech_engine import router as speech_engine_router
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["voice"])
 router.include_router(speech_engine_router)
+router.include_router(jarvis_live_router)
 
 #: Agent-navnet voice-agent registrerer sig under (eksplicit dispatch).
 AGENT_NAVN = "jarvis-stemme"

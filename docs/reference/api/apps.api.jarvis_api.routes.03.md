@@ -2,6 +2,18 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `apps/api/jarvis_api/routes/jarvis_live.py`
+_Owner-only SDP exchange. The phone delegates through its authenticated chat._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `_PrivateCallRoute` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvis_live.py#L53) |
+| class | `Offer` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvis_live.py#L63) |
+| function | `build_session` | `(voice_id, mode=…, probe=…)` | Return only the Live session configuration. WebRTC negotiates its own format. | [src](../../../apps/api/jarvis_api/routes/jarvis_live.py#L70) |
+| function | `_settings` | `(mode, probe)` | — | [src](../../../apps/api/jarvis_api/routes/jarvis_live.py#L90) |
+| function | `_valid_sdp` | `(sdp)` | — | [src](../../../apps/api/jarvis_api/routes/jarvis_live.py#L101) |
+| function | `call` | `(offer)` | — | [src](../../../apps/api/jarvis_api/routes/jarvis_live.py#L112) |
+
 ## `apps/api/jarvis_api/routes/jarvisx.py`
 _JarvisX-specific routes — small endpoints used by the desktop app._
 
@@ -720,19 +732,4 @@ _Registret over udbydere og modeller — laesning OG skrivning. Owner-only._
 | function | `gendan` | `(body)` | Rul registret tilbage. Tom sti = nyeste backup. | [src](../../../apps/api/jarvis_api/routes/provider_registry.py#L113) |
 | function | `tilfoej_route` | `(body)` | Tilfoej en udbyder + model. `api_key` er valgfri og returneres aldrig. | [src](../../../apps/api/jarvis_api/routes/provider_registry.py#L121) |
 | function | `lane_route` | `(body)` | Flyt en model til en anden lane. Flytning er ikke en slukning. | [src](../../../apps/api/jarvis_api/routes/provider_registry.py#L132) |
-
-## `apps/api/jarvis_api/routes/push.py`
-_Push token-registrering. Scoper til den auth'ede bruger._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `RegisterBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/push.py#L12) |
-| class | `UnregisterBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/push.py#L17) |
-| function | `_current_user` | `()` | — | [src](../../../apps/api/jarvis_api/routes/push.py#L21) |
-| function | `register` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/push.py#L27) |
-| function | `unregister` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/push.py#L36) |
-| class | `WebSubscribeBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/push.py#L41) |
-| function | `web_vapid` | `()` | Den offentlige VAPID-nøgle — klienten skal bruge den til at abonnere. | [src](../../../apps/api/jarvis_api/routes/push.py#L48) |
-| function | `web_subscribe` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/push.py#L59) |
-| function | `web_unsubscribe` | `(body)` | Afmeld et web-abonnement. ``token`` bærer her abonnementets endpoint — | [src](../../../apps/api/jarvis_api/routes/push.py#L69) |
 

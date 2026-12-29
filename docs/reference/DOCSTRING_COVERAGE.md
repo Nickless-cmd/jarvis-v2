@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13313/24069 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13314/24073 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 13313/24069 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 70 | 88 | 79% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 846 | 1248 | 67% |
+| `apps.api.jarvis_api.routes` | 847 | 1252 | 67% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -47,7 +47,7 @@ Generated from source. 13313/24069 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3313)
+## Undocumented public functions (3314)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L242)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -146,6 +146,7 @@ Generated from source. 13313/24069 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/interlanguage_blind.py` :: `serve_ui` (L269)
 - `apps/api/jarvis_api/routes/internal_discord.py` :: `dispatch` (L36)
 - `apps/api/jarvis_api/routes/internal_run_stream.py` :: `internal_run_stream` (L99)
+- `apps/api/jarvis_api/routes/jarvis_live.py` :: `call` (L112)
 - `apps/api/jarvis_api/routes/jarvisx_sessions.py` :: `preferences_set` (L57)
 - `apps/api/jarvis_api/routes/jarvisx_sessions.py` :: `todos_status` (L141)
 - `apps/api/jarvis_api/routes/live.py` :: `websocket_stream` (L21)
@@ -228,7 +229,7 @@ Generated from source. 13313/24069 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/users.py` :: `list_all` (L35)
 - `apps/api/jarvis_api/routes/users.py` :: `patch_one` (L48)
 - `apps/api/jarvis_api/routes/visning.py` :: `vis_billede` (L104)
-- `apps/api/jarvis_api/routes/voice_live.py` :: `aabn_samtale` (L89)
+- `apps/api/jarvis_api/routes/voice_live.py` :: `aabn_samtale` (L91)
 - `apps/api/jarvis_api/routes/workbench.py` :: `operator_channel_close` (L69)
 - `apps/api/jarvis_api/ui_static.py` :: `DeskUiFiles.get_response` (L46)
 - `apps/api/jarvis_api/ui_static.py` :: `ui_build_dir` (L11)

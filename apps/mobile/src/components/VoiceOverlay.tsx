@@ -1,5 +1,6 @@
 import { Animated, Modal, Pressable, StyleSheet, Text, View } from 'react-native'
-import { Camera, X } from 'lucide-react-native'
+import type { useCompanionVoice } from '../screens/useCompanionVoice'
+import { Camera, Mic, MicOff, X } from 'lucide-react-native'
 import type { VoiceState } from '../lib/useVoiceConversation'
 import { ApprovalCard, type ApprovalViewModel } from './ApprovalCard'
 import { VoiceOrb } from './VoiceOrb'
@@ -11,6 +12,7 @@ import { useI18n } from '../i18n/I18nContext'
 /** Samtale-mode. Push-to-talk: hold kuglen. Hænderfri: den lytter selv videre. */
 
 export interface VoiceOverlayProps {
+  live?: ReturnType<typeof useCompanionVoice>['live']
   active: boolean
   state: VoiceState
   /** 0..1 — hvor kraftigt der tales lige nu. En Animated.Value og ikke et tal:
@@ -44,9 +46,14 @@ export function VoiceOverlay(p: VoiceOverlayProps) {
   const tokens = useTheme()
   const s = useStyles(makes)
   const { t } = useI18n()
-  const busy = p.state === 'transcribing' || p.state === 'thinking'
+  const live = p.live
+  const opening = live?.phase === 'connecting'
+  const failed = live?.phase === 'failed'
+  const busy = opening || p.state === 'transcribing' || p.state === 'thinking'
 
   const tap = () => {
+    if (live && failed) { void live.retry(); return }
+    if (live && p.state !== 'speaking') { void live.toggle(); return }
     if (p.state === 'speaking') { p.interrupt(); return }
     if (p.state === 'listening') p.stopListening()
     else if (!busy) p.startListening()
@@ -70,7 +77,7 @@ export function VoiceOverlay(p: VoiceOverlayProps) {
     <Modal visible={p.active} transparent={false} animationType="fade" onRequestClose={p.exit}>
       <View style={s.screen}>
         <View style={s.top}>
-          <Text style={s.context}>{p.code ? 'Jarvis · Code' : 'Jarvis · Chat'}</Text>
+          <Text style={s.context}>{p.code ? 'Jarvis · Code' : 'Jarvis · Chat'}{live ? '  ·  Live' : ''}</Text>
           <Pressable onPress={p.exit} hitSlop={16} accessibilityRole="button" accessibilityLabel={t('voice.close')}>
             <X size={24} color={tokens.color.fg2} strokeWidth={2} />
           </Pressable>
@@ -86,7 +93,9 @@ export function VoiceOverlay(p: VoiceOverlayProps) {
           >
             <VoiceOrb state={p.state} level={p.level} size={asking ? 128 : 232} />
           </Pressable>
-          <Text style={s.state}>{asking ? t('voice.waitingApproval') : copy.primary || copy.action}</Text>
+          <Text style={s.state}>{asking ? t('voice.waitingApproval') : opening ? 'Forbinder til Jesper…' :
+            failed ? 'Opkaldet er lukket' : live?.muted && p.state === 'listening' ? 'Mikrofon slået fra' :
+            copy.primary || copy.action}</Text>
           {!asking && p.workingStep && (p.state === 'thinking' || p.state === 'speaking') ? (
             <Text style={s.step} numberOfLines={2}>{p.workingStep}</Text>
           ) : null}
@@ -103,7 +112,21 @@ export function VoiceOverlay(p: VoiceOverlayProps) {
         </View>
 
         <View style={s.bottom}>
-          {p.onCameraContext ? (
+          {live && !failed && !opening && (
+            <Pressable onPress={live.toggle} accessibilityRole="button" style={s.cameraBtn}>
+              {live.muted ? <MicOff size={17} color={tokens.color.fg1} /> : <Mic size={17} color={tokens.color.fg1} />}
+              <Text style={s.cameraText}>{live.muted ? 'Slå mikrofon til' : 'Slå mikrofon fra'}</Text>
+            </Pressable>
+          )}
+          {live && failed && <>
+            <Pressable onPress={live.retry} accessibilityRole="button" style={s.cameraBtn}>
+              <Text style={s.cameraText}>Ring op igen</Text>
+            </Pressable>
+            <Pressable onPress={live.classic} accessibilityRole="button" style={s.cameraBtn}>
+              <Text style={s.cameraText}>Brug klassisk samtale</Text>
+            </Pressable>
+          </>}
+          {p.onCameraContext && !failed && !opening ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('voice.cameraContext')}
@@ -115,7 +138,12 @@ export function VoiceOverlay(p: VoiceOverlayProps) {
             </Pressable>
           ) : null}
           {p.lastTranscriber ? <Text style={s.hint}>Talegenkendelse · {providerTitle(p.lastTranscriber)}</Text> : null}
-          <Text style={s.hint}>{hint}{providerLabel ? `  ·  ${providerLabel}` : ''}</Text>
+          {live ? <>
+            <Text style={s.hint}>Jesper · ElevenLabs Speech Engine</Text>
+            {live.restricted && <Text style={s.hint}>Chatværktøjer · kontrollér adgangen i Desk</Text>}
+            {live.full && <Text style={s.hint}>Alle tilladte værktøjer</Text>}
+            {!opening && !failed && <Text style={s.hint}>{live.muted ? 'Du er på lydløs' : 'Tal ind over mig for at afbryde'}</Text>}
+          </> : <Text style={s.hint}>{hint}{providerLabel ? `  ·  ${providerLabel}` : ''}</Text>}
         </View>
       </View>
     </Modal>

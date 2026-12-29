@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { AppState, Pressable, Text, View } from 'react-native'
+import { AppState, Pressable, Switch, Text, View } from 'react-native'
 import { RecordingPresets, useAudioRecorder } from 'expo-audio'
 import { useTheme } from '../theme/ThemeContext'
 import { type ApiConfig } from '../lib/types'
 import { type AudioChoices, audioChoices, saveAudioChoices, providerTitle } from '../lib/voicePreferences'
 import { stopReading } from '../lib/readAloud'
 import { checkInterruption } from '../lib/interruptionCheck'
+import { liveCheck } from '../lib/liveCheck'
 import { checkAudio } from '../lib/audioCheck'
 import { Choice, Sheet } from './Sheet'
 
@@ -52,7 +53,7 @@ export function AudioSettings({ config, code, close, back, busy }: {
     catch { status('Kunne ikke gemme valget på telefonen. Prøv igen.') }
     finally { save(false) }
   }
-  const run = async (mic: boolean | 'interrupt') => {
+  const run = async (mic: boolean | 'interrupt' | 'live') => {
     if (!values || busy || saving || pending.current) return
     stopReading()
     const c = new AbortController()
@@ -61,7 +62,7 @@ export function AudioSettings({ config, code, close, back, busy }: {
     const report = (text: string) => {
       if (pending.current === c) status(text)
     }
-    const result = mic === 'interrupt'
+    const result = mic === 'live' ? await liveCheck(config, code, c, report) : mic === 'interrupt'
       ? await checkInterruption(config, values.voice, monitor, c, report)
       : await checkAudio(config, values, code, mic ? recorder : null, c, report)
     if (pending.current === c) { pending.current = null; status(result); test(false) }
@@ -69,7 +70,7 @@ export function AudioSettings({ config, code, close, back, busy }: {
 
   const title = { fontSize: 16, fontWeight: '600' as const, color: color.fg1, marginTop: 16, marginBottom: 8 }
   const body = { fontSize: 14, lineHeight: 20, color: color.fg2, marginTop: 8 }
-  const options = (field: keyof AudioChoices, label: string) => (
+  const options = (field: 'voice' | 'input', label: string) => (
     <View>
       <Text style={title}>{label}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
@@ -89,9 +90,31 @@ export function AudioSettings({ config, code, close, back, busy }: {
     </View>
   )
   return <Sheet title="Tale og lyd" eyebrow={code ? 'Jarvis · Code' : 'Jarvis · Chat'} close={close} back={back}>
+    <View style={{ flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginTop:10 }}>
+      <Text style={{...title,marginTop:8,flex:1}}>Jesper · Live</Text>
+      <Switch accessibilityLabel="Jesper Live" value={!!values?.live} disabled={!values || testing || saving}
+        trackColor={{true:color.accent}} onValueChange={live => values && void choose({...values,live})} />
+    </View>
+    <Text style={body}>Under et liveopkald modtager ElevenLabs løbende lyd og svartekst. Tal ind over Jesper for at afbryde. Jarvis beholder samtalen og styrer værktøjerne.</Text>
+    {values?.live && !code && <>
+      <View style={{ flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginTop:6 }}>
+        <Text style={{ ...title,marginTop:8,flex:1 }}>Alle tilladte værktøjer i Chat</Text>
+        <Switch accessibilityLabel="Alle tilladte værktøjer i Chat" value={!!values.fullTools}
+          disabled={testing || saving} trackColor={{true:color.accent}}
+          onValueChange={fullTools => void choose({...values,fullTools})} />
+      </View>
+      <Text style={body}>Gælder kun liveopkald. Adgang i Desk og krav om godkendelse gælder stadig.</Text>
+    </>}
+    {values?.live && code && <Text style={body}>Code følger den aktive delte samtale i Desk.</Text>}
+    {testing ? <Choice title="Stop lydprøve" action={cancel} /> :
+      <Choice title="Prøv live med Jesper" disabled={saving || !values || busy} action={() => void run('live')} />}
+    {busy || note ? <Text accessibilityLiveRegion="polite" style={{ ...body,color:color.fg1 }}>
+      {busy ? 'Vent til samtalen er ledig.' : note}</Text> : null}
+    <Text style={body}>Sig »hej Jarvis« efter forbindelsen er åbnet. Under prøven får ElevenLabs lyd i op til 26 sekunder. Ingen beskeder sendes til Chat eller Code.</Text>
     {options('voice', 'Stemme')}
     <Text style={body}>{values?.voice === 'auto' ? 'ElevenLabs med OpenAI som reserve.' :
       'Jarvis sender teksten til ' + providerTitle(values?.voice ?? 'auto') + '.'} Telefonens stemme kan tage over ved fejl.</Text>
+    {values?.live && <Text style={body}>Valgene her gælder oplæsning, diktering og klassisk samtale. Live bruger altid Jesper og ElevenLabs.</Text>}
     {options('input', 'Talegenkendelse')}
     <Text style={body}>{values?.input === 'local' ? 'Lyden behandles kun på din Jarvis-server.' :
       values?.input === 'auto' ? 'Jarvis sender lyd til OpenAI. Ved fejl prøver den ElevenLabs og derefter lokal genkendelse.' :

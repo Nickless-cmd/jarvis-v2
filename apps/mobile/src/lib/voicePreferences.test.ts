@@ -10,7 +10,7 @@ jest.mock('expo-secure-store', () => {
 
 it('gemmer tilvalget for samme konto og server, aldrig på tværs af dem', async () => {
   const account = { apiBaseUrl: 'https://jarvis.test/', authToken: 'tok', localUserId: 'first' }
-  const enabled = { voice:'elevenlabs', input:'auto' } as const
+  const enabled = { voice:'elevenlabs', input:'auto', live:true, fullTools:true } as const
   expect((await audioChoices(account)).input).toBe('local')
   await saveAudioChoices(account, enabled)
   expect(await audioChoices(account)).toEqual(enabled)

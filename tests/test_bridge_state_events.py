@@ -9,7 +9,7 @@ from core.services import bridge_state_events as bse
 @pytest.fixture
 def emitted(monkeypatch):
     seen: list[tuple[str, dict]] = []
-    monkeypatch.setattr(bse, "_emit", lambda kind, payload: seen.append((kind, payload)))
+    monkeypatch.setattr(bse, "_submit", lambda kind, payload: seen.append((kind, payload)))
     return seen
 
 

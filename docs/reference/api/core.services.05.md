@@ -54,10 +54,14 @@ _Verificerede tilstandsskift for desk-broen: channel.bridge_offline og channel.b
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `subject_for` | `(user_key, client_key)` | — | [src](../../../core/services/bridge_state_events.py#L24) |
-| function | `publish_offline` | `(*, user_key, client_key, generation, reason)` | — | [src](../../../core/services/bridge_state_events.py#L29) |
-| function | `publish_recovered` | `(*, user_key, client_key, generation, previous_generation)` | — | [src](../../../core/services/bridge_state_events.py#L35) |
-| function | `_emit` | `(kind, payload)` | Læg hændelsen på bussen. Aldrig en fejl tilbage til registret: tilstandsskift er observation, ikke kontrol. | [src](../../../core/services/bridge_state_events.py#L42) |
+| function | `subject_for` | `(user_key, client_key)` | — | [src](../../../core/services/bridge_state_events.py#L37) |
+| function | `publish_offline` | `(*, user_key, client_key, generation, reason)` | — | [src](../../../core/services/bridge_state_events.py#L42) |
+| function | `publish_recovered` | `(*, user_key, client_key, generation, previous_generation)` | — | [src](../../../core/services/bridge_state_events.py#L48) |
+| function | `_submit` | `(kind, payload)` | Læg hændelsen i køen UDEN at vente. Kaster aldrig: en fuld kø taber hændelsen og siger det. | [src](../../../core/services/bridge_state_events.py#L55) |
+| function | `_ensure_worker` | `()` | — | [src](../../../core/services/bridge_state_events.py#L66) |
+| function | `_run` | `()` | — | [src](../../../core/services/bridge_state_events.py#L76) |
+| function | `flush` | `(timeout=…)` | Vent til alt der er lagt i køen er udsendt (prøver og nedlukning). Sand hvis køen blev tom inden fristen. | [src](../../../core/services/bridge_state_events.py#L87) |
+| function | `_emit` | `(kind, payload)` | Læg hændelsen på bussen. Aldrig en fejl tilbage: tilstandsskift er observation, ikke kontrol. | [src](../../../core/services/bridge_state_events.py#L97) |
 
 ## `core/services/bro_broker.py`
 _Bro-broker — owner-styret skift mellem aktive bro-forbindelser (spec §6.6)._

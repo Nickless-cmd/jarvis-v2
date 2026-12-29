@@ -30,7 +30,8 @@ def world(monkeypatch):
     published: list[dict] = []
     monkeypatch.setattr(bridge_presence, "publish", lambda bridges: published.append(bridges))
     events: list[tuple[str, dict]] = []
-    monkeypatch.setattr(bridge_state_events, "_emit", lambda kind, payload: events.append((kind, payload)))
+    # Registret lægger hændelser i køen via _submit; her opsamles de synkront. Køen selv testes nederst.
+    monkeypatch.setattr(bridge_state_events, "_submit", lambda kind, payload: events.append((kind, payload)))
     return BridgeRegistry(), clock, published, events
 
 
@@ -201,7 +202,7 @@ def test_en_publiceringsfejl_vaelter_ikke_registret(world, monkeypatch):
     def boom(kind, payload):
         raise RuntimeError("bus nede")
 
-    monkeypatch.setattr(bridge_state_events, "_emit", boom)
+    monkeypatch.setattr(bridge_state_events, "_submit", boom)
     conn = _conn()
     reg.register(conn)
     reg.unregister(conn)   # offline-stien: må ikke kaste
@@ -276,3 +277,269 @@ def test_handleren_regner_klientens_ping_som_livstegn_og_genudgiver_presence(ws_
         assert conn.alive_at == registered_at + 50
         assert published[-1]["u1"]["clients"]["desk-1"]["alive_at"] == registered_at + 50
     assert [k for k, _ in events] == ["channel.bridge_offline"]   # lukningen af socketen: verificeret offline
+
+
+# ── kapløb og blokering (Codex' review af 1b3e1ac16: «Stop før merge») ──────────────────────────────────────────
+
+import threading
+import time
+
+
+class GatedConn(BridgeConnection):
+    """En forbindelse hvis FØRSTE cancel_all_pending står stille til testen slipper den: det er netop det vindue
+    hvor en anden tråd kan registrere samme klient mens oprydningen af den gamle er i gang."""
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.entered = threading.Event()
+        self.release = threading.Event()
+        self._first = True
+
+    def cancel_all_pending(self, *, reason="bridge_disconnected"):
+        if self._first:
+            self._first = False
+            self.entered.set()
+            assert self.release.wait(5), "testen slap aldrig den gamle forbindelse"
+        super().cancel_all_pending(reason=reason)
+
+
+def _race(reg, old, how):
+    """Kør oprydningen af den gamle på en tråd, registrér en NY samme klient mens den står stille, slip den gamle."""
+    done = threading.Event()
+
+    def cleanup():
+        how(reg, old)
+        done.set()
+
+    reg.register(old)
+    thread = threading.Thread(target=cleanup)
+    thread.start()
+    assert old.entered.wait(5)        # den gamle er inde i oprydningen
+    new = _conn()
+    reg.register(new)                 # samme klient genforbinder MIDT i den gamles oprydning
+    old.release.set()
+    assert done.wait(5)
+    thread.join(5)
+    return new
+
+
+def test_kapløb_unregister_af_gammel_fjerner_aldrig_den_nye_forbindelse(world):
+    reg, _, _, events = world
+    old = GatedConn(user_id="owner-1", client="jarvisx-electron", client_id="desk-A", platform="linux", ws=object())
+    new = _race(reg, old, lambda r, c: r.unregister(c))
+    assert reg.klienter_for("owner-1").get("desk-A") is new          # den nye overlever
+    assert [k for k, _ in events] == ["channel.bridge_offline", "channel.bridge_recovered"]
+    assert events[0][1]["generation"] == old.reg_seq and events[1][1]["generation"] == new.reg_seq
+    assert events[1][1]["previous_generation"] == old.reg_seq
+
+
+def test_kapløb_evict_af_gammel_fjerner_aldrig_den_nye_forbindelse(world):
+    reg, _, _, events = world
+    old = GatedConn(user_id="owner-1", client="jarvisx-electron", client_id="desk-A", platform="linux", ws=object())
+    new = _race(reg, old, lambda r, c: r._evict_if_current("owner-1", c, reason="send_failed"))
+    assert reg.klienter_for("owner-1").get("desk-A") is new
+    assert [k for k, _ in events] == ["channel.bridge_offline", "channel.bridge_recovered"]
+
+
+def test_samtidige_registreringer_og_afregistreringer_efterlader_et_konsistent_register(world):
+    """Mange tråde på samme klient: til sidst er der højst én forbindelse, og den er den med højeste generation."""
+    reg, _, _, _ = world
+    conns = [_conn() for _ in range(40)]
+    barrier = threading.Barrier(len(conns))
+
+    def run(c):
+        barrier.wait()
+        reg.register(c)
+        reg.unregister(c)
+        reg.register(c)
+
+    threads = [threading.Thread(target=run, args=(c,)) for c in conns]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+    current = reg.klienter_for("owner-1").get("desk-A")
+    assert current is not None and current.reg_seq == max(c.reg_seq for c in conns)
+
+
+def test_presence_snapshot_kan_tages_mens_andre_traade_aendrer_registret(world):
+    reg, _, published, _ = world
+    stop = threading.Event()
+    errors: list[BaseException] = []
+
+    def churn(i):
+        n = 0
+        while not stop.is_set():
+            c = _conn(user=f"owner-{i}", client_id=f"c{n % 3}")
+            reg.register(c)
+            reg.unregister(c)
+            n += 1
+
+    def snapshot():
+        try:
+            for _ in range(300):
+                reg._publish_presence()
+        except BaseException as exc:  # noqa: BLE001 - testen skal se enhver fejl, ikke kun én type
+            errors.append(exc)
+
+    workers = [threading.Thread(target=churn, args=(i,)) for i in range(3)]
+    for w in workers:
+        w.start()
+    snapper = threading.Thread(target=snapshot)
+    snapper.start()
+    snapper.join(20)
+    stop.set()
+    for w in workers:
+        w.join(5)
+    assert errors == []          # ingen «dictionary changed size during iteration»
+
+
+# ── publicering må aldrig blokere registret ─────────────────────────────────
+
+def test_en_langsom_bus_blokerer_hverken_register_eller_unregister(monkeypatch):
+    gate = threading.Event()
+    seen: list[tuple[str, dict]] = []
+
+    def slow_emit(kind, payload):
+        gate.wait(5)                       # en bus der hænger
+        seen.append((kind, payload))
+
+    monkeypatch.setattr(bridge_state_events, "_emit", slow_emit)
+    monkeypatch.setattr(bridge_presence, "publish", lambda b: None)
+    reg = BridgeRegistry()
+    started = time.monotonic()
+    for i in range(5):
+        c = _conn(client_id=f"c{i}")
+        reg.register(c)
+        reg.unregister(c)
+    assert time.monotonic() - started < 1.0        # intet af det ventede på bussen
+    gate.set()
+    assert bridge_state_events.flush(5)
+    assert [k for k, _ in seen] == ["channel.bridge_offline"] * 5
+
+
+def test_hændelserne_udsendes_i_den_raekkefoelge_registret_afgjorde(monkeypatch):
+    seen: list[str] = []
+    monkeypatch.setattr(bridge_state_events, "_emit", lambda kind, payload: seen.append(kind))
+    monkeypatch.setattr(bridge_presence, "publish", lambda b: None)
+    reg = BridgeRegistry()
+    a = _conn()
+    reg.register(a)
+    reg.unregister(a)
+    reg.register(_conn())
+    assert bridge_state_events.flush(5)
+    assert seen == ["channel.bridge_offline", "channel.bridge_recovered"]
+
+
+def test_en_fuld_koe_taber_hændelser_men_kaster_og_blokerer_aldrig(monkeypatch):
+    gate = threading.Event()
+    monkeypatch.setattr(bridge_state_events, "_emit", lambda kind, payload: gate.wait(5))
+    monkeypatch.setattr(bridge_state_events, "_QUEUE", __import__("queue").Queue(maxsize=2))
+    monkeypatch.setattr(bridge_state_events, "_worker", None)
+    started = time.monotonic()
+    for i in range(10):
+        bridge_state_events.publish_offline(user_key="u", client_key="c", generation=i, reason="x")
+    assert time.monotonic() - started < 1.0          # tabte hændelser er ikke en ventetid
+    gate.set()
+    bridge_state_events.flush(5)
+
+
+# ── låsen er der faktisk, og køen holder ────────────────────────────────────
+
+def _blocked_while_lock_held(reg, action) -> bool:
+    """Hold registrets lås udefra: handlingen må IKKE nå at fuldføre før låsen slippes, og SKAL fuldføre bagefter."""
+    done = threading.Event()
+    reg._lock.acquire()
+    try:
+        thread = threading.Thread(target=lambda: (action(), done.set()))
+        thread.start()
+        blocked = not done.wait(0.3)
+    finally:
+        reg._lock.release()
+    finished = done.wait(5)
+    thread.join(5)
+    return blocked and finished
+
+
+def test_register_venter_paa_registrets_laas(world):
+    reg, _, _, _ = world
+    reg._publish_presence = lambda: None   # presence tager selv låsen; her skal den KRITISKE SEKTION alene måles
+    assert _blocked_while_lock_held(reg, lambda: reg.register(_conn()))
+
+
+def test_unregister_og_evict_venter_paa_registrets_laas(world):
+    reg, _, _, _ = world
+    a, b = _conn(client_id="a"), _conn(client_id="b")
+    reg.register(a)
+    reg.register(b)
+    reg._publish_presence = lambda: None   # som ovenfor: kun den kritiske sektion måles
+    assert _blocked_while_lock_held(reg, lambda: reg.unregister(a))
+    assert _blocked_while_lock_held(reg, lambda: reg._evict_if_current("owner-1", b, reason="x"))
+
+
+def test_presence_og_diagnose_og_clear_venter_paa_registrets_laas(world):
+    reg, _, _, _ = world
+    reg.register(_conn())
+    assert _blocked_while_lock_held(reg, lambda: reg._snapshot())
+    assert _blocked_while_lock_held(reg, lambda: reg.list_user_ids())
+    assert _blocked_while_lock_held(reg, lambda: reg.clear())
+
+
+class RecordingConn(BridgeConnection):
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.cancelled: list[str] = []
+
+    def cancel_all_pending(self, *, reason="bridge_disconnected"):
+        self.cancelled.append(reason)
+        super().cancel_all_pending(reason=reason)
+
+
+def test_en_erstattet_forbindelses_ventende_kald_annulleres_men_en_anden_klients_roeres_ikke(world):
+    reg, _, _, _ = world
+    old = RecordingConn(user_id="owner-1", client="jarvisx-electron", client_id="desk-A", ws=object())
+    other = RecordingConn(user_id="owner-1", client="jarvisx-mobile", client_id="phone-B", ws=object())
+    reg.register(old)
+    reg.register(other)
+    reg.register(_conn())                       # samme klient som old erstatter den
+    assert old.cancelled == ["bridge_replaced"] and other.cancelled == []
+
+
+def test_annullering_sker_efter_at_registret_er_opdateret_og_uden_laas(world):
+    """En annullering der selv rører registret (eller blot tager tid) må ikke holde låsen: den tages UDEN for den."""
+    reg, _, _, _ = world
+
+    class Probe(BridgeConnection):
+        held_during_cancel: bool | None = None
+
+        def cancel_all_pending(self, *, reason="bridge_disconnected"):
+            Probe.held_during_cancel = reg._lock.locked()
+
+    conn = Probe(user_id="owner-1", client="jarvisx-electron", client_id="desk-A", ws=object())
+    reg.register(conn)
+    reg.unregister(conn)
+    assert Probe.held_during_cancel is False
+
+
+def test_koen_holder_sin_graense_og_en_fejl_i_koeen_vaelter_ikke_kalderen(monkeypatch):
+    assert bridge_state_events.QUEUE_MAX == 256 == bridge_state_events._QUEUE.maxsize
+
+    def broken():
+        raise RuntimeError("tråd kunne ikke startes")
+
+    monkeypatch.setattr(bridge_state_events, "_ensure_worker", broken)
+    bridge_state_events.publish_offline(user_key="u", client_key="c", generation=1, reason="x")   # kaster ikke
+
+
+def test_arbejdstraaden_overlever_en_udsendelse_der_fejler_og_naar_den_naeste(monkeypatch):
+    seen: list[str] = []
+
+    def flaky(kind, payload):
+        if payload["generation"] == 1:
+            raise RuntimeError("bus-bug")
+        seen.append(kind)
+
+    monkeypatch.setattr(bridge_state_events, "_emit", flaky)
+    bridge_state_events.publish_offline(user_key="u", client_key="c", generation=1, reason="x")
+    bridge_state_events.publish_offline(user_key="u", client_key="c", generation=2, reason="x")
+    assert bridge_state_events.flush(5) and seen == ["channel.bridge_offline"]

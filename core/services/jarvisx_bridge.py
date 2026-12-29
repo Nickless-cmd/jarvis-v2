@@ -23,6 +23,7 @@ import hmac
 import json
 import logging
 import os
+import threading
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -450,6 +451,9 @@ class BridgeRegistry:
         self._seq = 0
         # (ejer, klient) → generationen der FORSVANDT. Det registret selv har set; ingen historik = ingen «recovered».
         self._offline: dict[tuple[str, str], int] = {}
+        # Beskytter ALLE ændringer af _by_user/_offline/_seq på tværs af tråde og event-loops. Aldrig holdt over en
+        # ventende operation (annullering, bus, cache): kun de rene dict-ændringer og køens put_nowait.
+        self._lock = threading.Lock()
 
     @staticmethod
     def _k(user_id: str) -> str:
@@ -465,34 +469,32 @@ class BridgeRegistry:
         return str(conn.client_id or conn.client or "unknown")
 
     def register(self, conn: BridgeConnection) -> None:
-        klienter = self._by_user.setdefault(self._k(conn.user_id), {})
+        nøgle_k = self._k(conn.user_id)
         noegle = self._client_key(conn)
-        existing = klienter.get(noegle)
-        if existing is not None and existing is not conn:
-            # Samme klient der genforbinder: riv den gamle socket ned.
-            # En ANDEN klient (telefon vs computer) roeres ikke.
-            existing.cancel_all_pending(reason="bridge_replaced")
-            logger.info(
-                "jarvisx_bridge: replacing existing bridge user=%s client=%s",
-                conn.user_id, noegle,
-            )
-        self._seq += 1
-        conn.reg_seq = self._seq
-        conn.note_alive()  # registreringen er selv en besked FRA klienten: et livstegn
-        klienter[noegle] = conn
-        gone = self._offline.pop((self._k(conn.user_id), noegle), None)
-        if gone is not None:
-            try:
-                from core.services import bridge_state_events
-                bridge_state_events.publish_recovered(
-                    user_key=self._k(conn.user_id), client_key=noegle, generation=conn.reg_seq,
-                    previous_generation=gone)
-            except Exception:  # tilstandsskift er observation: en fejl her må aldrig hindre en registrering
-                logger.warning("jarvisx_bridge: recovered-hændelsen kunne ikke udsendes", exc_info=True)
+        # Identitet, ændring af registret, generation og offline-mærke afgøres ATOMISK under låsen (Codex' review af
+        # 1b3e1ac16): ellers kan en anden tråd registrere samme klient mellem en gammel oprydnings identitetstjek og dens
+        # sletning, og den gamle sletter så den nye. Annullering, logning og presence sker UDEN for låsen.
+        with self._lock:
+            klienter = self._by_user.setdefault(nøgle_k, {})
+            existing = klienter.get(noegle)
+            replaced = existing if existing is not None and existing is not conn else None
+            self._seq += 1
+            conn.reg_seq = self._seq
+            conn.note_alive()  # registreringen er selv en besked FRA klienten: et livstegn
+            klienter[noegle] = conn
+            gone = self._offline.pop((nøgle_k, noegle), None)
+            if gone is not None:
+                # I låsen, så rækkefølgen af offline/recovered er den registret afgjorde (køen holder den).
+                self._emit_state(lambda ev: ev.publish_recovered(
+                    user_key=nøgle_k, client_key=noegle, generation=conn.reg_seq, previous_generation=gone))
+            andre = [k for k in klienter if k != noegle]
+        if replaced is not None:
+            # Samme klient der genforbinder: riv den gamle sockets ventende kald ned. En ANDEN klient røres ikke.
+            replaced.cancel_all_pending(reason="bridge_replaced")
+            logger.info("jarvisx_bridge: replacing existing bridge user=%s client=%s", conn.user_id, noegle)
         logger.info(
             "jarvisx_bridge: registered user=%s client=%s capabilities=%d andre=%s",
-            conn.user_id, noegle, len(conn.capabilities),
-            [k for k in klienter if k != noegle],
+            conn.user_id, noegle, len(conn.capabilities), andre,
         )
         self._publish_presence()
 
@@ -500,47 +502,53 @@ class BridgeRegistry:
         """Remove ONLY if the registered bridge for this client IS this conn.
         (Prevents tearing down a newer bridge when an older WS cleans up.)"""
         nøgle_k = self._k(conn.user_id)
-        klienter = self._by_user.get(nøgle_k) or {}
         noegle = self._client_key(conn)
-        if klienter.get(noegle) is conn:
-            conn.cancel_all_pending()
+        if not self._remove_if_current(nøgle_k, noegle, conn, "disconnected"):
+            return
+        conn.cancel_all_pending()
+        logger.info("jarvisx_bridge: unregistered user=%s client=%s", conn.user_id, noegle)
+        self._publish_presence()
+
+    def _remove_if_current(self, nøgle_k: str, noegle: str, conn: "BridgeConnection", reason: str) -> bool:
+        """Fjern ``conn`` HVIS den stadig er den aktuelle, og afgør offline i samme atomare trin. Sandt hvis den blev fjernet.
+
+        Identitetstjek, sletning, offline-mærke og hændelsens plads i køen hører sammen: en ældre generations oprydning, der
+        kommer for sent, finder en anden forbindelse (eller ingen) og ændrer intet."""
+        with self._lock:
+            klienter = self._by_user.get(nøgle_k) or {}
+            if klienter.get(noegle) is not conn:
+                return False
             del klienter[noegle]
             if not klienter:
                 self._by_user.pop(nøgle_k, None)
-            logger.info(
-                "jarvisx_bridge: unregistered user=%s client=%s", conn.user_id, noegle,
-            )
-            self._note_offline(nøgle_k, noegle, conn.reg_seq, "disconnected")
-            self._publish_presence()
+            self._offline[(nøgle_k, noegle)] = conn.reg_seq
+            self._emit_state(lambda ev: ev.publish_offline(
+                user_key=nøgle_k, client_key=noegle, generation=conn.reg_seq, reason=reason))
+            return True
 
-    def _note_offline(self, user_key: str, client_key: str, generation: int, reason: str) -> None:
-        """Forbindelsen blev set forsvinde (kun kaldt når den var den AKTUELLE: en ældre generations oprydning når aldrig hertil)."""
-        self._offline[(user_key, client_key)] = generation
+    @staticmethod
+    def _emit_state(call: Callable[[Any], None]) -> None:
+        """Læg et tilstandsskift i køen. Observation: en fejl her må aldrig hindre en registrering eller afregistrering."""
         try:
             from core.services import bridge_state_events
-            bridge_state_events.publish_offline(
-                user_key=user_key, client_key=client_key, generation=generation, reason=reason)
-        except Exception:  # tilstandsskift er observation: en fejl her må aldrig hindre en afregistrering
-            logger.warning("jarvisx_bridge: offline-hændelsen kunne ikke udsendes", exc_info=True)
+
+            call(bridge_state_events)
+        except Exception:
+            logger.warning("jarvisx_bridge: tilstandsskift kunne ikke lægges i køen", exc_info=True)
 
     def _evict_if_current(self, user_id: str, conn: "BridgeConnection", *, reason: str) -> None:
         """Fjern en stale/død bro fra registret HVIS den stadig er den aktuelle for
         user_id (samme guard som unregister — riv ikke en nyere bro ned). Kaldes når
         et send afslører en lukket WS, så næste dispatch ikke rammer den samme zombie."""
         nøgle_k = self._k(user_id)
-        klienter = self._by_user.get(nøgle_k) or {}
         noegle = self._client_key(conn)
-        if klienter.get(noegle) is conn:
-            conn.cancel_all_pending(reason=reason)
-            del klienter[noegle]
-            if not klienter:
-                self._by_user.pop(nøgle_k, None)
-            logger.warning(
-                "jarvisx_bridge: evicted stale bridge user=%s client=%s reason=%s",
-                user_id, noegle, reason,
-            )
-            self._note_offline(nøgle_k, noegle, conn.reg_seq, f"evicted:{reason}")
-            self._publish_presence()
+        if not self._remove_if_current(nøgle_k, noegle, conn, f"evicted:{reason}"):
+            return
+        conn.cancel_all_pending(reason=reason)
+        logger.warning(
+            "jarvisx_bridge: evicted stale bridge user=%s client=%s reason=%s", user_id, noegle, reason,
+        )
+        self._publish_presence()
 
     @staticmethod
     def _norm_version(version: str | None) -> str:
@@ -550,6 +558,12 @@ class BridgeRegistry:
         ukendte builds ser identiske ud (målt 1/12-2026: jarvisx-electron sendte 0.0.0)."""
         v = str(version or "").strip()
         return "unknown" if v in ("", "0.0.0") else v
+
+    def _snapshot(self) -> dict[str, dict[str, BridgeConnection]]:
+        """Et øjebliksbillede af registret taget under låsen: presence og diagnose må ikke iterere over en dict som en anden
+        tråd samtidig ændrer («dictionary changed size during iteration»)."""
+        with self._lock:
+            return {uid: dict(klienter) for uid, klienter in self._by_user.items() if klienter}
 
     def _publish_presence(self) -> None:
         """Publicér dette registrys bro'er til shared_cache, så DEN ANDEN proces (og
@@ -577,7 +591,7 @@ class BridgeRegistry:
                         for k, c in klienter.items()
                     },
                 }
-                for uid, klienter in self._by_user.items() if klienter
+                for uid, klienter in self._snapshot().items()
             })
         except Exception:  # pragma: no cover - presence er blødt
             pass
@@ -594,7 +608,7 @@ class BridgeRegistry:
             presence = bridge_presence.all_presence()
         except Exception:
             presence = {}
-        local = [uid for uid, k in self._by_user.items() if k]
+        local = list(self._snapshot())
         token = bool(internal_dispatch_token())
 
         # ── «DER ER EN BRO, DEN KAN BARE IKKE DET HER» (8/10-2026) ──────────
@@ -729,15 +743,16 @@ class BridgeRegistry:
 
     def list_user_ids(self) -> list[str]:
         """user_id'er med en aktiv bro (til bro_broker / override-switch)."""
-        return [uid for uid, k in self._by_user.items() if k]
+        return list(self._snapshot())
 
     def clear(self) -> None:
         """Test helper — drop all registrations."""
-        for klienter in self._by_user.values():
-            for conn in klienter.values():
-                conn.cancel_all_pending(reason="registry_cleared")
-        self._by_user.clear()
-        self._offline.clear()  # hvad der var offline hører til de registreringer der netop blev droppet
+        with self._lock:
+            droppet = [conn for klienter in self._by_user.values() for conn in klienter.values()]
+            self._by_user.clear()
+            self._offline.clear()  # hvad der var offline hører til de registreringer der netop blev droppet
+        for conn in droppet:
+            conn.cancel_all_pending(reason="registry_cleared")
 
     async def dispatch(
         self,

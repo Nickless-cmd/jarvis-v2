@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Scan, X } from 'lucide-react'
 import { pickArea, type Area } from '../../../electron/areaPicker'
@@ -43,11 +44,62 @@ export type AreaBridge = {
   cancelArea?: () => Promise<void>
 }
 
+function Rectangle({ mark: m, outline = false }: { mark: BrowserMark; outline?: boolean }) {
+  return <span aria-hidden className={outline ? 'browser-mark-outline' : undefined}
+    style={{ left: 100*m.x/m.width+'%', top: 100*m.y/m.height+'%',
+      width: 100*m.w/m.width+'%', height: 100*m.h/m.height+'%' }} />
+}
+
 function Map({ mark: m }: { mark: BrowserMark }) {
   return <span className="browser-mark-map" aria-hidden style={{ aspectRatio: m.width / m.height }}>
-    <span style={{ left: 100*m.x/m.width+'%', top: 100*m.y/m.height+'%',
-      width: 100*m.w/m.width+'%', height: 100*m.h/m.height+'%' }} />
+    <Rectangle mark={m} />
   </span>
+}
+
+function PageOutline({ mark, host }: { mark: BrowserMark; host: HTMLElement }) {
+  // A reflow can move the selected element. Keep the original geometry in
+  // the message but never stretch an old outline onto a different viewport.
+  const [moved, setMoved] = useState(false)
+  useEffect(() => {
+    const observe = new ResizeObserver(() => {
+      if (host.clientWidth !== mark.width || host.clientHeight !== mark.height) setMoved(true)
+    })
+    observe.observe(host)
+    return () => observe.disconnect()
+  }, [host, mark])
+  if (moved) return null
+  return createPortal(<Rectangle mark={mark} outline />, host)
+}
+
+function Preview({ mark, draft, dismiss, retry }: {
+  mark: BrowserMark; draft: BrowserDraft; dismiss: () => void; retry: () => void
+}) {
+  const [detail, setDetail] = useState(false)
+  const region = useRef<HTMLElement>(null)
+  useEffect(() => { region.current?.focus({ preventScroll: true }) }, [])
+  return <section ref={region} tabIndex={-1} className="browser-mark-preview"
+    aria-label="Forhåndsvisning af browserområde"
+    onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); dismiss() } }}>
+    <div className="browser-mark-info">
+      {detail ? <div className="browser-mark-text" tabIndex={0}>{browserMarkText(mark)}</div> : <>
+        <Map mark={mark} />
+        <div>
+          <strong>Område · {mark.w} × {mark.h} px</strong>
+          <span>Kun placering deles</span>
+        </div>
+      </>}
+      <button type="button" aria-expanded={detail} onClick={() => setDetail(!detail)}>
+        {detail ? 'Skjul besked' : 'Vis besked'}
+      </button>
+    </div>
+    <div className="browser-mark-actions">
+      <button type="button" onClick={retry}>Markér igen</button>
+      <button type="button" onClick={dismiss}>Annullér</button>
+      <button type="button" onClick={() => { draft.add(mark); dismiss() }}>
+        {draft.mark ? 'Erstat i kladde' : 'Føj til kladde'}
+      </button>
+    </div>
+  </section>
 }
 
 export function DraftMark({ draft }: { draft: BrowserDraft }) {
@@ -67,6 +119,7 @@ export function MarkButton({ draft, tab, native, holder, page }: {
   holder: React.RefObject<HTMLDivElement | null>
 }) {
   const active = useRef<AbortController | null>(null)
+  const button = useRef<HTMLButtonElement>(null)
   const [picking, setPicking] = useState(false)
   const [preview, setPreview] = useState<BrowserMark | null>(null)
   const [failed, setFailed] = useState(false)
@@ -103,20 +156,20 @@ export function MarkButton({ draft, tab, native, holder, page }: {
     }
   }
 
+  function dismiss() {
+    setPreview(null)
+    requestAnimationFrame(() => button.current?.focus({ preventScroll: true }))
+  }
+
   if (native && !native.pickArea) return null
   return <>
-    <button type="button" className="browser-mark-pick" aria-pressed={picking}
+    <button ref={button} type="button" className="browser-mark-pick" aria-pressed={picking}
       onClick={picking ? () => active.current?.abort() : () => { setPreview(null); void begin() }}>
-      <Scan size={14} />{picking ? 'Annullér' : preview ? 'Markér igen' : 'Vis Jarvis'}
+      <Scan size={14} />{picking ? 'Annullér' : 'Vis Jarvis'}
     </button>
     {failed && <span role="alert">Markér området igen.</span>}
-    {preview && <section className="browser-mark-preview" aria-label="Forhåndsvisning af browserområde">
-      <Map mark={preview} />
-      <span>{browserMarkText(preview)}<br />Kun placering. Ingen sidetekst eller billeder.</span>
-      <button type="button" onClick={() => { draft.add(preview); setPreview(null) }}>
-        {draft.mark ? 'Erstat i kladde' : 'Føj til kladde'}
-      </button>
-      <button type="button" onClick={() => setPreview(null)}>Annullér</button>
-    </section>}
+    {preview && <Preview mark={preview} draft={draft} dismiss={dismiss}
+      retry={() => { setPreview(null); void begin() }} />}
+    {preview && !native && holder.current && <PageOutline mark={preview} host={holder.current} />}
   </>
 }

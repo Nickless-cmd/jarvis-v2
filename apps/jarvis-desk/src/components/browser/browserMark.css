@@ -5,13 +5,35 @@
   background: var(--bg-2); color: var(--fg-1);
 }
 .browser-mark-chip { margin: 3px 4px; font-size: 12px; }
+/* Keep the viewport and its coordinates fixed. Electron paints over the
+   page rectangle, so the preview must stay inside the existing toolbar. */
+.jbrowser-toolbar { position: relative; display: flex; flex-direction: column; flex: none; }
+.browser-mark-pick { min-width: 100px; justify-content: center; }
+.jbrowser-control-row:has(.browser-mark-preview) > :not(.browser-mark-preview) { visibility: hidden; }
+.jbrowser-toolbar:has(.browser-mark-preview) > :is(.jbrowser-nav, .jbrowser-faner) { visibility: hidden; }
 .browser-mark-preview {
-  display: flex; flex: 1 1 100%; gap: 8px; align-items: center; flex-wrap: wrap;
-  padding: 7px 0 2px; border-top: 1px solid var(--line);
+  position: absolute; inset: 0; z-index: 4; box-sizing: border-box;
+  background: var(--bg-1); color: var(--fg-1); padding: 6px 10px;
+  justify-content: safe center; overflow: auto; overscroll-behavior: contain;
+  border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px;
 }
-.browser-mark-preview > span:nth-child(2) { flex: 1 1 145px; line-height: 1.45; }
-.browser-mark-preview button:first-of-type, .browser-mark-chip:hover,
-.browser-mark-pick:hover { background: color-mix(in srgb, var(--accent) 15%, var(--bg-2)); }
+.browser-mark-info, .browser-mark-actions {
+  display: flex; align-items: center; gap: 6px; flex: none; flex-wrap: wrap;
+}
+.browser-mark-info > div { flex: 1; min-width: 110px; line-height: 1.4; }
+.browser-mark-info > div span { display: block; color: var(--fg-2); }
+.browser-mark-info button { border-color: transparent; background: transparent; color: var(--accent); }
+.browser-mark-info:has(.browser-mark-text) { flex: auto; min-height: 0; align-items: stretch; }
+.browser-mark-info .browser-mark-text { line-height: 1.5; overflow: auto; }
+.browser-mark-info button { align-self: center; }
+.browser-mark-preview button { padding: 5px 8px; }
+.browser-mark-actions button:first-child { margin-right: auto; }
+.browser-mark-actions button:last-child { background: var(--accent); color: var(--bg-1); font-weight: 600; }
+.browser-mark-chip:hover, .browser-mark-pick:hover { background: color-mix(in srgb, var(--accent) 15%, var(--bg-2)); }
+.browser-mark-outline {
+  position: absolute; pointer-events: none; box-sizing: border-box; border-radius: var(--radius-xs);
+  outline: 1px solid #142b28; border: 2px solid #68e4c4; background: #54eac533;
+}
 .browser-mark-map {
   position: relative; display: inline-block; flex: none;
   height: 42px; max-width: 90px; min-width: 12px; border-radius: var(--radius-xs);

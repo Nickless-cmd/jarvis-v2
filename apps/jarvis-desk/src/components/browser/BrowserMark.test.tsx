@@ -125,3 +125,21 @@ it('rejects invalid regions and strips additional page data', () => {
   const extra = { ...area, url: pageSentinel }
   expect(asBrowserMark(extra, 0, 'PWA')).toEqual({ ...area, tab: 0, source: 'PWA' })
 })
+
+it('lets the owner inspect the exact text, cancel with Escape and reselect before attaching', async () => {
+  render(<Fixture />)
+  fireEvent.click(await screen.findByText('Vis Jarvis'))
+  const inspect = await screen.findByRole('button', { name: 'Vis besked' })
+  const text = browserMarkText({ ...area, tab: 8, source: 'Desk' })
+  expect(screen.queryByText(text)).toBeNull()
+  fireEvent.click(inspect)
+  expect(screen.getByText(text)).toBeVisible()
+  fireEvent.keyDown(inspect, { key: 'Escape' })
+  expect(screen.queryByText(text)).toBeNull()
+  expect(screen.queryByLabelText('Fjern browserområde')).toBeNull()
+  fireEvent.click(button('Vis Jarvis'))
+  fireEvent.click(await screen.findByText('Markér igen'))
+  fireEvent.click(await screen.findByText('Føj til kladde'))
+  expect(button('Fjern browserområde')).toBeVisible()
+  expect(send).not.toHaveBeenCalled()
+})

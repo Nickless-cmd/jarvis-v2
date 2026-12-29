@@ -459,116 +459,118 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
 
   return (
     <aside className="jbrowser" aria-label="Jarvis' browser">
-      <div className="jbrowser-faner" role="tablist" aria-label="Jarvis faner">
-        {faner.length === 0 ? (
-          <div className="jbrowser-fane aktiv is-empty-tab" role="tab" aria-selected>
-            <span className="jbrowser-fane-titel"><span>New tab</span></span>
-          </div>
-        ) : (
-          faner.map((f) => (
-            <div key={f.id} className={`jbrowser-fane${f.aktiv ? ' aktiv' : ''}`} role="tab"
-                 aria-selected={f.aktiv}>
-              <button type="button" className="jbrowser-fane-titel" disabled={watching}
-                      title={f.url}
-                      onClick={() => handling(() => b.vaelg(f.id), 'skifte fane')}>
-                <Globe size={12} />
-                <span>{faneNavn(f)}</span>
-              </button>
-              <button type="button" className="jbrowser-fane-luk" disabled={watching} aria-label={`Luk ${faneNavn(f)}`}
-                      onClick={() => handling(() => b.luk(f.id), 'lukke fanen')}>
-                <X size={11} />
-              </button>
+      <div className="jbrowser-toolbar">
+        <div className="jbrowser-faner" role="tablist" aria-label="Jarvis faner">
+          {faner.length === 0 ? (
+            <div className="jbrowser-fane aktiv is-empty-tab" role="tab" aria-selected>
+              <span className="jbrowser-fane-titel"><span>New tab</span></span>
             </div>
-          ))
-        )}
-        {!fejl && (
-          <button type="button" className="jbrowser-ny" disabled={watching} aria-label="Ny fane" title="Ny fane"
-                  onClick={() => handling(() => b.aabn('about:blank'), 'åbne en fane')}>
-            <Plus size={14} />
-          </button>
-        )}
-        <span className="jbrowser-fane-fyld" />
-        {kontrol}
-      </div>
+          ) : (
+            faner.map((f) => (
+              <div key={f.id} className={`jbrowser-fane${f.aktiv ? ' aktiv' : ''}`} role="tab"
+                   aria-selected={f.aktiv}>
+                <button type="button" className="jbrowser-fane-titel" disabled={watching}
+                        title={f.url}
+                        onClick={() => handling(() => b.vaelg(f.id), 'skifte fane')}>
+                  <Globe size={12} />
+                  <span>{faneNavn(f)}</span>
+                </button>
+                <button type="button" className="jbrowser-fane-luk" disabled={watching} aria-label={`Luk ${faneNavn(f)}`}
+                        onClick={() => handling(() => b.luk(f.id), 'lukke fanen')}>
+                  <X size={11} />
+                </button>
+              </div>
+            ))
+          )}
+          {!fejl && (
+            <button type="button" className="jbrowser-ny" disabled={watching} aria-label="Ny fane" title="Ny fane"
+                    onClick={() => handling(() => b.aabn('about:blank'), 'åbne en fane')}>
+              <Plus size={14} />
+            </button>
+          )}
+          <span className="jbrowser-fane-fyld" />
+          {kontrol}
+        </div>
 
-      <div className="jbrowser-nav" inert={watching}>
-        <button type="button" aria-label="Tilbage" title="Tilbage"
-                disabled={!aktiv?.kanTilbage}
-                onClick={() => handling(() => b.tilbage(), 'gå tilbage')}>
-          <ArrowLeft size={14} />
-        </button>
-        <button type="button" aria-label="Frem" title="Frem"
-                disabled={!aktiv?.kanFrem}
-                onClick={() => handling(() => b.frem(), 'gå frem')}>
-          <ArrowRight size={14} />
-        </button>
-        <button type="button"
-                aria-label={aktiv?.henter ? 'Stop' : 'Genindlæs'}
-                title={aktiv?.henter ? 'Stop' : 'Genindlæs'}
-                disabled={!aktiv}
-                onClick={() => handling(() => b.genindlaes(), 'genindlæse')}>
-          {aktiv?.henter ? <X size={14} /> : <RotateCw size={14} />}
-        </button>
-        <div className="jbrowser-adresse-boks">
-          <input
-            ref={adressefelt}
-            className="jbrowser-adresse"
-            type="text"
-            value={adresse}
-            aria-label="Adresse"
-            placeholder="Skriv en URL"
-            spellCheck={false}
-            onChange={(e) => setAdresse(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') { e.preventDefault(); gaaTil() }
-              if (e.key === 'Escape') { setAdresse(aktivUrl === 'about:blank' ? '' : aktivUrl); adressefelt.current?.blur() }
-            }}
-            onFocus={(e) => e.target.select()}
-          />
+        <div className="jbrowser-nav" inert={watching}>
+          <button type="button" aria-label="Tilbage" title="Tilbage"
+                  disabled={!aktiv?.kanTilbage}
+                  onClick={() => handling(() => b.tilbage(), 'gå tilbage')}>
+            <ArrowLeft size={14} />
+          </button>
+          <button type="button" aria-label="Frem" title="Frem"
+                  disabled={!aktiv?.kanFrem}
+                  onClick={() => handling(() => b.frem(), 'gå frem')}>
+            <ArrowRight size={14} />
+          </button>
+          <button type="button"
+                  aria-label={aktiv?.henter ? 'Stop' : 'Genindlæs'}
+                  title={aktiv?.henter ? 'Stop' : 'Genindlæs'}
+                  disabled={!aktiv}
+                  onClick={() => handling(() => b.genindlaes(), 'genindlæse')}>
+            {aktiv?.henter ? <X size={14} /> : <RotateCw size={14} />}
+          </button>
+          <div className="jbrowser-adresse-boks">
+            <input
+              ref={adressefelt}
+              className="jbrowser-adresse"
+              type="text"
+              value={adresse}
+              aria-label="Adresse"
+              placeholder="Skriv en URL"
+              spellCheck={false}
+              onChange={(e) => setAdresse(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') { e.preventDefault(); gaaTil() }
+                if (e.key === 'Escape') { setAdresse(aktivUrl === 'about:blank' ? '' : aktivUrl); adressefelt.current?.blur() }
+              }}
+              onFocus={(e) => e.target.select()}
+            />
+            <button
+              type="button"
+              className="jbrowser-kopier"
+              aria-label="Kopiér URL"
+              title="Kopiér URL"
+              disabled={!harAktivUrl}
+              onClick={kopierUrl}
+            >
+              {kopieret ? <Check size={13} /> : <Copy size={13} />}
+            </button>
+          </div>
           <button
             type="button"
-            className="jbrowser-kopier"
-            aria-label="Kopiér URL"
-            title="Kopiér URL"
-            disabled={!harAktivUrl}
-            onClick={kopierUrl}
+            className="jbrowser-go"
+            aria-label="Gå til adresse"
+            title="Gå til adresse"
+            disabled={!adresse.trim()}
+            onClick={gaaTil}
           >
-            {kopieret ? <Check size={13} /> : <Copy size={13} />}
+            <MousePointer2 size={14} />
           </button>
         </div>
-        <button
-          type="button"
-          className="jbrowser-go"
-          aria-label="Gå til adresse"
-          title="Gå til adresse"
-          disabled={!adresse.trim()}
-          onClick={gaaTil}
-        >
-          <MousePointer2 size={14} />
-        </button>
-      </div>
 
-      {hasControl && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap',
-          gap: 6, padding: '6px 10px', fontSize: 12, color: 'var(--fg-2)', borderBottom: '1px solid var(--line)' }}>
-          <span role="status">{unavailable ? 'Styring ikke bekræftet'
-            : pending === 'stop' ? 'Stopper browseren …' : pending === 'take' ? 'Venter på Jarvis …' : pending === 'release' ? 'Giver styringen tilbage …'
-            : !control ? 'Forbinder …' : control.mode === 'user' ? 'Du styrer · Jarvis er på pause' : control.mode === 'stopped' ? 'Browser stoppet' : <WorkLabel event={active} />}</span>
-          {control?.mode === 'agent' && control.canStop && !unavailable && (
-            <StopBrowser stop={() => changeControl(true)} pending={!!pending} />
-          )}
-          {browserDraft && control?.mode === 'user' && !pending && aktiv && (
-            <MarkButton key={JSON.stringify([browserDraft.key, control.version, aktiv.id])} page={aktiv.url}
-              draft={browserDraft} tab={aktiv.id} native={elektronBro()} holder={holder} />
-          )}
-          <button type="button" disabled={!unavailable && (!control || !!pending)}
-            style={{ color: 'inherit', font: 'inherit', background: 'transparent', border: '1px solid var(--line)',
-              borderRadius: 12, padding: '5px 10px', cursor: 'pointer' }}
-            onClick={unavailable ? () => setRetry(n => n + 1) : () => changeControl()}>
-            {unavailable ? 'Forbind igen' : control?.mode === 'user' ? 'Giv Jarvis styringen' : 'Overtag'}
-          </button>
-        </div>
-      )}
+        {hasControl && (
+          <div className="jbrowser-control-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap',
+            gap: 6, padding: '6px 10px', fontSize: 12, color: 'var(--fg-2)', borderBottom: '1px solid var(--line)' }}>
+            <span role="status">{unavailable ? 'Styring ikke bekræftet'
+              : pending === 'stop' ? 'Stopper browseren …' : pending === 'take' ? 'Venter på Jarvis …' : pending === 'release' ? 'Giver styringen tilbage …'
+              : !control ? 'Forbinder …' : control.mode === 'user' ? 'Du styrer · Jarvis er på pause' : control.mode === 'stopped' ? 'Browser stoppet' : <WorkLabel event={active} />}</span>
+            {control?.mode === 'agent' && control.canStop && !unavailable && (
+              <StopBrowser stop={() => changeControl(true)} pending={!!pending} />
+            )}
+            {browserDraft && control?.mode === 'user' && !pending && aktiv && (
+              <MarkButton key={JSON.stringify([browserDraft.key, control.version, aktiv.id])} page={aktiv.url}
+                draft={browserDraft} tab={aktiv.id} native={elektronBro()} holder={holder} />
+            )}
+            <button type="button" disabled={!unavailable && (!control || !!pending)}
+              style={{ color: 'inherit', font: 'inherit', background: 'transparent', border: '1px solid var(--line)',
+                borderRadius: 12, padding: '5px 10px', cursor: 'pointer' }}
+              onClick={unavailable ? () => setRetry(n => n + 1) : () => changeControl()}>
+              {unavailable ? 'Forbind igen' : control?.mode === 'user' ? 'Giv Jarvis styringen' : 'Overtag'}
+            </button>
+          </div>
+        )}
+      </div>
       {fejl && <p className="jbrowser-fejl" role="alert">{fejl}</p>}
 
       {/* Hullet. Selve siden tegnes af Electron oven paa dette rektangel —

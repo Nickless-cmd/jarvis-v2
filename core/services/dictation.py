@@ -1,6 +1,6 @@
 """Dictation-transskription til jarvis-desk's mic-knap.
 
-Lokal faster-whisper (offline, privat, ingen API-nøgle). Adskilt fra
+Som standard lokal faster-whisper. Ekstern talegenkendelse kræver et eksplicit valg. Adskilt fra
 core.skills.voice.stt (som er host-mic/VAD-orienteret og bruger en lille
 "tiny"-model) — her bruger vi en bedre default ("small") til diktering og
 accepterer en uploadet lydfil (webm/opus/wav — afkodes via PyAV).
@@ -12,6 +12,8 @@ Model-størrelse kan overstyres via runtime.json-nøglen
 from __future__ import annotations
 
 import logging
+from pathlib import Path
+from threading import Lock
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -35,6 +37,7 @@ _DEFAULT_INITIAL_PROMPT = "Samtale med Jarvis. Bjørn taler dansk."
 # Grådig afkodning (beam_size=1) sparer ~0,1s og koster nøjagtighed på svær
 # lyd. Målt: 1,7s → 1,8s. Det er ikke en afvejning værd at holde fast i.
 _BEAM_SIZE = 5
+_model_lock = Lock()
 _model_cache: dict[tuple[str, str, str], Any] = {}
 
 
@@ -66,12 +69,13 @@ def _resolve_initial_prompt(explicit: str | None) -> str | None:
 
 def _get_model(model_size: str, device: str = "cpu", compute_type: str = "int8") -> Any:
     key = (model_size, device, compute_type)
-    cached = _model_cache.get(key)
-    if cached is None:
-        from faster_whisper import WhisperModel
-        cached = WhisperModel(model_size, device=device, compute_type=compute_type)
-        _model_cache[key] = cached
-    return cached
+    with _model_lock:
+        cached = _model_cache.get(key)
+        if cached is None:
+            from faster_whisper import WhisperModel
+            cached = WhisperModel(model_size, device=device, compute_type=compute_type)
+            _model_cache[key] = cached
+        return cached
 
 
 def _join_segments(segments: Any) -> str:
@@ -79,9 +83,56 @@ def _join_segments(segments: Any) -> str:
     return " ".join(s.text.strip() for s in segments).strip()
 
 
+def _cloud_transcript(path: str, provider: str, language: str | None) -> dict[str, str]:
+    """Only call after opt-in. Neither the original filename nor private Whisper prompt leaves Jarvis."""
+    import requests
+    from core.runtime.secrets import read_runtime_key
+
+    if provider == "openai":
+        key = str(read_runtime_key("openai_api_key") or "").strip()
+        url = "https://api.openai.com/v1/audio/transcriptions"
+        headers = {"Authorization": f"Bearer {key}"}
+        data = {"model": "gpt-4o-mini-transcribe"}
+        if language:
+            data["language"] = language
+    elif provider == "elevenlabs":
+        from core.skills.voice.tts import _get_elevenlabs_key
+        key = _get_elevenlabs_key()
+        url = "https://api.elevenlabs.io/v1/speech-to-text"
+        headers = {"xi-api-key": key}
+        data = {"model_id": "scribe_v1", "tag_audio_events": "false"}
+        if language:
+            data["language_code"] = language
+    else:
+        raise ValueError("Unknown dictation provider")
+    if not key:
+        raise RuntimeError("Not configured")
+    suffix = Path(path).suffix.lower()
+    with open(path, "rb") as audio:
+        response = requests.post(
+            url, headers=headers, data=data,
+            files={"file": ("audio" + suffix, audio, "application/octet-stream")},
+            timeout=(2, 8), allow_redirects=False,
+        )
+    if response.status_code != 200:
+        raise RuntimeError("Transcription unavailable")
+    result = response.json()
+    if not isinstance(result, dict) or not isinstance(result.get("text"), str):
+        raise ValueError("Invalid transcription")
+    # Empty text means silence. Never share the same clip again on silence.
+    detected = result.get("language_code") or result.get("language")
+    return {"status": "ok", "text": result["text"].strip(), "provider": provider,
+            "language": language or (detected if isinstance(detected, str) else "")}
+
+
+def _error() -> dict[str, str]:
+    return {"status": "error", "text": "", "error": "Kunne ikke genkende talen. Prøv igen."}
+
+
 def transcribe_file(
     path: str,
     *,
+    provider: str = "local",
     model_size: str | None = None,
     language: str | None = None,
     initial_prompt: str | None = None,
@@ -91,6 +142,17 @@ def transcribe_file(
     language=None → auto-detektion (håndterer dansk + engelsk). Blokerende
     (CPU-bundet) — kald via threadpool fra async-routes.
     """
+    if provider not in ("local", "auto", "elevenlabs", "openai"):
+        return _error()
+    if provider != "local":
+        choices = ("openai", "elevenlabs") if provider == "auto" else (provider,)
+        for choice in choices:
+            try:
+                return _cloud_transcript(path, choice, language)
+            except Exception as exc:
+                logger.warning("dictation: %s failed (%s)", choice, type(exc).__name__)
+        if provider != "auto":
+            return _error()
     size = _resolve_model_size(model_size)
     try:
         model = _get_model(size)
@@ -105,9 +167,10 @@ def transcribe_file(
         text = _join_segments(segments)
         return {
             "status": "ok",
+            "provider": "local",
             "text": text,
             "language": getattr(info, "language", "") or "",
         }
     except Exception as exc:
-        logger.error("dictation: transcribe failed: %s", exc, exc_info=True)
-        return {"status": "error", "text": "", "error": str(exc)}
+        logger.error("dictation: local failed (%s)", type(exc).__name__)
+        return _error()

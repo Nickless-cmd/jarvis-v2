@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13304/24045 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13305/24047 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13304/24045 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1135 | 1977 | 57% |
-| `core.services` | 9096 | 16513 | 55% |
+| `core.services` | 9097 | 16515 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 170 | 261 | 65% |
@@ -219,7 +219,7 @@ Generated from source. 13304/24045 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/tool_hooks.py` :: `reload_tool_hooks` (L120)
 - `apps/api/jarvis_api/routes/tool_router.py` :: `get_state` (L25)
 - `apps/api/jarvis_api/routes/totp.py` :: `totp_status` (L62)
-- `apps/api/jarvis_api/routes/transcribe.py` :: `transcribe` (L22)
+- `apps/api/jarvis_api/routes/transcribe.py` :: `transcribe` (L21)
 - `apps/api/jarvis_api/routes/users.py` :: `delete_one` (L94)
 - `apps/api/jarvis_api/routes/users.py` :: `get_one` (L40)
 - `apps/api/jarvis_api/routes/users.py` :: `list_all` (L35)

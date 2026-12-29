@@ -122,20 +122,20 @@ _POST /transcribe — diktering-transskription til jarvis-desk's mic-knap._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `transcribe` | `(file, language=…)` | — | [src](../../../apps/api/jarvis_api/routes/transcribe.py#L22) |
+| function | `transcribe` | `(file, response, language=…, provider=…)` | — | [src](../../../apps/api/jarvis_api/routes/transcribe.py#L21) |
 
 ## `apps/api/jarvis_api/routes/tts.py`
-_TTS synthesis route — ElevenLabs primær (Jarvis' egen stemme, Mads),_
+_MP3 synthesis. Mobile auto selects Danish ElevenLabs then OpenAI._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_elevenlabs_voice_id` | `()` | Jarvis' stemme-id — ÉT sted, nemlig i voice-skillen. | [src](../../../apps/api/jarvis_api/routes/tts.py#L26) |
-| class | `TTSRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/tts.py#L44) |
-| function | `_elevenlabs_preferred` | `()` | Runtime-flag så credits kan spares uden kode-ændring. Default True (ElevenLabs primær). | [src](../../../apps/api/jarvis_api/routes/tts.py#L71) |
-| function | `_synthesize_elevenlabs_bytes` | `(text, *, mobile=…)` | Jarvis' egen ElevenLabs-stemme → MP3-bytes. Genbruger nøgle+voice_id fra voice-skillen | [src](../../../apps/api/jarvis_api/routes/tts.py#L83) |
-| function | `_openai_speech` | `(text)` | — | [src](../../../apps/api/jarvis_api/routes/tts.py#L100) |
-| function | `synthesize` | `(req)` | Synthesize text into MP3 with the configured provider and fallbacks. | [src](../../../apps/api/jarvis_api/routes/tts.py#L119) |
-| function | `list_voices` | `(lang=…)` | List available Edge-TTS voices, optionally filtered by language tag. | [src](../../../apps/api/jarvis_api/routes/tts.py#L195) |
+| function | `_elevenlabs_voice_id` | `()` | Jarvis' stemme-id — ÉT sted, nemlig i voice-skillen. | [src](../../../apps/api/jarvis_api/routes/tts.py#L22) |
+| class | `TTSRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/tts.py#L40) |
+| function | `_elevenlabs_preferred` | `()` | Runtime-flag så credits kan spares uden kode-ændring. Default True (ElevenLabs primær). | [src](../../../apps/api/jarvis_api/routes/tts.py#L66) |
+| function | `_synthesize_elevenlabs_bytes` | `(text, *, mobile=…)` | Jarvis' stemme. Mobilen har kort timeout og dansk udtale. | [src](../../../apps/api/jarvis_api/routes/tts.py#L78) |
+| function | `_openai_speech` | `(text)` | — | [src](../../../apps/api/jarvis_api/routes/tts.py#L93) |
+| function | `synthesize` | `(req)` | Synthesize text into MP3 with the configured provider and fallbacks. | [src](../../../apps/api/jarvis_api/routes/tts.py#L113) |
+| function | `list_voices` | `(lang=…)` | List available Edge-TTS voices, optionally filtered by language tag. | [src](../../../apps/api/jarvis_api/routes/tts.py#L190) |
 
 ## `apps/api/jarvis_api/routes/ui_view_requests.py`
 _`GET /ui/view-requests/pending` og `POST /ui/view-requests/{id}/svar`._

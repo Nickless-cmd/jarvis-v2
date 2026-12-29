@@ -30,13 +30,13 @@ _Text-to-speech — ElevenLabs (primary) with edge-tts fallback._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_get_elevenlabs_key` | `()` | — | [src](../../../core/skills/voice/tts.py#L39) |
-| function | `_synthesize_elevenlabs` | `(text)` | Generate MP3 via ElevenLabs API. Returns path to temp file. | [src](../../../core/skills/voice/tts.py#L49) |
-| function | `_synthesize_edge` | `(text)` | Generate MP3 via edge-tts. Returns path to temp file. | [src](../../../core/skills/voice/tts.py#L69) |
-| function | `_pipewire_env` | `()` | — | [src](../../../core/skills/voice/tts.py#L78) |
-| function | `play_audio` | `(path)` | Play an audio file: PipeWire/PulseAudio, then SDL, then ALSA direkte. | [src](../../../core/skills/voice/tts.py#L83) |
-| function | `_run_edge_tts_in_thread` | `(text)` | Run edge-tts in a dedicated thread+loop (handles both sync/async callers). | [src](../../../core/skills/voice/tts.py#L122) |
-| function | `_edge_fallback` | `(text)` | Synthesize via edge-tts, handling both sync and async callers. | [src](../../../core/skills/voice/tts.py#L146) |
-| function | `say` | `(text, blocking=…)` | Synthesize and play text. ElevenLabs primary, edge-tts fallback. | [src](../../../core/skills/voice/tts.py#L157) |
+| function | `_synthesize_elevenlabs` | `(text)` | Generate MP3 via ElevenLabs API. Returns path to temp file. | [src](../../../core/skills/voice/tts.py#L47) |
+| function | `_synthesize_edge` | `(text)` | Generate MP3 via edge-tts. Returns path to temp file. | [src](../../../core/skills/voice/tts.py#L72) |
+| function | `_pipewire_env` | `()` | — | [src](../../../core/skills/voice/tts.py#L86) |
+| function | `play_audio` | `(path)` | Play an audio file: PipeWire/PulseAudio, then SDL, then ALSA direkte. | [src](../../../core/skills/voice/tts.py#L91) |
+| function | `_run_edge_tts_in_thread` | `(text)` | Run edge-tts in a dedicated thread+loop (handles both sync/async callers). | [src](../../../core/skills/voice/tts.py#L130) |
+| function | `_edge_fallback` | `(text)` | Synthesize via edge-tts, handling both sync and async callers. | [src](../../../core/skills/voice/tts.py#L154) |
+| function | `say` | `(text, blocking=…)` | Synthesize and play text. ElevenLabs primary, edge-tts fallback. | [src](../../../core/skills/voice/tts.py#L165) |
 
 ## `core/skills/voice/voice_daemon_worker.py`
 _Voice daemon worker — runs the Hey Jarvis loop, called by voice_daemon.py._

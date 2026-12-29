@@ -38,10 +38,8 @@ _APLAY = shutil.which("aplay") or "/usr/bin/aplay"
 
 def _get_elevenlabs_key() -> str | None:
     try:
-        import json
-        from pathlib import Path as P
-        cfg = P.home() / ".jarvis-v2" / "config" / "runtime.json"
-        return json.loads(cfg.read_text()).get("elevenlabs_api_key")
+        from core.runtime.secrets import read_runtime_key
+        return str(read_runtime_key("elevenlabs_api_key") or "").strip() or None
     except Exception:
         return None
 
@@ -59,20 +57,30 @@ def _synthesize_elevenlabs(text: str) -> str:
         model_id="eleven_flash_v2_5",
         output_format="mp3_44100_128",
     )
-    path = tempfile.mktemp(suffix=".mp3", prefix="jarvis_el_")
-    with open(path, "wb") as f:
-        for chunk in audio:
-            f.write(chunk)
-    return path
+    with tempfile.NamedTemporaryFile(suffix=".mp3", prefix="jarvis_el_", delete=False) as handle:
+        try:
+            for chunk in audio:
+                handle.write(chunk)
+            if not handle.tell():
+                raise RuntimeError("Empty ElevenLabs response")
+            return handle.name
+        except BaseException:
+            Path(handle.name).unlink(missing_ok=True)
+            raise
 
 
 async def _synthesize_edge(text: str) -> str:
     """Generate MP3 via edge-tts. Returns path to temp file."""
     import edge_tts
-    path = tempfile.mktemp(suffix=".mp3", prefix="jarvis_edge_")
-    communicate = edge_tts.Communicate(text, EDGE_VOICES[0])
-    await communicate.save(path)
-    return path
+    with tempfile.NamedTemporaryFile(suffix=".mp3", prefix="jarvis_edge_", delete=False) as handle:
+        path = handle.name
+    try:
+        communicate = edge_tts.Communicate(text, EDGE_VOICES[0])
+        await communicate.save(path)
+        return path
+    except BaseException:
+        Path(path).unlink(missing_ok=True)
+        raise
 
 
 def _pipewire_env() -> dict:
@@ -158,23 +166,19 @@ def say(text: str, blocking: bool = True) -> str:
     """Synthesize and play text. ElevenLabs primary, edge-tts fallback."""
     try:
         path = _synthesize_elevenlabs(text)
-    except Exception as e:
-        print(f"[tts] ElevenLabs failed ({e}), falling back to edge-tts")
+    except Exception as exc:
+        print(f"[tts] ElevenLabs failed ({type(exc).__name__}), falling back to edge-tts")
         path = _edge_fallback(text)
 
-    if blocking:
-        play_audio(path)
+    def _play_and_cleanup():
         try:
-            Path(path).unlink()
-        except OSError:
-            pass
-    else:
-        def _play_and_cleanup():
             play_audio(path)
-            try:
-                Path(path).unlink()
-            except OSError:
-                pass
+        finally:
+            Path(path).unlink(missing_ok=True)
+
+    if blocking:
+        _play_and_cleanup()
+    else:
         import threading
         threading.Thread(target=_play_and_cleanup, daemon=True).start()
 

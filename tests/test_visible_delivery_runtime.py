@@ -49,7 +49,10 @@ def test_pause_producer_actual_chat_gateway_and_history(runtime, isolated_runtim
     from apps.api.jarvis_api.routes import chat_stream_v2
     from apps.api.jarvis_api.routes.chat import router as chat_router
     from core.identity import user_db, workspace_context
-    from core.runtime import db_core, db_routines
+    from core.runtime import db_core
+    from core.services.routine_identity import resolve_principal
+    from core.services.routine_service import RoutineService
+    from core.services.routine_types import RoutineCreate
     issue_token = _canonical_test_token
     from core.services import chat_sessions, keyring_store, routine_mutation_generation, routine_pause_transaction, visible_runs_outcomes
     from core.services.visible_stream_gate_wrapper import gate_visible_stream
@@ -62,10 +65,12 @@ def test_pause_producer_actual_chat_gateway_and_history(runtime, isolated_runtim
     context = workspace_context.set_context(user_id=user['user_id'], workspace_name=user['workspace'], role='owner')
     try:
         sid = chat_sessions.create_chat_session()['id']
-        rid = db_routines.create_routine(owner_user_id=user['user_id'], access_scope='user_private', name='Daglig plan',
-            instruction=b'PRIVATE_TOOL_SENTINEL', capability_scope='chat', trigger_kind='manual', trigger_config={},
-            permission_policy={}, delivery_policy={}, inbox_policy={}, retention_policy={}, failure_policy={},
-            workspace_name=user['workspace'])['routine_id']
+        rid = RoutineService(resolve_principal(user['user_id'])).create_and_activate(RoutineCreate(
+            name='Daglig plan', instruction=b'PRIVATE_TOOL_SENTINEL', capability_scope='chat',
+            trigger_kind='manual', trigger_config={}, home_choice='CURRENT_SESSION',
+            origin_session_id=sid, booking_key='pause-visible-delivery', wake_allowed=False,
+            delivery_policy={'channel': 'home_session'},
+        )).routine_id
     finally:
         workspace_context.reset_context(context)
     routine_mutation_generation.install()
@@ -122,9 +127,17 @@ def test_pause_producer_actual_chat_gateway_and_history(runtime, isolated_runtim
 @pytest.mark.asyncio
 @pytest.mark.parametrize('provider', ['deepseek', 'ollama'])
 @pytest.mark.parametrize('with_tools', [False, True])
-async def test_declared_closing_answer_is_confirmed_without_a_second_model_call(runtime, monkeypatch, with_tools, provider, hook_stop=False):
-    if with_tools and provider == 'openai':
-        pytest.skip('native OpenAI first pass does not advertise tools')
+async def test_declared_closing_answer_is_confirmed_without_a_second_model_call(runtime, monkeypatch, with_tools, provider):
+    await _check_declared_delivery(runtime, monkeypatch, with_tools, provider)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('provider', ['deepseek', 'ollama'])
+async def test_declared_answer_rejects_late_tool(runtime, monkeypatch, provider):
+    await _check_declared_delivery(runtime, monkeypatch, True, provider, early=True)
+
+
+async def _check_declared_delivery(runtime, monkeypatch, with_tools, provider, *, hook_stop=False, early=False):
     calls = []
     first_pass_costs = []
     monkeypatch.setattr('core.services.visible_run_cost.bogfoer_koerslens_omkostning',
@@ -140,12 +153,15 @@ async def test_declared_closing_answer_is_confirmed_without_a_second_model_call(
                 return {'action': 'block', 'message': 'Check one more finding.'}
             return {'action': 'allow'}
         monkeypatch.setattr('core.services.lifecycle_hooks.fire_async', fire)
+    # Stop-hooken må kun fortsætte før den første svarmarkør.
+    first = 'Looking.' if with_tools and not early else 'Looking.\n[[jarvis:answer]]Partial A.'
+
     def first_pass(**kw):
-        yield VisibleModelDelta('Looking.\n[[jarvis:answer]]Partial A.')
+        yield VisibleModelDelta(first)
         if with_tools:
             yield VisibleModelToolCalls([{'id': 'a', 'type': 'function',
                 'function': {'name': 'read_file', 'arguments': '{"path":"x"}'}}])
-        yield VisibleModelStreamDone(VisibleModelResult('Looking.\n[[jarvis:answer]]Partial A.', 10, 5, 0))
+        yield VisibleModelStreamDone(VisibleModelResult(first, 10, 5, 0))
     def followup(**kw):
         calls.append(kw)
         if kw['round_index'] == 903:
@@ -157,9 +173,12 @@ async def test_declared_closing_answer_is_confirmed_without_a_second_model_call(
             yield FollowupToolCalls([{'id': 'b', 'type': 'function',
                 'function': {'name': 'read_file', 'arguments': '{"path":"y"}'}}])
             yield FollowupDone('Findings are ready.')
+        elif hook_stop and len(calls) == 2:
+            yield FollowupDelta('Check pending.')
+            yield FollowupDone('Check pending.')
         else:
-            yield FollowupDelta('More findings.\n[[jarvis:answer]]Partial B.')
-            yield FollowupDone('More findings.\n[[jarvis:answer]]Partial B.')
+            yield FollowupDelta('More findings.\n[[jarvis:answer]]Partial A.')
+            yield FollowupDone('More findings.\n[[jarvis:answer]]Partial A.')
     monkeypatch.setattr('core.services.visible_delivery_adapters.stream_openai_delivery', followup)
     monkeypatch.setattr(vr, 'stream_visible_model', first_pass)
     monkeypatch.setattr(vf, 'stream_visible_followup', followup)
@@ -169,9 +188,6 @@ async def test_declared_closing_answer_is_confirmed_without_a_second_model_call(
         vr._stream_visible_run(run), run_id=run.run_id, session_id=run.session_id)]
     text = ''.join(data['delta']['text'] for kind, data in frames
                    if kind == 'content_block_delta' and data['delta']['type'] == 'text_delta')
-    # Den FØRSTE markør er turens uforanderlige grænse — også når arbejdet fortsætter
-    # efter den. 'Partial B.' er syntese, ikke et nyt svar, og der kommer intet
-    # leverance-kald (målt 10/12-2026: fire slutbeskeder i én tur).
     closing = 'Partial A.'
     assert closing in text and 'Final answer.' not in text
     assert '[[jarvis:' not in text
@@ -185,11 +201,13 @@ async def test_declared_closing_answer_is_confirmed_without_a_second_model_call(
     assert closing_delta < commits[0][0]
     assert not any(k == 'system_event' and d['kind'] == 'provisional_text_delta' for k, d in frames)
     assert [kw for kw in calls if kw['round_index'] == 903] == []
+    expected_rounds = 0
+    if with_tools:
+        expected_rounds = 1 if early else 2 + int(hook_stop)
+    assert [call['round_index'] for call in calls] == list(range(expected_rounds))
     if hook_stop:
-        assert len(hook_calls) == 1
-        assert len([call for call in calls if call['round_index'] != 903]) >= 3
-    # Stop-hooken tvinger en ekstra runde, men grænsen er allerede sat: den gentages
-    # ikke. Der findes ét svar, uanset hvor mange runder der kommer efter det.
+        assert hook_calls == [{'session_id': run.session_id, 'rounds': 2, 'text': 'Check pending.'}]
+        assert text.index('Check pending.') < text.index(closing)
     assert runtime[-1][0] == closing
     # Follow-up/finalization adapters book their own usage. Never estimate
     # the delivered answer again on the first-pass cost row.
@@ -207,10 +225,18 @@ async def test_declared_closing_answer_is_confirmed_without_a_second_model_call(
     assert any(b.get('phase') == 'final_answer' and 'Partial A.' in b.get('text', '') for b in blocks)
 
     if with_tools:
-        # 'Partial B.' er syntese efter grænsen: semantisk commentary, placeret uden
-        # for hovedfoldet fordi klienten finder den første grænse.
-        assert any(b.get('phase') == 'commentary' and 'Partial B.' in b.get('text', '') for b in blocks)
-        assert [b['id'] for b in blocks if b['type'] == 'tool_use'] == ['a', 'b']
+        assert any(b.get('phase') == 'commentary' and 'Findings are ready.' in b.get('text', '') for b in blocks)
+        assert [b['id'] for b in blocks if b['type'] == 'tool_use'] == (['a'] if early else ['a', 'b'])
+        results = [b['tool_use_id'] for b in blocks if b['type'] == 'tool_result']
+        if early:
+            assert trace['agentic_loop_terminated_reason'] == 'answer-declared-tool-call'
+            assert 'More findings.' not in text
+            assert results == ['a']
+        else:
+            assert results == ['a', 'b']
+            assert text.index('Findings are ready.') < text.index(closing)
+    if hook_stop or early:
+        return
     # Optional export is consumed by the Chromium audit; it does not invent phases.
     import os
     from pathlib import Path
@@ -262,7 +288,7 @@ async def test_delivery_transport_failure_preserves_visible_prefix_without_repla
 
 @pytest.mark.asyncio
 async def test_stop_hook_continuation_precedes_runtime_delivery_commit(runtime, monkeypatch):
-    await test_declared_closing_answer_is_confirmed_without_a_second_model_call(
+    await _check_declared_delivery(
         runtime, monkeypatch, with_tools=True, provider='deepseek', hook_stop=True)
 
 

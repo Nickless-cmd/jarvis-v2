@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13257/23975 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13260/23978 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13257/23975 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9073 | 16489 | 55% |
+| `core.services` | 9076 | 16492 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 169 | 260 | 65% |
@@ -2854,18 +2854,18 @@ Generated from source. 13257/23975 functions/methods documented (55%). The list 
 - `core/services/visible_run_trace.py` :: `get_last_visible_execution_trace` (L73)
 - `core/services/visible_run_trust.py` :: `RunTrustEvidence.degenerated` (L19)
 - `core/services/visible_run_trust.py` :: `RunTrustEvidence.mark` (L11)
-- `core/services/visible_runs.py` :: `VisibleRunController.attach_stream` (L533)
-- `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L539)
-- `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L536)
-- `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L546)
-- `core/services/visible_runs.py` :: `cancel_visible_run` (L7767)
-- `core/services/visible_runs.py` :: `get_active_visible_run` (L7792)
-- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7830)
-- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7826)
-- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7763)
-- `core/services/visible_runs.py` :: `register_visible_run` (L7725)
-- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7847)
-- `core/services/visible_runs.py` :: `unregister_visible_run` (L7778)
+- `core/services/visible_runs.py` :: `VisibleRunController.attach_stream` (L534)
+- `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L540)
+- `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L537)
+- `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L547)
+- `core/services/visible_runs.py` :: `cancel_visible_run` (L7753)
+- `core/services/visible_runs.py` :: `get_active_visible_run` (L7778)
+- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7816)
+- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7812)
+- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7749)
+- `core/services/visible_runs.py` :: `register_visible_run` (L7711)
+- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7833)
+- `core/services/visible_runs.py` :: `unregister_visible_run` (L7764)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L936)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)
@@ -2883,9 +2883,9 @@ Generated from source. 13257/23975 functions/methods documented (55%). The list 
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.feed` (L40)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.flush` (L89)
 - `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L239)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L491)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L499)
 - `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L243)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L247)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L255)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_item` (L119)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_note` (L171)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_surface` (L88)

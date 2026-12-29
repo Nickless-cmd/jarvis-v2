@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23975 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23978 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -72,10 +72,10 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23975 functions/
 - [`core.services.35`](core.services.35.md) — `short_ttl_cache` … `standing_orders_registry`
 - [`core.services.36`](core.services.36.md) — `state_file_retention` … `theater_audit`
 - [`core.services.37`](core.services.37.md) — `theory_of_mind` … `tool_world_change`
-- [`core.services.38`](core.services.38.md) — `totp_verifier` … `visible_chat_quality`
-- [`core.services.39`](core.services.39.md) — `visible_content_phases` … `visible_run_guard_notices`
-- [`core.services.40`](core.services.40.md) — `visible_run_interruption` … `visible_turn_accumulator`
-- [`core.services.41`](core.services.41.md) — `visible_turn_blocks` … `world_model_signal_tracking`
+- [`core.services.38`](core.services.38.md) — `totp_verifier` … `visible_chat_pragmatics`
+- [`core.services.39`](core.services.39.md) — `visible_chat_quality` … `visible_run_firstpass`
+- [`core.services.40`](core.services.40.md) — `visible_run_guard_notices` … `visible_tool_labels`
+- [`core.services.41`](core.services.41.md) — `visible_turn_accumulator` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `support_signals_section`

@@ -244,6 +244,14 @@ class TurnAccumulator:
         self._luk_tanketid()
         self.interleave.append("text")
 
+    _rejected: set[tuple[str | None, str]] = field(default_factory=set, init=False)
+
+    def reject_announcements(self, calls: list[dict]) -> None:
+        """Remember refused proposals without moving the live parser's block indices."""
+        if self.content_protocol:
+            self._rejected.update((self.round_key, str(c["id"])) for c in calls
+                                  if isinstance(c, dict) and c.get("id"))
+
     def note_tool(self, call: dict | None = None) -> None:
         if self.content_protocol:
             self._content().announce_tool(call)
@@ -557,7 +565,8 @@ class TurnAccumulator:
     def build_blocks(self, text: str) -> list[dict]:
         """Den kanoniske blok-liste for turen."""
         if self.content_protocol:
-            krop = self._content().snapshot()
+            from core.services.visible_answer_boundary import without_rejected_calls
+            krop = without_rejected_calls(self._content().snapshot(), self._rejected)
             if self.round_labels:
                 krop = [*krop, *[dict(b) for b in self.round_labels]]
             if self.delivery_text and self.delivery_source != 'declared':

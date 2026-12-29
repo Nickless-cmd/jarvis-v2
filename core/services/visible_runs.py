@@ -28,6 +28,7 @@ from typing import AsyncIterator
 from uuid import uuid4
 
 from core.services import visible_text_scrub as _vts
+from core.services.visible_answer_boundary import declares_answer_safe as _erklarer_svar
 from core.services.orb_phase import set_phase as _set_orb_phase
 from core.services.visible_run_round_separator import round_separator_event
 
@@ -2652,19 +2653,7 @@ async def _stream_visible_run(
                 # hovedfolden. Markøren ER slutningen på turen: erklæret →
                 # ingen flere kald og ingen flere runder. First-pass' egen
                 # tekst tæller også — grænsen kan være sat dér.
-                try:
-                    from core.services.answer_declaration import (
-                        declares_answer as _erklarer_svar,
-                    )
-                except Exception:
-                    def _erklarer_svar(_tekst: str) -> bool:
-                        return False
-                _svar_erklæret = False
-                try:
-                    if _fp_text.text and _erklarer_svar(_fp_text.text):
-                        _svar_erklæret = True
-                except Exception:  # scanner-fejl må ikke vælte turen; vagten er fail-open
-                    pass
+                _svar_erklæret = _erklarer_svar(_fp_text.text)
                 from core.services import visible_run_steers as _steering
                 _pending_ask = _steering.pending_question(run, simple_results)
                 _expired_ask = ""
@@ -4199,12 +4188,8 @@ async def _stream_visible_run(
                     # er slutningen på turen, ikke en deklaration løkken kan
                     # fortsætte forbi. Uden dette kørte kaldet og svaret igen —
                     # tre identiske svarblokke i hovedfolden (målt 22/12).
-                    try:
-                        if (not _svar_erklæret and _a_parts
-                                and _erklarer_svar("".join(_a_parts))):
-                            _svar_erklæret = True
-                    except Exception:  # scanner-fejl må ikke vælte turen; vagten er fail-open
-                        pass
+                    if not _svar_erklæret and _a_parts:
+                        _svar_erklæret = _erklarer_svar("".join(_a_parts))
                     if _svar_erklæret and _a_tool_calls:
                         logger.warning(
                             "answer-declared-tool-call run_id=%s round=%d afvist=%d "
@@ -4215,6 +4200,7 @@ async def _stream_visible_run(
                             "agentic_loop_terminated_reason": "answer-declared-tool-call",
                             "agentic_loop_rounds_completed": _agentic_round + 1,
                         })
+                        _turn.reject_announcements(_a_tool_calls)
                         _a_tool_calls = []
                         _agentic_loop_exit_reason = "answer-declared-tool-call"
                         break

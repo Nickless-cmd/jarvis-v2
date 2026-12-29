@@ -59,9 +59,12 @@ class Decision:
 
 
 class Notices:
-    def __init__(self, store: ContinuityStore, *, clock: Callable[[], datetime]) -> None:
+    def __init__(
+        self, store: ContinuityStore, *, clock: Callable[[], datetime], switches: Any = None,
+    ) -> None:
         self.store = store
         self._clock = clock
+        self.switches = switches  # hovedkontakten «notices» (rollback); None = ingen hovedkontakt
         with store.transaction() as conn:
             for statement in _SCHEMA:
                 conn.execute(statement)
@@ -91,6 +94,8 @@ class Notices:
         stamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
         if urgency == "mandatory":
             return Decision(True, "mandatory")  # ingen kontakt, nedkøling eller navn kan mute en alarm
+        if self.switches is not None and not self.switches.is_on("notices"):
+            return Decision(False, "disabled_globally")  # rollback: valgfrie meddelelser er slukket for alle
         with self.store.transaction() as conn:
             row = conn.execute(
                 "SELECT enabled FROM notice_settings WHERE owner_id=? AND category=?",

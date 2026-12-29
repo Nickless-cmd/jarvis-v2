@@ -2,6 +2,35 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/inbox_identity.py`
+_Ejer-identitet for indbakken: ÉN autoritativ vej, fail-closed, og en reviewet migrering af legacy-rækker._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `ryd_cache` | `()` | — | [src](../../../core/services/inbox_identity.py#L42) |
+| function | `kanonisk_ejer_cachet` | `(token)` | Som ``kanonisk_ejer`` men må svare fra den korte cache. KUN til visning/orientering — aldrig til en | [src](../../../core/services/inbox_identity.py#L47) |
+| function | `kanonisk_ejer` | `(token, *, frisk=…)` | Det kanoniske bruger-id for ``token`` (kanonisk id eller verificeret ekstern id), ellers ``None``. | [src](../../../core/services/inbox_identity.py#L53) |
+| function | `verificerede_aliaser` | `(kanonisk)` | Kanonisk id + de aliaser der slaar TILBAGE til det. Et alias der ikke gor det droppes (tvetydigt/uverificeret). | [src](../../../core/services/inbox_identity.py#L79) |
+| function | `er_samme_ejer` | `(a, b)` | Sand kun hvis begge opløses til SAMME aktive kanoniske bruger. Ukendt/tvetydigt på en af siderne → falsk. | [src](../../../core/services/inbox_identity.py#L96) |
+
+## `core/services/inbox_idle_review.py`
+_Recurring, tool-free owner inbox review. The ledger schedules retries only._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_local_review` | `(reports)` | Use a resident local model only. No fallback, tools, URLs from input or remote provider. | [src](../../../core/services/inbox_idle_review.py#L28) |
+| function | `_review` | `(reports)` | — | [src](../../../core/services/inbox_idle_review.py#L61) |
+| function | `_idle` | `()` | — | [src](../../../core/services/inbox_idle_review.py#L84) |
+| function | `_quiet` | `(conn)` | — | [src](../../../core/services/inbox_idle_review.py#L93) |
+| function | `_read_state` | `(conn, key)` | — | [src](../../../core/services/inbox_idle_review.py#L103) |
+| function | `_select` | `(conn, aliases, state, now)` | — | [src](../../../core/services/inbox_idle_review.py#L108) |
+| function | `_rows` | `(conn, ids)` | — | [src](../../../core/services/inbox_idle_review.py#L140) |
+| function | `_apply` | `(conn, rows, facts, decisions, key, state, seen, lane)` | — | [src](../../../core/services/inbox_idle_review.py#L146) |
+| function | `_batch` | `()` | — | [src](../../../core/services/inbox_idle_review.py#L177) |
+| function | `run_once` | `()` | — | [src](../../../core/services/inbox_idle_review.py#L221) |
+| function | `_run` | `()` | — | [src](../../../core/services/inbox_idle_review.py#L230) |
+| function | `schedule` | `()` | Don't queue work behind an existing check or block the wake poller. | [src](../../../core/services/inbox_idle_review.py#L241) |
+
 ## `core/services/inbox_idle_waker.py`
 _One automatic user-turn boundary: verified exact-home inbox admissions._
 
@@ -719,18 +748,4 @@ _Central-wiring cadence producers (split from internal_cadence.py)._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `register_central_wiring_producers` | `()` | Run the Central-wiring registration blocks (unchanged order/behavior). | [src](../../../core/services/internal_cadence_central_wiring.py#L15) |
-
-## `core/services/internal_cadence_core.py`
-_Core-infra cadence producers (split from internal_cadence.py)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `register_core_producers` | `(register_producer)` | Register the core-infra producers (unchanged order/timing). | [src](../../../core/services/internal_cadence_core.py#L19) |
-
-## `core/services/internal_cadence_inner_life.py`
-_Inner-life cadence producers (split from internal_cadence.py)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `register_inner_life_producers` | `(register_producer)` | Register the inner-life producers (unchanged order/timing). | [src](../../../core/services/internal_cadence_inner_life.py#L24) |
 

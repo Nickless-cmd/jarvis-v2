@@ -183,24 +183,28 @@ _Continuity-v1 inkrement 2: indtagelse, kilde-register og degraderet tilstand._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `SourceSpec` | `` | En tilmeldt kilde. Scope og TILLADELSE er tildelt her, aldrig af kilden selv. | [src](../../../core/services/continuity_ingest.py#L43) |
-| method | `SourceSpec.__post_init__` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L55) |
-| method | `SourceSpec.effective_scope` | `(self)` | Scope'et observationerne får: ``shared:provider`` kun med en udtrykkelig tilladelse. | [src](../../../core/services/continuity_ingest.py#L62) |
-| class | `SourceRegistry` | `` | — | [src](../../../core/services/continuity_ingest.py#L67) |
-| method | `SourceRegistry.__init__` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L68) |
-| method | `SourceRegistry.register` | `(self, spec)` | — | [src](../../../core/services/continuity_ingest.py#L71) |
-| method | `SourceRegistry.get` | `(self, name)` | — | [src](../../../core/services/continuity_ingest.py#L74) |
-| function | `default_registry` | `(*, provider_ok=…)` | Standardkilderne er delt LOKALT men IKKE tilladt til en ekstern udbyder. Ejeren tilmelder en kilde | [src](../../../core/services/continuity_ingest.py#L88) |
-| function | `bus_event_to_raw` | `(event)` | Map en eventbus-hændelse til en rå observation, eller None for det vi ikke kender. | [src](../../../core/services/continuity_ingest.py#L98) |
-| class | `Ingestor` | `` | — | [src](../../../core/services/continuity_ingest.py#L118) |
-| method | `Ingestor.__init__` | `(self, store, registry, *, clock, queue_limit=…)` | — | [src](../../../core/services/continuity_ingest.py#L119) |
-| method | `Ingestor.pending_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L136) |
-| method | `Ingestor.lost_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L140) |
-| method | `Ingestor._build` | `(self, raw, spec)` | — | [src](../../../core/services/continuity_ingest.py#L144) |
-| method | `Ingestor.ingest` | `(self, raw)` | — | [src](../../../core/services/continuity_ingest.py#L162) |
-| method | `Ingestor._enqueue` | `(self, obs)` | — | [src](../../../core/services/continuity_ingest.py#L185) |
-| method | `Ingestor.drain` | `(self)` | Tøm køen i rækkefølge, og skriv derefter de tabte intervaller. Returnerer antal bekræftede. | [src](../../../core/services/continuity_ingest.py#L196) |
-| method | `Ingestor.catch_up` | `(self, bus, *, limit=…)` | Genlæs eventbussen fra den sidst indtagne position. Idempotent via dedupe-nøglen. | [src](../../../core/services/continuity_ingest.py#L223) |
+| class | `SourceSpec` | `` | En tilmeldt kilde. Scope og TILLADELSE er tildelt her, aldrig af kilden selv. | [src](../../../core/services/continuity_ingest.py#L45) |
+| method | `SourceSpec.__post_init__` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L57) |
+| method | `SourceSpec.effective_scope` | `(self)` | Scope'et observationerne får: ``shared:provider`` kun med en udtrykkelig tilladelse. | [src](../../../core/services/continuity_ingest.py#L64) |
+| class | `SourceRegistry` | `` | — | [src](../../../core/services/continuity_ingest.py#L69) |
+| method | `SourceRegistry.__init__` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L70) |
+| method | `SourceRegistry.register` | `(self, spec)` | — | [src](../../../core/services/continuity_ingest.py#L73) |
+| method | `SourceRegistry.get` | `(self, name)` | — | [src](../../../core/services/continuity_ingest.py#L76) |
+| function | `default_registry` | `(*, provider_ok=…)` | Standardkilderne er delt LOKALT men IKKE tilladt til en ekstern udbyder. Ejeren tilmelder en kilde | [src](../../../core/services/continuity_ingest.py#L90) |
+| function | `bus_event_to_raw` | `(event)` | Map en eventbus-hændelse til en rå observation, eller None for det vi ikke kender. | [src](../../../core/services/continuity_ingest.py#L100) |
+| class | `Ingestor` | `` | — | [src](../../../core/services/continuity_ingest.py#L120) |
+| method | `Ingestor.__init__` | `(self, store, registry, *, clock, queue_limit=…, switches=…)` | — | [src](../../../core/services/continuity_ingest.py#L121) |
+| method | `Ingestor.pending_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L140) |
+| method | `Ingestor.lost_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L144) |
+| method | `Ingestor._build` | `(self, raw, spec)` | — | [src](../../../core/services/continuity_ingest.py#L148) |
+| method | `Ingestor.ingest` | `(self, raw)` | — | [src](../../../core/services/continuity_ingest.py#L166) |
+| method | `Ingestor._commit` | `(self, obs)` | — | [src](../../../core/services/continuity_ingest.py#L180) |
+| method | `Ingestor._switch_source` | `(self, name, on, by)` | — | [src](../../../core/services/continuity_ingest.py#L197) |
+| method | `Ingestor.disable_source` | `(self, name, *, by)` | Sluk én kilde. Ejeren eller en vagt må; hullet bliver eksplicit i dækningen. | [src](../../../core/services/continuity_ingest.py#L216) |
+| method | `Ingestor.enable_source` | `(self, name, *, by)` | Tænd én kilde igen. KUN ejeren selv; hullet lukkes af genaktiveringen. | [src](../../../core/services/continuity_ingest.py#L220) |
+| method | `Ingestor._enqueue` | `(self, obs)` | — | [src](../../../core/services/continuity_ingest.py#L224) |
+| method | `Ingestor.drain` | `(self)` | Tøm køen i rækkefølge, og skriv derefter de tabte intervaller. Returnerer antal bekræftede. | [src](../../../core/services/continuity_ingest.py#L235) |
+| method | `Ingestor.catch_up` | `(self, bus, *, limit=…)` | Genlæs eventbussen fra den sidst indtagne position. Idempotent via dedupe-nøglen. | [src](../../../core/services/continuity_ingest.py#L262) |
 
 ## `core/services/continuity_kernel.py`
 _Bounded Continuity Kernel — existence feel between ticks._
@@ -226,10 +230,10 @@ _Continuity-v1 inkrement 3: lokal, skrivebeskyttet forespørgsel («read-only ow
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `LocalVoice` | `` | — | [src](../../../core/services/continuity_local.py#L34) |
-| method | `LocalVoice.__init__` | `(self, store, vocabulary, *, clock, partition=…)` | — | [src](../../../core/services/continuity_local.py#L35) |
-| method | `LocalVoice.visible_subjects` | `(self, audience)` | Emner publikummet selv kan se: de eneste et alias må knyttes til. | [src](../../../core/services/continuity_local.py#L44) |
-| method | `LocalVoice.answer` | `(self, audience, kind, *, provider_status=…, available_actions=…)` | — | [src](../../../core/services/continuity_local.py#L52) |
+| class | `LocalVoice` | `` | — | [src](../../../core/services/continuity_local.py#L35) |
+| method | `LocalVoice.__init__` | `(self, store, vocabulary, *, clock, partition=…, switches=…)` | — | [src](../../../core/services/continuity_local.py#L36) |
+| method | `LocalVoice.visible_subjects` | `(self, audience)` | Emner publikummet selv kan se: de eneste et alias må knyttes til. | [src](../../../core/services/continuity_local.py#L46) |
+| method | `LocalVoice.answer` | `(self, audience, kind, *, provider_status=…, available_actions=…)` | — | [src](../../../core/services/continuity_local.py#L54) |
 
 ## `core/services/continuity_notices.py`
 _Continuity-v1 inkrement 3: opt-in-notifikationer som uafhængige kontakter._
@@ -239,10 +243,20 @@ _Continuity-v1 inkrement 3: opt-in-notifikationer som uafhængige kontakter._
 | class | `SetResult` | `` | — | [src](../../../core/services/continuity_notices.py#L50) |
 | class | `Decision` | `` | — | [src](../../../core/services/continuity_notices.py#L56) |
 | class | `Notices` | `` | — | [src](../../../core/services/continuity_notices.py#L61) |
-| method | `Notices.__init__` | `(self, store, *, clock)` | — | [src](../../../core/services/continuity_notices.py#L62) |
-| method | `Notices._now` | `(self)` | — | [src](../../../core/services/continuity_notices.py#L69) |
-| method | `Notices.set_enabled` | `(self, owner_id, category, enabled, *, by)` | — | [src](../../../core/services/continuity_notices.py#L72) |
-| method | `Notices.decide` | `(self, owner_id, category, key, *, urgency)` | Må denne meddelelse sendes NU? Registrerer afsendelsen, så nedkølingen kan holde. | [src](../../../core/services/continuity_notices.py#L86) |
+| method | `Notices.__init__` | `(self, store, *, clock, switches=…)` | — | [src](../../../core/services/continuity_notices.py#L62) |
+| method | `Notices._now` | `(self)` | — | [src](../../../core/services/continuity_notices.py#L72) |
+| method | `Notices.set_enabled` | `(self, owner_id, category, enabled, *, by)` | — | [src](../../../core/services/continuity_notices.py#L75) |
+| method | `Notices.decide` | `(self, owner_id, category, key, *, urgency)` | Må denne meddelelse sendes NU? Registrerer afsendelsen, så nedkølingen kan holde. | [src](../../../core/services/continuity_notices.py#L89) |
+
+## `core/services/continuity_overview.py`
+_Continuity-v1 inkrement 5: Centralens oversigt som DATA (spec §9)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `percentile` | `(values, p)` | Nearest-rank. Tom liste er umålt (None), ikke 0. | [src](../../../core/services/continuity_overview.py#L23) |
+| function | `summarize_spans` | `(reports)` | Hvad brugte tiden: pr. span p50/p95, den største, restandelen, og hvad der IKKE blev målt. | [src](../../../core/services/continuity_overview.py#L32) |
+| function | `_age_s` | `(now, stamp)` | — | [src](../../../core/services/continuity_overview.py#L58) |
+| function | `centralen_overview` | `(store, switches, audience, *, ingestor=…, now, partition=…, turn_reports=…)` | — | [src](../../../core/services/continuity_overview.py#L62) |
 
 ## `core/services/continuity_projector.py`
 _Continuity-v1 inkrement 2: deterministisk projektion af observationer til tilstand._
@@ -331,6 +345,25 @@ _Continuity-v1 inkrement 2: SQLite-lageret for lokal kontinuitet._
 | method | `ContinuityStore.tombstone` | `(self, obs_id, *, source, reason)` | Marker en nøgle som slettet. Gemmer kun hash og kilde, aldrig indhold. | [src](../../../core/services/continuity_store.py#L499) |
 | method | `ContinuityStore.privacy_generation` | `(self, owner_id)` | Ejerens egen generation plus den globale («*»): en global bump rammer alle. | [src](../../../core/services/continuity_store.py#L507) |
 | method | `ContinuityStore.bump_privacy_generation` | `(self, owner_id)` | — | [src](../../../core/services/continuity_store.py#L525) |
+
+## `core/services/continuity_switches.py`
+_Continuity-v1 inkrement 5: uafhængige afbrydere og rollback (spec §11)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_kv_get` | `(key, default)` | — | [src](../../../core/services/continuity_switches.py#L57) |
+| function | `_kv_set` | `(key, value)` | — | [src](../../../core/services/continuity_switches.py#L67) |
+| class | `SetResult` | `` | — | [src](../../../core/services/continuity_switches.py#L74) |
+| class | `Switches` | `` | — | [src](../../../core/services/continuity_switches.py#L79) |
+| method | `Switches.__init__` | `(self, store, *, clock, kv_get=…, kv_set=…)` | — | [src](../../../core/services/continuity_switches.py#L80) |
+| method | `Switches._stamp` | `(self)` | — | [src](../../../core/services/continuity_switches.py#L92) |
+| method | `Switches._log` | `(self, path, action, by, reason, evidence)` | — | [src](../../../core/services/continuity_switches.py#L95) |
+| method | `Switches.is_on` | `(self, path)` | — | [src](../../../core/services/continuity_switches.py#L103) |
+| method | `Switches.set` | `(self, path, on, *, by, reason=…)` | — | [src](../../../core/services/continuity_switches.py#L107) |
+| method | `Switches.rollback` | `(self, paths, *, reason, evidence_refs=…)` | Sluk de navngivne stier med det samme. Intet slettes; beviser og kø bevares. Idempotent. | [src](../../../core/services/continuity_switches.py#L118) |
+| method | `Switches.source_enabled` | `(self, name)` | — | [src](../../../core/services/continuity_switches.py#L132) |
+| method | `Switches.set_source` | `(self, name, on, *, by, reason=…)` | — | [src](../../../core/services/continuity_switches.py#L137) |
+| method | `Switches.log` | `(self)` | — | [src](../../../core/services/continuity_switches.py#L152) |
 
 ## `core/services/continuity_views.py`
 _Continuity-v1 inkrement 2: autoriserede visninger pr. modtager (R4)._
@@ -652,30 +685,4 @@ _Counterfactual self-simulation for post-run learning._
 | function | `_load_records` | `()` | — | [src](../../../core/services/counterfactual_self_simulation.py#L174) |
 | function | `_save_simulation` | `(sim)` | — | [src](../../../core/services/counterfactual_self_simulation.py#L179) |
 | function | `_feed_learning` | `(sim)` | — | [src](../../../core/services/counterfactual_self_simulation.py#L184) |
-
-## `core/services/counterfactual_triggers.py`
-_Trigger detection for counterfactual reflection._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `TriggerEvent` | `` | A regret-worthy event normalized for counterfactual processing. | [src](../../../core/services/counterfactual_triggers.py#L22) |
-| function | `_key_self_review` | `(payload)` | — | [src](../../../core/services/counterfactual_triggers.py#L33) |
-| function | `_key_conflict` | `(payload)` | Primary key for conflict.detected events. | [src](../../../core/services/counterfactual_triggers.py#L37) |
-| function | `_key_decision` | `(payload)` | — | [src](../../../core/services/counterfactual_triggers.py#L60) |
-| function | `_key_review` | `(payload)` | — | [src](../../../core/services/counterfactual_triggers.py#L64) |
-| function | `_key_goal` | `(payload)` | — | [src](../../../core/services/counterfactual_triggers.py#L68) |
-| function | `_key_decision_kept` | `(payload)` | — | [src](../../../core/services/counterfactual_triggers.py#L72) |
-| function | `_key_conflict_resolved` | `(payload)` | — | [src](../../../core/services/counterfactual_triggers.py#L76) |
-| function | `cf_key` | `(workspace_id, event_type, primary_key)` | First-pass dedup hash. Same workspace+type+key = same hash = skip. | [src](../../../core/services/counterfactual_triggers.py#L99) |
-| function | `_extract_summary` | `(payload)` | — | [src](../../../core/services/counterfactual_triggers.py#L105) |
-| function | `fetch_recent_aspiration_triggers` | `(*, workspace_id, lookback_minutes=…)` | Query events table for recent aspiration-worthy (positive) events. | [src](../../../core/services/counterfactual_triggers.py#L113) |
-| function | `fetch_recent_triggers` | `(*, workspace_id, lookback_minutes=…)` | Query events table for recent regret-worthy events. | [src](../../../core/services/counterfactual_triggers.py#L164) |
-
-## `core/services/cowork_dispatch.py`
-_Cowork dispatch — runtime→app instruktioner (spec §18.5)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `build_app_instruction` | `(*, action, target_user, channel=…, payload=…, requester=…)` | Byg en struktureret app-instruktion. Rejser ValueError ved ugyldig action | [src](../../../core/services/cowork_dispatch.py#L17) |
-| function | `dispatch_to_app` | `(*, action, target_user, channel=…, payload=…, requester=…)` | Byg + signalér en app-instruktion via eventbus. Appen udfører den lokalt. | [src](../../../core/services/cowork_dispatch.py#L38) |
 

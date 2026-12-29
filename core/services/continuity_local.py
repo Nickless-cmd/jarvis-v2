@@ -15,6 +15,7 @@ from typing import Any
 
 from core.services.continuity_records import Audience
 from core.services.continuity_store import ContinuityStore
+from core.services.continuity_switches import Switches
 from core.services.continuity_views import authorized_view_current
 from core.services.continuity_vocabulary import Vocabulary
 from core.services.continuity_voice import (
@@ -34,8 +35,9 @@ KINDS = ("status", "changes", "obligations", "uncertainty", "summary")
 class LocalVoice:
     def __init__(
         self, store: ContinuityStore, vocabulary: Vocabulary, *,
-        clock: Callable[[], datetime], partition: str = "shared",
+        clock: Callable[[], datetime], partition: str = "shared", switches: Switches | None = None,
     ) -> None:
+        self.switches = switches
         self.store = store
         self.vocabulary = vocabulary
         self._clock = clock
@@ -53,6 +55,9 @@ class LocalVoice:
         self, audience: Audience, kind: str, *,
         provider_status: str | None = None, available_actions: tuple[str, ...] = (),
     ) -> LocalAnswer:
+        if self.switches is not None and not self.switches.is_on("local_voice"):
+            # Rollback/standard FRA: ingen lokale svar, og det siges. Intet læses og intet gættes.
+            return LocalAnswer((Clause("disabled", "Lokale svar er slået fra.", (), {}),))
         view = authorized_view_current(self.store, self.partition, audience)
         if view["status"] != "ok":
             return LocalAnswer((pending_clause(view),))

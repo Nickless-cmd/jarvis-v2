@@ -383,11 +383,11 @@ _Central governance flag-register (Backend A1)._
 | function | `_write_injection` | `(inj_key)` | — | [src](../../../core/services/central_governance.py#L60) |
 | function | `_write_healer` | `(healer_name)` | — | [src](../../../core/services/central_governance.py#L70) |
 | function | `_write_settings` | `(settings_key)` | Skriver til runtime.json (settings-kilden) atomisk — IKKE runtime-state-DB. | [src](../../../core/services/central_governance.py#L80) |
-| function | `_read_value` | `(key, spec)` | Self-safe læsning af nuværende værdi for ét flag. | [src](../../../core/services/central_governance.py#L202) |
-| function | `list_flags` | `()` | Returnér alle flags med nuværende værdi + danger-flag. Kaster aldrig. | [src](../../../core/services/central_governance.py#L240) |
-| function | `_coerce_bool` | `(value)` | — | [src](../../../core/services/central_governance.py#L269) |
-| function | `set_flag` | `(key, value, confirm=…)` | Skriv ét flag governeret. Kaster aldrig — returnerer status-dict. | [src](../../../core/services/central_governance.py#L283) |
-| function | `record_mutation` | `(area, key, value)` | Registrér en governeret mutation som eventbus-event + Central-nerve + persistent ledger. | [src](../../../core/services/central_governance.py#L349) |
+| function | `_read_value` | `(key, spec)` | Self-safe læsning af nuværende værdi for ét flag. | [src](../../../core/services/central_governance.py#L221) |
+| function | `list_flags` | `()` | Returnér alle flags med nuværende værdi + danger-flag. Kaster aldrig. | [src](../../../core/services/central_governance.py#L259) |
+| function | `_coerce_bool` | `(value)` | — | [src](../../../core/services/central_governance.py#L288) |
+| function | `set_flag` | `(key, value, confirm=…)` | Skriv ét flag governeret. Kaster aldrig — returnerer status-dict. | [src](../../../core/services/central_governance.py#L302) |
+| function | `record_mutation` | `(area, key, value)` | Registrér en governeret mutation som eventbus-event + Central-nerve + persistent ledger. | [src](../../../core/services/central_governance.py#L368) |
 
 ## `core/services/central_growth_observe.py`
 _core/services/central_growth_observe.py_

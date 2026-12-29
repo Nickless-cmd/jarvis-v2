@@ -2,6 +2,31 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/heartbeat_boredom_action.py`
+_Boredom-action input collection extracted from heartbeat_runtime.py._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_idle_hours_from_sessions` | `(sessions, now)` | Timer siden seneste samtale-aktivitet; None hvis ingen læsbar tid findes. | [src](../../../core/services/heartbeat_boredom_action.py#L10) |
+| function | `execute_boredom_update` | `()` | Update boredom from current runtime truth and expose source counts. | [src](../../../core/services/heartbeat_boredom_action.py#L42) |
+
+## `core/services/heartbeat_curriculum_cadence.py`
+_Fast kadence for curriculum-materialisering — uden om action-vaelgeren._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_sidste_materialisering` | `(conn)` | Nyeste curriculum-task uanset origin, eller None hvis der ingen er. | [src](../../../core/services/heartbeat_curriculum_cadence.py#L51) |
+| function | `_aktiv_db_sti` | `()` | — | [src](../../../core/services/heartbeat_curriculum_cadence.py#L69) |
+| function | `_samme_base` | `(a, b)` | — | [src](../../../core/services/heartbeat_curriculum_cadence.py#L75) |
+| function | `tick_curriculum_cadence` | `(*, now=…, db_path=…)` | Materialisér hvis der er gået mere end `CURRICULUM_INTERVAL_SECONDS`. | [src](../../../core/services/heartbeat_curriculum_cadence.py#L79) |
+| function | `_desk_stempel_sti` | `()` | — | [src](../../../core/services/heartbeat_curriculum_cadence.py#L139) |
+| function | `_laes_desk_stempel` | `()` | — | [src](../../../core/services/heartbeat_curriculum_cadence.py#L144) |
+| function | `_tilgaengelig_ram_bytes` | `()` | `MemAvailable` i bytes, eller None hvis den ikke kan læses. | [src](../../../core/services/heartbeat_curriculum_cadence.py#L156) |
+| function | `_skriv_desk_stempel` | `(nu)` | — | [src](../../../core/services/heartbeat_curriculum_cadence.py#L167) |
+| function | `_maal_desk` | `()` | — | [src](../../../core/services/heartbeat_curriculum_cadence.py#L175) |
+| function | `_spawn` | `(fn)` | Baggrundstraad: maalingen tager ~9 s og maa ikke blokere hjerteslaget. | [src](../../../core/services/heartbeat_curriculum_cadence.py#L228) |
+| function | `tick_desk_measurement_cadence` | `(*, now=…)` | Kør `desk_render_capability.record()` hvis der er gået | [src](../../../core/services/heartbeat_curriculum_cadence.py#L233) |
+
 ## `core/services/heartbeat_daemon_pool.py`
 _Reusable daemon threads for bounded heartbeat ticks._
 
@@ -610,33 +635,4 @@ _Use existing effect classification equally across inbox mutation transports._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `applicable_mutation` | `(name, arguments)` | — | [src](../../../core/services/inbox_gate_effect.py#L7) |
-
-## `core/services/inbox_identity.py`
-_Ejer-identitet for indbakken: ÉN autoritativ vej, fail-closed, og en reviewet migrering af legacy-rækker._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `ryd_cache` | `()` | — | [src](../../../core/services/inbox_identity.py#L42) |
-| function | `kanonisk_ejer_cachet` | `(token)` | Som ``kanonisk_ejer`` men må svare fra den korte cache. KUN til visning/orientering — aldrig til en | [src](../../../core/services/inbox_identity.py#L47) |
-| function | `kanonisk_ejer` | `(token, *, frisk=…)` | Det kanoniske bruger-id for ``token`` (kanonisk id eller verificeret ekstern id), ellers ``None``. | [src](../../../core/services/inbox_identity.py#L53) |
-| function | `verificerede_aliaser` | `(kanonisk)` | Kanonisk id + de aliaser der slaar TILBAGE til det. Et alias der ikke gor det droppes (tvetydigt/uverificeret). | [src](../../../core/services/inbox_identity.py#L79) |
-| function | `er_samme_ejer` | `(a, b)` | Sand kun hvis begge opløses til SAMME aktive kanoniske bruger. Ukendt/tvetydigt på en af siderne → falsk. | [src](../../../core/services/inbox_identity.py#L96) |
-
-## `core/services/inbox_idle_review.py`
-_Recurring, tool-free owner inbox review. The ledger schedules retries only._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_local_review` | `(reports)` | Use a resident local model only. No fallback, tools, URLs from input or remote provider. | [src](../../../core/services/inbox_idle_review.py#L28) |
-| function | `_review` | `(reports)` | — | [src](../../../core/services/inbox_idle_review.py#L61) |
-| function | `_idle` | `()` | — | [src](../../../core/services/inbox_idle_review.py#L84) |
-| function | `_quiet` | `(conn)` | — | [src](../../../core/services/inbox_idle_review.py#L93) |
-| function | `_read_state` | `(conn, key)` | — | [src](../../../core/services/inbox_idle_review.py#L103) |
-| function | `_select` | `(conn, aliases, state, now)` | — | [src](../../../core/services/inbox_idle_review.py#L108) |
-| function | `_rows` | `(conn, ids)` | — | [src](../../../core/services/inbox_idle_review.py#L140) |
-| function | `_apply` | `(conn, rows, facts, decisions, key, state, seen, lane)` | — | [src](../../../core/services/inbox_idle_review.py#L146) |
-| function | `_batch` | `()` | — | [src](../../../core/services/inbox_idle_review.py#L177) |
-| function | `run_once` | `()` | — | [src](../../../core/services/inbox_idle_review.py#L221) |
-| function | `_run` | `()` | — | [src](../../../core/services/inbox_idle_review.py#L230) |
-| function | `schedule` | `()` | Don't queue work behind an existing check or block the wake poller. | [src](../../../core/services/inbox_idle_review.py#L241) |
 

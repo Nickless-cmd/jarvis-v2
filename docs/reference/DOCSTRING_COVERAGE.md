@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13307/24092 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13312/24111 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13307/24092 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9124 | 16609 | 54% |
+| `core.services` | 9129 | 16628 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 170 | 264 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 13307/24092 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3336)
+## Undocumented public functions (3342)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L241)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -1272,13 +1272,14 @@ Generated from source. 13307/24092 functions/methods documented (55%). The list 
 - `core/services/continuity_handoff.py` :: `classify_question` (L47)
 - `core/services/continuity_handoff.py` :: `estimate_tokens` (L51)
 - `core/services/continuity_handoff.py` :: `render_block` (L55)
-- `core/services/continuity_ingest.py` :: `Ingestor.ingest` (L162)
-- `core/services/continuity_ingest.py` :: `Ingestor.lost_count` (L140)
-- `core/services/continuity_ingest.py` :: `Ingestor.pending_count` (L136)
-- `core/services/continuity_ingest.py` :: `SourceRegistry.get` (L74)
-- `core/services/continuity_ingest.py` :: `SourceRegistry.register` (L71)
-- `core/services/continuity_local.py` :: `LocalVoice.answer` (L52)
-- `core/services/continuity_notices.py` :: `Notices.set_enabled` (L72)
+- `core/services/continuity_ingest.py` :: `Ingestor.ingest` (L166)
+- `core/services/continuity_ingest.py` :: `Ingestor.lost_count` (L144)
+- `core/services/continuity_ingest.py` :: `Ingestor.pending_count` (L140)
+- `core/services/continuity_ingest.py` :: `SourceRegistry.get` (L76)
+- `core/services/continuity_ingest.py` :: `SourceRegistry.register` (L73)
+- `core/services/continuity_local.py` :: `LocalVoice.answer` (L54)
+- `core/services/continuity_notices.py` :: `Notices.set_enabled` (L75)
+- `core/services/continuity_overview.py` :: `centralen_overview` (L62)
 - `core/services/continuity_projector.py` :: `Projector.now_iso` (L429)
 - `core/services/continuity_projector.py` :: `build_optional_groups` (L308)
 - `core/services/continuity_projector.py` :: `compute_values` (L365)
@@ -1294,6 +1295,11 @@ Generated from source. 13307/24092 functions/methods documented (55%). The list 
 - `core/services/continuity_store.py` :: `ContinuityStore.observations` (L235)
 - `core/services/continuity_store.py` :: `ContinuityStore.reader` (L199)
 - `core/services/continuity_store.py` :: `ContinuityStore.renew_lease` (L280)
+- `core/services/continuity_switches.py` :: `Switches.is_on` (L103)
+- `core/services/continuity_switches.py` :: `Switches.log` (L152)
+- `core/services/continuity_switches.py` :: `Switches.set` (L107)
+- `core/services/continuity_switches.py` :: `Switches.set_source` (L137)
+- `core/services/continuity_switches.py` :: `Switches.source_enabled` (L132)
 - `core/services/continuity_vocabulary.py` :: `Vocabulary.approve_alias` (L165)
 - `core/services/continuity_vocabulary.py` :: `Vocabulary.history` (L222)
 - `core/services/continuity_vocabulary.py` :: `Vocabulary.propose_alias` (L121)

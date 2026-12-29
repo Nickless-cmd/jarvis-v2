@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+import uuid
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -33,6 +34,7 @@ from core.services.continuity_records import (
     utc_iso,
 )
 from core.services.continuity_store import ContinuityStore
+from core.services.continuity_switches import SetResult, Switches
 
 logger = logging.getLogger(__name__)
 
@@ -123,9 +125,11 @@ class Ingestor:
         *,
         clock: Callable[[], datetime],
         queue_limit: int = DEFAULT_QUEUE_LIMIT,
+        switches: Switches | None = None,
     ) -> None:
         self.store = store
         self.registry = registry
+        self.switches = switches
         self._clock = clock
         self.queue_limit = queue_limit
         self._pending: deque[Observation] = deque()
@@ -163,10 +167,17 @@ class Ingestor:
         spec = self.registry.get(raw.get("source"))
         if spec is None:
             return "rejected:unregistered_source"
+        if self.switches is not None and not self.switches.source_enabled(spec.name):
+            # Et brugervalg: afvist med en grund, og hullet står som «disabled» i dækningen. Kilden
+            # tændes ALDRIG igen af at der kommer data (spec §3.1).
+            return "rejected:source_disabled"
         try:
             obs = self._build(raw, spec)
         except (ValueError, KeyError, TypeError):  # afvist med en returneret grund, ikke tiet: kalderen ser den
             return "rejected:invalid_observation"
+        return self._commit(obs)
+
+    def _commit(self, obs: Observation) -> str:
         if self._pending:
             self.drain()
         if self._pending:  # lageret er stadig nede: bevar rækkefølgen
@@ -181,6 +192,34 @@ class Ingestor:
             return "unconfirmed"
         self.degraded = False
         return result
+
+    # ── kontakt pr. kilde ────────────────────────────────────────────────────
+    def _switch_source(self, name: str, on: bool, by: Any) -> SetResult:
+        spec = self.registry.get(name)
+        if spec is None:
+            return SetResult("refused", "unknown_source")
+        if self.switches is None:
+            return SetResult("refused", "no_switches")
+        result = self.switches.set_source(name, on, by=by)
+        if result.status != "set":
+            return result
+        now = self._clock()
+        self._commit(Observation(
+            source=name, source_generation=1, seq=None,
+            dedupe_key=f"{'enabled' if on else 'disabled'}:{name}:{utc_iso(now)}:{uuid.uuid4().hex[:8]}",
+            subject=name, scope=spec.effective_scope, kind="source.enabled" if on else "source.disabled",
+            occurred_at=utc_iso(now), ingested_at=utc_iso(now),
+            fields={} if on else {"reason": "disabled_by_owner"},
+        ))
+        return result
+
+    def disable_source(self, name: str, *, by: Any) -> SetResult:
+        """Sluk én kilde. Ejeren eller en vagt må; hullet bliver eksplicit i dækningen."""
+        return self._switch_source(name, False, by)
+
+    def enable_source(self, name: str, *, by: Any) -> SetResult:
+        """Tænd én kilde igen. KUN ejeren selv; hullet lukkes af genaktiveringen."""
+        return self._switch_source(name, True, by)
 
     def _enqueue(self, obs: Observation) -> None:
         self._pending.append(obs)

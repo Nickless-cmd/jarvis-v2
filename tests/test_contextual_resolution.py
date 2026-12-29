@@ -85,6 +85,36 @@ def test_milepael_der_deler_ord_med_en_traad_bliver_kandidat(kilder):
     assert any(c.kind == "samtalespor" for c in res.candidates)
 
 
+def test_fremmed_sessions_traad_filtrerer_ikke_lokale_milepaele(kilder):
+    """En tråd fra en anden session er ikke denne sessions tråd.
+
+    Målt 29/12-2026 (codex' tre modprøver): uden session-filter kunne en
+    fremmed sessions tråd fjerne lokale milepæle eller gøre et løst spor
+    relevant.
+    """
+    kilder.setattr(
+        "core.services.session_milestones.get_session_milestones",
+        lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens i content_json"}],
+    )
+    kilder.setattr(
+        "core.services.cross_session_threads.list_threads",
+        lambda status=None: [
+            {
+                "thread_id": "thr-9",
+                "topic": "cyklen",
+                "synopsis": "baghjulet er skævt",
+                "opened_in_session": "fremmed-session",
+            }
+        ],
+    )
+    res = cr.resolve_context(
+        "tilbage til paste-proveniens — hvorfor forsvinder markøren?",
+        session_id="min-session",
+    )
+    assert res.abstain is False
+    assert any(c.kind == "samtalespor" and c.ref == "m1" for c in res.candidates)
+
+
 def test_abstain_naar_ingen_kandidat_matcher(kilder):
     kilder.setattr(
         "core.services.session_milestones.get_session_milestones",

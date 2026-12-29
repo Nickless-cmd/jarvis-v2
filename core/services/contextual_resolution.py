@@ -254,6 +254,11 @@ def _milestone_candidates(query: str, session_id: str) -> list[Candidate]:
         from core.services.cross_session_threads import list_threads
 
         for t in list_threads(status="active") + list_threads(status="paused"):
+            # Kun tråde der er erklæret for DENNE session. Uden filteret kan en
+            # fremmed sessions tråd fjerne lokale milepæle eller gøre et løst
+            # spor relevant (målt 29/12-2026: tre syntetiske modprøver).
+            if str(t.get("opened_in_session") or "") != session_id:
+                continue
             tekst = f"{t.get('topic') or ''} {t.get('synopsis') or ''}".strip()
             if tekst:
                 traad_tekster.append(tekst)

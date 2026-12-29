@@ -31,6 +31,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
 from core.runtime.db_agent_contract import ContractError, _conn, _now_iso, _require, _row
+from core.runtime.db_agent_integration_alias import IntegrationAlias, registered_owner
 
 logger = logging.getLogger(__name__)
 
@@ -133,6 +134,8 @@ def ensure_approval_tables(conn: sqlite3.Connection) -> None:
             at TEXT NOT NULL
         )
         """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_approval_audit_by_approval "
+                 "ON agent_approval_audit(approval_id, event)")
 
 
 def freeze_review_basis(*, reviewer_assignment_id: str, builder_assignment_id: str,
@@ -214,7 +217,7 @@ def get_for_owner(*, owner_user_id: str, approval_id: str) -> dict[str, Any] | N
 def request(*, owner_user_id: str, origin_session_id: str, assignment_id: str, tool_name: str,
             arguments: dict[str, Any] | None, run_id: str = "", risk_class: str = "write",
             requested_by: str = "agent", kind: str = "tool_call", ttl: timedelta = APPROVAL_TTL,
-            now: datetime | None = None) -> dict[str, Any]:
+            now: datetime | None = None, _integration_alias: IntegrationAlias | None = None) -> dict[str, Any]:
     """Opret (eller genfind) en ventende approval. Idempotent paa (assignment, digest): samme kald giver
     samme post. Et tidligere AFSLAG for samme digest afviser anmodningen (``POLICY_DENIED``)."""
     owner = _require(owner_user_id, "owner_user_id")
@@ -223,6 +226,10 @@ def request(*, owner_user_id: str, origin_session_id: str, assignment_id: str, t
     conn = _conn()
     conn.execute("BEGIN IMMEDIATE")
     try:
+        if _integration_alias is not None:
+            if (kind, tool_name, requested_by, risk_class) != ("integration", "integrate_worktree", "jarvis", "integration"):
+                raise ContractError("INVALID_SCOPE", "ejeralias gaelder kun en integrationsanmodning")
+            owner = registered_owner(conn, _integration_alias, owner, session, assignment_id)
         a = conn.execute("SELECT agent_id, parent_agent_id, parent_run_id, target, owner_user_id, "
                          "origin_session_id, status FROM agent_assignments WHERE assignment_id=?",
                          (assignment_id,)).fetchone()
@@ -417,13 +424,14 @@ def decide_as_parent(*, approval_id: str, decision: str, digest: str, note: str 
 
 
 def decide_by_policy(*, approval_id: str, digest: str, policy: str, evidence: str,
-                     now: datetime | None = None) -> dict[str, Any]:
+                     review_id: str = "", now: datetime | None = None) -> dict[str, Any]:
     """Approve ONE ``integration`` approval under the standing owner policy — not as the owner.
 
     The preconditions (mandate, independent review on this diff, green tests, no
     protected paths) are verified by ``agent_integration_policy`` BEFORE this is
     called; this function enforces what only the store can enforce atomically:
-    parent is Jarvis, kind is integration, digest matches, still pending, and NO
+    parent is Jarvis, kind is integration, digest matches, still pending, the tested review is still the latest positive
+    verdict on that diff, and NO
     other integration for the same repo is approved-but-unconsumed or in flight.
     ``decided_by`` is ``policy:...`` and never an owner id; the audit trail
     carries the evidence line.
@@ -473,6 +481,17 @@ def decide_by_policy(*, approval_id: str, digest: str, policy: str, evidence: st
                 _audit(conn, approval_id, "refused: parallel integration", o["approval_id"])
                 conn.commit()
                 raise ContractError("POLICY_DENIED", f"en anden integration er i gang ({o['approval_id']})")
+        # Recheck after the tests, under the same write lock as the decision.
+        latest = conn.execute(
+            "SELECT review_id, verdict FROM agent_integration_reviews "
+            "WHERE builder_assignment_id=? AND diff_sha256=? "
+            "ORDER BY created_at DESC, rowid DESC LIMIT 1",
+            (r["assignment_id"], json.loads(r["arguments_json"]).get("diff_sha256")),
+        ).fetchone()
+        if not review_id or not latest or latest["review_id"] != review_id or latest["verdict"] != "approved":
+            _audit(conn, approval_id, "refused: review changed", f"policy:{policy}")
+            conn.commit()
+            raise ContractError("REVIEW_CHANGED", "reviewet er ændret eller mangler — vurder igen")
         conn.execute("UPDATE agent_approvals SET status=?, decided_at=?, decided_by=?, decision_note=? "
                      "WHERE approval_id=? AND status='pending'",
                      (APPROVED, _iso(t), f"policy:{policy}"[:120], evidence[:300], approval_id))

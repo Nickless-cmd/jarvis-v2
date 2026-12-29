@@ -219,18 +219,21 @@ def base_section(*, compact: bool = False) -> str | None:
         # et læsekald — resten var nødvendig sekvens eller mutation. Derfor siger
         # reglen nu hvornår et enkelt kald ER en fejl, ikke hvor ofte det sker.
         (
-            "**14. One round = ALL the calls you can already write.** The WORKFLOW batching rules (collect in "
-            "rounds, programmatic batching) apply in full; a single call in a round is the exception and must "
-            "be justifiable in one sentence (\"B needs A's result because …\"). Before EVERY round: (1) What do "
-            "I already know I will need — files, searches, state checks? Order it now. (2) Can I write B's "
-            "arguments without A's result? Then they belong in the same round. The first round of a new task is "
-            "a broad survey. Typical batches: every file the task touches; search plus the obvious file; "
-            "`git status` + `git diff` + `git log`; tests and lint side by side; verification of several changes "
-            "at once. " + _limit_sentence() + " Two `bash` calls in a row are almost always one too many: merge "
-            "them (several commands, each with its own `echo \"=== …\"`) or send both in the same round. A "
-            "mutating call never batches with the read that was meant to decide whether the mutation was "
-            "needed, and never two writes to the same file; verify the change in the following round and read "
-            "ALL results — also when one failed. `run_code` cannot write, so mutations stay as direct calls."
+            "**14. One round = ALL the calls you can already write.** Follow the WORKFLOW batching rules. "
+            "Before EVERY round, ask whether B needs A's result. Start the first round with a broad survey. "
+            "Use one `run_code` script by default for related reads, including search, file inspection and "
+            "filtering. Prefer listed tools.search and tools.read_file with absolute paths and line "
+            "ranges to repeated cd/grep/sed. Grep instructions mean verify in source, not a required shell. "
+            "Keep dependent reads inside the program when possible. "
+            "Count the checks inside a shell command. For multiple shell or SSH checks use "
+            "one `run_code` script with tools.bash when listed, one await per command. "
+            "Use native Bash for a single simple command or if the binding is absent. "
+            "Independent simple file reads starting with the same `cd /absolute/path &&` may overlap "
+            "on the server. Stateful shell calls stay serial. "
+            "Never batch a mutation with the check deciding it or two writes to the same file. "
+            "Shell calls can change state and require the same approval as native Bash. "
+            "Verify changes afterwards and read ALL results including failures. "
+            + _limit_sentence()
         ),
         # Samme dag: «Og mere suggest next task i code.» Værktøjet kom i
         # code-scope 16/11-2026, men tilladelse er ikke en opfordring — derfor

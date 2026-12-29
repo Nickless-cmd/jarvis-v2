@@ -98,6 +98,11 @@ def complete(state_uid: str, google_email: str, *, now: float | None = None) -> 
                 if google_binding(google_email, user['user_id']) != binding:
                     raise ValueError('account binding changed')
                 args['canonical_generation'], args['role'] = binding
+            elif args['role'] == 'owner':
+                from core.services.flade_render_login import google_subject
+                selected = google_subject(google_email, user['user_id'], args['role'])
+                if selected:
+                    args['render_account'] = selected
             if writer_enabled() != pilot:
                 raise ValueError('token pilot state changed')
             tok = issue_token(**args)

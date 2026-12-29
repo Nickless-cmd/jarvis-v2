@@ -319,3 +319,22 @@ def test_sandbox_unavailable_refuses_and_starts_nothing(sandbox, monkeypatch) ->
         call("test.run", {"target": "tests/test_ok.py"})
     assert info.value.code == "SANDBOX_UNAVAILABLE"
     assert call("test.history")["jobs"] == []
+
+
+def test_list_har_tree_felt(sandbox):
+    assert "tree" in call("test.list")
+
+
+def test_run_afviser_forkert_commit_foer_job_startes(sandbox):
+    with pytest.raises(ops.OperationRefused) as exc:
+        call("test.run", {"target": "tests/test_ok.py", "expected_commit": "deadbeef"})
+    assert exc.value.code == "REVISION_MISMATCH"
+
+
+def test_run_afviser_dirty_trae_naar_kraevet(sandbox, monkeypatch):
+    monkeypatch.setattr(ops, "_revision", lambda: {
+        "revision": "a" * 40, "tree": "b" * 40, "dirty": True, "dirty_hash": "h",
+    })
+    with pytest.raises(ops.OperationRefused) as exc:
+        call("test.run", {"target": "tests/test_ok.py", "require_clean_tree": True})
+    assert exc.value.code == "DIRTY_TREE"

@@ -16,8 +16,13 @@ Politik (Bjørn 26/12-2026):
 from __future__ import annotations
 
 import base64
+import fcntl
+import hashlib
 import json
+import os
+import threading
 import uuid
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -25,6 +30,52 @@ UNDO_DAYS = 7
 _TABLE = "deletion_undo_archive"
 _PAUSE_KEY = "account_deletion_paused"
 _PAUSE_ENV = "JARVIS_ACCOUNT_DELETION_PAUSED"
+
+_owner_lock_local = threading.local()
+
+
+def _owner_lock_path(user_id: str) -> str:
+    """Låsefil pr. ejer i state-mappen — navnet er en hash, så uid ikke står i filnavnet."""
+    from core.runtime import config
+    digest = hashlib.sha256(user_id.encode("utf-8")).hexdigest()[:16]
+    return os.path.join(str(config.STATE_DIR), "locks", f"undo-{digest}.lock")
+
+
+@contextmanager
+def owner_restore_lock(user_id: str):
+    """Fælles lås pr. ejer omkring HELE restore og HELE sletning (inkl. endelig).
+
+    ``flock`` holder på tværs af processer (api + runtime) og mellem tråde der åbner filen
+    hver for sig. Indlejrede kald i samme tråd (fx delete_all → lag-funktionerne) selvlåser
+    ikke: en dybdetæller pr. tråd slipper dem igennem uden at deadlock'e mod egen flock.
+    """
+    uid = (user_id or "").strip()
+    if not uid:
+        yield
+        return
+    held = getattr(_owner_lock_local, "held", None)
+    if held is None:
+        held = _owner_lock_local.held = {}
+    if held.get(uid, 0) > 0:
+        held[uid] += 1
+        try:
+            yield
+        finally:
+            held[uid] -= 1
+        return
+    path = _owner_lock_path(uid)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fh = open(path, "a")
+    try:
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+        held[uid] = 1
+        try:
+            yield
+        finally:
+            held.pop(uid, None)
+            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+    finally:
+        fh.close()
 
 
 class DeletionPaused(RuntimeError):
@@ -220,11 +271,15 @@ def restore_user(user_id: str, *, now: datetime | None = None) -> dict[str, Any]
     også ved delvise fejl: er noget genskabt, må en gammel cache ikke overleve."""
     from core.services.account_data_controls import invalidate_owner_caches, require_cache_epoch_bump
     require_cache_epoch_bump(user_id)   # pre-bump-gate: fejler den, afbryd FOER mutationen
-    try:
-        out = _restore_user_rows(user_id, now=now)
-    except Exception:  # ukendt udfald: raekker/filer kan vaere genskabt undervejs → invalider foer fejlen gives videre
-        invalidate_owner_caches(user_id)
-        raise
+    with owner_restore_lock(user_id):
+        try:
+            from core.services import deletion_quarantine
+            if deletion_quarantine.recover(user_id):
+                raise DeletionStopped("quarantine_unresolved", layer="identity")
+            out = _restore_user_rows(user_id, now=now)
+        except Exception:  # ukendt udfald: raekker/filer kan vaere genskabt undervejs → invalider foer fejlen gives videre
+            invalidate_owner_caches(user_id)
+            raise
     out.update(invalidate_owner_caches(user_id))
     return out
 
@@ -234,7 +289,8 @@ def _restore_user_rows(user_id: str, *, now: datetime | None = None) -> dict[str
     key = encryption_key(user_id)   # FØR transaktionen: get_user_key læser DB
     restored: dict[str, int] = {}
     files_restored: list[str] = []
-    pending_files: dict[str, str] = {}
+    failed_files: list[str] = []
+    pending: list[tuple[str, dict[str, Any], dict[str, str]]] = []
     with connect() as conn:
         if not _has_table(conn):
             return {"restored": restored, "files": files_restored, "expired_removed": 0}
@@ -260,31 +316,121 @@ def _restore_user_rows(user_id: str, *, now: datetime | None = None) -> dict[str
                     restored[table] = restored.get(table, 0) + int(conn.execute(sql, [_dec(v) for v in r]).rowcount or 0)
             # Filer skrives EFTER commit: workspace_crypto kan åbne en nested pooled connect(), som ruller den ydre
             # transaktion tilbage (samme fælde som beskrevet i user_erasure_jobs.account_blocked).
-            pending_files.update(payload.get("files") or {})
-            conn.execute(f"DELETE FROM {_TABLE} WHERE archive_id=?", (archive_id,))
+            pending.append((archive_id, payload, dict(payload.get("files") or {})))
         conn.commit()
-    for path, text in pending_files.items():
-        if _restore_file(path, text):
-            files_restored.append(path)
-    return {"restored": restored, "files": files_restored, "expired_removed": removed}
+    # Arkivrækken slettes FØRST når alle dens filer er gendannet eller sprunget over (filen har nyere indhold).
+    # En fejlet filskrivning må ikke tabe fortrydelseskopien: rækken beholdes da med kun de resterende filer,
+    # så et genforsøg kan skrive dem (tabel-delen er idempotent via INSERT OR IGNORE).
+    # Ejer-låsen (restore_user) serialiserer os mod samtidig sletning, inkl. endelig: en final
+    # delete kan ikke purgere arkivet mens vi genskaber. Derfor ingen post-check og ingen
+    # antagelse om at en manglende arkivrække betyder endelig sletning.
+    for archive_id, payload, files in pending:
+        remaining: dict[str, str] = {}
+        for path, text in files.items():
+            outcome = _restore_file(path, text)
+            if outcome == "restored":
+                files_restored.append(path)
+            elif outcome == "failed":
+                remaining[path] = text
+                failed_files.append(path)
+        with connect() as conn:
+            if not remaining:
+                conn.execute(f"DELETE FROM {_TABLE} WHERE archive_id=?", (archive_id,))
+            else:
+                rest = dict(payload)
+                rest["files"] = remaining
+                raw = json.dumps(rest, ensure_ascii=False)
+                conn.execute(f"UPDATE {_TABLE} SET payload_json=? WHERE archive_id=?",
+                             (_encrypt_payload(raw, key) if key is not None else raw, archive_id))
+            conn.commit()
+    out: dict[str, Any] = {"restored": restored, "files": files_restored, "expired_removed": removed}
+    if failed_files:
+        out["status"] = "partial"
+        out["failed_files"] = failed_files
+    return out
 
 
-def _restore_file(path: str, text: str) -> bool:
-    """Skriv kun hvis filen i dag er tom/mangler — fortryd må aldrig overskrive nyere indhold."""
+def _restore_file(path: str, text: str) -> str:
+    """Skriv kun hvis filen i dag er tom/mangler — fortryd må aldrig overskrive nyere indhold.
+
+    Returnerer ``"restored"`` (skrevet), ``"skipped"`` (filen har nyere indhold) eller ``"failed"``
+    (skrivningen kunne ikke gennemføres — arkivrækken skal bevares til et genforsøg).
+
+    Skrivningen går gennem ``write_restored_text_for_path`` (no-clobber): navnet claim'es atomisk
+    via os.link, så en ejerfil skrevet samtidig aldrig overskrives, og der slettes aldrig en fil
+    vi ikke selv har oprettet. En TOM fil (sletningens efterladte MEMORY.md) overtages — kun hvis
+    den stadig er tom; har ejeren skrevet indhold, vinder ejerens fil.
+    """
     from pathlib import Path
-    from core.services.workspace_crypto import read_text_for_path, write_text_for_path
+    from core.services.workspace_crypto import read_text_for_path, write_restored_text_for_path
     p = Path(path)
     try:
         if (read_text_for_path(p) or "").strip():
-            return False
+            return "skipped"
     except Exception:  # ulaeselig/udekrypterbar fil: intet arkiveret indhold at beskytte; skrivningen nedenfor afgoer
         pass
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
-    except Exception:  # kan ikke oprette mappen = intet arkiv; kalderen faar False
-        return False
+    except Exception:  # kan ikke oprette mappen = intet arkiv; kalderen faar "failed"
+        return "failed"
     try:
-        write_text_for_path(p, text)
-    except Exception:  # skrivefejl = intet arkiv; kalderen faar False
-        return False
-    return True
+        write_restored_text_for_path(p, text)
+        return "restored"
+    except FileExistsError:  # navnet er taget: filen har indhold, eller blev skrevet samtidig
+        try:
+            if (read_text_for_path(p) or "").strip():
+                return "skipped"
+        except Exception:  # ulaeselig fil: den lades urørt og arkivrækken bevares til genforsøg
+            pass
+        return "failed"
+    except Exception:  # skrivefejl = intet arkiv; kalderen faar "failed"
+        return "failed"
+
+
+# ── Fil-fjernelse bundet til den arkiverede version (Codex 27/12-2026) ──────
+#
+# Sletningen fjernede før filen ved navn efter arkiv-committen. Skrev ejeren en
+# ny fil i mellemrummet (eller inde i selve os.remove-kaldet), forsvandt hans nye
+# data, og fortrydelsen gav den gamle version. Her frigives navnet ved en atomisk
+# rename til en karantæne-sti, og FØRST derefter efterprøves den flyttede fils
+# rå bytes mod arkivets fingerprint. Matcher de ikke, lægges filen tilbage med
+# os.link (no-clobber) — intet nyt indhold overskrives.
+
+def _hash_file(path: str | os.PathLike) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def file_fingerprint(path: str | os.PathLike) -> str | None:
+    """SHA-256 af filens rå bytes, eller None hvis den ikke kan læses."""
+    try:
+        return _hash_file(path)
+    except OSError:  # ulaeselig/forsvundet fil: intet fingerprint at binde fjernelsen til
+        return None
+
+
+def archive_fingerprints(paths: list[str]) -> dict[str, str]:
+    """Fingerprint for hver eksisterende variant (plaintext og ``.enc``) af de logiske stier."""
+    out: dict[str, str] = {}
+    for p in paths:
+        for cand in (p, p + ".enc"):
+            fp = file_fingerprint(cand)
+            if fp is not None:
+                out[cand] = fp
+    return out
+
+
+def _restore_quarantine(quarantine: str, target: str) -> str:
+    """Læg den flyttede fil tilbage på ``target`` uden at overskrive noget."""
+    try:
+        os.link(quarantine, target)   # no-clobber: fejler hvis navnet er taget
+    except OSError:  # navnet er optaget igen (eller link naegtet): filen bliver i karantænen
+        return "kept_quarantine"
+    try:
+        os.remove(quarantine)
+    except OSError:  # hårdt link findes på target; karantænen er kun endnu et navn
+        pass
+    return "kept"

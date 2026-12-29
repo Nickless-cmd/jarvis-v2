@@ -2,6 +2,16 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/runtime/db_routine_delivery.py`
+_Durable routine delivery and lease transitions._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `create_delivery` | `(*, run_id, channel, payload=…)` | — | [src](../../../core/runtime/db_routine_delivery.py#L7) |
+| function | `claim_delivery_for_run` | `(run_id, *, holder)` | — | [src](../../../core/runtime/db_routine_delivery.py#L34) |
+| function | `claim_next_delivery` | `(*, holder)` | Claim the oldest due outbox item across all Routine runs. | [src](../../../core/runtime/db_routine_delivery.py#L77) |
+| function | `settle_delivery` | `(delivery_id, *, holder, outcome, next_attempt_at=…, receipt=…)` | — | [src](../../../core/runtime/db_routine_delivery.py#L102) |
+
 ## `core/runtime/db_routine_health.py`
 _Routine execution health counters._
 
@@ -58,10 +68,10 @@ _Park routine occurrences with uncertain tool effects; never settle them._
 | function | `_writer` | `()` | — | [src](../../../core/runtime/db_routine_park.py#L8) |
 | function | `has_uncertain_effects` | `(conn, run_id)` | — | [src](../../../core/runtime/db_routine_park.py#L14) |
 | function | `park_uncertain_effects` | `(conn, run_id, *, now=…)` | Caller owns the writer TX. True when uncertain effects exist (run diagnosed, not settled). | [src](../../../core/runtime/db_routine_park.py#L27) |
-| function | `is_parked_diagnostic` | `(code)` | True when a routine_runs diagnostic indicates an already-parked occurrence. | [src](../../../core/runtime/db_routine_park.py#L43) |
-| function | `park_routine_run_for_visible` | `(visible_run_id, reason)` | — | [src](../../../core/runtime/db_routine_park.py#L51) |
-| function | `park_visible_run_interrupted` | `(visible_run_id)` | Mark an existing running visible_runs row interrupted so reconcile never renews forever. | [src](../../../core/runtime/db_routine_park.py#L64) |
-| function | `record_unledgered_effect_unknown` | `(*, run_id, call_id, tool_name, owner_user_id, lease_generation, now=…)` | — | [src](../../../core/runtime/db_routine_park.py#L89) |
+| function | `is_parked_diagnostic` | `(code)` | True when a routine_runs diagnostic indicates an already-parked occurrence. | [src](../../../core/runtime/db_routine_park.py#L47) |
+| function | `park_routine_run_for_visible` | `(visible_run_id, reason)` | — | [src](../../../core/runtime/db_routine_park.py#L55) |
+| function | `park_visible_run_interrupted` | `(visible_run_id)` | Mark an existing running visible_runs row interrupted so reconcile never renews forever. | [src](../../../core/runtime/db_routine_park.py#L68) |
+| function | `record_unledgered_effect_unknown` | `(*, run_id, call_id, tool_name, owner_user_id, lease_generation, now=…)` | — | [src](../../../core/runtime/db_routine_park.py#L93) |
 
 ## `core/runtime/db_routine_preferences.py`
 _Owner-scoped routine inbox preferences._
@@ -77,11 +87,11 @@ _Reconcile leased routine runs with their visible execution._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_visible_run_status` | `(visible_run_id)` | Status paa det visible run et rutine-run blev bundet til — eller "". | [src](../../../core/runtime/db_routine_reconciliation.py#L8) |
-| function | `_settle_from_visible` | `(row, *, visible, now)` | Afregn et rutine-run ud fra det visible runs terminale status. | [src](../../../core/runtime/db_routine_reconciliation.py#L26) |
-| function | `bind_session` | `(run_id, *, session_id, holder=…, expected_generation=…)` | Write-once session bind; inbox-leased runs require atomic accept_inbox_run. | [src](../../../core/runtime/db_routine_reconciliation.py#L57) |
-| function | `bind_visible_run` | `(run_id, *, visible_run_id, session_id=…, holder=…, expected_generation=…)` | Write-once visible_run bind; inbox-leased runs require atomic accept_inbox_run. | [src](../../../core/runtime/db_routine_reconciliation.py#L80) |
-| function | `_writer_connection` | `()` | Dedicated writer connection so nested pooled reads never rollback BEGIN IMMEDIATE. | [src](../../../core/runtime/db_routine_reconciliation.py#L107) |
-| function | `reconcile_expired_runs` | `(*, now)` | — | [src](../../../core/runtime/db_routine_reconciliation.py#L114) |
+| function | `_settle_from_visible` | `(row, *, visible, now)` | Afregn et rutine-run ud fra det visible runs terminale status. | [src](../../../core/runtime/db_routine_reconciliation.py#L28) |
+| function | `bind_session` | `(run_id, *, session_id, holder=…, expected_generation=…)` | Write-once session bind; inbox-leased runs require atomic accept_inbox_run. | [src](../../../core/runtime/db_routine_reconciliation.py#L61) |
+| function | `bind_visible_run` | `(run_id, *, visible_run_id, session_id=…, holder=…, expected_generation=…)` | Write-once visible_run bind; inbox-leased runs require atomic accept_inbox_run. | [src](../../../core/runtime/db_routine_reconciliation.py#L86) |
+| function | `_writer_connection` | `()` | Dedicated writer connection so nested pooled reads never rollback BEGIN IMMEDIATE. | [src](../../../core/runtime/db_routine_reconciliation.py#L115) |
+| function | `reconcile_expired_runs` | `(*, now)` | — | [src](../../../core/runtime/db_routine_reconciliation.py#L122) |
 
 ## `core/runtime/db_routine_schema.py`
 _SQLite schema for owner-scoped routine state._
@@ -127,14 +137,14 @@ _SQLite repository for first-class, owner-scoped Routines._
 | function | `list_active_runs` | `(*, owner_user_id, limit=…)` | Kørsler der er i gang LIGE NU for én ejer — på tværs af alle rutiner. | [src](../../../core/runtime/db_routines.py#L826) |
 | function | `list_origin_sessions` | `(origin, *, limit=…)` | De autonome sessioner for én oprindelse, nyeste først. | [src](../../../core/runtime/db_routines.py#L866) |
 | function | `next_queued_run` | `(exclude=…)` | Den aeldste koersel der ikke er sat til side i denne tick. | [src](../../../core/runtime/db_routines.py#L892) |
-| function | `record_tool_effect_started` | `(*, run_id, call_id, tool_name, expected_generation, holder=…, now=…)` | — | [src](../../../core/runtime/db_routines.py#L925) |
-| function | `settle_tool_effect` | `(*, run_id, call_id, expected_generation, succeeded, holder=…, now=…)` | — | [src](../../../core/runtime/db_routines.py#L966) |
-| function | `list_open_tool_effects` | `(run_id)` | — | [src](../../../core/runtime/db_routines.py#L1008) |
-| function | `append_run_event` | `(*, run_id, kind, payload, terminal=…, event_id=…, expected_generation=…)` | — | [src](../../../core/runtime/db_routines.py#L1056) |
-| function | `transition_run` | `(run_id, *, to_status, expected_generation=…, result=…, diagnostic_code=…)` | — | [src](../../../core/runtime/db_routines.py#L1089) |
-| function | `complete_run_success` | `(run_id, *, expected_generation, result, delivery_channel, transcript=…)` | Atomically persist success, its terminal event, and private outbox row. | [src](../../../core/runtime/db_routines.py#L1118) |
-| function | `count_runs` | `(routine_id)` | — | [src](../../../core/runtime/db_routines.py#L1207) |
-| function | `run_exists_for_trigger` | `(*, routine_id, idempotency_key)` | — | [src](../../../core/runtime/db_routines.py#L1223) |
+| function | `record_tool_effect_started` | `(*, run_id, call_id, tool_name, expected_generation, holder=…, now=…)` | — | [src](../../../core/runtime/db_routines.py#L929) |
+| function | `settle_tool_effect` | `(*, run_id, call_id, expected_generation, succeeded, holder=…, now=…)` | — | [src](../../../core/runtime/db_routines.py#L970) |
+| function | `list_open_tool_effects` | `(run_id)` | — | [src](../../../core/runtime/db_routines.py#L1012) |
+| function | `append_run_event` | `(*, run_id, kind, payload, terminal=…, event_id=…, expected_generation=…)` | — | [src](../../../core/runtime/db_routines.py#L1060) |
+| function | `transition_run` | `(run_id, *, to_status, expected_generation=…, result=…, diagnostic_code=…)` | — | [src](../../../core/runtime/db_routines.py#L1093) |
+| function | `complete_run_success` | `(run_id, *, expected_generation, result, delivery_channel, transcript=…)` | Atomically persist success, its terminal event, and private outbox row. | [src](../../../core/runtime/db_routines.py#L1122) |
+| function | `count_runs` | `(routine_id)` | — | [src](../../../core/runtime/db_routines.py#L1211) |
+| function | `run_exists_for_trigger` | `(*, routine_id, idempotency_key)` | — | [src](../../../core/runtime/db_routines.py#L1227) |
 
 ## `core/runtime/db_run_alias.py`
 _Wrapper- og indre run-id for samme tur — den eksisterende relation, gjort varig._
@@ -438,15 +448,15 @@ _Persistence for small self-contained runtime CRUD domains._
 | function | `_ensure_signal_archive_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_misc.py#L641) |
 | function | `signal_decay_archive_and_delete` | `(*, stale_hours=…, batch_limit=…)` | Archive and delete signals marked stale for longer than stale_hours. | [src](../../../core/runtime/db_runtime_misc.py#L675) |
 | function | `signal_archive_cleanup` | `(max_age_days=…)` | Delete archived signals older than max_age_days. | [src](../../../core/runtime/db_runtime_misc.py#L747) |
-| function | `signal_archive_recent` | `(limit=…)` | Return recent archived signals for debugging. | [src](../../../core/runtime/db_runtime_misc.py#L757) |
-| function | `_ensure_aesthetic_motif_log_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_misc.py#L776) |
-| function | `aesthetic_motif_log_insert` | `(*, source, motif, confidence)` | Insert one aesthetic-motif observation (source, motif, confidence) timestamped now. | [src](../../../core/runtime/db_runtime_misc.py#L793) |
-| function | `aesthetic_motif_log_unique_motifs` | `()` | Return the distinct motif strings from the aesthetic-motif log, sorted alphabetically ([] if none). | [src](../../../core/runtime/db_runtime_misc.py#L812) |
-| function | `aesthetic_motif_log_summary` | `()` | Return per-motif aggregates (motif, count, avg_confidence) ordered by count desc ([] if none). | [src](../../../core/runtime/db_runtime_misc.py#L822) |
-| function | `_ensure_channel_attachments_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_misc.py#L844) |
-| function | `store_channel_attachment` | `(*, conn, attachment_id, session_id, channel_type, filename, mime_type, size_bytes, local_path, source_url)` | Insert a channel-attachment metadata row on the given connection (no-op if attachment_id already exists). | [src](../../../core/runtime/db_runtime_misc.py#L867) |
-| function | `get_channel_attachment` | `(*, conn, attachment_id)` | Return the channel attachment matching attachment_id as a dict, or None if absent (uses caller's conn). | [src](../../../core/runtime/db_runtime_misc.py#L898) |
-| function | `list_channel_attachments` | `(*, conn, session_id, limit=…)` | Return up to `limit` attachments for `session_id` as dicts, newest first ([] if none; uses caller's conn). | [src](../../../core/runtime/db_runtime_misc.py#L916) |
+| function | `signal_archive_recent` | `(limit=…)` | Return recent archived signals for debugging. | [src](../../../core/runtime/db_runtime_misc.py#L769) |
+| function | `_ensure_aesthetic_motif_log_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_misc.py#L788) |
+| function | `aesthetic_motif_log_insert` | `(*, source, motif, confidence)` | Insert one aesthetic-motif observation (source, motif, confidence) timestamped now. | [src](../../../core/runtime/db_runtime_misc.py#L805) |
+| function | `aesthetic_motif_log_unique_motifs` | `()` | Return the distinct motif strings from the aesthetic-motif log, sorted alphabetically ([] if none). | [src](../../../core/runtime/db_runtime_misc.py#L824) |
+| function | `aesthetic_motif_log_summary` | `()` | Return per-motif aggregates (motif, count, avg_confidence) ordered by count desc ([] if none). | [src](../../../core/runtime/db_runtime_misc.py#L834) |
+| function | `_ensure_channel_attachments_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_misc.py#L856) |
+| function | `store_channel_attachment` | `(*, conn, attachment_id, session_id, channel_type, filename, mime_type, size_bytes, local_path, source_url)` | Insert a channel-attachment metadata row on the given connection (no-op if attachment_id already exists). | [src](../../../core/runtime/db_runtime_misc.py#L879) |
+| function | `get_channel_attachment` | `(*, conn, attachment_id)` | Return the channel attachment matching attachment_id as a dict, or None if absent (uses caller's conn). | [src](../../../core/runtime/db_runtime_misc.py#L910) |
+| function | `list_channel_attachments` | `(*, conn, session_id, limit=…)` | Return up to `limit` attachments for `session_id` as dicts, newest first ([] if none; uses caller's conn). | [src](../../../core/runtime/db_runtime_misc.py#L928) |
 
 ## `core/runtime/db_runtime_open_loop_threads.py`
 _Persistence primitives for the runtime open-loop thread registry._
@@ -940,24 +950,24 @@ _Persistence for the visible-lane projection tables._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `ensure_visible_tables` | `(conn)` | — | [src](../../../core/runtime/db_visible.py#L16) |
-| function | `_run_user_scope` | `(user_id, include_unassigned)` | WHERE-fragment + parametre for bruger-scoping af runs. | [src](../../../core/runtime/db_visible.py#L165) |
-| function | `recent_visible_runs` | `(limit=…, *, user_id=…, include_unassigned=…, include_running=…)` | De seneste runs. UDEN `user_id` er der intet filter. | [src](../../../core/runtime/db_visible.py#L185) |
-| function | `recent_visible_work_notes` | `(limit=…)` | — | [src](../../../core/runtime/db_visible.py#L260) |
-| function | `recent_visible_work_units` | `(limit=…)` | — | [src](../../../core/runtime/db_visible.py#L308) |
-| function | `record_visible_work_note` | `(*, note_id, work_id, run_id, status, lane, provider, model, user_message_preview=…, capability_id=…, work_preview=…, projection_source=…, created_at, finished_at)` | — | [src](../../../core/runtime/db_visible.py#L350) |
-| function | `visible_session_continuity` | `()` | — | [src](../../../core/runtime/db_visible.py#L464) |
-| function | `stamp_recovery_chain` | `(run_id, *, recovery_attempt=…, recovery_limit=…, recovery_task_id=…, wake_kind=…, reason=…)` | Skriv genoptagelses-kaeden paa kørslens række, så den kan måles bagefter. | [src](../../../core/runtime/db_visible.py#L526) |
-| function | `claim_post_run` | `(run_id)` | Tag post-run-kæden for én kørsel — atomisk på tværs af processer. | [src](../../../core/runtime/db_visible.py#L574) |
-| function | `post_run_stages_done` | `(run_id)` | Hvilke post-run-stages er FAERDIGE for denne koersel? | [src](../../../core/runtime/db_visible.py#L618) |
-| function | `mark_post_run_stage_done` | `(run_id, stage)` | Stempl ÉN stage som faerdig — atomisk, og kun hvis den ikke er der. | [src](../../../core/runtime/db_visible.py#L655) |
-| function | `claim_post_run_stage` | `(run_id, stage, owner, lease_seconds=…)` | Tag ÉN post-run-stage — atomisk på tværs af processer. | [src](../../../core/runtime/db_visible.py#L720) |
-| function | `mark_post_run_stage_fenced` | `(run_id, stage, fencing_token)` | Stempl ÉN stage færdig — kun hvis fencing-tokenet stadig er vores. | [src](../../../core/runtime/db_visible.py#L824) |
-| function | `release_post_run_stage` | `(run_id, stage, fencing_token)` | Giv en stage fri med det samme — kun hvis tokenet stadig er vores. | [src](../../../core/runtime/db_visible.py#L867) |
-| function | `stale_post_run_stages` | `(limit=…)` | Stages der er uafsluttede OG har en udløbet lease — H3's arbejdsliste. | [src](../../../core/runtime/db_visible.py#L903) |
-| function | `orphaned_post_run_runs` | `(*, limit=…, min_age_seconds=…, lookback_hours=…)` | Terminale runs der aldrig fik en post-run-kæde — H8, 7/12-2026. | [src](../../../core/runtime/db_visible.py#L938) |
-| function | `exhausted_post_run_stages` | `(limit=…)` | Stages der har brugt alle forsøg — terminale, ikke genoptagelige. | [src](../../../core/runtime/db_visible.py#L1027) |
-| function | `abandon_post_run_stage` | `(run_id, stage, reason)` | Giv en stage op — den kan ikke genoptages, og den skal ikke prøve igen. | [src](../../../core/runtime/db_visible.py#L1058) |
-| function | `fenced_stages_done` | `(run_id)` | Hvilke stages er færdige — laest fra lease-tabellen. | [src](../../../core/runtime/db_visible.py#L1112) |
+| function | `_run_user_scope` | `(user_id, include_unassigned)` | WHERE-fragment + parametre for bruger-scoping af runs. | [src](../../../core/runtime/db_visible.py#L170) |
+| function | `recent_visible_runs` | `(limit=…, *, user_id=…, include_unassigned=…, include_running=…)` | De seneste runs. UDEN `user_id` er der intet filter. | [src](../../../core/runtime/db_visible.py#L190) |
+| function | `recent_visible_work_notes` | `(limit=…)` | — | [src](../../../core/runtime/db_visible.py#L265) |
+| function | `recent_visible_work_units` | `(limit=…)` | — | [src](../../../core/runtime/db_visible.py#L313) |
+| function | `record_visible_work_note` | `(*, note_id, work_id, run_id, status, lane, provider, model, user_message_preview=…, capability_id=…, work_preview=…, projection_source=…, created_at, finished_at)` | — | [src](../../../core/runtime/db_visible.py#L355) |
+| function | `visible_session_continuity` | `()` | — | [src](../../../core/runtime/db_visible.py#L469) |
+| function | `stamp_recovery_chain` | `(run_id, *, recovery_attempt=…, recovery_limit=…, recovery_task_id=…, wake_kind=…, reason=…)` | Skriv genoptagelses-kaeden paa kørslens række, så den kan måles bagefter. | [src](../../../core/runtime/db_visible.py#L531) |
+| function | `claim_post_run` | `(run_id)` | Tag post-run-kæden for én kørsel — atomisk på tværs af processer. | [src](../../../core/runtime/db_visible.py#L579) |
+| function | `post_run_stages_done` | `(run_id)` | Hvilke post-run-stages er FAERDIGE for denne koersel? | [src](../../../core/runtime/db_visible.py#L623) |
+| function | `mark_post_run_stage_done` | `(run_id, stage)` | Stempl ÉN stage som faerdig — atomisk, og kun hvis den ikke er der. | [src](../../../core/runtime/db_visible.py#L660) |
+| function | `claim_post_run_stage` | `(run_id, stage, owner, lease_seconds=…)` | Tag ÉN post-run-stage — atomisk på tværs af processer. | [src](../../../core/runtime/db_visible.py#L725) |
+| function | `mark_post_run_stage_fenced` | `(run_id, stage, fencing_token)` | Stempl ÉN stage færdig — kun hvis fencing-tokenet stadig er vores. | [src](../../../core/runtime/db_visible.py#L829) |
+| function | `release_post_run_stage` | `(run_id, stage, fencing_token)` | Giv en stage fri med det samme — kun hvis tokenet stadig er vores. | [src](../../../core/runtime/db_visible.py#L872) |
+| function | `stale_post_run_stages` | `(limit=…)` | Stages der er uafsluttede OG har en udløbet lease — H3's arbejdsliste. | [src](../../../core/runtime/db_visible.py#L908) |
+| function | `orphaned_post_run_runs` | `(*, limit=…, min_age_seconds=…, lookback_hours=…)` | Terminale runs der aldrig fik en post-run-kæde — H8, 7/12-2026. | [src](../../../core/runtime/db_visible.py#L943) |
+| function | `exhausted_post_run_stages` | `(limit=…)` | Stages der har brugt alle forsøg — terminale, ikke genoptagelige. | [src](../../../core/runtime/db_visible.py#L1032) |
+| function | `abandon_post_run_stage` | `(run_id, stage, reason)` | Giv en stage op — den kan ikke genoptages, og den skal ikke prøve igen. | [src](../../../core/runtime/db_visible.py#L1063) |
+| function | `fenced_stages_done` | `(run_id)` | Hvilke stages er færdige — laest fra lease-tabellen. | [src](../../../core/runtime/db_visible.py#L1117) |
 
 ## `core/runtime/db_world_self_truth.py`
 _Persistence for conversation topics and evidence-bounded world facts._
@@ -979,18 +989,4 @@ _Persistence for conversation topics and evidence-bounded world facts._
 | function | `_conversation_topic_from_row` | `(row)` | — | [src](../../../core/runtime/db_world_self_truth.py#L447) |
 | function | `_world_fact_from_row` | `(row)` | — | [src](../../../core/runtime/db_world_self_truth.py#L470) |
 | function | `_legacy_world_signal_from_row` | `(row)` | — | [src](../../../core/runtime/db_world_self_truth.py#L477) |
-
-## `core/runtime/heartbeat_triggers.py`
-_Heartbeat trigger queue._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_triggers_path` | `(workspace_dir)` | — | [src](../../../core/runtime/heartbeat_triggers.py#L20) |
-| function | `_read` | `(workspace_dir)` | — | [src](../../../core/runtime/heartbeat_triggers.py#L24) |
-| function | `_write` | `(workspace_dir, triggers)` | — | [src](../../../core/runtime/heartbeat_triggers.py#L35) |
-| function | `set_trigger` | `(workspace_dir, *, reason, source, text=…)` | — | [src](../../../core/runtime/heartbeat_triggers.py#L44) |
-| function | `peek_trigger` | `(workspace_dir)` | — | [src](../../../core/runtime/heartbeat_triggers.py#L63) |
-| function | `consume_trigger` | `(workspace_dir)` | — | [src](../../../core/runtime/heartbeat_triggers.py#L68) |
-| function | `clear_triggers` | `(workspace_dir)` | — | [src](../../../core/runtime/heartbeat_triggers.py#L77) |
-| function | `set_trigger_for_default_workspace` | `(*, reason, source, text=…)` | Resolve the default workspace and queue a trigger. | [src](../../../core/runtime/heartbeat_triggers.py#L83) |
 

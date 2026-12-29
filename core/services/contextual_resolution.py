@@ -5,18 +5,22 @@ forpligtelser og proveniens — og returnerer kandidater med score, begrundelse
 og usikkerhed, eller abstention. Den klassificerer ikke beskeden til ét spor:
 en besked kan pege på flere, ingen, eller en usikker relation.
 
-Ingen ekstra modelrunde: kilderne er cachede milepæle, runtime-signaler,
+Ingen ekstra modelrunde: kilderne er tidligere brugerbeskeder, runtime-signaler,
 erklærede tråde og `recall()` (FTS/embedding). Fejl → abstention uden kontekst,
 aldrig et gæt. Flaget er default fra; uden det er sektionen tom.
 """
 from __future__ import annotations
 
+import heapq
 import logging
-import os
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
+
+from core.runtime.db_core import get_runtime_state_value
+from core.services.recall import _terms
 
 
 def _now_utc() -> datetime:
@@ -25,8 +29,6 @@ def _now_utc() -> datetime:
 
     return now_utc()
 
-from core.runtime.db_core import get_runtime_state_value
-from core.services.recall import _terms
 
 logger = logging.getLogger(__name__)
 
@@ -236,14 +238,61 @@ def _provenance(ref: str) -> float:
     return 1.0 if str(ref or "").strip() else 0.0
 
 
-def _milestone_candidates(query: str, session_id: str) -> list[Candidate]:
-    try:
-        from core.services.session_milestones import get_session_milestones
+# Funktionelle ord, modalverber og generiske opfordringer er ikke selvstændige
+# emner. Fjern også deres afledte former ("efter" → "eft", "ikke" → "ikk").
+_WEAK_HISTORY_TERMS = _dansk_terms(
+    "er nu ikke ingen inden efter før uden ved at skal må kan vil også igen husk kræver gælder vi"
+)
 
-        ms = get_session_milestones(session_id, tillad_llm=False)
-    except Exception as exc:  # én kilde blandt fem — en fejl må ikke vælte resten
-        logger.debug("contextual_resolution: milestones fejlede (%s)", exc)
+
+_SOURCE_PREFIX = re.compile(r"^([A-ZÆØÅ][a-zæøå]{2,})(?:\s*:\s+|\s+(siger|skriver|melder|sagde|skrev)\b)")
+_FIELD = re.compile(r"\b[^\W\d_][^\W_]*(?:_[^\W_]+)+\b")
+_QUALIFIED = re.compile(r"\b[A-ZÆØÅ]{2,}-(\w+)\b")
+_DEFINITION = re.compile(r"^\w+\s*=\s*(\w+)\b")
+_CURRENT_TIME = re.compile(r"\b(?:i dag|lige nu)\b", re.I)
+_PLANNING = re.compile(r"\bhvornår (?:er|bliver) (\w+) (?:bedst|billigst|dyrest|værst)\b", re.I)
+# _terms taber enkeltbogstaver. Skeln kun ved en udtrykkelig betegnelse
+# ("kør Q", "Q-målingen"), ikke fx et fritstående pronomen som "I".
+_TASK_LABEL = re.compile(
+    r"\b(?:(?i:kør)\s+([A-HJ-ZÆØÅ])\b(?:-[^\W\d_]{3,}\b)?|([A-HJ-ZÆØÅ])-[^\W\d_]{3,}\b)"
+)
+_TASK_FILLER = _WEAK_HISTORY_TERMS | _dansk_terms("status på")
+_SHORT_SCHEDULE = re.compile(
+    r"([A-HJ-ZÆØÅ]) (?:før|efter) (?:[a-zæøå]{3,}(?:en|et)|(?:kl\. )?(?:[01]?\d|2[0-3]):[0-5]\d)"
+    r"(?: [—–-] aftalt)?[.?!]?"
+)
+
+
+def _task_letters(text: str) -> set[str]:
+    return {match[1] or match[2] for match in _TASK_LABEL.finditer(text)}
+
+
+def _schedule_anchor(label: str, turns: list[dict[str, str]]) -> str:
+    """Kræv entydigt langt navn, tilsvarende kort formulering og en selvstændig overskrift."""
+    expanded = re.compile(rf"\b{re.escape(label)}-[a-zæøåA-ZÆØÅ]{{3,}}\b")
+    titles = {row["title"] for row in turns}
+    names = {name for title in titles for name in expanded.findall(title)}
+    if len(names) != 1:
+        return ""
+    name = names.pop()
+    if not any(
+        name in title and title.replace(name, label) in titles
+        and not title.startswith(name) for title in titles
+    ):
+        return ""
+    return next((row["anchor_id"] for row in reversed(turns) if row["title"].startswith(name + ":")), "")
+
+
+def _milestone_candidates(query: str, session_id: str, *, before: str = "") -> list[Candidate]:
+    """Rangér originale ture før afgrænsning, med aktualitet fra hele tidslinjen."""
+    try:
+        from core.services.conversation_history import get_context_turns
+
+        ms = get_context_turns(session_id, before=before)
+    except Exception as exc:
+        logger.debug("contextual_resolution: historik fejlede (%s)", exc)
         return []
+
     # Har sessionen erklærede tråde, er tråden enheden: en løsrevet tidligere
     # besked er da ikke et spor. Målt 29/12-2026 på holdout: tre
     # abstention-fejl (h36/h43/h44) var alle en tidligere LØSREVET besked
@@ -264,17 +313,91 @@ def _milestone_candidates(query: str, session_id: str) -> list[Candidate]:
                 traad_tekster.append(tekst)
     except Exception as exc:  # trådkilden er valgfri evidens — ogsa her
         logger.debug("contextual_resolution: tråde til milepæls-binding fejlede (%s)", exc)
-    out: list[Candidate] = []
+
+    terms = _dansk_terms(query)
+    denominator = max(1, min(len(terms), 5))
     n = max(1, len(ms) - 1)
-    for i, m in enumerate(ms):
-        title = str(m.get("title") or "").strip()
-        if not title:
-            continue
-        if traad_tekster and not any(_coverage(title, tx) > 0.0 for tx in traad_tekster):
-            continue
-        ref = str(m.get("anchor_id") or "").strip()
+    source = _SOURCE_PREFIX.match(query)
+    fields = set(_FIELD.findall(query)) if "_" in query else set()
+    raw_query = _terms(query)
+    labels = _task_letters(query)
+    other_terms = _dansk_terms(_TASK_LABEL.sub(" ", query)) - _TASK_FILLER if labels else set()
+    schedule = _SHORT_SCHEDULE.fullmatch(query.strip())
+    anchor = _schedule_anchor(schedule[1], ms) if schedule else ""
+    explicit = re.compile(rf"\b{schedule[1]}\b") if schedule else None
+    definition = _DEFINITION.match(query)
+    current = _CURRENT_TIME.search(query)
+
+    def semantic_score(ref: str, title: str) -> float:
+        if explicit:
+            # Tidspunktet alene identificerer ikke opgaven. Lad øvrige kilder
+            # (fx forpligtelser) konkurrere som før. Et alias er højst usikkert.
+            if ref == anchor:
+                return 0.4
+            if not explicit.search(title):
+                return 0.0
+        overlap = terms & _dansk_terms(title)
+        evidence = overlap - _WEAK_HISTORY_TERMS
+        if not evidence:
+            return 0.0
+        # Et selvstændigt emneord kan understøttes af et andet ord i et sammensat navn.
+        shared = _terms(title) - _WEAK_HISTORY_TERMS
+        support = any(
+            len(short) >= 4 and len(word) >= len(short) + 4 and word.endswith(short)
+            for short in shared - terms
+            for word in raw_query - overlap
+        )
+        score = min(1.0, (len(overlap) + int(support)) / denominator)
+        if labels:
+            previous_labels = _task_letters(title)
+            if previous_labels and labels.isdisjoint(previous_labels):
+                # Vurdér resten separat. En anden fælles sag må overleve,
+                # men konflikten må aldrig øge den oprindelige score.
+                evidence = other_terms & _dansk_terms(_TASK_LABEL.sub(" ", title))
+                if not evidence:
+                    return 0.0
+                score = min(score, len(evidence) / min(5, len(other_terms)))
+        # Ét delt navn kan have forskellig betydning. Kræv et ekstra
+        # holdepunkt, hvis det kun optræder i en anden afgrænsning.
+        if definition and "-" in title and evidence <= _dansk_terms(definition[1]):
+            if evidence.isdisjoint(_dansk_terms(_QUALIFIED.sub("", title))) and any(
+                evidence <= _dansk_terms(word) for word in _QUALIFIED.findall(title)
+            ):
+                return 0.0
+        if current:
+            plan = _PLANNING.search(title)
+            if plan and evidence <= _dansk_terms(plan[1]):
+                return 0.0
+        if source:
+            other = _SOURCE_PREFIX.match(title)
+            if (other and other[1] == source[1] and (other[2] or source[2])
+                    and evidence <= _dansk_terms(source[1])):
+                return 0.0
+        if fields and "_" in title:
+            previous = set(_FIELD.findall(title))
+            if (previous and previous.isdisjoint(fields)
+                    and evidence <= _dansk_terms(" ".join(previous))
+                    and evidence.isdisjoint(_dansk_terms(_FIELD.sub("", title)))):
+                return 0.0
+        return score
+
+    def matches():
+        for i, row in enumerate(ms):
+            title = str(row.get("title") or "").strip()
+            ref = str(row.get("anchor_id") or "").strip()
+            if not title or not ref or (before and ref == before):
+                continue
+            if traad_tekster and not any(_coverage(title, tx) > 0.0 for tx in traad_tekster):
+                continue
+            yield semantic_score(ref, title), i, ref, title
+
+    # Forvælg på styrke og derefter aktualitet før den fælles vægtning.
+    # Plads til alternativer fra flere emner, uanset hvor de lå i samtalen.
+    pool = heapq.nlargest(4 * MAX_CANDIDATES, matches())
+    out: list[Candidate] = []
+    for semantics, i, ref, title in sorted(pool, key=lambda row: row[1]):
         axes = {
-            "semantics": _coverage(query, title),
+            "semantics": semantics,
             # Relations-aksen må ikke genbruge samme tekstoverlap som semantik:
             # milepælstitlen er udledt af beskeden selv (``anchor_id`` = dens
             # message_id), så overlap med titlen er SAMME observation som
@@ -471,7 +594,7 @@ def resolve_context(
     kandidatkilde (``source:<navn>``), ``scoring`` og ``total``. Målt 25/12-2026
     (Smoke7): hele fasen var 0,3–1,5 ms undtagen milepæls-kilden, der udløste
     en LLM-segmentering (cheap-lane-poolens SSL-retries ~20 s pr. forsøg) →
-    101 s / 81 s. Hot-path kalder den nu med ``tillad_llm=False``.
+    101 s / 81 s. Historikken læses nu uden navigation.
     """
     _t0 = time.monotonic()
     timings: dict[str, float] = {}
@@ -496,9 +619,11 @@ def resolve_context(
         )
     timings["scope"] = round((time.monotonic() - _ts) * 1000.0, 2)
 
+    if current_message_id is None:
+        current_message_id = _aktuelt_besked_id(session_id)
     now_dt = now or _now_utc()
     sources: list[tuple[str, Any]] = [
-        ("samtalespor", lambda: _milestone_candidates(query, session_id)),
+        ("samtalespor", lambda: _milestone_candidates(query, session_id, before=current_message_id)),
         ("forpligtelse", lambda: _open_loop_candidates(query, now_dt)),
         ("runtime-tråd", lambda: _thread_candidates(query, now_dt)),
         ("informationsrelation", lambda: _recall_candidates(query, session_id, now_dt)),

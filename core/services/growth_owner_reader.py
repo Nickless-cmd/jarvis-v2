@@ -1,7 +1,7 @@
 """Read private growth support only when its run proves one owner."""
 from __future__ import annotations
 
-from core.services.run_owner_proof import _has_columns, proven_owner_runs_sql
+from core.services.run_owner_proof import _has_columns, prompt_owner_predicate
 
 
 def recent_owner_growth_notes(user_id: str, *, limit: int = 5) -> list[dict[str, object]]:
@@ -20,14 +20,14 @@ def recent_owner_growth_notes(user_id: str, *, limit: int = 5) -> list[dict[str,
         }
         if not _has_columns(conn, "private_growth_notes", columns):
             return []
-        proven_runs = proven_owner_runs_sql(conn)
+        owner_check = prompt_owner_predicate(conn)
         rows = conn.execute(
             f"""
             SELECT record_id, source, run_id, work_id, learning_kind, lesson,
                    mistake_signal, helpful_signal, identity_signal, confidence,
                    created_at
-            FROM private_growth_notes
-            WHERE run_id IN ({proven_runs})
+            FROM private_growth_notes AS r
+            WHERE {owner_check}
               AND (work_id = '' OR work_id = 'visible-work:' || run_id)
             ORDER BY id DESC LIMIT :limit
             """,

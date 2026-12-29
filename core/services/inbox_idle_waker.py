@@ -488,6 +488,10 @@ def _start_run(
             if not str(kilde_id or "").strip():
                 return
             outcome = _exact_terminal_outcome(visible_run_id, outcome)
+            if outcome == "running":
+                # Outcome persistence runs on a separate thread. Keep this
+                # claim fenced for afregn_terminale_claims on the next poll.
+                return
             if admissions.settle_claim(admission_claim, run_id=visible_run_id, outcome=outcome):
                 from core.runtime.db_inbox_source_lifecycle import deliver
                 deliver(admission_claim, run_id=visible_run_id, event='terminal')
@@ -661,6 +665,10 @@ def _reconcile_sources(bruger_id: str) -> None:
         afregn_terminale_claims(bruger_id)
     except Exception as exc:  # noqa: BLE001
         logger.warning("inbox_idle_waker: terminal-claim sweep failed: %s", exc)
+
+
+def _poll_nexus(owner: str | None = None) -> None:
+    """Poll the shared Nexus intake once, even before any owner has a bound item."""
     # Response Completion Gate: genforsøg ulevererede svar, bekræft læsning, promovér køede beslutninger.
     # Genbruger denne poll i stedet for en ny; fejl her må aldrig standse vækningen.
     try:
@@ -669,31 +677,62 @@ def _reconcile_sources(bruger_id: str) -> None:
         nexus_response_gate.reconcile()
     except Exception as exc:  # noqa: BLE001
         logger.warning("inbox_idle_waker: response-gate reconcile fejlede: %s", exc)
-    # DEN DØDE LUKKE-VEJ (4/12-2026). `nexus_attention.noter_behandlet` fandtes
-    # og virkede, men havde nul produktionskald — så poster der ikke blev
-    # besvaret forlod aldrig `pending`, og `processed_evidence` var `None` på
-    # alle 32 poster der havde `processed_at`. Lukningen får sit kaldested her,
-    # i samme poll som gaten, så den ikke afhænger af at nogen husker den.
-    try:
-        from core.services import nexus_attention
-
-        nexus_attention.afslut_forpligtelsesfrie()
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("inbox_idle_waker: kunne ikke afslutte forpligtelsesfrie poster: %s", exc)
     # NEXUS-VEJEN (4/12-2026): den event-drevne og den periodiske sti deler
     # `nexus_inbox_routine.behandl_ventende` — samme dedup, claim, cooldown og
     # idle-/aktiv-port. Nexus-poster hører derfor ikke til i per-post-loopet.
-    nexus_res: dict[str, Any] | None = None
     try:
         from core.services import nexus_inbox_routine
 
-        nexus_res = nexus_inbox_routine.behandl_ventende(
-            bruger_id=bruger_id, kilde="event")
+        nexus_inbox_routine.behandl_ventende(
+            bruger_id=owner if owner is not None else nexus_inbox_routine._ejer_bruger(), kilde="event")
     except Exception as exc:  # noqa: BLE001
         logger.warning("inbox_idle_waker: nexus-rutinen fejlede: %s", exc)
 
 
-def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
+def vaek_alle_ejere() -> dict[str, Any]:
+    """Væk åbne, bundne poster for ALLE ejere — ikke kun standard-workspacet.
+
+    Medtag også ejere der kun mangler afregning eller gendannelse.
+    Hver post skal stadig gennem den normale sessions- og kildekontrol.
+    """
+    from core.runtime import db_inbox
+
+    _poll_nexus()
+    try:
+        with db_inbox.connect() as conn:
+            db_inbox._ensure_skema(conn)
+            rows = conn.execute(
+                "SELECT bruger_id FROM inbox_items WHERE binding_version>0 AND ("
+                "(status='aaben' AND admission_state IN "
+                "('bound','claimed','starting','accepting','accepted','needs_reconcile')) "
+                "OR (admitted_run_id!='' AND admission_state='terminal' "
+                "AND (source_accepted_ack=0 OR source_terminal_ack=0))) GROUP BY bruger_id "
+                "ORDER BY (SELECT MAX(h.sidste_vaekning_at) FROM inbox_items h "
+                "WHERE h.bruger_id=inbox_items.bruger_id), MIN(id)"
+            ).fetchall()
+    except Exception as exc:  # noqa: BLE001 — ejerlisten kan ikke læses → ingen vækning
+        logger.warning("inbox_idle_waker: kunne ikke laese ejere: %s", exc)
+        return {"status": "ok", "ejere": 0, "vaekket": 0}
+    owners = [str(row[0]) for row in rows if str(row[0] or "").strip()]
+    # The per-poll budget applies across all owners. Under pressure keep
+    # reconciling receipts but let active turns drain before starting more.
+    from core.services import runtime_guard
+    from core.services import in_flight_runs
+    active = sum(r.get("kind") == "autonomous" for r in in_flight_runs.levende_koersler())
+    pressure = (runtime_guard.laes_anon_bytes() or 0) >= runtime_guard.MEM_ANON_TAERSKEL
+    total = 0
+    for owner in owners:
+        try:
+            budget = 0 if pressure else max(0, MAKS_PR_RUNDE - active - total)
+            res = vaek_paa_aabne_poster(bruger_id=owner, _nexus_checked=True, _budget=budget)
+            total += int(res.get("vaekket") or 0)
+        except Exception as exc:  # noqa: BLE001 — én ejer må ikke stoppe de øvrige
+            logger.warning("inbox_idle_waker: owner poll failed: %s", type(exc).__name__)
+    return {"status": "ok", "ejere": len(owners), "vaekket": total}
+
+
+def vaek_paa_aabne_poster(*, bruger_id: str, _nexus_checked: bool = False,
+                          _budget: int = MAKS_PR_RUNDE) -> dict[str, Any]:
     """Admit exact-home occurrences independently; unknown occupancy queues."""
     from core.runtime import db_inbox, db_inbox_admission as admissions, db_inbox_alias
     from core.services.inbox_binding import canonical_owner
@@ -702,6 +741,10 @@ def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
         if not owner:
             return {'status': 'ok', 'vaekket': 0, 'aarsag': 'unknown_owner'}
         _reconcile_sources(owner)
+        if not _nexus_checked:
+            _poll_nexus(owner)
+        from core.services.inbox_prestart_recovery import recover
+        recover(owner)
         with db_inbox.connect() as conn:
             db_inbox._ensure_skema(conn)
             _ejere = db_inbox_alias.kandidater(owner) or (owner,)
@@ -715,12 +758,20 @@ def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
     started = 0
     denials = []
     for post in posts:
-        if started >= MAKS_PR_RUNDE:
+        if started >= min(_budget, MAKS_PR_RUNDE):
             break
-        session = _maal_session(post)
-        if not session or _session_er_aktiv(session):
+        try:
+            session = _maal_session(post)
+            if not session:
+                continue
+            if _session_er_aktiv(session):
+                denials.append("session_busy")
+                continue
+            result = admissions.claim_item(post)
+        except Exception as exc:
+            logger.warning("inbox wake admission deferred error=%s", type(exc).__name__)
+            denials.append("admission_unavailable")
             continue
-        result = admissions.claim_item(post)
         if result['status'] != 'ok':
             denials.append(result['reason'])
             continue
@@ -735,10 +786,14 @@ def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
             )
             if accepted is False:
                 admissions.release_claim(claim, start_rejected=True)
+                denials.append("start_rejected")
             elif accepted is True:
                 started += 1
                 _publicer_vaekning_startet(claim, claim['kilde_id'])
             # None/exception is ambiguous. Retain the claim; never retry blindly.
         except Exception:
             logger.warning('inbox admission start outcome unknown', exc_info=True)
+    if started or denials:
+        from collections import Counter
+        logger.info("inbox wake started=%d deferred=%s", started, dict(Counter(denials)))
     return {'status': 'ok', 'vaekket': started, 'denials': denials}

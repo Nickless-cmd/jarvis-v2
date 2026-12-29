@@ -24,6 +24,10 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from core.services.citation_markorer import Kilder
 
 
 def _markoer_flader(chunk: str, degradations) -> list[dict | None]:
@@ -240,6 +244,14 @@ class TurnAccumulator:
         self._luk_tanketid()
         self.interleave.append("text")
 
+    _rejected: set[tuple[str | None, str]] = field(default_factory=set, init=False)
+
+    def reject_announcements(self, calls: list[dict]) -> None:
+        """Remember refused proposals without moving the live parser's block indices."""
+        if self.content_protocol:
+            self._rejected.update((self.round_key, str(c["id"])) for c in calls
+                                  if isinstance(c, dict) and c.get("id"))
+
     def note_tool(self, call: dict | None = None) -> None:
         if self.content_protocol:
             self._content().announce_tool(call)
@@ -319,6 +331,7 @@ class TurnAccumulator:
             # stod «done»/False hardkodet: 4.885 af 4.885 gemte resultater paa
             # CT105 var succeser (maalt 18/9-2026).
             from core.services.visible_followup_events import er_fejlstatus
+            from core.services.visible_ptc_progress import ObservedResults
             _navne = {c["id"]: c["name"] for c in self.tool_calls if c.get("id")}
             for r in (results or []):
                 _rid = str(getattr(r, "tool_call_id", "") or "")
@@ -349,6 +362,11 @@ class TurnAccumulator:
                             res_entry['registered_card'] = card
                     except Exception:
                         pass  # unprovable cards never change the model/tool result
+                if (isinstance(results, ObservedResults) and _navne.get(_rid) == "run_code"
+                        and getattr(r, "tool_name", "") == "run_code"):
+                    children = results.for_history(self.round_key, _rid)
+                    if children:
+                        res_entry["ptc_children"] = children
                 self.tool_results.append(res_entry)
                 new_results.append(res_entry)
                 # Kilden registreres hvor resultatet passerer, saa begge
@@ -507,33 +525,48 @@ class TurnAccumulator:
         hoestet igen ved turens slutning) — den gemmes én gang. Uden kald-ids
         kan den ikke haefte sig paa sin runde, og saa gemmes den slet ikke.
         """
-        try:
-            summary = str((etik or {}).get("etiket") or "").strip()
-            # Tænke-resuméet (visningstilstanden «Tænkning») rider med på samme
-            # blok — det hører til samme værktøjsgruppe. Kan stå alene, fx når
-            # Jarvis selv skrev linjen og der derfor ingen etiket blev lavet.
-            resume = str((etik or {}).get("tanke_resume") or "").strip()
-            ids = [str(i) for i in ((etik or {}).get("tool_use_ids") or []) if str(i).strip()]
-            if not ids or (not summary and not resume):
+        if not isinstance(etik, dict):
+            return
+        ids = etik.get("tool_use_ids")
+        if not isinstance(ids, list) or not ids or not all(
+            isinstance(i, str) and i.strip() and "\0" not in i for i in ids
+        ):
+            return
+        key = etik.get("round_key")
+        if key is not None and not isinstance(key, str):
+            return
+        summary = etik.get("etiket")
+        resume = etik.get("tanke_resume")
+        if any(value is not None and not isinstance(value, str) for value in (summary, resume)):
+            return
+        summary = (summary or "").strip()
+        resume = (resume or "").strip()
+        if not summary and not resume:
+            return
+
+        # Som i livevisningen kan etiketten og resuméet ankomme hver for sig.
+        # Et tomt felt må aldrig fjerne den anden halvdel ved genafspilning.
+        for block in self.round_labels:
+            if block.get("round_key") == (key or None) and block["preceding_tool_use_ids"] == ids:
+                if summary:
+                    block["summary"] = summary
+                if resume:
+                    block["thinking_summary"] = resume
                 return
-            if any(b["preceding_tool_use_ids"] == ids for b in self.round_labels):
-                return
-            blok = {
-                "type": "tool_use_summary",
-                "summary": summary,
-                "preceding_tool_use_ids": ids,
-            }
-            if resume:
-                blok["thinking_summary"] = resume
-            self.round_labels.append(blok)
-        except Exception:
-            pass
+        self.round_labels.append({
+            "type": "tool_use_summary",
+            **({"round_key": key} if key else {}),
+            "summary": summary,
+            "preceding_tool_use_ids": list(ids),
+            **({"thinking_summary": resume} if resume else {}),
+        })
 
     # ── udtag ────────────────────────────────────────────────────────────
     def build_blocks(self, text: str) -> list[dict]:
         """Den kanoniske blok-liste for turen."""
         if self.content_protocol:
-            krop = self._content().snapshot()
+            from core.services.visible_answer_boundary import without_rejected_calls
+            krop = without_rejected_calls(self._content().snapshot(), self._rejected)
             if self.round_labels:
                 krop = [*krop, *[dict(b) for b in self.round_labels]]
             if self.delivery_text and self.delivery_source != 'declared':
@@ -610,11 +643,16 @@ class TurnAccumulator:
         # Målt 26/10-2026: formen «svar skrevet, så tvunget kald» gav
         # ``phase=commentary`` på det der var turens eneste svar.
         krop = _mark_text_phases(krop)
-        cards = {r['tool_use_id']: r['registered_card'] for r in self.tool_results
-                 if r.get('registered_card') and r.get('tool_use_id')}
+        extras = {(r.get("round_key"), r["tool_use_id"]): r for r in self.tool_results
+                  if r.get("tool_use_id") and (r.get("ptc_children") or r.get("registered_card"))}
         for block in krop:
-            if block.get('type') == 'tool_result' and block.get('tool_use_id') in cards:
-                block['registered_card'] = cards[block['tool_use_id']]
+            if block.get("type") != "tool_result" or not extras:
+                continue
+            result = extras.get((block.get("round_key"), block.get("tool_use_id")))
+            if result:
+                for field in ("ptc_children", "registered_card"):
+                    if result.get(field):
+                        block[field] = result[field]
         if self.skill_surface:
             return [dict(self.skill_surface), *krop]
         return krop

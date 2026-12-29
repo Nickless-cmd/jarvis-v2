@@ -183,7 +183,26 @@ def session_is_external_channel(session_id: str | None) -> bool:
         return False
 
 
-def is_owner_app_session(session_id: str | None) -> bool:
+def verified_owner_app_ids() -> tuple[str, ...]:
+    """Kun én registreret ejer med en frisk, entydig binding i begge retninger."""
+    from core.identity.users import load_users
+    from core.services.inbox_identity import kanonisk_ejer, verificerede_aliaser
+
+    owner = owner_user_id()
+    registry = load_users()
+    if not owner or [u.discord_id for u in registry if u.role == "owner"] != [owner]:
+        return ()
+    canonical = kanonisk_ejer(owner)
+    # Et direkte hit på et eksternt id beviser ingen ekstern binding.
+    if not canonical or canonical == owner:
+        return ()
+    aliases = verificerede_aliaser(canonical)
+    if owner not in aliases or any(u.role != "owner" and u.discord_id in aliases for u in registry):
+        return ()
+    return aliases
+
+
+def is_owner_app_session(session_id: str | None, *, for_nexus: bool = False) -> bool:
     """Er dette BEVIST Bjørns egen app-samtale? Fail-CLOSED.
 
     Det modsatte spørgsmål af ``session_is_external_channel``, og med vilje
@@ -196,6 +215,9 @@ def is_owner_app_session(session_id: str | None) -> bool:
     kørsel får Bjørns fulde owner-værktøjer (``bash``, ``operator_bash``,
     ``write_file``). Der er den farlige fejl at give dem væk, så her kræves
     positivt bevis.
+
+    Kun Nexus' samtalevalg må bruge de tovejsverificerede aliaser.
+    Tilstedeværelse og værktøjsadgang bruger fortsat det oprindelige id.
 
     Fem led, og hvert af dem lukker en målt fejlvej:
 
@@ -234,7 +256,8 @@ def is_owner_app_session(session_id: str | None) -> bool:
         from core.runtime.db import connect
         with connect() as conn:
             row = conn.execute(
-                "SELECT title FROM chat_sessions WHERE session_id = ?", (sid,)
+                ("SELECT title, owner_user_id FROM chat_sessions WHERE session_id = ?" if for_nexus
+                 else "SELECT title FROM chat_sessions WHERE session_id = ?"), (sid,)
             ).fetchone()
         if not row:
             return False
@@ -284,6 +307,20 @@ def is_owner_app_session(session_id: str | None) -> bool:
         from core.services.chat_sessions import parse_channel_from_session_title
         if parse_channel_from_session_title(title)[0] in ("discord", "telegram"):
             return False
+        if for_nexus:
+            aliases = verified_owner_app_ids()
+            if not aliases:
+                return False
+            if row[1]:
+                return row[1] in aliases
+            # Historik uden stempel kræver en kendt afsender og ingen fremmede.
+            with connect() as conn:
+                authors = conn.execute(
+                    "SELECT DISTINCT user_id FROM chat_messages "
+                    "WHERE session_id = ? AND user_id <> '' LIMIT ?",
+                    (sid, len(aliases) + 1),
+                ).fetchall()
+            return bool(authors) and all(author[0] in aliases for author in authors)
         ejer = owner_user_id()
         if not ejer:
             # Uden en kendt ejer kan vi ikke bevise noget — og så lukker vi.

@@ -3,7 +3,8 @@ from importlib import import_module
 
 # Each entry is reviewed with its producer. Source policy still lives in
 # inbox_binding; a module name itself confers no authority.
-BUILTINS = {'self_wakeup': 'core.services.self_wakeup_inbox_adapter',
+BUILTINS = {'ci_svar': 'core.services.ci_inbox_adapter',
+            'self_wakeup': 'core.services.self_wakeup_inbox_adapter',
             'agent_result': 'core.services.agent_result_inbox_adapter',
             'task_continuation': 'core.services.task_continuation_inbox_adapter',
             'side_task': 'core.services.side_task_inbox_adapter',
@@ -14,7 +15,8 @@ BUILTINS = {'self_wakeup': 'core.services.self_wakeup_inbox_adapter',
             'agent_completion': 'core.services.agent_completion_inbox_adapter',
             'living_executive': 'core.services.living_executive_inbox_adapter',
             'message_feedback': 'core.services.message_feedback_inbox_adapter',
-            'baggrundsjob_vagt': 'core.services.baggrundsjob_vagt_inbox_adapter'}
+            'baggrundsjob_vagt': 'core.services.baggrundsjob_vagt_inbox_adapter',
+            'central': 'core.services.central_inbox_adapter'}
 
 
 def adapter(kind):

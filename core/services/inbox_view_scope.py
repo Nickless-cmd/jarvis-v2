@@ -919,6 +919,9 @@ def collect_scoped_inbox(
         return _unknown_snapshot(reason="invalid_scope", nu_ts=nu)
 
     from core.services.inbox_agent_results_view import read_agent_results
+    from core.services import inbox_attention
+    if poster_reader is None:
+        poster_res = inbox_attention.project(scope, poster_res)
     agent_res = read_agent_results(scope)
     side_res = _read_side_opgaver(scope, side_reader)
     vaek_res = _read_vaekninger(scope, vaek_reader)
@@ -961,6 +964,10 @@ def collect_scoped_inbox(
     for res in results.values():
         for raw, auth in res.authorized:
             kilde_meta[id(raw)] = _authority_meta(auth)
+            # Only a verified source follow-up may wait for evidence. A durable
+            # inbox post or a timeout cannot supply this marker itself.
+            if res is agent_res and auth.source_kind == "agent_result" and not auth.active:
+                kilde_meta[id(raw)]["awaiting_evidence"] = True
 
     ud = inbox_view._render_indbakke(
         scope.owner_id,

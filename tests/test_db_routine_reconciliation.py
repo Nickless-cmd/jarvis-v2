@@ -4,7 +4,6 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-import core.runtime.db_routines  # noqa: F401  (facade must load first)
 from core.runtime import db_routine_reconciliation as rec
 from core.runtime import db_routines as facade
 
@@ -33,6 +32,7 @@ def db(monkeypatch):
     conn.execute("CREATE TABLE routine_tool_effects (run_id TEXT, status TEXT, finished_at TEXT)")
     conn.commit()
     monkeypatch.setattr(facade, "connect", lambda: _Ctx(conn))
+    monkeypatch.setattr(rec, "_writer_connection", lambda: _Ctx(conn))
     monkeypatch.setattr(facade, "_ensure_tables", lambda c: None)
     monkeypatch.setattr(facade, "_now", lambda: "2026-12-16T08:00:00+00:00")
     monkeypatch.setattr(facade, "_SESSION_LEASE_SECONDS", 300, raising=False)
@@ -124,8 +124,19 @@ def test_reconcile_marks_an_open_tool_effect_outcome_unknown(db):
     db.execute("INSERT INTO routine_tool_effects VALUES ('run-1','dispatching',NULL)")
     db.commit()
     out = rec.reconcile_expired_runs(now=now)
-    assert out == [{"run_id": "run-1", "status": "failed", "diagnostic_code": "tool_outcome_unknown"}]
+    # Uncertain effects stay parked with the original lease, preventing duplicate dispatch.
+    assert out == [{"run_id": "run-1", "status": "running", "diagnostic_code": "tool_outcome_unknown"}]
     row = db.execute("SELECT status, diagnostic_code FROM routine_runs WHERE run_id='run-1'").fetchone()
-    assert row["status"] == "failed" and row["diagnostic_code"] == "tool_outcome_unknown"
+    assert row["status"] == "running" and row["diagnostic_code"] == "tool_outcome_unknown"
+    assert tuple(db.execute("SELECT lease_holder,lease_generation FROM routine_runs").fetchone()) == ("holder-1", 1)
     eff = db.execute("SELECT status FROM routine_tool_effects WHERE run_id='run-1'").fetchone()
     assert eff["status"] == "outcome_unknown"
+
+
+def test_no_expired_leases_never_acquires_writer(db):
+    now = datetime.now(UTC)
+    _insert_run(db, "future", expires=(now + timedelta(seconds=60)).isoformat())
+    trace = []
+    db.set_trace_callback(trace.append)
+    assert rec.reconcile_expired_runs(now=now) == []
+    assert trace and all(sql.lstrip().startswith("SELECT") for sql in trace)

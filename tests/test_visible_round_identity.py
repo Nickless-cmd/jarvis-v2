@@ -160,3 +160,65 @@ async def test_working_step_baerer_rundens_identitet_og_et_forsinket_step_flytte
     steps = [d["payload"] for n, d in frames if n == "system_event" and d["kind"] == "working_step"]
     r0, r1 = round_key(RUN, 0), round_key(RUN, 1)
     assert [(p.get("tool_id"), p.get("round_key")) for p in steps] == [("c0", r0), (None, r0), ("c1", r1), ("c0", r0)]
+
+
+@pytest.mark.asyncio
+async def test_reused_call_id_is_announced_once_per_round_and_keeps_both_results():
+    early, late = (round_key(RUN, n) for n in range(2))
+    start, result = _tool("repeat")
+    frames = await _frames([
+        _ev("run", status="started"), _rs(0), start, start, result,
+        _ev("round_complete", tool_use_ids=["repeat"]), _rs(1), start,
+        _ev("tool_output_delta", tool_use_id="repeat", seq=1, chunk="second"),
+        _ev("working_step", tool_id="repeat", round_key=early, status="done", detail="late"),
+        result, _ev("done", status="completed"),
+    ])
+    assert _starts(frames) == [
+        ("tool_use", early), ("tool_result", early),
+        ("tool_use", late), ("tool_result", late),
+    ]
+    events = [d for n, d in frames if n == "system_event"]
+    assert [d["payload"].get("round_key") for d in events if d["kind"] == "tool_result"] == [early, late]
+    assert [d["payload"].get("round_key") for d in events if d["kind"] == "tool_output_delta"] == [late]
+    assert [d["payload"].get("round_key") for d in events if d["kind"] == "working_step"] == [
+        early, early, late, early]
+
+
+@pytest.mark.asyncio
+async def test_delayed_result_and_denial_keep_their_own_announced_round():
+    start, _ = _tool("first")
+    early, late = (round_key(RUN, n) for n in range(2))
+    frames = await _frames([
+        _ev("run", status="started"), _rs(0), start, _rs(1), _tool("second")[0],
+        _ev("capability", type="tool_result", capability_id="first", tool="bash",
+            round_key=early, status="ok", result_text="late"),
+        _ev("capability", type="tool_denied", capability_id="second", tool="bash"),
+        _ev("done", status="completed"),
+    ])
+    assert _starts(frames) == [("tool_use", early), ("tool_use", late), ("tool_result", early)]
+    results = [d["payload"] for n, d in frames if n == "system_event" and d["kind"] == "tool_result"]
+    assert [(r["status"], r.get("round_key")) for r in results] == [("ok", early), ("denied", late)]
+
+
+@pytest.mark.asyncio
+async def test_result_without_announcement_can_reuse_a_finished_id_in_a_new_round():
+    start, result = _tool("repeat")
+    frames = await _frames([
+        _ev("run", status="started"), _rs(0), start, result,
+        _ev("round_complete", tool_use_ids=["repeat"]), _rs(1), result,
+        _ev("done", status="completed"),
+    ])
+    assert _starts(frames) == [
+        (kind, round_key(RUN, n)) for n in (0, 1) for kind in ("tool_use", "tool_result")
+    ]
+
+
+@pytest.mark.asyncio
+async def test_unannounced_denial_cannot_overwrite_a_completed_earlier_round():
+    frames = await _frames([
+        _ev("run", status="started"), _rs(0), *_tool("same"), _rs(1),
+        _ev("capability", type="tool_denied", capability_id="same", tool="bash"),
+        _ev("done", status="completed"),
+    ])
+    results = [d["payload"] for n, d in frames if n == "system_event" and d["kind"] == "tool_result"]
+    assert [(r["status"], r.get("round_key")) for r in results] == [("executed", round_key(RUN, 0))]

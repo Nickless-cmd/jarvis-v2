@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/runtime/db_claude_dispatch.py`
+_Schema for the claude_dispatch_* tables._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `ensure_claude_dispatch_tables` | `(conn)` | — | [src](../../../core/runtime/db_claude_dispatch.py#L11) |
+
 ## `core/runtime/db_cognitive.py`
 _Persistence for the cognitive + experiential-memory domain._
 
@@ -168,45 +175,45 @@ _Core infrastructure for core.runtime.db modulet._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `ClosingConnection` | `` | — | [src](../../../core/runtime/db_core.py#L80) |
-| method | `ClosingConnection.__exit__` | `(self, exc_type, exc_value, traceback)` | — | [src](../../../core/runtime/db_core.py#L81) |
-| class | `PooledConnection` | `` | Som ClosingConnection men LUKKER IKKE ved __exit__/close() — poolen ejer | [src](../../../core/runtime/db_core.py#L88) |
-| method | `PooledConnection.set_authorizer` | `(self, callback)` | — | [src](../../../core/runtime/db_core.py#L91) |
-| method | `PooledConnection.__exit__` | `(self, exc_type, exc_value, traceback)` | — | [src](../../../core/runtime/db_core.py#L97) |
-| method | `PooledConnection.close` | `(self)` | — | [src](../../../core/runtime/db_core.py#L105) |
-| function | `_journal_size_limit` | `()` | WAL-filens loft i bytes efter et reset. Kan tunes uden commit. | [src](../../../core/runtime/db_core.py#L117) |
-| function | `_test_guard_active` | `()` | Vægten er aktiv i testprocesser: flaget ELLER pytest's egen markør. | [src](../../../core/runtime/db_core.py#L159) |
-| function | `_test_guard_targets` | `()` | Produktionsbasens sti + WAL/SHM-søskende, eller tomt sæt når vægten er inaktiv. | [src](../../../core/runtime/db_core.py#L173) |
-| function | `_test_guard_check` | `(database)` | Rejs AssertionError hvis `database` er produktionsbasen og vægten er aktiv. | [src](../../../core/runtime/db_core.py#L189) |
-| function | `_has_sqlite_guard` | `(attr)` | — | [src](../../../core/runtime/db_core.py#L216) |
-| function | `_install_sqlite_worktree_guard` | `()` | Gør sqlite3.connect fail-closed mod den delte live-DB i en agent-worktree. | [src](../../../core/runtime/db_core.py#L227) |
-| function | `_install_sqlite_test_guard` | `()` | Gør sqlite3.connect selv fail-closed i testprocesser (arves af børn). | [src](../../../core/runtime/db_core.py#L246) |
-| function | `_make_connection` | `(_factory)` | Åbn ÉN ny sqlite-forbindelse + sæt PRAGMAs (busy_timeout, WAL-once, synchronous). | [src](../../../core/runtime/db_core.py#L267) |
-| function | `_note_pool_birth` | `()` | Registrér at DENNE tråd netop fik en NY pool-forbindelse. Self-safe. | [src](../../../core/runtime/db_core.py#L323) |
-| function | `_note_pool_death` | `()` | Registrér at DENNE tråds pool-forbindelse blev lukket rigtigt. Self-safe. | [src](../../../core/runtime/db_core.py#L353) |
-| function | `_sweep_orphaned_pool_connections` | `()` | Ryd bogholderiet for døde trådes poster. Self-safe. | [src](../../../core/runtime/db_core.py#L369) |
-| function | `pool_connection_stats` | `()` | Øjebliksbillede: hvilke LEVENDE tråde ejer en pool-forbindelse. | [src](../../../core/runtime/db_core.py#L420) |
-| function | `close_pooled_connection` | `()` | Luk DENNE tråds pooled forbindelse rigtigt (shutdown/tests). Self-safe. | [src](../../../core/runtime/db_core.py#L451) |
-| function | `connect` | `()` | DEL 1 — connection pooling (2026-07-12): genbrug ÉN thread-local forbindelse i | [src](../../../core/runtime/db_core.py#L463) |
-| function | `_rank_for` | `(ranks, value)` | — | [src](../../../core/runtime/db_core.py#L509) |
-| function | `_stronger_ranked_value` | `(current, proposed, ranks)` | — | [src](../../../core/runtime/db_core.py#L513) |
-| function | `_merge_text_fragments` | `(current, proposed, *, limit=…)` | — | [src](../../../core/runtime/db_core.py#L519) |
-| function | `_accumulated_counts` | `(existing, *, support_count, session_count, session_id=…)` | Akkumulér support- og session-tal ved merge — addition, ikke ``max()``. | [src](../../../core/runtime/db_core.py#L534) |
-| function | `_upsert_signal` | `(*, conn, table, id_col, type_col, id_val, type_val, canonical_key, lookup_statuses, overwrite_cols, rank_cols, merge_text_cols, accumulate_cols, created_at, updated_at)` | Generic merge-forward upsert for the runtime_*_signal families. | [src](../../../core/runtime/db_core.py#L581) |
-| function | `_rs_cache_put` | `(key, value)` | — | [src](../../../core/runtime/db_core.py#L769) |
-| function | `clear_runtime_state_cache` | `()` | Ryd hele read-cachen (til tests / tvungen frisk læsning). Self-safe. | [src](../../../core/runtime/db_core.py#L774) |
-| function | `set_runtime_state_value` | `(key, value, *, updated_at=…)` | — | [src](../../../core/runtime/db_core.py#L780) |
-| function | `get_runtime_state_value` | `(key, default=…)` | — | [src](../../../core/runtime/db_core.py#L800) |
-| class | `RuntimeStateUnreadable` | `` | Nøglen findes i ``runtime_state_kv``, men dens værdi kan ikke læses sikkert. | [src](../../../core/runtime/db_core.py#L827) |
-| function | `get_runtime_state_value_strict` | `(key, default=…)` | Som :func:`get_runtime_state_value`, men en korrupt værdi KASTER. | [src](../../../core/runtime/db_core.py#L831) |
-| function | `get_runtime_state_bool` | `(key, default=…)` | Read a runtime-state flag and coerce it to bool ROBUSTLY. | [src](../../../core/runtime/db_core.py#L874) |
-| function | `skriv_med_genforsoeg` | `(skriv, *, forsoeg=…, pause=…)` | Kør `skriv()`; ved «database is locked/busy» prøv igen med voksende pause. | [src](../../../core/runtime/db_core.py#L906) |
-| function | `_now_iso` | `()` | — | [src](../../../core/runtime/db_core.py#L925) |
-| function | `fence_effect_guard` | `(conn, run_id, stage, fencing_token)` | Tag skrivelåsen og verificér fencing-tokenet — FØR effekten skrives. | [src](../../../core/runtime/db_core.py#L930) |
-| function | `_conn_db_id` | `(conn)` | Stable identifier for a sqlite connection's underlying database. | [src](../../../core/runtime/db_core.py#L1021) |
-| function | `_install_ensure_once_cache` | `()` | Bagudkompat-shim: wrapper _ensure_*_table funcs på core.runtime.db | [src](../../../core/runtime/db_core.py#L1045) |
-| function | `invalidate_ensure_once_cache` | `(table_name=…)` | Force re-run of `_ensure_*_table` on next call. | [src](../../../core/runtime/db_core.py#L1055) |
-| function | `_install_ensure_once_cache_for` | `(module_name)` | Wrap _ensure_*_table funcs i target-modul med once-cache. | [src](../../../core/runtime/db_core.py#L1073) |
+| class | `ClosingConnection` | `` | — | [src](../../../core/runtime/db_core.py#L81) |
+| method | `ClosingConnection.__exit__` | `(self, exc_type, exc_value, traceback)` | — | [src](../../../core/runtime/db_core.py#L82) |
+| class | `PooledConnection` | `` | Som ClosingConnection men LUKKER IKKE ved __exit__/close() — poolen ejer | [src](../../../core/runtime/db_core.py#L89) |
+| method | `PooledConnection.set_authorizer` | `(self, callback)` | — | [src](../../../core/runtime/db_core.py#L92) |
+| method | `PooledConnection.__exit__` | `(self, exc_type, exc_value, traceback)` | — | [src](../../../core/runtime/db_core.py#L98) |
+| method | `PooledConnection.close` | `(self)` | — | [src](../../../core/runtime/db_core.py#L106) |
+| function | `_journal_size_limit` | `()` | WAL-filens loft i bytes efter et reset. Kan tunes uden commit. | [src](../../../core/runtime/db_core.py#L118) |
+| function | `_test_guard_active` | `()` | Vægten er aktiv i testprocesser: flaget ELLER pytest's egen markør. | [src](../../../core/runtime/db_core.py#L160) |
+| function | `_test_guard_targets` | `()` | Produktionsbasens sti + WAL/SHM-søskende, eller tomt sæt når vægten er inaktiv. | [src](../../../core/runtime/db_core.py#L174) |
+| function | `_test_guard_check` | `(database)` | Rejs AssertionError hvis `database` er produktionsbasen og vægten er aktiv. | [src](../../../core/runtime/db_core.py#L190) |
+| function | `_has_sqlite_guard` | `(attr)` | — | [src](../../../core/runtime/db_core.py#L217) |
+| function | `_install_sqlite_worktree_guard` | `()` | Gør sqlite3.connect fail-closed mod den delte live-DB i en agent-worktree. | [src](../../../core/runtime/db_core.py#L228) |
+| function | `_install_sqlite_test_guard` | `()` | Gør sqlite3.connect selv fail-closed i testprocesser (arves af børn). | [src](../../../core/runtime/db_core.py#L247) |
+| function | `_make_connection` | `(_factory)` | Åbn ÉN ny sqlite-forbindelse + sæt PRAGMAs (busy_timeout, WAL-once, synchronous). | [src](../../../core/runtime/db_core.py#L268) |
+| function | `_note_pool_birth` | `()` | Registrér at DENNE tråd netop fik en NY pool-forbindelse. Self-safe. | [src](../../../core/runtime/db_core.py#L326) |
+| function | `_note_pool_death` | `()` | Registrér at DENNE tråds pool-forbindelse blev lukket rigtigt. Self-safe. | [src](../../../core/runtime/db_core.py#L356) |
+| function | `_sweep_orphaned_pool_connections` | `()` | Ryd bogholderiet for døde trådes poster. Self-safe. | [src](../../../core/runtime/db_core.py#L372) |
+| function | `pool_connection_stats` | `()` | Øjebliksbillede: hvilke LEVENDE tråde ejer en pool-forbindelse. | [src](../../../core/runtime/db_core.py#L423) |
+| function | `close_pooled_connection` | `()` | Luk DENNE tråds pooled forbindelse rigtigt (shutdown/tests). Self-safe. | [src](../../../core/runtime/db_core.py#L454) |
+| function | `connect` | `()` | DEL 1 — connection pooling (2026-07-12): genbrug ÉN thread-local forbindelse i | [src](../../../core/runtime/db_core.py#L466) |
+| function | `_rank_for` | `(ranks, value)` | — | [src](../../../core/runtime/db_core.py#L512) |
+| function | `_stronger_ranked_value` | `(current, proposed, ranks)` | — | [src](../../../core/runtime/db_core.py#L516) |
+| function | `_merge_text_fragments` | `(current, proposed, *, limit=…)` | — | [src](../../../core/runtime/db_core.py#L522) |
+| function | `_accumulated_counts` | `(existing, *, support_count, session_count, session_id=…)` | Akkumulér support- og session-tal ved merge — addition, ikke ``max()``. | [src](../../../core/runtime/db_core.py#L537) |
+| function | `_upsert_signal` | `(*, conn, table, id_col, type_col, id_val, type_val, canonical_key, lookup_statuses, overwrite_cols, rank_cols, merge_text_cols, accumulate_cols, created_at, updated_at)` | Generic merge-forward upsert for the runtime_*_signal families. | [src](../../../core/runtime/db_core.py#L584) |
+| function | `_rs_cache_put` | `(key, value)` | — | [src](../../../core/runtime/db_core.py#L772) |
+| function | `clear_runtime_state_cache` | `()` | Ryd hele read-cachen (til tests / tvungen frisk læsning). Self-safe. | [src](../../../core/runtime/db_core.py#L777) |
+| function | `set_runtime_state_value` | `(key, value, *, updated_at=…)` | — | [src](../../../core/runtime/db_core.py#L783) |
+| function | `get_runtime_state_value` | `(key, default=…)` | — | [src](../../../core/runtime/db_core.py#L803) |
+| class | `RuntimeStateUnreadable` | `` | Nøglen findes i ``runtime_state_kv``, men dens værdi kan ikke læses sikkert. | [src](../../../core/runtime/db_core.py#L830) |
+| function | `get_runtime_state_value_strict` | `(key, default=…)` | Som :func:`get_runtime_state_value`, men en korrupt værdi KASTER. | [src](../../../core/runtime/db_core.py#L834) |
+| function | `get_runtime_state_bool` | `(key, default=…)` | Read a runtime-state flag and coerce it to bool ROBUSTLY. | [src](../../../core/runtime/db_core.py#L877) |
+| function | `skriv_med_genforsoeg` | `(skriv, *, forsoeg=…, pause=…)` | Kør `skriv()`; ved «database is locked/busy» prøv igen med voksende pause. | [src](../../../core/runtime/db_core.py#L909) |
+| function | `_now_iso` | `()` | — | [src](../../../core/runtime/db_core.py#L928) |
+| function | `fence_effect_guard` | `(conn, run_id, stage, fencing_token)` | Tag skrivelåsen og verificér fencing-tokenet — FØR effekten skrives. | [src](../../../core/runtime/db_core.py#L933) |
+| function | `_conn_db_id` | `(conn)` | Stable identifier for a sqlite connection's underlying database. | [src](../../../core/runtime/db_core.py#L1024) |
+| function | `_install_ensure_once_cache` | `()` | Bagudkompat-shim: wrapper _ensure_*_table funcs på core.runtime.db | [src](../../../core/runtime/db_core.py#L1048) |
+| function | `invalidate_ensure_once_cache` | `(table_name=…)` | Force re-run of `_ensure_*_table` on next call. | [src](../../../core/runtime/db_core.py#L1058) |
+| function | `_install_ensure_once_cache_for` | `(module_name)` | Wrap _ensure_*_table funcs i target-modul med once-cache. | [src](../../../core/runtime/db_core.py#L1076) |
 
 ## `core/runtime/db_credit_assignment.py`
 _Credit assignment — schema migration, choice recording, and outcome querying._
@@ -215,16 +222,16 @@ _Credit assignment — schema migration, choice recording, and outcome querying.
 |---|---|---|---|---|
 | function | `_now_iso` | `()` | — | [src](../../../core/runtime/db_credit_assignment.py#L24) |
 | function | `ensure_credit_assignment_tables` | `(conn=…)` | Add credit-assignment columns to existing tables + pending index. | [src](../../../core/runtime/db_credit_assignment.py#L30) |
-| function | `_migrate_table` | `(conn, table, columns)` | Add columns to *table* if they don't already exist. | [src](../../../core/runtime/db_credit_assignment.py#L74) |
-| function | `record_choice` | `(*, kind=…, title, options, decision, why=…, context=…)` | Record a choice in cognitive_decisions with a kind tag. | [src](../../../core/runtime/db_credit_assignment.py#L105) |
-| function | `record_agent_outcome_choice` | `(*, assignment_id, agent_id, parent_run_id, status, summary=…, error_code=…, error_phase=…, attempt_run_ids=…)` | Frys beslutningsgrundlaget i det øjeblik et agentresultat bliver terminalt. | [src](../../../core/runtime/db_credit_assignment.py#L160) |
-| function | `list_unreviewed_decisions` | `(*, kind=…, limit=…)` | Find decisions of a given *kind* that have no linked outcome yet. | [src](../../../core/runtime/db_credit_assignment.py#L256) |
-| function | `link_outcome_to_decision` | `(*, decision_id, credit_score, rationale, evidence_summary=…, run_id=…)` | Link a self-review outcome to a decision and update outcome_aggregate. | [src](../../../core/runtime/db_credit_assignment.py#L284) |
-| function | `score_provider_outcome` | `(decision_id, result)` | Score a provider_routing decision based on actual call result. | [src](../../../core/runtime/db_credit_assignment.py#L399) |
-| function | `score_tier_outcome` | `(decision_id, tier_used, next_turns)` | Score a model_tier decision after observing subsequent turns. | [src](../../../core/runtime/db_credit_assignment.py#L459) |
-| function | `score_response_outcome` | `(decision_id, style_used, user_reply)` | Score a response_style decision based on user engagement. | [src](../../../core/runtime/db_credit_assignment.py#L532) |
-| function | `_get_median_provider_cost` | `()` | Approximate median cost-per-token across recent cheap-lane calls. | [src](../../../core/runtime/db_credit_assignment.py#L610) |
-| function | `get_credit_trend` | `(*, kind=…, limit=…)` | Show decisions with their outcomes for oversight. | [src](../../../core/runtime/db_credit_assignment.py#L635) |
+| function | `_migrate_table` | `(conn, table, columns)` | Add columns to *table* if they don't already exist. | [src](../../../core/runtime/db_credit_assignment.py#L84) |
+| function | `record_choice` | `(*, kind=…, title, options, decision, why=…, context=…)` | Record a choice in cognitive_decisions with a kind tag. | [src](../../../core/runtime/db_credit_assignment.py#L115) |
+| function | `record_agent_outcome_choice` | `(*, assignment_id, agent_id, parent_run_id, status, summary=…, error_code=…, error_phase=…, attempt_run_ids=…)` | Frys beslutningsgrundlaget i det øjeblik et agentresultat bliver terminalt. | [src](../../../core/runtime/db_credit_assignment.py#L170) |
+| function | `list_unreviewed_decisions` | `(*, kind=…, limit=…)` | Find decisions of a given *kind* that have no linked outcome yet. | [src](../../../core/runtime/db_credit_assignment.py#L266) |
+| function | `link_outcome_to_decision` | `(*, decision_id, credit_score, rationale, evidence_summary=…, run_id=…)` | Link a self-review outcome to a decision and update outcome_aggregate. | [src](../../../core/runtime/db_credit_assignment.py#L294) |
+| function | `score_provider_outcome` | `(decision_id, result)` | Score a provider_routing decision based on actual call result. | [src](../../../core/runtime/db_credit_assignment.py#L409) |
+| function | `score_tier_outcome` | `(decision_id, tier_used, next_turns)` | Score a model_tier decision after observing subsequent turns. | [src](../../../core/runtime/db_credit_assignment.py#L469) |
+| function | `score_response_outcome` | `(decision_id, style_used, user_reply)` | Score a response_style decision based on user engagement. | [src](../../../core/runtime/db_credit_assignment.py#L542) |
+| function | `_get_median_provider_cost` | `()` | Approximate median cost-per-token across recent cheap-lane calls. | [src](../../../core/runtime/db_credit_assignment.py#L620) |
+| function | `get_credit_trend` | `(*, kind=…, limit=…)` | Show decisions with their outcomes for oversight. | [src](../../../core/runtime/db_credit_assignment.py#L645) |
 
 ## `core/runtime/db_curriculum_attempts.py`
 _Curriculum run attempts — the persistent link intervention → execution attempt._
@@ -284,22 +291,22 @@ _Enheder — hvem må styre denne computer, og hvem må bruge code mode._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_sikr` | `(conn)` | — | [src](../../../core/runtime/db_devices.py#L51) |
-| function | `_raekke` | `(r)` | — | [src](../../../core/runtime/db_devices.py#L73) |
-| function | `registrer_telefon` | `(user_id, *, navn=…, platform=…)` | En ny telefon. Id'et bliver tokenets `enhed`-claim. | [src](../../../core/runtime/db_devices.py#L78) |
-| function | `registrer_computer` | `(user_id, app_id, *, navn=…, platform=…)` | En desk-installation. Idempotent pr. bruger og app_id (genaktiverer en fjernet). | [src](../../../core/runtime/db_devices.py#L95) |
-| function | `liste` | `(user_id)` | Brugerens aktive enheder, nyeste først. | [src](../../../core/runtime/db_devices.py#L123) |
-| function | `fjern` | `(enheds_id, user_id)` | Fjern én enhed — kun brugerens egen. En telefons tokens dør med det samme. | [src](../../../core/runtime/db_devices.py#L135) |
-| function | `telefon_status` | `(enheds_id)` | 'aktiv' / 'fjernet' for en telefon-post, None hvis ukendt. | [src](../../../core/runtime/db_devices.py#L146) |
-| function | `maa_bruge_kode` | `(user_id, *, enhed=…, app_id=…)` | Matcher tokenet en AKTIV post for brugeren? | [src](../../../core/runtime/db_devices.py#L159) |
-| function | `er_betroet_desk` | `(user_id, app_id)` | Kun en aktiv Electron-installation må godkende en browser. | [src](../../../core/runtime/db_devices.py#L185) |
-| function | `_browser_request_row` | `(row)` | — | [src](../../../core/runtime/db_devices.py#L200) |
-| function | `opret_browser_anmodning` | `(user_id, app_id, *, navn=…, ttl_seconds=…)` | Opret eller genbrug en kortlivet pending anmodning for samme browser. | [src](../../../core/runtime/db_devices.py#L213) |
-| function | `browser_anmodning` | `(request_id, user_id)` | — | [src](../../../core/runtime/db_devices.py#L248) |
-| function | `ventende_browser_anmodninger` | `(user_id)` | Ventende anmodninger; udloebne markeres som 'expired' undervejs. | [src](../../../core/runtime/db_devices.py#L259) |
-| function | `afgoer_browser_anmodning` | `(request_id, user_id, *, godkend)` | Afgør kun en stadig-gyldig pending anmodning; beslutningen er endelig. | [src](../../../core/runtime/db_devices.py#L292) |
-| function | `kraev_aktivt` | `()` | — | [src](../../../core/runtime/db_devices.py#L336) |
-| function | `saet_kraev` | `(aktiv, *, af=…)` | — | [src](../../../core/runtime/db_devices.py#L345) |
+| function | `_sikr` | `(conn)` | — | [src](../../../core/runtime/db_devices.py#L50) |
+| function | `_raekke` | `(r)` | — | [src](../../../core/runtime/db_devices.py#L72) |
+| function | `registrer_telefon` | `(user_id, *, navn=…, platform=…)` | En ny telefon. Id'et bliver tokenets `enhed`-claim. | [src](../../../core/runtime/db_devices.py#L77) |
+| function | `registrer_computer` | `(user_id, app_id, *, navn=…, platform=…)` | En desk-installation. Idempotent pr. bruger og app_id (genaktiverer en fjernet). | [src](../../../core/runtime/db_devices.py#L94) |
+| function | `liste` | `(user_id)` | Brugerens aktive enheder, nyeste først. | [src](../../../core/runtime/db_devices.py#L122) |
+| function | `fjern` | `(enheds_id, user_id)` | Fjern én enhed — kun brugerens egen. En telefons tokens dør med det samme. | [src](../../../core/runtime/db_devices.py#L134) |
+| function | `telefon_status` | `(enheds_id)` | 'aktiv' / 'fjernet' for en telefon-post, None hvis ukendt. | [src](../../../core/runtime/db_devices.py#L145) |
+| function | `maa_bruge_kode` | `(user_id, *, enhed=…, app_id=…)` | Matcher tokenet en AKTIV post for brugeren? | [src](../../../core/runtime/db_devices.py#L158) |
+| function | `er_betroet_desk` | `(user_id, app_id)` | Kun en aktiv Electron-installation må godkende en browser. | [src](../../../core/runtime/db_devices.py#L184) |
+| function | `_browser_request_row` | `(row)` | — | [src](../../../core/runtime/db_devices.py#L199) |
+| function | `opret_browser_anmodning` | `(user_id, app_id, *, navn=…, ttl_seconds=…)` | Opret eller genbrug en kortlivet pending anmodning for samme browser. | [src](../../../core/runtime/db_devices.py#L212) |
+| function | `browser_anmodning` | `(request_id, user_id)` | — | [src](../../../core/runtime/db_devices.py#L252) |
+| function | `ventende_browser_anmodninger` | `(user_id)` | List unexpired requests without acquiring the writer lock on each Desk poll. | [src](../../../core/runtime/db_devices.py#L263) |
+| function | `afgoer_browser_anmodning` | `(request_id, user_id, *, godkend)` | Afgør kun en stadig-gyldig pending anmodning; beslutningen er endelig. | [src](../../../core/runtime/db_devices.py#L279) |
+| function | `kraev_aktivt` | `()` | — | [src](../../../core/runtime/db_devices.py#L323) |
+| function | `saet_kraev` | `(aktiv, *, af=…)` | — | [src](../../../core/runtime/db_devices.py#L332) |
 
 ## `core/runtime/db_dream_bias.py`
 _DB helpers for dream_bias_active (Lag 2 dream-bias)._
@@ -503,53 +510,54 @@ _Lageret bag indbakken: `inbox_items`._
 |---|---|---|---|---|
 | function | `_nu` | `()` | — | [src](../../../core/runtime/db_inbox.py#L75) |
 | function | `_ensure_skema` | `(conn)` | DDL ÉN gang pr. proces — se modulets docstring om den eksklusive lås. | [src](../../../core/runtime/db_inbox.py#L79) |
-| function | `_ensure_kolonner` | `(conn)` | Tilføj kolonner der kom senere. Idempotent; kaster ikke på en dublet. | [src](../../../core/runtime/db_inbox.py#L223) |
-| function | `_post_fra_raekke` | `(r)` | Rækken som en typet post. `output_bytes` bevarer sin NULL. | [src](../../../core/runtime/db_inbox.py#L239) |
-| function | `_felt` | `(r, navn)` | Læs en kolonne der måske ikke findes i DENNE række endnu. | [src](../../../core/runtime/db_inbox.py#L314) |
-| function | `opret_eller_hent` | `(*, bruger_id, kildetype, kilde_id, oprettende_run_id=…, verificeret_ejer=…, kraever_handling=…, beskrivelse=…, output_sti=…, output_bytes=…, bloker=…, expires_at=…, session_id=…, importance=…, task_id=…, permission_session=…, origin=…, max_tool_calls=…, max_seconds=…, tool_scope=…)` | Idempotent registrering. Findes posten, returneres DEN — urørt. | [src](../../../core/runtime/db_inbox.py#L336) |
-| function | `hent` | `(*, bruger_id, kilde_id)` | Én post for ÉN bruger. Ingen bruger ⇒ None, aldrig en anden brugers. | [src](../../../core/runtime/db_inbox.py#L466) |
-| function | `nyeste_for_kilde` | `(*, bruger_id, kilde_id)` | Nyeste post for en kilde — ogsaa naar den er gemt med generation-suffiks. | [src](../../../core/runtime/db_inbox.py#L482) |
-| function | `liste` | `(*, bruger_id, kun_aabne=…, maks=…)` | Poster for ÉN bruger. Tom bruger ⇒ tom liste, ALDRIG alle brugeres. | [src](../../../core/runtime/db_inbox.py#L521) |
-| function | `afgoer` | `(*, bruger_id, kilde_id, ny_status, grund=…)` | Sæt en terminal status. Idempotent: en allerede afgjort post ændres IKKE. | [src](../../../core/runtime/db_inbox.py#L550) |
-| function | `genaabn_af_kilde` | `(*, bruger_id, kilde_id)` | Genåbn en post der blev UDSAT, når dens kilde stadig melder den aktuel. | [src](../../../core/runtime/db_inbox.py#L613) |
-| function | `opdater_beskrivelse` | `(*, bruger_id, kilde_id, beskrivelse)` | Lad kilden rette TEKSTEN på en post der ikke er afgjort. | [src](../../../core/runtime/db_inbox.py#L690) |
-| function | `noter_paamindelse` | `(*, bruger_id, kilde_id, tur)` | Tæl ÉN leveret påmindelse. Samme tur to gange tæller ÉN gang. | [src](../../../core/runtime/db_inbox.py#L773) |
-| function | `nulstil_paamindelse` | `(*, bruger_id, kilde_id)` | Ryd påmindelses-sporet, så posten kan vækkes igen. | [src](../../../core/runtime/db_inbox.py#L815) |
-| function | `noter_vaekning` | `(*, bruger_id, kilde_id, tur)` | Notér at vækkeren har fyret for posten. Samme tur to gange tæller ÉN gang. | [src](../../../core/runtime/db_inbox.py#L854) |
-| function | `nulstil_vaekning` | `(*, bruger_id, kilde_id)` | Ryd vækningens spor, så posten kan vækkes igen. | [src](../../../core/runtime/db_inbox.py#L889) |
-| function | `er_udloebet` | `(post, nu=…)` | Er posten udløbet? Beregnet, så den dør uden at et job skal køre. | [src](../../../core/runtime/db_inbox.py#L945) |
-| function | `saet_udloeb` | `(*, bruger_id, kilde_id, expires_at)` | Sæt (eller fjern, med tom streng) en posts frist. | [src](../../../core/runtime/db_inbox.py#L974) |
-| function | `kraev_laesning` | `(*, bruger_id, kilde_id, importance=…)` | Gør en ÅBEN post gatende: «den skal LÆSES, ikke bare ligge». | [src](../../../core/runtime/db_inbox.py#L991) |
-| function | `fej_udloebne` | `(*, maks=…)` | Skriv den terminale tilstand for åbne poster hvis frist er passeret. | [src](../../../core/runtime/db_inbox.py#L1040) |
-| function | `marker_vist` | `(poster, *, bruger_id=…)` | Stempl «denne post er nu vist til Jarvis». Idempotent. | [src](../../../core/runtime/db_inbox.py#L1126) |
-| function | `noter_leveret_til_run` | `(*, bruger_id, kilde_id, run_id, session_id=…)` | Bind posten til det run den startede — varigt, ikke kun i hukommelsen. | [src](../../../core/runtime/db_inbox.py#L1160) |
-| function | `vaeknings_forbrug_siden` | `(*, bruger_id, siden_iso)` | Hvad vækningerne har kostet siden et tidspunkt — målt, ikke gættet. | [src](../../../core/runtime/db_inbox.py#L1199) |
-| function | `claim_high_for_run` | `(*, bruger_id, session_id, run_id, maks=…)` | Atomically claim unseen high/critical items for one visible run. | [src](../../../core/runtime/db_inbox.py#L1236) |
-| function | `brugere_med_vaekkespor` | `()` | Brugere der har mindst én åben post med et vækkespor. | [src](../../../core/runtime/db_inbox.py#L1278) |
-| function | `luk_forældede_informerende` | `(*, timer=…, dage=…, maks=…)` | Udsæt informerende poster der har været VIST og er blevet forældede. | [src](../../../core/runtime/db_inbox.py#L1309) |
-| function | `meld_kilde_faerdig` | `(*, bruger_id, kilde_id, exit_kode)` | Kilden melder sig færdig. Nedgradér posten — hvis den gik GODT. | [src](../../../core/runtime/db_inbox.py#L1369) |
-| function | `liste_aktiv` | `(*, bruger_id, maks=…)` | Den AKTIVE visning: åbne poster plus nyligt lukkede. | [src](../../../core/runtime/db_inbox.py#L1431) |
+| function | `_ensure_kolonner` | `(conn)` | Tilføj kolonner der kom senere. Idempotent; kaster ikke på en dublet. | [src](../../../core/runtime/db_inbox.py#L226) |
+| function | `_post_fra_raekke` | `(r)` | Rækken som en typet post. `output_bytes` bevarer sin NULL. | [src](../../../core/runtime/db_inbox.py#L242) |
+| function | `_felt` | `(r, navn)` | Læs en kolonne der måske ikke findes i DENNE række endnu. | [src](../../../core/runtime/db_inbox.py#L306) |
+| function | `opret_eller_hent` | `(*, bruger_id, kildetype, kilde_id, oprettende_run_id=…, verificeret_ejer=…, kraever_handling=…, beskrivelse=…, output_sti=…, output_bytes=…, bloker=…, expires_at=…, session_id=…, importance=…, task_id=…, permission_session=…, origin=…, max_tool_calls=…, max_seconds=…, tool_scope=…)` | Idempotent registrering. Findes posten, returneres DEN — urørt. | [src](../../../core/runtime/db_inbox.py#L328) |
+| function | `hent` | `(*, bruger_id, kilde_id)` | Én post for ÉN bruger. Ingen bruger ⇒ None, aldrig en anden brugers. | [src](../../../core/runtime/db_inbox.py#L458) |
+| function | `nyeste_for_kilde` | `(*, bruger_id, kilde_id)` | Nyeste post for en kilde — ogsaa naar den er gemt med generation-suffiks. | [src](../../../core/runtime/db_inbox.py#L474) |
+| function | `liste` | `(*, bruger_id, kun_aabne=…, maks=…)` | Poster for ÉN bruger. Tom bruger ⇒ tom liste, ALDRIG alle brugeres. | [src](../../../core/runtime/db_inbox.py#L513) |
+| function | `afgoer` | `(*, bruger_id, kilde_id, ny_status, grund=…)` | Sæt en terminal status. Idempotent: en allerede afgjort post ændres IKKE. | [src](../../../core/runtime/db_inbox.py#L542) |
+| function | `genaabn_af_kilde` | `(*, bruger_id, kilde_id)` | Genåbn en post der blev UDSAT, når dens kilde stadig melder den aktuel. | [src](../../../core/runtime/db_inbox.py#L605) |
+| function | `opdater_beskrivelse` | `(*, bruger_id, kilde_id, beskrivelse)` | Lad kilden rette TEKSTEN på en post der ikke er afgjort. | [src](../../../core/runtime/db_inbox.py#L682) |
+| function | `noter_paamindelse` | `(*, bruger_id, kilde_id, tur)` | Tæl ÉN leveret påmindelse. Samme tur to gange tæller ÉN gang. | [src](../../../core/runtime/db_inbox.py#L765) |
+| function | `nulstil_paamindelse` | `(*, bruger_id, kilde_id)` | Ryd påmindelses-sporet, så posten kan vækkes igen. | [src](../../../core/runtime/db_inbox.py#L807) |
+| function | `noter_vaekning` | `(*, bruger_id, kilde_id, tur)` | Notér at vækkeren har fyret for posten. Samme tur to gange tæller ÉN gang. | [src](../../../core/runtime/db_inbox.py#L846) |
+| function | `nulstil_vaekning` | `(*, bruger_id, kilde_id)` | Ryd vækningens spor, så posten kan vækkes igen. | [src](../../../core/runtime/db_inbox.py#L881) |
+| function | `er_udloebet` | `(post, nu=…)` | Er tidsfristen passeret? En udløbet gate lukker ikke forpligtelsen. | [src](../../../core/runtime/db_inbox.py#L930) |
+| function | `saet_udloeb` | `(*, bruger_id, kilde_id, expires_at)` | Sæt (eller fjern, med tom streng) en posts frist. | [src](../../../core/runtime/db_inbox.py#L959) |
+| function | `kraev_laesning` | `(*, bruger_id, kilde_id, importance=…)` | Gør en ÅBEN post gatende: «den skal LÆSES, ikke bare ligge». | [src](../../../core/runtime/db_inbox.py#L976) |
+| function | `fej_udloebne` | `(*, maks=…)` | Frigiv udløbne gates uden at lukke deres uafklarede forpligtelser. | [src](../../../core/runtime/db_inbox.py#L1025) |
+| function | `marker_vist` | `(poster, *, bruger_id=…)` | Stempl prompt-visning én gang; stempling er ikke en disposition. | [src](../../../core/runtime/db_inbox.py#L1084) |
+| function | `noter_leveret_til_run` | `(*, bruger_id, kilde_id, run_id, session_id=…)` | Bind posten til det run den startede — varigt, ikke kun i hukommelsen. | [src](../../../core/runtime/db_inbox.py#L1108) |
+| function | `vaeknings_forbrug_siden` | `(*, bruger_id, siden_iso)` | Hvad vækningerne har kostet siden et tidspunkt — målt, ikke gættet. | [src](../../../core/runtime/db_inbox.py#L1147) |
+| function | `claim_high_for_run` | `(*, bruger_id, session_id, run_id, maks=…)` | Atomically claim unseen high/critical items for one visible run. | [src](../../../core/runtime/db_inbox.py#L1184) |
+| function | `brugere_med_vaekkespor` | `()` | Brugere der har mindst én åben post med et vækkespor. | [src](../../../core/runtime/db_inbox.py#L1226) |
+| function | `luk_forældede_informerende` | `(*, timer=…, dage=…, maks=…)` | Alder og prompt-visning giver ikke et behandlingsbevis. | [src](../../../core/runtime/db_inbox.py#L1254) |
+| function | `meld_kilde_faerdig` | `(*, bruger_id, kilde_id, exit_kode)` | Kilden melder sig færdig. Nedgradér posten — hvis den gik GODT. | [src](../../../core/runtime/db_inbox.py#L1278) |
+| function | `liste_aktiv` | `(*, bruger_id, maks=…)` | Den AKTIVE visning: åbne poster plus nyligt lukkede. | [src](../../../core/runtime/db_inbox.py#L1340) |
 
 ## `core/runtime/db_inbox_admission.py`
 _Binding/claim transitions on inbox_items, not a second queue or scheduler._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_json` | `(value)` | — | [src](../../../core/runtime/db_inbox_admission.py#L26) |
-| function | `occurrence_key` | `(owner, kind, source_id, occurrence)` | — | [src](../../../core/runtime/db_inbox_admission.py#L30) |
-| function | `register_occurrence` | `(*, owner, kind, source_id, occurrence, payload, authority=…, reason=…)` | — | [src](../../../core/runtime/db_inbox_admission.py#L36) |
-| function | `_same_claim` | `(row, claim)` | — | [src](../../../core/runtime/db_inbox_admission.py#L99) |
-| function | `_authority_connection` | `()` | Keep the writer reservation separate from nested source/identity reads. | [src](../../../core/runtime/db_inbox_admission.py#L104) |
-| function | `claim_item` | `(post, *, lease_seconds=…)` | — | [src](../../../core/runtime/db_inbox_admission.py#L116) |
-| function | `start_claim` | `(claim)` | Record ambiguity BEFORE entering the starter. Age never retries it. | [src](../../../core/runtime/db_inbox_admission.py#L161) |
-| function | `accept_claim` | `(claim, *, run_id, session_id)` | — | [src](../../../core/runtime/db_inbox_admission.py#L166) |
-| function | `prepare_accept_claim` | `(claim, *, run_id, session_id)` | Reserve the allocated identity before source effects, not a started run. | [src](../../../core/runtime/db_inbox_admission.py#L173) |
-| function | `confirm_accept_claim` | `(claim, *, run_id)` | Only a durably acknowledged source bind may finish canonical admission. | [src](../../../core/runtime/db_inbox_admission.py#L185) |
-| function | `park_prestart_claim` | `(claim, *, run_id)` | Pre-start caller proves no thread started; source/confirm may have committed. | [src](../../../core/runtime/db_inbox_admission.py#L191) |
-| function | `_transition` | `(claim, *, expected, state, validate=…, run_id=…, require_source_ack=…)` | — | [src](../../../core/runtime/db_inbox_admission.py#L213) |
-| function | `release_claim` | `(claim, *, start_rejected=…)` | Only definite no-start may release starting; accepted/unknown stays fenced. | [src](../../../core/runtime/db_inbox_admission.py#L238) |
-| function | `settle_claim` | `(claim, *, run_id, outcome)` | — | [src](../../../core/runtime/db_inbox_admission.py#L255) |
-| function | `rebind_item` | `(post, authority, *, reason)` | Explicit authenticated owner repair, under the same start reservation. | [src](../../../core/runtime/db_inbox_admission.py#L299) |
+| function | `_json` | `(value)` | — | [src](../../../core/runtime/db_inbox_admission.py#L27) |
+| function | `occurrence_key` | `(owner, kind, source_id, occurrence)` | — | [src](../../../core/runtime/db_inbox_admission.py#L31) |
+| function | `register_occurrence` | `(*, owner, kind, source_id, occurrence, payload, authority=…, reason=…)` | — | [src](../../../core/runtime/db_inbox_admission.py#L37) |
+| function | `_same_claim` | `(row, claim)` | — | [src](../../../core/runtime/db_inbox_admission.py#L102) |
+| function | `_authority_connection` | `()` | Keep the writer reservation separate from nested source/identity reads. | [src](../../../core/runtime/db_inbox_admission.py#L107) |
+| function | `_confirmed_interrupted_wake` | `(conn, row)` | An interrupted self-wake stays fenced itself, not as a live session. | [src](../../../core/runtime/db_inbox_admission.py#L119) |
+| function | `claim_item` | `(post, *, lease_seconds=…)` | — | [src](../../../core/runtime/db_inbox_admission.py#L134) |
+| function | `start_claim` | `(claim)` | Record ambiguity BEFORE entering the starter. Age never retries it. | [src](../../../core/runtime/db_inbox_admission.py#L179) |
+| function | `accept_claim` | `(claim, *, run_id, session_id)` | — | [src](../../../core/runtime/db_inbox_admission.py#L184) |
+| function | `prepare_accept_claim` | `(claim, *, run_id, session_id)` | Reserve the allocated identity before source effects, not a started run. | [src](../../../core/runtime/db_inbox_admission.py#L191) |
+| function | `confirm_accept_claim` | `(claim, *, run_id)` | Only a durably acknowledged source bind may finish canonical admission. | [src](../../../core/runtime/db_inbox_admission.py#L203) |
+| function | `park_prestart_claim` | `(claim, *, run_id)` | Pre-start caller proves no thread started; source/confirm may have committed. | [src](../../../core/runtime/db_inbox_admission.py#L209) |
+| function | `_transition` | `(claim, *, expected, state, validate=…, run_id=…, require_source_ack=…)` | — | [src](../../../core/runtime/db_inbox_admission.py#L231) |
+| function | `release_claim` | `(claim, *, start_rejected=…)` | Only definite no-start may release starting; accepted/unknown stays fenced. | [src](../../../core/runtime/db_inbox_admission.py#L256) |
+| function | `settle_claim` | `(claim, *, run_id, outcome)` | — | [src](../../../core/runtime/db_inbox_admission.py#L273) |
+| function | `rebind_item` | `(post, authority, *, reason)` | Explicit authenticated owner repair, under the same start reservation. | [src](../../../core/runtime/db_inbox_admission.py#L317) |
 
 ## `core/runtime/db_inbox_alias.py`
 _Alias-bevidste opslag (del 1, flag ``inbox_alias_laesning``) og kanonisk skrivning (del 2, flag ``inbox_kanonisk_skrivning``, kræver del 1) — begge standard SLUKKET._
@@ -581,10 +589,11 @@ _Fenced SQLite transactions for bounded inbox done/drop decisions._
 | function | `_parse_trusted_binding` | `(row, fresh)` | — | [src](../../../core/runtime/db_inbox_decisions.py#L70) |
 | function | `_terminal_authority_matches` | `(fresh, stored_auth, scope)` | Authorize idempotent same-decision retries only for exact binding (except active). | [src](../../../core/runtime/db_inbox_decisions.py#L89) |
 | function | `reserve_or_settle_decision` | `(*, bruger_id, post_id, action, target_status, grund, plan_source_effect)` | Authorize and either settle immediately (no source effect) or reserve a durable fence. | [src](../../../core/runtime/db_inbox_decisions.py#L121) |
-| function | `commit_decision_fence` | `(reserved, *, target_status, action, grund)` | Commit terminal receipt only for the exact reserved decision fence. | [src](../../../core/runtime/db_inbox_decisions.py#L313) |
-| function | `release_decision_fence` | `(reserved, *, reason)` | Release fence ONLY after a definite pre-effect rejection with zero source write. | [src](../../../core/runtime/db_inbox_decisions.py#L348) |
-| function | `park_decision_fence` | `(reserved, *, action, reason, error)` | Park uncertain/failed source outcomes in needs_reconcile; never fake success or replay. | [src](../../../core/runtime/db_inbox_decisions.py#L369) |
-| function | `reconcile_pending_decisions` | `(owner)` | Park orphaned manual decision reservations without touching canonical prestart runs. | [src](../../../core/runtime/db_inbox_decisions.py#L397) |
+| function | `acknowledge_ci_result` | `(bruger_id, post_id)` | — | [src](../../../core/runtime/db_inbox_decisions.py#L331) |
+| function | `commit_decision_fence` | `(reserved, *, target_status, action, grund)` | Commit terminal receipt only for the exact reserved decision fence. | [src](../../../core/runtime/db_inbox_decisions.py#L341) |
+| function | `release_decision_fence` | `(reserved, *, reason)` | Release fence ONLY after a definite pre-effect rejection with zero source write. | [src](../../../core/runtime/db_inbox_decisions.py#L376) |
+| function | `park_decision_fence` | `(reserved, *, action, reason, error)` | Park uncertain/failed source outcomes in needs_reconcile; never fake success or replay. | [src](../../../core/runtime/db_inbox_decisions.py#L397) |
+| function | `reconcile_pending_decisions` | `(owner)` | Park orphaned manual decision reservations without touching canonical prestart runs. | [src](../../../core/runtime/db_inbox_decisions.py#L425) |
 
 ## `core/runtime/db_inbox_source_lifecycle.py`
 _Replayable source receipts on the canonical inbox occurrence, never a queue._
@@ -663,19 +672,19 @@ _Private brain records — Jarvis' EGNE private lag (private-carry-erindringer m
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_ensure_private_brain_records_table` | `(conn)` | — | [src](../../../core/runtime/db_private_brain.py#L26) |
-| function | `_private_brain_record_from_row` | `(row)` | — | [src](../../../core/runtime/db_private_brain.py#L97) |
-| function | `_is_boilerplate_carry` | `(summary, detail)` | True hvis en record er ren skabelon uden informationsindhold ud over det der allerede | [src](../../../core/runtime/db_private_brain.py#L158) |
-| function | `insert_private_brain_record` | `(*, record_id, record_type, layer, session_id, run_id, focus, summary, detail, source_signals, confidence, created_at, domain=…)` | — | [src](../../../core/runtime/db_private_brain.py#L179) |
-| function | `list_private_brain_records` | `(*, limit=…, session_id=…, status=…, record_type=…, exclude_record_types=…)` | — | [src](../../../core/runtime/db_private_brain.py#L219) |
-| function | `list_private_brain_records_older_than` | `(*, status, older_than_iso, limit=…, max_salience=…)` | Records i ``status`` med ``created_at < older_than_iso``, ÆLDSTE først. | [src](../../../core/runtime/db_private_brain.py#L257) |
-| function | `search_private_brain_records` | `(query, *, limit=…, exclude_status=…)` | Tekst-søgning (LIKE) over HELE private_brain_records — focus/summary/detail. | [src](../../../core/runtime/db_private_brain.py#L291) |
-| function | `update_private_brain_record_status` | `(record_id, *, status, updated_at)` | Lifecycle-overgang (active|settling|fading|released). Non-destruktiv. | [src](../../../core/runtime/db_private_brain.py#L338) |
-| function | `get_private_brain_record` | `(record_id)` | — | [src](../../../core/runtime/db_private_brain.py#L355) |
-| function | `update_private_brain_record_salience` | `(record_id, salience)` | Sæt salience (0.0–1.0) for en private-brain-record. | [src](../../../core/runtime/db_private_brain.py#L375) |
-| function | `private_brain_salience_stats` | `()` | Henfaldet over HELE den aktive population — ikke over prompt-vinduet. | [src](../../../core/runtime/db_private_brain.py#L387) |
-| function | `get_salient_private_brain_records` | `(threshold=…, limit=…)` | Aktive records med salience >= threshold, salience-sorteret. | [src](../../../core/runtime/db_private_brain.py#L431) |
-| function | `decay_private_brain_records` | `(decay_rate=…, limit=…)` | Reducér salience på gamle aktive records. Returnerer antal opdaterede. | [src](../../../core/runtime/db_private_brain.py#L454) |
-| function | `decay_private_brain_records_by_domain` | `(domain_decay_rates, default_rate=…, limit=…)` | Per-domæne salience-decay på aktive records. Returnerer {domæne: antal}. | [src](../../../core/runtime/db_private_brain.py#L475) |
+| function | `_private_brain_record_from_row` | `(row)` | — | [src](../../../core/runtime/db_private_brain.py#L104) |
+| function | `_is_boilerplate_carry` | `(summary, detail)` | True hvis en record er ren skabelon uden informationsindhold ud over det der allerede | [src](../../../core/runtime/db_private_brain.py#L165) |
+| function | `insert_private_brain_record` | `(*, record_id, record_type, layer, session_id, run_id, focus, summary, detail, source_signals, confidence, created_at, domain=…)` | — | [src](../../../core/runtime/db_private_brain.py#L186) |
+| function | `list_private_brain_records` | `(*, limit=…, session_id=…, status=…, record_type=…, exclude_record_types=…)` | — | [src](../../../core/runtime/db_private_brain.py#L226) |
+| function | `list_private_brain_records_older_than` | `(*, status, older_than_iso, limit=…, max_salience=…)` | Records i ``status`` med ``created_at < older_than_iso``, ÆLDSTE først. | [src](../../../core/runtime/db_private_brain.py#L264) |
+| function | `search_private_brain_records` | `(query, *, limit=…, exclude_status=…)` | Tekst-søgning (LIKE) over HELE private_brain_records — focus/summary/detail. | [src](../../../core/runtime/db_private_brain.py#L298) |
+| function | `update_private_brain_record_status` | `(record_id, *, status, updated_at)` | Lifecycle-overgang (active|settling|fading|released). Non-destruktiv. | [src](../../../core/runtime/db_private_brain.py#L345) |
+| function | `get_private_brain_record` | `(record_id)` | — | [src](../../../core/runtime/db_private_brain.py#L362) |
+| function | `update_private_brain_record_salience` | `(record_id, salience)` | Sæt salience (0.0–1.0) for en private-brain-record. | [src](../../../core/runtime/db_private_brain.py#L382) |
+| function | `private_brain_salience_stats` | `()` | Henfaldet over HELE den aktive population — ikke over prompt-vinduet. | [src](../../../core/runtime/db_private_brain.py#L394) |
+| function | `get_salient_private_brain_records` | `(threshold=…, limit=…)` | Aktive records med salience >= threshold, salience-sorteret. | [src](../../../core/runtime/db_private_brain.py#L438) |
+| function | `decay_private_brain_records` | `(decay_rate=…, limit=…)` | Reducér salience på gamle aktive records. Returnerer antal opdaterede. | [src](../../../core/runtime/db_private_brain.py#L461) |
+| function | `decay_private_brain_records_by_domain` | `(domain_decay_rates, default_rate=…, limit=…)` | Per-domæne salience-decay på aktive records. Returnerer {domæne: antal}. | [src](../../../core/runtime/db_private_brain.py#L482) |
 
 ## `core/runtime/db_private_notes.py`
 _Persistence for the private/protected inner-layer note tables._
@@ -754,14 +763,4 @@ _Atomic routine booking and definition creation, on the existing routine tables.
 | class | `BookingConflict` | `` | The owner already used this booking identity for a different payload. | [src](../../../core/runtime/db_routine_booking.py#L100) |
 | function | `create_booked_routine` | `(*, owner_user_id, booking_key, booking_payload_hash, values, prepare_home)` | — | [src](../../../core/runtime/db_routine_booking.py#L104) |
 | function | `mark_booking_projected` | `(routine_id, *, owner_user_id, booking_key, booking_payload_hash)` | Clear only the acknowledged booking's repair marker, never another owner's. | [src](../../../core/runtime/db_routine_booking.py#L133) |
-
-## `core/runtime/db_routine_delivery.py`
-_Durable routine delivery and lease transitions._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `create_delivery` | `(*, run_id, channel, payload=…)` | — | [src](../../../core/runtime/db_routine_delivery.py#L7) |
-| function | `claim_delivery_for_run` | `(run_id, *, holder)` | — | [src](../../../core/runtime/db_routine_delivery.py#L34) |
-| function | `claim_next_delivery` | `(*, holder)` | Claim the oldest due outbox item across all Routine runs. | [src](../../../core/runtime/db_routine_delivery.py#L77) |
-| function | `settle_delivery` | `(delivery_id, *, holder, outcome, next_attempt_at=…, receipt=…)` | — | [src](../../../core/runtime/db_routine_delivery.py#L102) |
 

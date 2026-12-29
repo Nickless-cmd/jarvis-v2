@@ -44,6 +44,7 @@ async def stream_delivery(
     run, *, commit: DeliveryCommit, base_messages: list[dict], exchanges: list,
     controller=None, provider_stream=None,
     provider: str | None = None, model: str | None = None,
+    empty_fallback: str = "",
 ) -> AsyncIterator[DeliveryDelta | DeliveryResult | DeliveryHeartbeat]:
     """Generate a fresh answer with the selected visible provider/model, without tools."""
     if not isinstance(commit, DeliveryCommit):
@@ -152,6 +153,8 @@ async def stream_delivery(
                 # Keep the visible stream authoritative when the raw sources agree.
                 raw_prefix = ''.join(raw_deltas)
                 done_text = str(event.text or '')
+                if event.finish_reason not in ('', 'stop', 'end_turn') or raw_prefix.strip() or done_text.strip():
+                    empty_fallback = ''
                 if raw_prefix and done_text and done_text.startswith(raw_prefix):
                     raw_suffix = done_text[len(raw_prefix):]
                 elif raw_prefix and done_text == raw_prefix:
@@ -181,7 +184,12 @@ async def stream_delivery(
                 if not saw_done:
                     raise RuntimeError('delivery-provider-ended-without-completion')
                 if not delivered.strip():
-                    raise RuntimeError('delivery-provider-empty')
+                    if not empty_fallback:
+                        raise RuntimeError('delivery-provider-empty')
+                    # Only a clean, empty end may use the reserved note. The same
+                    # gate releases and persists it once, as for any other delta.
+                    delivered += empty_fallback
+                    yield DeliveryDelta(empty_fallback)
                 yield DeliveryResult(delivered)
                 return
     finally:
@@ -195,6 +203,7 @@ async def complete_delivery(
     base_messages: list[dict] | None = None, exchanges: list | None = None,
     tool_scope: str = '',
     provider: str | None = None, model: str | None = None,
+    empty_fallback: str = "",
 ) -> AsyncIterator[str]:
     """Shared runtime exit: close policy, stream delivery, retain canonical bytes.
 
@@ -224,7 +233,8 @@ async def complete_delivery(
         return
     # The old post-done pause detector must make its continuation decision here,
     # while the runtime can still decline terminal delivery and retain its checkpoint.
-    if not run.autonomous and run.session_id:
+    timeout = reason == 'pause-timeout'
+    if not timeout and not run.autonomous and run.session_id:
         from core.services.unfinished_intent import detect_unfinished_intent
         if detect_unfinished_intent(work_text) is not None:
             from core.services.visible_run_segment_exit import afgoer_segment_udfald
@@ -247,9 +257,9 @@ async def complete_delivery(
     def _hollow(text: str) -> bool:
         return is_hollow_post_tool_answer(text, list(exchanges or []))
     # Kandidaten valideres FØR den bliver terminal: et hult/afvist løfte får en rigtig levering.
-    declared = turn.declared_closing_answer(_hollow)
+    declared = '' if timeout else turn.declared_closing_answer(_hollow)
     source = 'declared'
-    if not declared:
+    if not timeout and not declared:
         # Ingen markør, men modellen lukkede selv arbejdet med en værktøjsfri tekstrunde.
         declared = turn.toolless_closing_answer(_hollow)
         source = 'closing-round'
@@ -324,11 +334,20 @@ async def complete_delivery(
         result = gate.flush_structured()
         return result.text, result.surfaces, result.degradations
 
-    try:
+    async def delivery_events():
+        if timeout:
+            # Release the question through the normal stream gate, without inference.
+            yield DeliveryDelta(work_text)
+            return
         async for event in stream_delivery(
             run, commit=commit, base_messages=base_messages, exchanges=history,
             controller=controller, provider=delivery_provider, model=delivery_model,
+            empty_fallback=empty_fallback,
         ):
+            yield event
+
+    try:
+        async for event in delivery_events():
             if isinstance(event, DeliveryHeartbeat):
                 runtime.touch_active_visible_run(run.run_id)
                 yield _sse('heartbeat', {'type': 'heartbeat', 'run_id': run.run_id,

@@ -6,6 +6,7 @@ ALLOWED_EVENT_FAMILIES = {
     "runtime",
     "task_continuation",  # in-session continuation of an authorised task: authorised/staged/started/stopped
     "tool",
+    "mermaid",  # mermaid.{requested,admitted,admission_denied,succeeded,failed,timed_out,cancelled,cleaned} — metadata only
     "channel",
     "memory",
     "heartbeat",

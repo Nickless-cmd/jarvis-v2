@@ -293,6 +293,38 @@ def _process_start_at() -> datetime | None:
         return None
 
 
+def _btime() -> int | None:
+    try:
+        for line in Path("/proc/stat").read_text(encoding="utf-8").splitlines():
+            if line.startswith("btime "):
+                return int(line.split()[1])
+    except Exception:
+        logger.debug("reboot_awareness: btime unavailable", exc_info=True)
+    return None
+
+
+def _process_start_from_identity(identity: Any) -> datetime | None:
+    """Starttid for en gemt identitet — kun gyldig i samme boot.
+
+    En forgænger kan være startet og dræbt mellem to tik; dens identitet
+    bærer start_ticks, så starttiden kan udledes efter processen er væk.
+    En anden boot gør tikkene meningsløse.
+    """
+    if not isinstance(identity, dict):
+        return None
+    if str(identity.get("boot_id") or "") != _boot_id():
+        return None
+    try:
+        ticks = int(identity.get("start_ticks") or 0)
+    except (TypeError, ValueError):  # korrupt identitet: ingen starttid at udlede
+        return None
+    ticks_per_second = os.sysconf("SC_CLK_TCK")
+    btime = _btime()
+    if ticks <= 0 or btime is None or ticks_per_second <= 0:
+        return None
+    return datetime.fromtimestamp(btime + ticks / ticks_per_second, tz=UTC)
+
+
 # ── Shutdown-evidens (signal-handleren rører aldrig hovedlåsen) ─────────
 
 def _graceful_shutdown_marker() -> None:
@@ -405,12 +437,21 @@ def _classify_restart(data: dict[str, Any], prev_identity: Any,
     base["shutdown_at"] = evidence.get("shutdown_at")
     base["evidence_source"] = str(evidence.get("evidence") or "marker")
 
-    # Identitet: evidensen skal tilhøre den proces, der tikkede sidst.
+    # Identitet: evidensen skal tilhøre den proces, der tikkede sidst — eller
+    # en forgænger der startede og døde mellem to tik (dens markør bærer
+    # dens egen identitet, mens tilstanden husker den sidst tikkende).
     ev_identity = evidence.get("identity")
     if isinstance(ev_identity, dict) and isinstance(prev_identity, dict):
         if _identity_key(ev_identity) != _identity_key(prev_identity):
-            base["shutdown_evidence"] = "invalid"
-            return base
+            tol = timedelta(seconds=_CHRONOLOGY_TOLERANCE_S)
+            ev_started = _process_start_from_identity(ev_identity)
+            ev_shutdown, _q = _parse_ts_quality(evidence.get("shutdown_at"))
+            if not (ev_started is not None and prev_seen is not None
+                    and ev_shutdown is not None
+                    and ev_started >= prev_seen - tol
+                    and ev_started <= ev_shutdown + tol):
+                base["shutdown_evidence"] = "invalid"
+                return base
     else:
         ev_pid = evidence.get("pid")
         prev_pid = (prev_identity or {}).get("pid") if isinstance(

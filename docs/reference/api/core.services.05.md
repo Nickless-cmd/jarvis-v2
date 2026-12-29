@@ -2,6 +2,24 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/brain_file_io.py`
+_Low-level file helpers for Jarvis Brain markdown files._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `MissingFrontmatterError` | `` | Raised when a markdown file does not start with YAML frontmatter. | [src](../../../core/services/brain_file_io.py#L12) |
+| function | `_fsync_directory` | `(directory)` | fsync ``directory`` so the rename itself survives a crash. | [src](../../../core/services/brain_file_io.py#L16) |
+| function | `atomic_write` | `(path, content)` | Atomically and durably write ``content`` via a unique sibling temp file. | [src](../../../core/services/brain_file_io.py#L32) |
+| function | `parse_frontmatter` | `(path)` | Parse YAML frontmatter and body from a markdown file. | [src](../../../core/services/brain_file_io.py#L57) |
+
+## `core/services/brain_supersession.py`
+_Modsigelses-detektion — «den nyere vinder»._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `find_supersession_candidates` | `(*, new_entry_id, new_text, limit=…, min_cosine=…, now=…)` | Find ældre poster der sandsynligvis er erstattet af `new_entry_id`. | [src](../../../core/services/brain_supersession.py#L53) |
+| function | `supersede_if_confident` | `(*, new_entry_id, new_text, dry_run=…, min_cosine=…)` | Foreslå — eller udfør — supersession af ældre modstridende poster. | [src](../../../core/services/brain_supersession.py#L121) |
+
 ## `core/services/brain_vector_cache.py`
 _Embedding-matricen for `jarvis_brain`, holdt i hukommelsen mellem søgninger._
 
@@ -78,10 +96,11 @@ _Cache maintenance daemon — periodic cleanup of expired web cache entries._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `tick_cache_maintenance_daemon` | `()` | Run cache cleanup if cadence elapsed. Returns stats dict. | [src](../../../core/services/cache_maintenance_daemon.py#L36) |
-| function | `checkpoint_wal` | `()` | Checkpoint and record the actual SQLite result, including busy frames. | [src](../../../core/services/cache_maintenance_daemon.py#L245) |
-| function | `get_cache_maintenance_stats` | `()` | — | [src](../../../core/services/cache_maintenance_daemon.py#L265) |
-| function | `build_cache_maintenance_surface` | `()` | — | [src](../../../core/services/cache_maintenance_daemon.py#L272) |
+| function | `_single_tick` | `(tick)` | Only one local caller can check cadence, run cleanup and publish its result. | [src](../../../core/services/cache_maintenance_daemon.py#L36) |
+| function | `tick_cache_maintenance_daemon` | `()` | Run cache cleanup if cadence elapsed. Returns stats dict. | [src](../../../core/services/cache_maintenance_daemon.py#L56) |
+| function | `checkpoint_wal` | `()` | Checkpoint and record the actual SQLite result, including busy frames. | [src](../../../core/services/cache_maintenance_daemon.py#L265) |
+| function | `get_cache_maintenance_stats` | `()` | — | [src](../../../core/services/cache_maintenance_daemon.py#L292) |
+| function | `build_cache_maintenance_surface` | `()` | — | [src](../../../core/services/cache_maintenance_daemon.py#L299) |
 
 ## `core/services/cache_telemetry.py`
 _Per-request cache-telemetri for den synlige DeepSeek-lane (2026-06-30)._
@@ -597,35 +616,4 @@ _Boundary-capture for Centralen (§10). Kør en nerve bag en grænse: enhver_
 |---|---|---|---|---|
 | class | `ErrorRecord` | `` | — | [src](../../../core/services/central_capture.py#L15) |
 | function | `safe_call` | `(fn, ctx, *, nerve=…, cluster=…, klass=…)` | Returnér (resultat, None) ved succes, ellers (None, ErrorRecord). Kaster aldrig. | [src](../../../core/services/central_capture.py#L26) |
-
-## `core/services/central_catalog.py`
-_Fit-pass-katalog (§13.2): det maskinlæsbare resultat af kortlægningen af hver nerve._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `NerveSpec` | `` | — | [src](../../../core/services/central_catalog.py#L16) |
-| function | `nerve_location` | `(name)` | Fil:linje for en nerve (til cross-cluster korrelation: hvilke filer relaterer til et run). | [src](../../../core/services/central_catalog.py#L483) |
-| function | `nerve_cluster` | `(name)` | — | [src](../../../core/services/central_catalog.py#L488) |
-| function | `nerve_klass` | `(name)` | Katalog-klasse for en nerve, eller None hvis nerven ikke er kortlagt. | [src](../../../core/services/central_catalog.py#L492) |
-| function | `is_security_nerve` | `(name)` | True hvis nerven er katalog-klassificeret SECURITY (§11.3: må ALDRIG decentraliseres). | [src](../../../core/services/central_catalog.py#L501) |
-| function | `cluster_rank` | `(cluster)` | Lavere = højere prioritet. Ukendt cluster → bagest (lavest prioritet). | [src](../../../core/services/central_catalog.py#L509) |
-| function | `clusters` | `()` | — | [src](../../../core/services/central_catalog.py#L517) |
-| function | `is_security_cluster` | `(cluster)` | True hvis clusteret har mindst én SECURITY-nerve (→ kan ikke slås fra). | [src](../../../core/services/central_catalog.py#L527) |
-| function | `security_clusters` | `()` | — | [src](../../../core/services/central_catalog.py#L532) |
-| function | `by_cluster` | `(cluster)` | — | [src](../../../core/services/central_catalog.py#L536) |
-| function | `validate` | `()` | Returnér liste af problemer (tom = grøn). | [src](../../../core/services/central_catalog.py#L540) |
-
-## `core/services/central_causal_quality.py`
-_core/services/central_causal_quality.py_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `measure_edge_tiers` | `()` | Tier-fordeling af HELE den akkumulerede graf (group by source). Self-safe. | [src](../../../core/services/central_causal_quality.py#L38) |
-| function | `_kind_rule_pairs` | `()` | (parent_kind, child_kind)-par som Tier-1-reglerne ville matche. | [src](../../../core/services/central_causal_quality.py#L65) |
-| function | `estimate_tier3_precision` | `(*, sample_limit=…)` | Reproducerbar precision-proxy for Tier-3-kanter via korroboration. Self-safe. | [src](../../../core/services/central_causal_quality.py#L74) |
-| function | `measure` | `()` | Fuldt kvalitets-billede: tier-fordeling + Tier-3-precision. Self-safe. | [src](../../../core/services/central_causal_quality.py#L110) |
-| function | `record_causal_quality` | `()` | Mål + skriv nøgletal til tidsserien (cluster=system) så kvaliteten kan plottes over tid. | [src](../../../core/services/central_causal_quality.py#L117) |
-| function | `run_causal_quality_tick` | `(*, trigger=…, last_visible_at=…)` | Cadence-producer: mål + registrér causal-kvalitet (~hvert 30 min). Self-safe. | [src](../../../core/services/central_causal_quality.py#L137) |
-| function | `register_causal_quality_producer` | `()` | Registrér causal-kvalitets-målingen som cadence-producer (~hvert 30 min). | [src](../../../core/services/central_causal_quality.py#L144) |
-| function | `build_central_causal_quality_surface` | `()` | Mission Control surface — read-only causal-kvalitets-projektion (tier + precision). | [src](../../../core/services/central_causal_quality.py#L156) |
 

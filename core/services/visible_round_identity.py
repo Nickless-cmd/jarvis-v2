@@ -39,3 +39,50 @@ def begin_round(run_id: str, turn: object, index: int) -> str:
         logger.warning("round-identity: begin_round(%s) fejlede: %s", key, exc)
         return ""
     return round_start(run_id, key, index) if ny else ""
+
+
+class ToolRounds:
+    """Bind live observations to the round that announced each call."""
+
+    def __init__(self) -> None:
+        self._announced: set[tuple[str | None, str]] = set()
+        self._finished: set[tuple[str | None, str]] = set()
+        self._latest: dict[str, str | None] = {}
+
+    def announce(self, tool_id: str, key: str | None) -> bool:
+        """A replay in the same round must not create another block."""
+        if (key, tool_id) in self._announced:
+            return False
+        self._announced.add((key, tool_id))
+        self._latest[tool_id] = key
+        return True
+
+    def finish(self, tool_id: str, payload: dict, current: str | None) -> tuple[str | None, bool]:
+        """Resolve a late result or a result-only call and report whether it has a block."""
+        key = self.key(tool_id, payload, current)
+        if not payload.get("round_key") and (key, tool_id) in self._finished:
+            # A completed older call cannot claim a new round's result-only call.
+            key = current
+        existing = (key, tool_id) in self._announced
+        self._finished.add((key, tool_id))
+        if not existing:
+            self._announced.add((key, tool_id))
+            if key == current:
+                self._latest[tool_id] = key
+        return key, existing
+
+    def pending(self, tool_id: str, key: str | None) -> bool:
+        """Only a live, announced block can be closed by a denial."""
+        return (key, tool_id) in self._announced and (key, tool_id) not in self._finished
+
+    def key(self, tool_id: str, payload: dict, fallback: str | None = None) -> str | None:
+        """Keep explicit round keys on late events. Legacy events follow the announcement."""
+        explicit = payload.get("round_key")
+        if isinstance(explicit, str) and explicit:
+            return explicit
+        return self._latest.get(tool_id, fallback)
+
+    def stamp(self, tool_id: str, payload: dict, fallback: str | None = None) -> dict:
+        """Add round identity when known and keep legacy events otherwise unchanged."""
+        key = self.key(tool_id, payload, fallback)
+        return {**payload, "round_key": key} if key else payload

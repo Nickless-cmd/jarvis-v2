@@ -164,3 +164,38 @@ def test_rasteriseringen_tegner_foreignobject():
     im = Image.open(io.BytesIO(png)).convert("L")
     lyse = sum(1 for p in im.getdata() if p > 120)
     assert lyse > 200, f"foreignObject blev ikke tegnet ({lyse} lyse pixels)"
+
+
+def test_diagrammer_har_egne_pladser_i_svar_og_historik(tmp_path, monkeypatch):
+    from core.services import published_files as pf
+    from core.services.visible_outcome_blocks import _indsaet_ved_deres_vaerktoej
+    from core.services.visible_sse_observations import _live_udgivne_blokke
+
+    ids = iter(["png-a", "png-b"])
+    monkeypatch.setattr("core.tools.mermaid_tool._generated_dir", lambda: tmp_path)
+    monkeypatch.setattr("core.services.mermaid_render.render_png", lambda *a, **kw: (b"png", 1, 1))
+    monkeypatch.setattr("core.services.attachment_service.register_generated_image", lambda **kw: next(ids))
+    monkeypatch.setattr("core.services.attachment_service.image_data_url", lambda aid: None)
+    run = "diagram-order-test"
+    calls = ["a-diagram", "b-diagram"]
+    try:
+        results = [_exec_render_mermaid({
+            "kilde": f"graph TD\n A --> {label}", "_runtime_turn_id": run,
+            "_runtime_tool_use_id": label,
+        }) for label in calls]
+        sent = set()
+        live = [b for label in reversed(calls) for b in _live_udgivne_blokke(label, sent)]
+        assert [b["attachment_id"] for b in live] == ["png-b", "png-a"]
+        assert not _live_udgivne_blokke(calls[0], sent)
+        a, b = [r["plads"] for r in results]
+        assert [a, b] == ["⟦flade:png-a⟧", "⟦flade:png-b⟧"]
+        assert all(r["plads"] in r["text"] for r in results)
+        answer = {"type": "text", "delivery": "terminal", "text": f"før{a}midt{b}efter{a}"}
+        saved = _indsaet_ved_deres_vaerktoej([answer], pf.as_blocks(pf.take(run)))
+        assert saved == [
+            {**answer, "text": "før"}, {**live[1], "delivery": "terminal"},
+            {**answer, "text": "midt"}, {**live[0], "delivery": "terminal"},
+            {**answer, "text": "efter"},
+        ]
+    finally:
+        pf.take(run)

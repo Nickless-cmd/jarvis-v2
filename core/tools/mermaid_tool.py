@@ -43,6 +43,7 @@ automatisk omskrivning af alle svar.
 from __future__ import annotations
 
 import logging
+import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -82,70 +83,48 @@ def _generated_dir() -> Path:
 
 
 def _svg_til_png(svg: str) -> bytes:
-    """SVG → PNG. Rejser RuntimeError med en brugbar årsag.
-
-    Rasteriseringen sker i **chromium**, ikke i rsvg-convert (maalt
-    7/10-2026). Mermaid lægger sine labels i `<foreignObject>` — HTML inde i
-    SVG'en — og librsvg tegner den ikke: former, pile og farver kom med, men
-    alle kasser stod tomme. Bjørn saa det paa sin telefon.
-
-    Chromium tegner `foreignObject` korrekt, og browseren startes alligevel
-    for at rende mermaid, saa rasteriseringen koster kun den ene kommando.
-    Skaleringen (bredde styrer, hoejden loefter naar diagrammet er lodret)
-    ligger i `mermaid_render.rasteriser`.
-    """
+    """Kompatibilitetsvej for tests; samme sandbox/admission som facaden."""
     from core.services.mermaid_render import MermaidFejl, rasteriser
 
     try:
         data = rasteriser(svg, bredde=BREDDE, maks_hoejde=MAKS_HOEJDE)
     except MermaidFejl as exc:
         raise RuntimeError(f"kunne ikke rasterisere diagrammet: {exc}") from exc
-
-    if not data:
-        raise RuntimeError("rasteriseringen gav en tom fil")
-    if len(data) > MAKS_PNG_BYTES:
-        raise RuntimeError(
-            f"diagrammet blev {len(data)} bytes (højst {MAKS_PNG_BYTES}) — "
-            "forenkl diagrammet"
-        )
+    if not data or len(data) > MAKS_PNG_BYTES:
+        raise RuntimeError("rasteriseringen gav en ugyldig PNG")
     return data
 
 
 def _exec_render_mermaid(args: dict[str, Any]) -> dict[str, Any]:
     """Mermaid-kilde → PNG i tråden, så diagrammet også ses på mobilen."""
-    kilde = str(args.get("kilde") or args.get("mermaid") or "").strip()
-    if not kilde:
+    kilde = str(args.get("kilde") or args.get("mermaid") or "")
+    if not kilde.strip():
         return {"status": "error", "error": "kilde er påkrævet (mermaid-syntaks)"}
-
     titel = str(args.get("titel") or "").strip()
 
-    from core.services.mermaid_render import MermaidFejl, render, tilgaengelig
-
-    klar, grund = tilgaengelig()
-    if not klar:
-        return {"status": "error", "error": f"mermaid-rendereren er ikke klar: {grund}"}
+    from core.services.mermaid_render import MermaidFejl, render_png
 
     try:
-        svg = render(kilde)
-    except MermaidFejl as exc:
-        # Kalderens fejl, ikke en hændelse: dårlig mermaid-syntaks er noget
-        # modellen kan rette med det samme.
-        return {"status": "error", "error": f"mermaid afviste diagrammet: {exc}"}
+        png, _bredde, _hoejde = render_png(
+            kilde,
+            principal="tool:render_mermaid",
+            caller="tool",
+            bredde=BREDDE,
+            maks_hoejde=MAKS_HOEJDE,
+        )
+    except MermaidFejl as exc:  # typed rendererfejl returneres med offentlig kode/retryable
+        return {
+            "status": "error",
+            "error": f"mermaid-rendering fejlede ({exc.code}): {exc}",
+            "code": exc.code,
+            "retryable": exc.retryable,
+        }
 
-    try:
-        png = _svg_til_png(svg)
-    except RuntimeError as exc:
-        # Rasteriseringen fejlede (rsvg-convert mangler eller svarede ikke).
-        # Fejlen ER svaret til kalderen — den siger hvad der gik galt.
-        return {"status": "error", "error": str(exc)}
-
-    navn = f"diagram-{datetime.now(UTC).strftime('%Y%m%dT%H%M%S')}.png"
+    navn = f"diagram-{datetime.now(UTC).strftime('%Y%m%dT%H%M%S')}-{uuid.uuid4().hex[:8]}.png"
     sti = _generated_dir() / navn
     try:
         sti.write_bytes(png)
-    except OSError as exc:
-        # Disken er fuld eller mappen er ikke skrivbar. Kalderen skal se det,
-        # ikke få et svar der lover et diagram der ikke findes.
+    except OSError as exc:  # filskrivningsfejl returneres uden intern sti
         return {"status": "error", "error": f"kunne ikke skrive diagrammet: {exc}"}
 
     attachment_id = ""
@@ -156,8 +135,6 @@ def _exec_render_mermaid(args: dict[str, Any]) -> dict[str, Any]:
             local_path=str(sti), mime_type="image/png", source_url="",
         )
     except Exception as exc:
-        # Ikke `pass`: uden registreringen ligger billedet på disken men er
-        # usynligt i samtalen — og svaret ville love et diagram der ikke kom.
         logger.warning("render_mermaid: kunne ikke registrere %s: %s", sti, exc)
 
     if not attachment_id:
@@ -168,9 +145,6 @@ def _exec_render_mermaid(args: dict[str, Any]) -> dict[str, Any]:
             "path": str(sti),
         }
 
-    # Hæft på turen. Samme «læg og tag»-mønster som `publish_file` og
-    # `openrouter_image`: uden dette bærer svaret ikke billedet, og klienten —
-    # der renderer efter blokke — viser ingenting.
     try:
         from core.services.published_files import note as _note
 
@@ -183,8 +157,6 @@ def _exec_render_mermaid(args: dict[str, Any]) -> dict[str, Any]:
             tool_use_id=str(args.get("_runtime_tool_use_id") or ""),
         )
     except Exception:
-        # Hæftningen er en visning; fejler den, er diagrammet stadig tegnet og
-        # registreret. At kaste her ville koste et billede der virker.
         logger.debug("render_mermaid: kunne ikke haefte paa turen", exc_info=True)
 
     return {
@@ -193,10 +165,12 @@ def _exec_render_mermaid(args: dict[str, Any]) -> dict[str, Any]:
         "path": str(sti),
         "size_bytes": len(png),
         "titel": titel,
+        "plads": f"⟦flade:{attachment_id}⟧",
         "text": (
             "Diagrammet er tegnet og lagt i tråden som billede — det ses nu på "
             "både desk og mobil. Skriv ikke mermaid-kilden i svaret; den er "
-            "allerede vist."
+            "allerede vist. Placér diagrammet ved at skrive "
+            f"⟦flade:{attachment_id}⟧ på sin egen linje én gang i slutsvaret."
         ),
     }
 

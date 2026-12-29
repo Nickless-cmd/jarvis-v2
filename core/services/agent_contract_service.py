@@ -1212,14 +1212,25 @@ def _surface_worktree_decisions() -> dict[str, int]:
         if not owner:
             continue
         mb = int(w.get("size_bytes") or 0) // (1024 * 1024)
+        description = (f"Worktree venter på beslutning: {aid} — branch {w.get('branch', '')}, "
+                       f"{w.get('age_days', 0):.1f} dage, {mb} MB. "
+                       f"Beslut: merged / afvist / gem.")
         try:
-            registrer_kilde(
+            # Every supervisor tick used to re-register every pending assignment.
+            # Look up by owner and source, independent of the paged Inbox view.
+            existing = db_inbox.hent(bruger_id=owner, kilde_id=aid)
+            if existing and existing["kildetype"] == "worktree_decision":
+                if existing["status"] == db_inbox.STATUS_AABEN:
+                    if existing["beskrivelse"] != description:
+                        db_inbox.opdater_beskrivelse(
+                            bruger_id=owner, kilde_id=aid, beskrivelse=description)
+                    continue
+                # This source cannot reopen a dropped, expired or resolved decision.
+                continue
+            result = registrer_kilde(
                 bruger_id=owner, kildetype="worktree_decision", kilde_id=aid,
-                beskrivelse=(f"Worktree venter på beslutning: {aid} — branch {w.get('branch', '')}, "
-                             f"{w.get('age_days', 0):.1f} dage, {mb} MB. "
-                             f"Beslut: merged / afvist / gem."),
-                importance="normal")
-            out["oprettet"] += 1
+                beskrivelse=description, importance="normal")
+            out["oprettet" if result.get("status") == "ok" else "fejl"] += 1
         except Exception:
             logger.warning("kunne ikke oprette beslutnings-post for %s", aid, exc_info=True)
             out["fejl"] += 1

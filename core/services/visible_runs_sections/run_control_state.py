@@ -17,6 +17,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from core.runtime.db import get_runtime_state_value, set_runtime_state_value
+from core.services.visible_runs_sections import steer_queue
 
 
 _VISIBLE_RUN_CONTROL_PREFIX = "visible_runs.control."
@@ -38,7 +39,7 @@ def _visible_run_approval_key(approval_id: str) -> str:
 
 
 def _set_visible_run_control(run_id: str, payload: dict[str, object]) -> None:
-    set_runtime_state_value(_visible_run_control_key(run_id), payload)
+    steer_queue.store_control(_visible_run_control_key(run_id), payload)
 
 
 def _get_visible_run_control(run_id: str) -> dict[str, object]:
@@ -216,49 +217,22 @@ def _mark_visible_run_cancelled(run_id: str, *, cancelled: bool = True) -> None:
     _set_visible_run_control(run_id, state)
 
 
-def append_visible_run_steer(run_id: str, content: str) -> bool:
-    """Append a mid-flight 'steer' message that the agentic loop will pick
-    up between rounds. Cross-worker safe (state lives in DB).
+def visible_steer_session(run_id: str) -> str:
+    return steer_queue.session_for(_visible_run_control_key(run_id))
 
-    Used by POST /chat/runs/{run_id}/steer so the user can interject mid
-    tool-loop without cancelling — Jarvis sees the steer at the next round
-    boundary and either redirects, acknowledges, or stops."""
-    state = _get_visible_run_control(run_id)
-    if not state:
-        return False
-    queue = state.get("steers")
-    if not isinstance(queue, list):
-        queue = []
-    queue.append({
-        "content": str(content or "").strip(),
-        "at": datetime.now(UTC).isoformat(),
-        "consumed": False,
-    })
-    state["steers"] = queue
-    state["updated_at"] = datetime.now(UTC).isoformat()
-    _set_visible_run_control(run_id, state)
-    return True
+
+def append_visible_run_steer(
+    run_id: str, content: str, *, owner: str = "", idempotency_key: str = "",
+    session_id: str | None = None,
+) -> bool:
+    return steer_queue.append(
+        _visible_run_control_key(run_id), content, owner=owner, attempt=idempotency_key,
+        session=session_id,
+    )
 
 
 def consume_visible_run_steers(run_id: str) -> list[dict[str, object]]:
-    """Pop unread steers for this run. Marks them consumed in shared state
-    so they aren't re-consumed if the loop re-checks."""
-    state = _get_visible_run_control(run_id)
-    if not state:
-        return []
-    queue = state.get("steers")
-    if not isinstance(queue, list):
-        return []
-    fresh = [s for s in queue if isinstance(s, dict) and not s.get("consumed")]
-    if not fresh:
-        return []
-    for s in queue:
-        if isinstance(s, dict) and not s.get("consumed"):
-            s["consumed"] = True
-    state["steers"] = queue
-    state["updated_at"] = datetime.now(UTC).isoformat()
-    _set_visible_run_control(run_id, state)
-    return fresh
+    return steer_queue.consume(_visible_run_control_key(run_id))
 
 
 def _set_visible_approval_state(approval_id: str, payload: dict[str, object]) -> None:

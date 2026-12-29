@@ -117,7 +117,7 @@ def _enforce_quota(
     max_bytes = _configured_min1("reference_quota_max_bytes", MAX_BYTES_PER_SCOPE)
     row = db.execute(
         "SELECT COUNT(*) AS n, COALESCE(SUM(bytes), 0) AS b FROM refs "
-        "WHERE owner_user_id=? AND workspace_id=?",
+        "WHERE owner_user_id=? AND workspace_id=? AND expired=0",
         (owner_user_id, workspace_id),
     ).fetchone()
     if row["n"] >= max_refs:

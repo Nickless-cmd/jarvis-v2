@@ -56,7 +56,10 @@ except Exception:  # pragma: no cover
 
 # Værktøjer kun owner (eller unbound legacy) må se — strippes for member/guest.
 # Flyttet hertil fra simple_tools.py; re-eksporteres derfra for bagudkompat.
+CHAT_SENSE_TOOLS = ("look_around", "mic_listen")
+
 OWNER_ONLY_TOOLS: frozenset[str] = frozenset({
+    *CHAT_SENSE_TOOLS,
     # Custom-tool-fabrik (spor 5) — Jarvis' egen kodeoprettelse
     "create_custom_tool", "list_custom_tools",
     "delete_custom_tool", "show_custom_tool_source",
@@ -157,9 +160,15 @@ OWNER_ONLY_TOOLS: frozenset[str] = frozenset({
     "snooze_side_task", "wake_side_task", "update_side_task",
 })
 
+_DECISION_TOOLS = frozenset({
+    "decision_create", "decision_update", "decision_list", "decision_get",
+    "decision_review", "decision_revoke",
+})
+
 # Chat-mode allowlist (gælder ALLE roller i chat). Member/guest får yderligere
 # OWNER_ONLY_TOOLS strippet ovenpå (så fx search_jarvis_brain kun er owner).
 CHAT_MODE_TOOLS_BASE: frozenset[str] = frozenset({
+    *CHAT_SENSE_TOOLS,
     # `run_code` (10/12-2026): programmatisk værktøjskald. Stod i kataloget og i prompten
     # (PTC-toolboxen) men i NUL scope-lister, så modellen aldrig fik det: 0 kald i 119 kørsler.
     # Barrieren (kun read_only + præsentation) ligger i ptc_dispatch, ikke her.
@@ -180,16 +189,8 @@ CHAT_MODE_TOOLS_BASE: frozenset[str] = frozenset({
     # opgavebog og bliver.
     "flag_side_task", "dismiss_side_task", "list_side_tasks",
     "snooze_side_task", "wake_side_task", "update_side_task",
-    # Beslutninger (1/12-2026). Maalt: `load_more_tools(query="decision")` gav
-    # "not permitted in scope 'chat'" — vaerktoejerne fandtes, men var filtreret
-    # fra. De staar i det STATISKE basis-saet, ikke bag load_more_tools: en
-    # vaerktoejsdefinition der kommer til midt i sessionen aendrer praefikset og
-    # koster et cache-miss mod DeepSeek. Her er de med fra foerste runde.
-    # Ikke handlingsvaerktoejer: de skriver kun til Jarvis' EGEN beslutnings-
-    # tabel, aldrig til brugerens filer/system (ikke i verification_gate's
-    # _MUTATION_TOOLS). Ikke owner-only; samme rolle-gate som tidligere.
-    "decision_create", "decision_update", "decision_list", "decision_get",
-    "decision_review", "decision_revoke",
+    # Static from the first round, preserving the DeepSeek cache prefix.
+    *_DECISION_TOOLS,
     # Indbakken (Opgave 5, 3/10-2026). ALLE roller, ikke owner-only:
     # isolationen haandhaeves paa `bruger_id` i db_inbox, saa hver bruger ser
     # og afgoer kun sine EGNE poster. Var de owner-only, kunne et
@@ -950,6 +951,18 @@ def allowed_tool_names(
             result = (
                 set(CODE_MODE_TOOLS_BASE) | CODE_MODE_OWNER_EXTRA | LOCAL_EXEC_ONLY_TOOLS
             ) & names
+            # Decisions affect Jarvis globally. Keep Code discovery limited to
+            # the interactive owner, including through load_more_tools.
+            if role == "owner" and _DECISION_TOOLS & names:
+                from core.identity.workspace_context import current_role, current_user_id
+                from core.runtime import db_agent_lease
+                from core.services import plan_mode
+                from core.services.run_autonomy_context import current_origin, is_autonomous
+                from core.tools.native_tool_gate import disabled_tools
+                if (current_role() == "owner" and current_user_id() and not is_autonomous()
+                        and current_origin() in ("", "interactive") and not plan_mode.is_active()
+                        and not db_agent_lease.er_i_agent_koersel() and not db_agent_lease.current_lease()):
+                    result |= (_DECISION_TOOLS & names) - disabled_tools()
             # Computer-use (21/9-2026) — KUN her. Bjørn: «Det skal kun være i code
             # mode, så alle 17». Bevidst IKKE i chat-grenen nedenfor: den arver
             # CODE_MODE_TOOLS_BASE når broen er paret, og mus/tastatur hører ikke
@@ -1019,6 +1032,8 @@ def allowed_tool_names(
         } & names
 
     if scope == "chat":
+        if role != "owner":
+            result.difference_update(CHAT_SENSE_TOOLS)
         # B+: samme skaering for member/guest (permission_engine kan ikke give
         # shell/dispatch tilbage i Chat).
         result = {n for n in result if not is_chat_forbidden_tool(n)}

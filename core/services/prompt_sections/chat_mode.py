@@ -34,12 +34,12 @@ _CHAT_FLERE_KALD = (
     "programmatic batching) apply in full: order every independent lookup (memory, file, status, web) "
     "in ONE round — if you can write the second call's arguments without knowing the first's result, "
     "they belong together. Sequence only when the next call's arguments come from the previous one, "
-    "and say briefly why. A loop or aggregation over many items is one `run_code` program. Gather and "
+    "and say briefly why. Default to one `run_code` script for related reads when available. Gather and "
     "verify before you start the answer."
 )
 _CHAT_FLERE_KALD_KOMPAKT = (
     "- Flere værktøjer til ét svar → kald dem alle i samme runde, medmindre det ene skal "
-    "bruge det andets svar (sig i så fald hvorfor du sekventerer)."
+    "bruge det andets svar. Saml beslægtede opslag i ét `run_code`-script, når det er muligt."
 )
 
 

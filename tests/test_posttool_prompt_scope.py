@@ -29,8 +29,6 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-import pytest
-
 VISIBLE_RUNS = Path(__file__).resolve().parents[1] / "core" / "services" / "visible_runs.py"
 
 
@@ -112,12 +110,14 @@ def test_ingen_to_thread_bygger_prompten_uden_om_hjaelperen():
     )
 
 
-def test_cachenoeglen_skelner_rum(monkeypatch):
+def test_cachenoeglen_skelner_rum(monkeypatch, isolated_runtime):
     """Samme besked i to rum er to forskellige prompts — ikke ét cache-hit."""
     from core.services import prompt_assembly_runtime as runtime
     from core.services import prompt_assembly_turn_cache as cache
     from core.tools.tool_scoping import reset_tool_scope, set_tool_scope
 
+    # Turn-cache reuse requires an identified user and workspace.
+    monkeypatch.setattr("core.identity.workspace_context.current_user_id", lambda: "tester")
     cache.clear()
     builds: list[str] = []
     udfald: list[str] = []

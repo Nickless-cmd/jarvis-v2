@@ -1168,13 +1168,18 @@ def afregn_terminale_claims(bruger_id: str = "") -> dict[str, Any]:
         try:
             with db_inbox.connect() as conn:
                 row = conn.execute(
-                    "SELECT status FROM visible_runs WHERE run_id=?", (run_id,)
+                    "SELECT status,user_id,session_id,finished_at FROM visible_runs WHERE run_id=?", (run_id,)
                 ).fetchone()
         except Exception as exc:  # noqa: BLE001 — uafgjort er ikke terminalt
             logger.debug("inbox_state: kunne ikke læse run-status for %s: %s", run_id, exc)
             continue
         status = str(row["status"] or "") if row is not None else ""
-        if status not in ("completed", "failed", "cancelled"):
+        # settle_claim parks interruptions without closing or retrying them.
+        if status not in ("completed", "failed", "cancelled") and not (
+            status == "interrupted" and post.get("origin") == "self_wakeup"
+            and row["user_id"] == post.get("bruger_id") and row["finished_at"]
+            and row["session_id"] == post.get("session_id")
+        ):
             continue
         claim = {name: post.get(name) for name in
                  ("bruger_id", "kilde_id", "binding_version", "claim_token", "claim_epoch")}

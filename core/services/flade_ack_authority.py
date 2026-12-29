@@ -55,7 +55,8 @@ def _record_scoped_inner(authorization, scope, connection, ticket, outcome, brok
         jti = str(claims.get('jti') or '').strip()
         role = str(claims.get('role') or '').strip()
         expiry = claims.get('exp')
-        generation = claims.get('canonical_generation')
+        from core.services.flade_render_login import render_generation
+        generation = render_generation(claims, principal)
         if (not principal or not jti or principal != scope.principal or not role
                 or type(generation) is not int or generation <= 0
                 or type(expiry) not in (int, float) or not math.isfinite(expiry)):

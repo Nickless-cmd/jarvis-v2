@@ -149,3 +149,36 @@ def test_filnavn_kan_ikke_skrive_uden_for_mappen(rt, monkeypatch, tmp_path) -> N
     )
     assert "/" not in svar["filename"]
     assert (mappe / svar["filename"]).is_file()
+
+
+def test_delt_dokument_rute_fra_oprettelse_til_tilbagekaldelse(rt, monkeypatch) -> None:
+    """Positiv rute: opret -> del (v1) -> modtager laeser -> ny version
+    lukker -> del paa ny (v2) -> modtager laeser -> tilbagekald lukker."""
+    from core.services import family_sharing as fs
+
+    roller = {A: "owner", B: "partner"}
+    monkeypatch.setattr(fs, "_default_role", roller.get)
+    doc = _opret(indhold="# Faelles")
+    fs.create_share(owner_user_id=A, item_kind="chat_document",
+                    item_id=doc["id"], object_version=1,
+                    recipients=[{"user_id": B}])
+    rt.som_(B)
+    laest = R.laes_dokument(doc["id"])["document"]
+    assert laest["content"] == "# Faelles"
+    assert laest["sharing"]["recipients"][0]["user_id"] == B
+
+    rt.som_(A)
+    R.opdater_dokument(doc["id"], R.OpdaterDokumentBody(
+        content="# Ny version", expected_version=1))
+    rt.som_(B)
+    assert rt.http(R.laes_dokument, doc["id"]) == 404  # v1-deling daekker ikke v2
+
+    fs.create_share(owner_user_id=A, item_kind="chat_document",
+                    item_id=doc["id"], object_version=2,
+                    recipients=[{"user_id": B}])
+    assert R.laes_dokument(doc["id"])["document"]["content"] == "# Ny version"
+
+    kvittering = fs.revoke_share(owner_user_id=A, item_kind="chat_document",
+                                 item_id=doc["id"])
+    assert kvittering["already_seen_count"] == 1
+    assert rt.http(R.laes_dokument, doc["id"]) == 404

@@ -119,15 +119,31 @@ def registrer_ventende(bruger_id: str, *, alle: bool) -> list[dict[str, Any]]:
 
     `alle=False` (event path): only what `nexus_attention` says deserves a look.
     `alle=True` (periodic sweep): every open, pending, obligation-bearing message.
-    Commitment-free types (answer/ack/…) are never returned; they are closed by
-    `afslut_forpligtelsesfrie`. Posts already claimed by a wake are skipped.
+    Low-noise types never trigger a wake by type alone. Their treatment still
+    needs explicit evidence. Posts already claimed by a wake are skipped.
     """
+    from core.services import nexus_inbox
+
+    return _ventende(bruger_id, alle, nexus_inbox._load())
+
+
+def _ventende(bruger_id, alle, lager):
     from core.runtime import db_inbox
-    from core.services import nexus_attention, nexus_inbox
+    from core.services import nexus_attention
 
     ud: list[dict[str, Any]] = []
-    lager = nexus_inbox._load()
-    for p in db_inbox.liste(bruger_id=bruger_id, kun_aabne=True):
+    # Filter by source before paging. The default 500 oldest rows also
+    # include unrelated digests and can permanently hide new messages.
+    from core.runtime import db_inbox_alias
+    if not bruger_id:
+        return []
+    where, owners = db_inbox_alias.in_klausul(bruger_id)
+    with db_inbox.connect() as conn:
+        db_inbox._ensure_skema(conn)
+        rows = conn.execute(f"SELECT * FROM inbox_items WHERE {where} AND status='aaben' "
+                            "AND kildetype='nexus' AND sidste_vaekning_tur='' ORDER BY id", owners).fetchall()
+    for row in rows:
+        p = db_inbox._post_fra_raekke(row)
         if str(p.get("kildetype") or "") != "nexus":
             continue
         if str(p.get("sidste_vaekning_tur") or "").strip():
@@ -198,7 +214,31 @@ def _behandl(*, bruger_id: str, kilde: str, alle: bool, start: Any) -> dict[str,
         return {'status': 'ok', 'startet': 0, 'aarsag': 'ikke_ejer'}
     if start is not None:
         return {'status': 'error', 'startet': 0, 'aarsag': 'injected_start_retired'}
-    posts = registrer_ventende(owner, alle=alle)
+    from core.services import nexus_inbox
+    # One snapshot for candidate selection. submit revalidates the live source.
+    lager = nexus_inbox._load()
+    posts = _ventende(owner, alle, lager)
+    # The producer may use the owner's external identity. Consult its exact
+    # intake address only for signed replies to a live, locally booked task.
+    # No alias-wide UI access, implicit home or new parked duplicate.
+    from core.services import inbox_state
+    from core.services.routine_migration import canonical_identity_aliases
+    intake = inbox_state.normaliser_indbakke_bruger(inbox_state._ejer_id())
+    if (intake and intake != owner and inbox_binding.canonical_owner(intake) == owner
+            and intake in canonical_identity_aliases(owner)):
+        seen = {post["kilde_id"] for post in posts}
+        for post in _ventende(intake, alle, lager):
+            mid = post["kilde_id"]
+            record = post["_record"]
+            if mid in seen or not record.get("inbox_routing_proof") or not record.get("reply_to"):
+                continue
+            try:
+                auth = nexus_inbox_adapter._resolve(lager, mid, mid)
+            except (KeyError, TypeError, ValueError):  # Invalid routing proof cannot authorize this wake.
+                continue
+            if auth and auth.active and auth.wake_allowed and auth.scope.owner_id == owner:
+                posts.append(post)
+                seen.add(mid)
     queued = parked = 0
     for post in posts:
         result = nexus_inbox_adapter.submit(post['_record'], owner=owner)

@@ -572,6 +572,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         const input = cb.input ?? {}
         blocks[event.index] = {
           type: 'tool_use', id: cb.id, name: cb.name, input, partialJson: '', status: 'running',
+          ...(cb.effect_class ? { effectClass: cb.effect_class } : {}),
           startet: forrige && forrige.type === 'tool_use' && forrige.startet != null ? forrige.startet : nu,
           ...(rundeNoegle ? { roundKey: rundeNoegle } : {}),
         }

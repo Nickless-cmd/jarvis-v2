@@ -135,6 +135,15 @@ EXTERNAL_CAPABILITIES: frozenset[str] = frozenset(
         # direct messaging, explicit read receipts, and shared discussion rooms with explicit
         # membership. Still zero runtime authority and zero production mutations.
         "nexus.peer.read",
+        "nexus.inspect.read",
+        "nexus.exec.run",
+        # 28/12-2026 (owner approval): async jobs i exec-sandkassen. Samme sandkasse som
+        # `nexus.exec.run` — bwrap --unshare-all, repo skrivebeskyttet, kun /work skrivbart.
+        # De tre er separate fordi de har hver sin myndighed: start sætter et job i gang,
+        # read læser status/output, cancel stopper procesgruppen.
+        "nexus.exec.start",
+        "nexus.exec.read",
+        "nexus.exec.cancel",
         "nexus.peer.send",
         "nexus.peer.ack",
         "nexus.room.manage",
@@ -167,6 +176,13 @@ EXTERNAL_CAPABILITIES: frozenset[str] = frozenset(
         "nexus.grant.read",
         "nexus.grant.delegate",
         "nexus.grant.revoke",
+        # 28/12-2026 (owner approval, grt-1b346144a6c44f33): the six read-only
+        # audit surfaces behind `nexus.audit.read`. Declared here so a grant may
+        # name it — NOT added to any principal's standing tuple. It is reachable
+        # only while an active, unexpired, unrevoked grant names the operation;
+        # `_grant_scoped_capabilities` drops it the moment the grant stops
+        # verifying, so the right is bounded by the grant's own expiry.
+        "nexus.audit.read",
         # DELIBERATELY ABSENT: `nexus.observability.read` and `nexus.events.*`. Those are owner-only
         # projections; `tests/test_nexus_observability.py` and `tests/test_trace.py` assert they never
         # enter this set, and the assertions stay green.
@@ -203,6 +219,7 @@ PEER_ROSTER: tuple[str, ...] = (
     "external:chatgpt",
     "external:claude",
     "external:muse",
+    "external:muse2",
     "external:codex",
     "external:gemini",
     "external:dot",
@@ -214,6 +231,7 @@ PEER_DISPLAY_NAMES: dict[str, str] = {
     "external:chatgpt": "ChatGPT",
     "external:claude": "Claude",
     "external:muse": "Muse",
+    "external:muse2": "Muse2",
     "external:codex": "Codex",
     "external:gemini": "Gemini",
     "external:dot": "Dot",
@@ -290,6 +308,12 @@ EXTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
             "nexus.workspace.snapshot",
             # Direct principal-to-principal communication (Phase 1): bounded to `allowed_recipients`.
             "nexus.peer.read",
+            "nexus.inspect.read",
+            "nexus.exec.run",
+            # 28/12-2026 (owner approval): async jobs i exec-sandkassen — start, read, cancel.
+            "nexus.exec.start",
+            "nexus.exec.read",
+            "nexus.exec.cancel",
             "nexus.peer.send",
             "nexus.peer.ack",
             "nexus.room.manage",
@@ -348,6 +372,7 @@ EXTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
 PEER_PARITY: tuple[str, ...] = (
     "external:claude",
     "external:muse",
+    "external:muse2",
     "external:codex",
     "external:gemini",
 )
@@ -644,6 +669,58 @@ def _laas():
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
+def _grant_scoped_capabilities(principal_id: str) -> tuple[frozenset[str], tuple[str, ...]]:
+    """Capabilities an external principal holds ONLY through an active grant.
+
+    The standing capability tuple in ``EXTERNAL_PRINCIPALS`` is never touched.
+    A grant may add a capability from the closed external set while the grant
+    itself verifies — chain, expiry, revocation — and the addition disappears
+    the moment it stops verifying. Measured 28/12-2026: the gateway checked
+    ``delegated_grant_id`` only when that key was set on the mandate, and
+    nothing in production ever set it, so a grant could narrow a mandate but
+    never widen one. This closes that gap for the owner-approved audit grant
+    without writing a permanent right into the principal register.
+
+    Fail-closed: an unreadable grant store, an invalid chain or a missing
+    capability entry yields no extra capabilities.
+    """
+    uid = str(principal_id or "").strip()
+    if not uid:
+        return frozenset(), ()
+    try:
+        from core.services import nexus_delegated_authority as auth
+        from core.services.mcp_capabilities import OPERATION_CAPABILITIES
+
+        grants = auth.store.list_grants_for_principal(uid, limit=200)
+    except Exception as exc:
+        logger.warning("nexus: grant-opslag fejlede for %r: %s", uid, type(exc).__name__)
+        return frozenset(), ()
+    caps: set[str] = set()
+    ids: list[str] = []
+    for grant in grants:
+        gid = str(grant.get("grant_id") or "").strip()
+        if not gid or str(grant.get("subject_principal") or "") != uid:
+            continue
+        try:
+            auth.verify_grant(grant_id=gid, subject_principal=uid)
+        except Exception as exc:
+            # Udløbet, tilbagekaldt eller brudt kæde: grantet giver intet nu.
+            logger.debug("nexus: grant %s giver ingen kapabilitet: %s", gid, type(exc).__name__)
+            continue
+        added = False
+        for op_id in grant.get("allowed_operations") or ():
+            entry = OPERATION_CAPABILITIES.get(str(op_id))
+            if not entry:
+                continue
+            cap = str(entry[0])
+            if cap in EXTERNAL_CAPABILITIES:
+                caps.add(cap)
+                added = True
+        if added:
+            ids.append(gid)
+    return frozenset(caps), tuple(ids)
+
+
 def resolve_external(principal_id: str | None) -> dict[str, Any] | None:
     """The effective mandate for an external principal — or ``None``.
 
@@ -697,6 +774,9 @@ def resolve_external(principal_id: str | None) -> dict[str, Any] | None:
             uid, sorted(ukendte),
         )
         return None
+    grant_caps, grant_ids = _grant_scoped_capabilities(uid)
+    if grant_caps:
+        caps = caps | grant_caps
     raw_recipients = post.get("allowed_recipients") or ()
     allowed_recipients = frozenset(str(r).strip() for r in raw_recipients if str(r).strip())
     if "*" in allowed_recipients:
@@ -712,6 +792,8 @@ def resolve_external(principal_id: str | None) -> dict[str, Any] | None:
         "display_name": str(post.get("display_name") or uid),
         "state": state,
         "capabilities": caps,
+        "grant_scoped_capabilities": tuple(sorted(grant_caps)),
+        "grant_ids": grant_ids,
         "allowed_recipients": allowed_recipients,
         "max_side_effect": str(post.get("max_side_effect") or "none"),
         "runtime_authority": str(post.get("runtime_authority") or "none"),

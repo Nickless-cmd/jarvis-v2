@@ -1,4 +1,7 @@
 from core.services import side_tasks
+from tests import inbox_admission_support
+
+world = inbox_admission_support.world
 
 
 def test_flag_persists_authoritative_lineage(monkeypatch):
@@ -584,18 +587,6 @@ def test_sovende_afledes_og_falder_mod_vaagen():
     assert side_tasks.sove_tekst({}) == ""
 
 
-def test_snooze_saetter_tiden_og_booker_en_vaekning(lager, vaekninger):
-    tid = side_tasks.flag(title="A", prompt="goer A")["side_task_id"]
-    r = side_tasks.snooze(tid, until=_om(3600), reason="efter deploy")
-    assert r["status"] == "ok" and r["vaekning_id"]
-    post = side_tasks.get(tid)
-    assert side_tasks.sovende(post) is True
-    assert post["snooze_reason"] == "efter deploy"
-    # En udskydelse lukker INGEN opgave — den er stadig aaben.
-    assert post["status"] == "pending"
-    assert len(vaekninger["bookede"]) == 1
-    assert vaekninger["bookede"][0]["task_id"] == tid
-
 
 def test_snooze_afviser_fortid_igangvaerende_og_skrald(lager, vaekninger):
     tid = side_tasks.flag(title="A", prompt="goer A")["side_task_id"]
@@ -610,26 +601,6 @@ def test_snooze_afviser_fortid_igangvaerende_og_skrald(lager, vaekninger):
     assert vaekninger["bookede"] == []
 
 
-def test_vaagn_rydder_tiden_og_annullerer_vaekningen(lager, vaekninger):
-    tid = side_tasks.flag(title="A", prompt="goer A")["side_task_id"]
-    side_tasks.snooze(tid, until=_om(3600))
-    vid = side_tasks.get(tid)["vaekning_id"]
-    r = side_tasks.vaagn(tid)
-    assert r["status"] == "ok" and r["vaekning_annulleret"] is True
-    assert vid in vaekninger["annullerede"]
-    assert "not_before" not in side_tasks.get(tid)
-    assert side_tasks.vaagn(tid)["status"] == "error"
-
-
-def test_en_lukket_opgave_vaekker_ingen(lager, vaekninger):
-    """En lukning skal efterlade systemet uden noget der peger paa den."""
-    tid = side_tasks.flag(title="A", prompt="goer A")["side_task_id"]
-    side_tasks.snooze(tid, until=_om(3600))
-    vid = side_tasks.get(tid)["vaekning_id"]
-    assert side_tasks.resolve(tid, decision="dismissed",
-                              reason="ikke relevant")["status"] == "ok"
-    assert vid in vaekninger["annullerede"]
-    assert "not_before" not in side_tasks.get(tid)
 
 
 def test_prompten_maerker_en_sovende_opgave(lager, vaekninger):
@@ -654,38 +625,6 @@ def test_fejeren_vaagner_naar_tiden_er_ind(lager, vaekninger):
     assert side_tasks.sovende(side_tasks.get(tid)) is False
 
 
-def test_fejeren_booker_naar_der_ikke_er_nogen_vaekning(lager, vaekninger):
-    """En udskydelse uden en vækning skal ikke staa uden en — det er fejerens
-    anden opgave, og den er grunden til at en udskydelse paa tre dage ogsaa
-    bliver mindet om."""
-    tid = side_tasks.flag(title="A", prompt="goer A")["side_task_id"]
-    side_tasks.snooze(tid, until=_om(7200))
-    vaekninger["bookede"].clear()
-    lager[0].pop("vaekning_id", None)
-    r = side_tasks.fej_faerdige()
-    assert r["booket"] == 1
-    assert side_tasks.get(tid)["vaekning_id"]
-
-
-def test_fejeren_booker_ikke_naar_ventende_ikke_kan_laeses(lager, vaekninger,
-                                                           monkeypatch):
-    """`None` og `set()` maa ikke mappes sammen.
-
-    Kunne vi ikke laese hvad der venter, maa vi ikke booke en ny: vi ville ikke
-    kunne se at der allerede staar én, og hver fejning ville laegge et led til.
-    """
-    from core.services import self_wakeup as sw
-    tid = side_tasks.flag(title="A", prompt="goer A")["side_task_id"]
-    side_tasks.snooze(tid, until=_om(7200))
-    vaekninger["bookede"].clear()
-
-    def _braek(*a, **k):
-        raise RuntimeError("kan ikke laese")
-
-    monkeypatch.setattr(sw, "list_wakeups", _braek)
-    r = side_tasks.fej_faerdige()
-    assert r["booket"] == 0
-    assert vaekninger["bookede"] == []
 
 
 def test_udskydelse_over_24_timer_booker_ikke_endnu(lager, vaekninger):
@@ -965,3 +904,191 @@ def test_kobl_agent_retry_paa_running_efterlader_historik(monkeypatch):
     assert row["status"] == "running"
     assert row["transition_history"][-1]["reason"].startswith("genkoblet til asg-2")
     assert "arbejds_run_id" not in row
+
+
+def _timer(world):
+    from tests.test_side_task_inbox_adapter import bound_task
+    return bound_task(world)[0]
+
+
+def _post(tid):
+    from core.runtime import db_inbox
+    task = side_tasks.get(tid)
+    return db_inbox.hent(bruger_id=task["owner_user_id"], kilde_id=task["vaekning_id"])
+
+
+def test_snooze_saetter_tiden_og_booker_en_vaekning(world):
+    from core.services.inbox_binding import decision_for_item
+    tid = _timer(world)
+    r = side_tasks.snooze(tid, until=_om(3600), reason="efter deploy")
+    assert r["status"] == "ok" and r["vaekning_id"]
+    task, post = side_tasks.get(tid), _post(tid)
+    assert side_tasks.sovende(task) and task["snooze_reason"] == "efter deploy"
+    assert task["status"] == "pending"
+    assert post["task_id"] == tid and post["session_id"] == world[3]
+    assert post["binding"]["due_at"] == task["not_before"] == r["not_before"]
+    assert decision_for_item(post).reason == "not_due"
+    assert side_tasks.fej_faerdige()["booket"] == 0
+    assert _post(tid) == post
+
+
+def test_vaagn_rydder_tiden_og_annullerer_vaekningen(world):
+    from core.services.inbox_binding import decision_for_item
+    tid = _timer(world)
+    side_tasks.snooze(tid, until=_om(3600))
+    before = _post(tid)
+    r = side_tasks.vaagn(tid)
+    assert r["status"] == "ok" and r["vaekning_annulleret"] is True
+    assert "not_before" not in side_tasks.get(tid)
+    assert not decision_for_item(before, action="read").allowed
+    assert side_tasks.vaagn(tid)["status"] == "error"
+
+
+def test_en_lukket_opgave_vaekker_ingen(world):
+    from core.services.inbox_binding import decision_for_item
+    tid = _timer(world)
+    side_tasks.snooze(tid, until=_om(3600))
+    before = _post(tid)
+    assert side_tasks.resolve(tid, decision="dismissed", reason="ikke relevant")["status"] == "ok"
+    assert not decision_for_item(before, action="read").allowed
+    assert "not_before" not in side_tasks.get(tid)
+
+
+def test_fejeren_booker_naar_der_ikke_er_nogen_vaekning(world):
+    tid = _timer(world)
+    side_tasks.snooze(tid, until=_om(3 * 86400))
+    assert not side_tasks.get(tid).get("vaekning_id")
+    with side_tasks.med_laas(side_tasks._STATE_KEY):
+        rows = side_tasks._load_all()
+        next(t for t in rows if t["side_task_id"] == tid)["not_before"] = _om(7200)
+        side_tasks._save_all(rows)
+    assert side_tasks.fej_faerdige()["booket"] == 1
+    assert _post(tid)["binding"]["due_at"] == side_tasks.get(tid)["not_before"]
+
+
+def test_fejeren_booker_ikke_naar_ventende_ikke_kan_laeses(world, monkeypatch):
+    from core.runtime import db_inbox
+    from core.services import side_task_inbox_adapter as adapter
+    tid = _timer(world)
+    side_tasks.snooze(tid, until=_om(7200))
+    assert _post(tid)["task_id"] == tid
+
+    def unavailable(**kwargs):
+        raise RuntimeError("kan ikke laese")
+
+    monkeypatch.setattr(db_inbox, "hent", unavailable)
+    monkeypatch.setattr(adapter, "submit", lambda _: pytest.fail("ingen blind genbooking"))
+    assert side_tasks.fej_faerdige()["booket"] == 0
+
+
+def test_snooze_without_authority_cannot_create_a_timer(lager, vaekninger):
+    tid = side_tasks.flag(title="A", prompt="goer A")["side_task_id"]
+    result = side_tasks.snooze(tid, until=_om(3600))
+    assert result["status"] == "ok" and result["vaekning_id"] == ""
+    assert "vaekning_id" not in side_tasks.get(tid)
+
+
+def test_legacy_timer_cancelled_on_manual_wake_or_close(lager, vaekninger):
+    for close in (False, True):
+        tid = side_tasks.flag(title="A", prompt="goer A")["side_task_id"]
+        old = f"wake-legacy-{tid}"
+        lager[-1].update(not_before=_om(3600), vaekning_id=old)
+        if close:
+            result = side_tasks.resolve(tid, decision="dismissed", reason="irrelevant")
+        else:
+            result = side_tasks.vaagn(tid)
+        assert result["status"] == "ok"
+        assert old in vaekninger["annullerede"]
+
+
+def test_snooze_moves_only_the_same_due_binding(world):
+    from core.services import side_task_inbox_adapter as adapter
+    from core.services.inbox_binding import decision_for_item
+    tid = _timer(world)
+    initial = adapter.submit(tid)["post"]
+    for seconds in (1800, 3600, 3 * 86400):
+        result = side_tasks.snooze(tid, until=_om(seconds))
+        assert result["vaekning_id"] == initial["kilde_id"]
+        post = _post(tid)
+        assert post["binding"] == {**initial["binding"], "due_at": result["not_before"]}
+        assert decision_for_item(post).reason == "not_due"
+        assert not decision_for_item(initial, action="read").allowed
+        assert adapter.submit(tid)["status"] == "deduped"
+
+
+def test_retiming_after_revocation_never_restores_authority(world):
+    from tests.test_side_task_inbox_adapter import bound_task
+    from core.services import session_mandate
+    from core.services.inbox_binding import decision_for_item
+    tid, mandate = bound_task(world)
+    side_tasks.snooze(tid, until=_om(3600))
+    before = _post(tid)
+    session_mandate.revoke(mandate, reason="withdrawn")
+    assert side_tasks.snooze(tid, until=_om(7200))["vaekning_id"] == ""
+    assert not decision_for_item(before, action="read").allowed
+
+
+def test_elapsed_deadline_keeps_original_binding(world, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+    from core.services import inbox_binding, autonomous_side_task_dispatcher as dispatcher
+    tid = _timer(world)
+    side_tasks.snooze(tid, until=_om(3600))
+    before = _post(tid)
+
+    class Later(datetime):
+        @classmethod
+        def now(cls, tz=UTC):
+            return datetime.now(tz) + timedelta(hours=2)
+
+    monkeypatch.setattr(side_tasks, "datetime", Later)
+    monkeypatch.setattr(inbox_binding, "datetime", Later)
+    monkeypatch.setattr(dispatcher, "_idle_long_enough", lambda: True)
+    monkeypatch.setattr(dispatcher, "_daily_budget_allows", lambda: True)
+    assert side_tasks.fej_faerdige()["vaagnede_ids"] == [tid]
+    assert "not_before" not in side_tasks.get(tid)
+    assert inbox_binding.decision_for_item(before).allowed
+
+
+def test_unreadable_legacy_wakeup_store_does_not_duplicate(lager, vaekninger, monkeypatch):
+    from core.services import self_wakeup
+    side_tasks.flag(title="A", prompt="goer A")
+    lager[0].update(not_before=_om(3600), vaekning_id="wake-legacy")
+
+    def unavailable(**kwargs):
+        raise RuntimeError("unavailable")
+
+    monkeypatch.setattr(self_wakeup, "list_wakeups", unavailable)
+    assert side_tasks.fej_faerdige()["booket"] == 0
+    assert vaekninger["bookede"] == []
+
+
+def test_snooze_cannot_report_success_after_close_during_registration(world, monkeypatch):
+    tid = _timer(world)
+
+    def close_instead(record, **kwargs):
+        assert side_tasks.resolve(tid, decision="completed", bevis="Måling vedlagt i rapporten.")["status"] == "ok"
+        return ""
+
+    monkeypatch.setattr(side_tasks, "_book_vaekning", close_instead)
+    result = side_tasks.snooze(tid, until=_om(3600))
+    assert result["status"] == "error"
+    task = side_tasks.get(tid)
+    assert task["status"] == "completed" and not task.get("vaekning_id")
+    assert not task.get("not_before")
+
+
+def test_snooze_does_not_replace_later_deadline(world, monkeypatch):
+    tid = _timer(world)
+    book = side_tasks._book_vaekning
+    later = _om(7200)
+
+    def reschedule(record, **kwargs):
+        first = book(record, **kwargs)
+        assert first
+        monkeypatch.setattr(side_tasks, "_book_vaekning", book)
+        assert side_tasks.snooze(tid, until=later)["vaekning_id"]
+        return first
+
+    monkeypatch.setattr(side_tasks, "_book_vaekning", reschedule)
+    assert side_tasks.snooze(tid, until=_om(3600))["status"] == "error"
+    assert side_tasks.get(tid)["not_before"] == _post(tid)["binding"]["due_at"] == later

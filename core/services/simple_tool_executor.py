@@ -668,6 +668,7 @@ def _execute_simple_tool_calls(
     from core.services.visible_runs import get_visible_run_controller, _MAX_CAPABILITIES_PER_TURN
     from core.tools.simple_tools import execute_tool, execute_tool_force, format_tool_result_for_model
     from core.services.tool_concurrency import parallel_groups, concurrency_mode, _MAX_CONCURRENCY
+    from core.services.parallel_shell_reads import checked_groups, group_shell_reads, isolated_read
 
     _exec = execute_tool_force if force else execute_tool
     from core.services.tool_execution_trace import (
@@ -743,7 +744,10 @@ def _execute_simple_tool_calls(
 
     _groups: list[list[int]] = []
     try:
-        _groups = parallel_groups(calls, mode=concurrency_mode())
+        _mode = concurrency_mode()
+        _groups = parallel_groups(calls, mode=_mode)
+        if _mode == "on":
+            _groups = group_shell_reads(calls, _groups, session_id or "")
     except Exception:
         _groups = []
     _has_parallel = any(len(g) >= 2 for g in _groups)
@@ -832,7 +836,9 @@ def _execute_simple_tool_calls(
     parallel_pools = 0
     widest_pool = 0
 
-    for group in _groups:
+    # Validate the actual prepared arguments again. An alias, gate or tool
+    # adapter must never change a read into a concurrent write.
+    for group in checked_groups(_groups, kind_by_idx, payload_by_idx, session_id or ""):
         run_idxs = [i for i in group if kind_by_idx.get(i) == "run"]
         if not run_idxs:
             continue
@@ -875,7 +881,11 @@ def _execute_simple_tool_calls(
                 # cannot be .run() concurrently from multiple threads.
                 ctx_i = copy_context()
                 tool_use_id = str(calls[i].get("id") or "")
-                fut = pool.submit(ctx_i.run, _invoke, payload_by_idx[i], tool_use_id)
+                token = payload_by_idx[i]
+                if token["name"] == "bash" and i != run_idxs[-1]:
+                    # The last read retains the persistent session's final cwd.
+                    ctx_i.run(isolated_read.set, token["arguments"]["command"])
+                fut = pool.submit(ctx_i.run, _invoke, token, tool_use_id)
                 fut_to_idx[fut] = i
             for fut in as_completed(fut_to_idx):
                 i = fut_to_idx[fut]

@@ -49,8 +49,9 @@ def _verified_render_scope(request: Request, session_id: str, run_id: str):
     from core.services.flade_render_ack_state import RunScope
     user = str(getattr(request.state, 'jarvis_user_id', '') or '')
     metadata = getattr(request.state, 'jarvis_token_metadata', None)
+    from core.services.flade_render_login import request_matches
     if (not user or not isinstance(metadata, dict) or metadata.get('status') != 'verified'
-            or metadata.get('principal') != user or current_user_id() != user):
+            or metadata.get('principal') != user or not request_matches(request, user, current_user_id())):
         raise HTTPException(status_code=401, detail='Verified authentication required')
     from apps.api.jarvis_api.routes.chat_session_view import kraev_adgang
     kraev_adgang(session_id)
@@ -154,7 +155,10 @@ def _note_ack_udfald(body, niveau: str, scope) -> None:
     """Tre ting må ikke forveksles: (1) ACK MODTAGET (HTTP-svaret), (2) observation ACCEPTERET (aktiv tur, i hukommelsen + ticketens observation) og
     (3) evidens PERSISTERET (`failure_context`, kun `persisteret_sen_evidens_*`). 204 alene beviser kun (1). Rå, ikke-hemmelig log: ingen nonce/bearer."""
     try:
-        logger.info('render-ack: udfald outcome=%s niveau=%s run=%s surface=%s rev=%s ts=%.3f',
+        # B0/ACK-log (26/12-2026, fase 0B): klient/fladetype som ukendt,
+        # indtil klienten sender identifikation — se flade_ack_stream.
+        logger.info('render-ack: udfald klient=ukendt fladetype=ukendt outcome=%s niveau=%s '
+                    'run=%s surface=%s rev=%s ts=%.3f',
                     body.outcome, niveau, scope.run, str(body.surface_id)[:24], body.revision, time.time())
     except Exception:  # noqa: BLE001 — logning maa aldrig aendre svaret
         pass
@@ -487,6 +491,37 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
     if not maa_tilgaa_session(session_id):
         raise HTTPException(status_code=403, detail="Ikke din samtale")
 
+    # Afvis før vedhæftninger, lagring og kortslutninger. En afvist
+    # Code-tur må ikke optræde som en sendt besked efter genindlæsning.
+    # Mode → tool-scope. "chat" begrænser værktøjs-listen til samtale-
+    # allowlisten (se core.tools.tool_scoping). Andre modes / tom = ubegrænset
+    # (rolle-filter gælder stadig).
+    _m = (request.mode or "").strip().lower()
+    # Samtalens ART hentes ét felt — ikke hele historikken (se `session_kind`).
+    # Fejler opslaget, fortsætter vi uden den: en læsefejl må ikke låse en
+    # samtale, og `mode` alene er den adfærd vi havde før.
+    _kind: str | None = None
+    try:
+        _kind = session_kind(session_id)
+    except Exception:  # DB utilgængelig → kør uden art: mode alene er den gamle adfærd, og en læsefejl må ikke låse en samtale
+        _kind = None
+    _tool_scope = udled_tool_scope(_m, _kind)
+    # Enheds-reglen (19/9-2026, Codex' fjernstyring): er den tændt og er denne
+    # enhed ikke tilføjet i desk, afvises code mode med en forklaring — og en
+    # TOM mode (= ubegrænset, altså også kode-værktøjerne) bliver til chat.
+    # Ellers kunne en klient bare udelade mode og få det hele.
+    #
+    # 403 gælder kun når klienten BAD om code (`mode="code"`). Er scopet hævet
+    # fordi samtalen ER en code-samtale, falder den tilbage til chat i stedet:
+    # en enhed der ikke må bruge code skal ikke kunne låse sin egen samtale
+    # ved at stå i den — og den har ikke bedt om code i denne tur.
+    if _tool_scope != "chat":
+        from core.identity.kode_adgang import KODE_NAEGTET, kode_tilladt
+        if not kode_tilladt(session_id):
+            if _m == "code":
+                raise HTTPException(status_code=403, detail=KODE_NAEGTET)
+            _tool_scope = "chat"
+
     attachment_principal = ""
     if request.attachment_ids:
         from core.services.attachment_authorization import pilot_enabled, require_session_attachments, verified_principal
@@ -764,34 +799,6 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
                 reaction_registered=_registreret,
             )
 
-    # Mode → tool-scope. "chat" begrænser værktøjs-listen til samtale-
-    # allowlisten (se core.tools.tool_scoping). Andre modes / tom = ubegrænset
-    # (rolle-filter gælder stadig).
-    _m = (request.mode or "").strip().lower()
-    # Samtalens ART hentes ét felt — ikke hele historikken (se `session_kind`).
-    # Fejler opslaget, fortsætter vi uden den: en læsefejl må ikke låse en
-    # samtale, og `mode` alene er den adfærd vi havde før.
-    _kind: str | None = None
-    try:
-        _kind = session_kind(session_id)
-    except Exception:  # DB utilgængelig → kør uden art: mode alene er den gamle adfærd, og en læsefejl må ikke låse en samtale
-        _kind = None
-    _tool_scope = udled_tool_scope(_m, _kind)
-    # Enheds-reglen (19/9-2026, Codex' fjernstyring): er den tændt og er denne
-    # enhed ikke tilføjet i desk, afvises code mode med en forklaring — og en
-    # TOM mode (= ubegrænset, altså også kode-værktøjerne) bliver til chat.
-    # Ellers kunne en klient bare udelade mode og få det hele.
-    #
-    # 403 gælder kun når klienten BAD om code (`mode="code"`). Er scopet hævet
-    # fordi samtalen ER en code-samtale, falder den tilbage til chat i stedet:
-    # en enhed der ikke må bruge code skal ikke kunne låse sin egen samtale
-    # ved at stå i den — og den har ikke bedt om code i denne tur.
-    if _tool_scope != "chat":
-        from core.identity.kode_adgang import KODE_NAEGTET, kode_tilladt
-        if not kode_tilladt(session_id):
-            if _m == "code":
-                raise HTTPException(status_code=403, detail=KODE_NAEGTET)
-            _tool_scope = "chat"
     # ÉT scope pr. SESSION (16/11-2026). Denne rute udleder chat/code, mens den
     # ældre rute sender "" (ubegrænset) for ejeren — samme samtale fik derfor
     # 38 ↔ 110 værktøjer mellem to ture, og hvert skift gjorde hele præfikset
@@ -890,6 +897,11 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
         # Single-flight pr. session: hvis et run allerede er LIVE i sessionen,
         # spawn ikke et samtidigt run (det klobber via active-run-singletonen →
         # begge fejler). Helper'en attacher + nudger i stedet. Se helper-docstring.
+        from core.services import ptc_owner_presence
+        _ptc_token = ptc_owner_presence.capture_request(
+            http_request, session_id, _uid,
+            enabled=_tool_scope == "code" and not _local_exec and not request.research_mode,
+        )
         _pause_token = _pause_run_scope.current.set(_pause_scope)
         try:
             run_id, _attached = start_or_attach_user_run(
@@ -913,6 +925,7 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
             **({"consent_text": _consent_text} if _consent_text is not None else {}),
             )
         finally:
+            ptc_owner_presence.reset_request(_ptc_token)
             _pause_run_scope.current.reset(_pause_token)
         if not _attached:
             # TTFT-uret starter HER: i det oejeblik runnet begynder, foer noget

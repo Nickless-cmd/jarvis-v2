@@ -9,10 +9,18 @@ from core.services.chat_flow_preferences import get_chat_flow_state
 logger = logging.getLogger(__name__)
 
 
-def _touch_presence(conn, principal: str, now: datetime) -> None:
+def _last_seen(conn, principal: str) -> datetime | None:
     row = conn.execute('SELECT presence_last_seen_at FROM chat_flow_preferences WHERE principal_id=?', (principal,)).fetchone()
-    previous = datetime.fromisoformat(row[0]) if row and row[0] else None
-    if previous and now-previous < timedelta(minutes=1):
+    return datetime.fromisoformat(row[0]) if row and row[0] else None
+
+
+def _fresh(previous: datetime | None, now: datetime) -> bool:
+    return previous is not None and now - previous < timedelta(minutes=1)
+
+
+def _touch_presence(conn, principal: str, now: datetime) -> None:
+    previous = _last_seen(conn, principal)
+    if _fresh(previous, now):
         return
     returned = bool(previous and now-previous >= timedelta(minutes=30))
     conn.execute("""UPDATE chat_flow_preferences SET presence_last_seen_at=?,
@@ -26,9 +34,13 @@ def note_foreground_presence(user_id: str, *, now: datetime | None = None) -> No
         return
     principal = f'user:{user_id}'
     get_chat_flow_state(principal)
+    now = now or datetime.now(UTC)
     with connect() as conn:
+        if _fresh(_last_seen(conn, principal), now):
+            return
         conn.execute('BEGIN IMMEDIATE')
-        _touch_presence(conn,principal,now or datetime.now(UTC))
+        # Recheck under the writer lock in case another device just updated it.
+        _touch_presence(conn, principal, now)
         conn.commit()
 
 

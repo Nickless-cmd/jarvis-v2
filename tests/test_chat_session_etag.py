@@ -175,7 +175,7 @@ class TestEndpoint:
             builds.append(session)
             return get_session(session)
         monkeypatch.setattr(chat, 'get_chat_session', counted)
-        monkeypatch.setattr(session_prewarm, 'warm_session_prefix_async', lambda *args, **kwargs: warmups.append(args))
+        monkeypatch.setattr(session_prewarm, 'warm_session_prefix_async', lambda sid, **kwargs: warmups.append((sid, kwargs['tool_scope'])))
         app = FastAPI()
         app.middleware('http')(jarvisx_user_routing_middleware)
         app.include_router(chat.router)
@@ -187,7 +187,8 @@ class TestEndpoint:
             assert first.headers.get('etag')
             second = client.get(f'/chat/sessions/{sid}', headers={**headers, 'If-None-Match': first.headers['etag']})
             assert second.status_code == 304 and second.headers['cache-control'] == 'no-cache'
-            assert len(builds) == 1 and len(warmups) == 2
+            assert builds == [sid]
+            assert warmups == [(sid, 'chat'), (sid, 'code')] * 2
             context = workspace_context.set_context(user_id=user['user_id'], workspace_name=user['workspace'], role='owner')
             try:
                 chat_sessions.append_chat_message(session_id=sid, role='assistant', content='Changed')

@@ -12,7 +12,7 @@ def _collect():
         side_opgaver=empty, planlagte=empty, gentagende=empty))
 
 
-def test_read_same_home_result_does_not_ack_and_ack_removes_it(world):
+def test_read_does_not_ack_and_ack_removes_only_the_block(world):
     from core.services import inbox_gate
     token = set_context(workspace_name='owner',user_id='owner',role='owner',session_id=world[3])
     try:
@@ -26,7 +26,12 @@ def test_read_same_home_result_does_not_ack_and_ack_removes_it(world):
         assert inbox_gate.evaluer_inbox_mutation('owner','bash',{'command':'touch x'})['blokeret']
         assert agent_result_inbox_adapter.resolve_authority(asg,message).active
         assert agent_result_inbox_adapter.acknowledge_agent_result(asg)['status'] == 'ok'
-        assert not [r for r in _collect().items if r.get('source_kind') == 'agent_result']
+        remaining = [r for r in _collect().items if r.get('source_kind') == 'agent_result']
+        assert len(remaining) == 1
+        assert (remaining[0]['source_id'], remaining[0]['occurrence_id']) == (asg, message)
+        assert not remaining[0]['kraever_handling']
+        assert not inbox_gate.evaluer_inbox_mutation('owner', 'bash', {'command': 'touch x'})['blokeret']
+        assert not agent_result_inbox_adapter.resolve_authority(asg, message).active
     finally:
         reset_context(token)
 

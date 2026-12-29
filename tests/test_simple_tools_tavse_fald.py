@@ -116,26 +116,33 @@ def test_emotional_gate_fejl_logger_og_blokerer_ikke(monkeypatch, caplog):
 # ── get_tool_definitions ────────────────────────────────────────────────────
 
 
-def test_rolle_opslag_fejler_logger_og_bevarer_owner_adgang(monkeypatch, caplog):
-    """``""`` giver owner-adgang i filteret — et kast UDVIDER altså listen.
+def test_rolle_opslag_fejler_logger_og_bruger_guest(monkeypatch, caplog):
+    """Et mislykket rolleopslag skal være synligt og må aldrig give ejeradgang."""
+    from core.tools import tool_scoping
 
-    Fail-open er et bevidst availability-valg. Det må bare ikke være usynligt:
-    ellers kan ingen se at en medlemssession fik owner-værktøjer.
-    """
+    roles = []
+    original = tool_scoping.filter_tool_definitions
+
+    def capture(definitions, *, role, scope):
+        roles.append(role)
+        return original(definitions, role=role, scope=scope)
+
+    monkeypatch.setattr(tool_scoping, "filter_tool_definitions", capture)
     monkeypatch.setattr(
         "core.identity.workspace_context.effective_role",
         _kaster(RuntimeError("rolle ukendt")),
     )
-    with caplog.at_level(logging.WARNING, logger="core.tools.simple_tools"):
+    with caplog.at_level(logging.WARNING, logger="core.tools.tool_definition_listing"):
         ud = st.get_tool_definitions()
 
-    assert isinstance(ud, list) and ud, "fail-open skal bevares"
+    assert roles == ["guest"]
+    assert ud == st.get_tool_definitions(role="guest")
     assert _logget(caplog, "rolle-opslag kastede"), "faldet var tavst"
 
 
 def test_normal_rolle_stoejer_ikke(caplog):
     """Owner-opslag der virker må ikke skrive en advarsel."""
-    with caplog.at_level(logging.WARNING, logger="core.tools.simple_tools"):
+    with caplog.at_level(logging.WARNING, logger="core.tools.tool_definition_listing"):
         st.get_tool_definitions()
 
     assert not [r for r in caplog.records if "rolle-opslag" in r.getMessage()]

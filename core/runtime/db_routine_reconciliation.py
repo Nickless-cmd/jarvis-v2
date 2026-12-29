@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from typing import Any
-from core.runtime import db_routines as _facade
+
 
 def _visible_run_status(visible_run_id: str) -> str:
     """Status paa det visible run et rutine-run blev bundet til — eller "".
@@ -11,6 +11,8 @@ def _visible_run_status(visible_run_id: str) -> str:
     Tom betyder «kan ikke afgoeres» (ingen binding, eller runnet er ikke
     skrevet endnu), og den skal falde tilbage til den gamle adfaerd: requeue.
     """
+    from core.runtime import db_routines as _facade
+
     if not str(visible_run_id or "").strip():
         return ""
     try:
@@ -30,6 +32,8 @@ def _settle_from_visible(row: Any, *, visible: str, now: datetime) -> None:
     skrev, saa et run afregnet her og et afregnet gennem closuren er
     indistinguishable i `result_enc`.
     """
+    from core.runtime import db_routines as _facade
+
     run_id = str(row["run_id"])
     generation = int(row["lease_generation"])
     evidence = _facade._json_bytes({
@@ -59,6 +63,8 @@ def bind_session(
     expected_generation: int | None = None,
 ) -> bool:
     """Write-once session bind; inbox-leased runs require atomic accept_inbox_run."""
+    from core.runtime import db_routines as _facade
+
     sid = str(session_id or "").strip()
     if not str(run_id or "").strip() or not sid:
         return False
@@ -82,6 +88,8 @@ def bind_visible_run(
     holder: str | None = None, expected_generation: int | None = None,
 ) -> bool:
     """Write-once visible_run bind; inbox-leased runs require atomic accept_inbox_run."""
+    from core.runtime import db_routines as _facade
+
     vrun = str(visible_run_id or "").strip()
     if not str(run_id or "").strip() or not vrun:
         return False
@@ -112,6 +120,7 @@ def _writer_connection():
 
 
 def reconcile_expired_runs(*, now: datetime) -> list[dict[str, Any]]:
+    from core.runtime import db_routines as _facade
     from core.runtime.db_routine_park import is_parked_diagnostic, park_uncertain_effects
 
     outcomes: list[dict[str, Any]] = []
@@ -122,12 +131,13 @@ def reconcile_expired_runs(*, now: datetime) -> list[dict[str, Any]]:
     with _writer_connection() as conn:
         _facade._ensure_tables(conn)
         conn.commit()
+        due = " FROM routine_runs WHERE status='running' AND lease_expires_at<=?"
+        if conn.execute("SELECT 1" + due + " LIMIT 1", (now_str,)).fetchone() is None:
+            return []
         conn.execute("BEGIN IMMEDIATE")
         try:
-            rows = [dict(r) for r in conn.execute(
-                "SELECT * FROM routine_runs WHERE status='running' AND lease_expires_at<=?",
-                (now_str,),
-            ).fetchall()]
+            # Claims can change after the probe. Only the locked read authorizes action.
+            rows = [dict(r) for r in conn.execute("SELECT *" + due, (now_str,)).fetchall()]
             for row in rows:
                 run_id = str(row["run_id"])
                 holder = str(row.get("lease_holder") or "")

@@ -1448,8 +1448,6 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
         return "ok", fejl
 
     if typ == "html":
-        # Schema diagnostics remain available, but _validér currently rejects
-        # this type (including nested nodes) before any chat release.
         # (2/12-2026, Bjørn) «Giv DIL en html-type som widget kan». Indtil nu
         # kunne DIL kun tegne i et koordinatsystem med fire primitiver — den
         # kunne ikke bære typografi, layout eller CSS, og derfor så en DIL-flade
@@ -1659,22 +1657,15 @@ def _normalisér_indre(
         # `_diagnosticér` ovenfor, så vi når sjældent her — men hvis vi gør,
         # degraderes den frem for at sende et uindpakket fragment videre.
         try:
+            from core.services.flade_html_authority import pack_surface_documents
+
             _d = json.loads(indhold)
-            if isinstance(_d, dict) and _d.get("type") == "html":
-                _raa_html = _d.get("html") if isinstance(_d.get("html"), str) else ""
-                # (2/12-2026) Pak kun et FRAGMENT. Er dokumentet allerede
-                # pakket — fordi normaliseringen har kørt før — skal det stå
-                # urørt; ellers pakker vi vores eget output og `pak()` afviser
-                # det. Se `_er_pakket_dokument`.
-                if not _er_pakket_dokument(_raa_html):
-                    from core.services.widget_dokument import pak
-                    _d["html"] = pak(
-                        _raa_html,
-                        titel=_tekst(_d.get("title")),
-                        luft=False,
-                    )
-                    indhold = json.dumps(_d, ensure_ascii=False)
-                    aendringer.append("html pakket med CSP")
+            if pack_surface_documents(_d, max_chars=KONTROL_MAX_TEGN):
+                indhold = json.dumps(_d, ensure_ascii=False)
+                if len(indhold) > KONTROL_MAX_TEGN:
+                    aendringer.append("pakket flade for stor")
+                    return _DEGRADERET
+                aendringer.append("html pakket med CSP")
         except Exception:
             logger.debug("jarvis_ui_guard: kunne ikke pakke html-blok")
             aendringer.append("flade kunne ikke pakkes")

@@ -57,20 +57,55 @@ export type NewOutboxItem =
 function validItem(x: unknown): x is OutboxItem {
   if (!x || typeof x !== 'object') return false
   const item = x as Record<string, unknown>
-  return typeof item.id === 'string'
-    && typeof item.kind === 'string'
-    && typeof item.createdAt === 'string'
-    && typeof item.attempts === 'number'
+  if (typeof item.id !== 'string' || !item.id) return false
+  if (typeof item.createdAt !== 'string') return false
+  if (typeof item.attempts !== 'number' || !Number.isFinite(item.attempts) || item.attempts < 0) return false
+  // Arten skal baere sine egne felter. Foer slap enhver kind igennem, og en
+  // korrupt post kunne blokere koeen for evigt ved flush: den blev aldrig
+  // leveret, aldrig fjernet, og stod forrest hver gang.
+  if (item.kind === 'chat_message') {
+    return typeof item.sessionId === 'string' && !!item.sessionId && typeof item.text === 'string'
+  }
+  if (item.kind === 'approval_action') {
+    return typeof item.approvalId === 'string' && !!item.approvalId
+      && (item.action === 'approve' || item.action === 'deny')
+  }
+  if (item.kind === 'run_action') {
+    return typeof item.runId === 'string' && !!item.runId
+      && (item.action === 'open' || item.action === 'stop')
+  }
+  return false
+}
+
+// Alle mutationer er laes-modificer-skriv mod samme noegle. Uden serialisering
+// kan to samtidige kald (enqueue mens flush fjerner) laese samme gamle liste,
+// og den sidste skrivning vinder — den anden besked forsvinder tavst. Kaeden
+// her goer hver mutation atomisk i processen; SecureStore er stadig sandheden
+// paa tvaers af app-drab.
+let mutationKaede: Promise<unknown> = Promise.resolve()
+function serialiser<T>(op: () => Promise<T>): Promise<T> {
+  const resultat = mutationKaede.then(op, op)
+  mutationKaede = resultat.catch(() => undefined)
+  return resultat
 }
 
 async function saveOutbox(items: OutboxItem[]): Promise<void> {
   await SecureStore.setItemAsync(OUTBOX_KEY, JSON.stringify(items))
 }
 
-export async function loadOutbox(): Promise<OutboxItem[]> {
+/**
+ * Laes koeen, og skeln tom fra ukendt.
+ *
+ * En laesefejl i SecureStore er IKKE en tom koe: indholdet er ukendt, og
+ * en skrivning ovenpaa ville overskrive poster vi aldrig saa. Derfor kaster
+ * den her ved laesefejl, og alle mutationer bruger den — saa afvises
+ * skrivningen i stedet for at slette tavst. Korrupt JSON er derimod kendt
+ * ubrugeligt indhold og behandles som tom koe, som foer.
+ */
+async function laesOutbox(): Promise<OutboxItem[]> {
+  const raw = await SecureStore.getItemAsync(OUTBOX_KEY)
+  if (!raw) return []
   try {
-    const raw = await SecureStore.getItemAsync(OUTBOX_KEY)
-    if (!raw) return []
     const parsed = JSON.parse(raw)
     return Array.isArray(parsed) ? parsed.filter(validItem) : []
   } catch {
@@ -78,27 +113,96 @@ export async function loadOutbox(): Promise<OutboxItem[]> {
   }
 }
 
-export async function enqueueOutboxItem(input: NewOutboxItem): Promise<OutboxItem> {
-  const item = {
-    ...input,
-    id: `outbox-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
-    createdAt: new Date().toISOString(),
-    attempts: 0
-  } as OutboxItem
-  await saveOutbox([...(await loadOutbox()), item])
-  return item
+export async function loadOutbox(): Promise<OutboxItem[]> {
+  try {
+    return await laesOutbox()
+  } catch {
+    // Kun til visning (taeller): ukendt vises som tom, men der skrives
+    // aldrig paa grundlag af den her.
+    return []
+  }
 }
 
-export async function removeOutboxItem(id: string): Promise<void> {
-  await saveOutbox((await loadOutbox()).filter((item) => item.id !== id))
+export function enqueueOutboxItem(input: NewOutboxItem): Promise<OutboxItem> {
+  return serialiser(async () => {
+    const item = {
+      ...input,
+      id: `outbox-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+      createdAt: new Date().toISOString(),
+      attempts: 0
+    } as OutboxItem
+    await saveOutbox([...(await laesOutbox()), item])
+    return item
+  })
 }
 
-export async function markOutboxFailed(id: string, error: string): Promise<void> {
-  await saveOutbox((await loadOutbox()).map((item) => (
-    item.id === id ? { ...item, attempts: item.attempts + 1, lastError: error } : item
-  )))
+export function removeOutboxItem(id: string): Promise<void> {
+  return serialiser(async () => {
+    await saveOutbox((await laesOutbox()).filter((item) => item.id !== id))
+  })
 }
 
-export async function clearOutbox(): Promise<void> {
-  await SecureStore.deleteItemAsync(OUTBOX_KEY)
+export function markOutboxFailed(id: string, error: string): Promise<void> {
+  return serialiser(async () => {
+    await saveOutbox((await laesOutbox()).map((item) => (
+      item.id === id ? { ...item, attempts: item.attempts + 1, lastError: error } : item
+    )))
+  })
+}
+
+export function clearOutbox(): Promise<void> {
+  return serialiser(async () => {
+    await SecureStore.deleteItemAsync(OUTBOX_KEY)
+  })
+}
+
+export interface FlushResultat {
+  leveret: number
+  /** Id paa den post der fejlede, hvis nogen. Den og alt efter den staar stadig i koeen. */
+  fejletId: string | null
+  tilbage: number
+}
+
+/**
+ * Lever koeen i raekkefoelge, een ad gangen.
+ *
+ * En post fjernes FOERST naar `lever` er loest — dvs. serveren har kvitteret.
+ * Foer blev chat-beskeder fjernet i samme tick som de blev sendt af sted uden
+ * kvittering: fejlede turen bagefter, var beskeden vaek, og koeen sagde 0.
+ * Ved foerste fejl stopper vi og lader resten staa i raekkefoelge; at springe
+ * over ville levere samtalen i forkert orden. Fejlen noteres paa posten.
+ */
+// Hele flush-forloebet koordineres, ikke kun skrivningerne: to samtidige
+// flush (fx genforbindelse + interval) laeste foer samme koe og leverede
+// samme post to gange, fordi leveringen selv laa uden for skaermkaeden.
+// Nu koerer flush een ad gangen; den anden ser den koe den foerste efterlod
+// (tom eller stoppet ved fejl) i stedet for at gentage leveringer.
+let flushKaede: Promise<unknown> = Promise.resolve()
+
+export function flushOutbox(
+  lever: (item: OutboxItem) => Promise<void>,
+  erAfbrydt: () => boolean = () => false,
+): Promise<FlushResultat> {
+  const koer = async (): Promise<FlushResultat> => {
+    let leveret = 0
+    for (const item of await laesOutbox()) {
+      if (erAfbrydt()) break
+      try {
+        await lever(item)
+      } catch (e) {
+        // Ingen kvittering: posten bliver staaende og flush stopper, saa
+        // den ikke gentages i samme forloeb. Om serveren naaede at tage
+        // imod den foer kvitteringen forsvandt, kan klienten ikke vide —
+        // ende-til-ende idempotens kraever server-dedup paa postens id.
+        await markOutboxFailed(item.id, e instanceof Error ? e.message : 'Kunne ikke sende')
+        return { leveret, fejletId: item.id, tilbage: (await laesOutbox()).length }
+      }
+      await removeOutboxItem(item.id)
+      leveret += 1
+    }
+    return { leveret, fejletId: null, tilbage: (await laesOutbox()).length }
+  }
+  const resultat = flushKaede.then(koer, koer)
+  flushKaede = resultat.catch(() => undefined)
+  return resultat
 }

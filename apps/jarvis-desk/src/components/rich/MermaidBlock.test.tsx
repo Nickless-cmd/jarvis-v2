@@ -225,3 +225,65 @@ describe('diagrammets visningsramme', () => {
     expect(container.querySelector('.mermaid-zoom-bar')).toBeNull()
   })
 })
+
+// Gantt-kolonner (companion-paritet 27/12-2026). Samme eksempler som
+// Python-testen for rens_gantt_kolonner: reglen findes to steder, fordi
+// desk rendrer klient-side og mobilen server-side.
+import { rensGanttKolonner } from './MermaidBlock'
+
+describe('rensGanttKolonner', () => {
+  it('renser kolon i gantt-titel', () => {
+    const kilde = 'gantt\n  title Plan: Q1\n  Opgave :a1, 2026-01-01, 3d'
+    expect(rensGanttKolonner(kilde)).toContain('title Plan： Q1')
+  })
+
+  it('renser sektion og opgavenavn, metadata-kolonnet står', () => {
+    const kilde =
+      'gantt\n  section Fase: 1\n  Review: kode :a1, 2026-01-01, 3d\n  Anden :after a1, 2d'
+    const renset = rensGanttKolonner(kilde)
+    expect(renset).toContain('section Fase： 1')
+    expect(renset).toContain('Review： kode :a1, 2026-01-01, 3d')
+    expect(renset).toContain('Anden :after a1, 2d')
+  })
+
+  it('lader gantt uden tekstkolonner og andre diagrammer urørt', () => {
+    const gantt = 'gantt\n  dateFormat YYYY-MM-DD\n  Opgave :done, a1, 2026-01-01, 3d'
+    expect(rensGanttKolonner(gantt)).toBe(gantt)
+    const flow = 'flowchart TD\n  A[Plan: Q1] --> B[Tid: nu]'
+    expect(rensGanttKolonner(flow)).toBe(flow)
+  })
+
+  // HH:mm-cases: samme eksempler som Python-testen
+  // (tests/test_mermaid_render.py). Den gamle regel tog den SIDSTE kolon
+  // som metadata-kolon; i `QA :t2, 10:00, 11:15` er det klokkeslætets
+  // kolon, metadataen efter den (`15`) lignede ikke metadata, og ALLE
+  // kolonner blev fuldbredde — også metadata-kolonnet selv. Et gyldigt
+  // diagram blev ødelagt af rensningen selv.
+  it('lader gyldig HH:mm-gantt helt urørt', () => {
+    const kilde =
+      'gantt\n  dateFormat HH:mm\n  axisFormat %H:%M\n' +
+      '  Dev :t1, 09:00, 10:00\n' +
+      '  QA :t2, 10:00, 11:15\n' +
+      '  Efter :after t2, 1h'
+    expect(rensGanttKolonner(kilde)).toBe(kilde)
+  })
+
+  it('renser tekst-kolon i navnet, men klokkeslæt og metadata står urørt', () => {
+    const kilde = 'gantt\n  dateFormat HH:mm\n  QA: tjek :t2, 10:00, 11:15'
+    expect(rensGanttKolonner(kilde)).toBe(
+      'gantt\n  dateFormat HH:mm\n  QA： tjek :t2, 10:00, 11:15',
+    )
+    // Klokkeslæt i selve navnet: dets kolon er tekst og renses, mens
+    // metadataens klokkeslæt står.
+    const kilde2 = 'gantt\n  Moede 10:00 :t2, 11:00, 12:00'
+    expect(rensGanttKolonner(kilde2)).toBe('gantt\n  Moede 10：00 :t2, 11:00, 12:00')
+  })
+
+  it('lader dato med klokkeslæt og status urørt', () => {
+    const kilde =
+      'gantt\n  dateFormat YYYY-MM-DD HH:mm\n' +
+      '  QA :crit, t2, 2026-01-01 10:00, 2026-01-01 11:15\n' +
+      '  Uden id :10:00, 11:15'
+    expect(rensGanttKolonner(kilde)).toBe(kilde)
+  })
+})

@@ -1,6 +1,6 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ArrowLeftRight, Activity, Check, Minimize2, RefreshCw } from 'lucide-react-native'
+import { ArrowLeftRight, Activity, Check, Globe, Minimize2, RefreshCw } from 'lucide-react-native'
 import { VISNINGER, VISNING_NAVN, type Visning } from '../lib/visning'
 import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
 import { useI18n } from '../i18n/I18nContext'
@@ -25,10 +25,13 @@ import { useI18n } from '../i18n/I18nContext'
  */
 export function TopBarMenu({
   aaben, onClose, onSync, onCompact, onTilbageTilChat, onJobs, kodeTilstand, visning, onVisning,
+  onBrowser,
 }: {
   aaben: boolean
   onClose: () => void
   onSync: () => void
+  /** Den delte browser (owner-only server-side). Udeladt = intet punkt. */
+  onBrowser?: () => void
   onCompact?: () => void
   onTilbageTilChat?: () => void
   /** Baggrundsjobs. Kun i code-fladen — se punktet nedenfor. */
@@ -59,6 +62,13 @@ export function TopBarMenu({
             ikon={<RefreshCw size={17} color={tokens.color.fg2} strokeWidth={1.9} />}
             onPress={() => { onSync(); onClose() }}
           />
+          {onBrowser ? (
+            <Punkt
+              navn="Delt browser"
+              ikon={<Globe size={17} color={tokens.color.fg2} strokeWidth={1.9} />}
+              onPress={() => { onBrowser(); onClose() }}
+            />
+          ) : null}
           {onCompact ? (
             <Punkt
               navn={t('topbar.compactContext')}

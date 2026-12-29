@@ -44,3 +44,15 @@ def test_build_section_trims_at_section_boundary(tmp_path, monkeypatch):
     from core.services.prompt_sections.jarvis_brain import build_jarvis_brain_section
     text = build_jarvis_brain_section(token_budget=20)  # very tight
     assert len(text) < 800  # was trimmed
+
+
+def test_historical_tool_note_stays_intact_on_disk(tmp_path, monkeypatch):
+    from core.services import jarvis_brain
+    from core.services.prompt_sections.jarvis_brain import build_jarvis_brain_section
+    monkeypatch.setattr(jarvis_brain, "_state_root", lambda: tmp_path)
+    summary = tmp_path / "jarvis_brain_summary.md"
+    old = "**Engineering:** read_file kunne ikke læse et interval."
+    summary.write_text(old)
+    text = build_jarvis_brain_section()
+    assert text.index("aktuelle værktøjsskemaer") < text.index(old)
+    assert summary.read_text() == old

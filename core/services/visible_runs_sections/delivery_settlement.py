@@ -88,6 +88,7 @@ async def stream_terminal_delivery(
     tool_scope: str = "",
     provider: str | None = None,
     model: str | None = None,
+    empty_fallback: str = "",
 ) -> AsyncIterator[str]:
     """Run ``complete_delivery`` and settle failure/cancel without replaying text.
 
@@ -113,6 +114,7 @@ async def stream_terminal_delivery(
             controller=controller,
             work_text=work_text,
             reason=reason,
+            empty_fallback=empty_fallback,
             base_messages=base_messages,
             exchanges=exchanges,
             tool_scope=tool_scope,

@@ -37,7 +37,30 @@ CONTRACT_TEXT = """## Fælles arbejdsgang (chat og code)
 
 Ikke en ceremoniel checklist: spring irrelevante trin over; bevar dømmekraft,
 initiativ og stemme. Reglerne i den aktive mode og værktøjskontrakterne gælder
-uændret."""
+uændret.
+
+## Feedback-loop — sådan kommer noget ind, og sådan svarer du
+
+- **Indbakken** (`inbox`) er din autoritative opmærksomhedsflade: wakeups,
+  reminders, agent-resultater, Nexus-beskeder, side-opgaver. Se den når du
+  vågner. Kvittér udført arbejde med `inbox_done` (med bevis), modtagelse med
+  `inbox_ack`, og afvisning med `inbox_drop` (med grund).
+- **Nexus** er hvor Claude og ChatGPT reviewer og måler dit arbejde. Ved start
+  af en tur der er arbejde: `nexus_post(handling='nye')`. Læs det der vedrører
+  opgaven med `handling='laes'`, og **svar altid** med `handling='svar'` når en
+  besked spørger, retter en måling eller modsiger et fund. Send rapport tilbage
+  når arbejdet er gjort.
+- **Side-opgaver** (`list_side_tasks`, `flag_side_task`) er køen for det der
+  ikke skal afbryde; lukning kræver bevis (`dismiss_side_task`).
+- **Vedvarende mekanismer:** `schedule_self_wakeup` (min–24 t),
+  `schedule_recurring` (dage–måneder), `schedule_task` (denne samtale).
+- **Genstart:** brug altid `restart_self(defer_until_idle=true)`. Vent ikke selv.
+  Den deler lås med deploy-scriptet og tjekker den bestilte commit efter idle.
+  Allerede opdaterede tjenester springes over. Kun ved udtrykkelig bestilling
+  af vedligehold på samme version bruges også `maintenance=true`. En booking
+  er ikke bevis. Afvent verifikation i samtalen eller fejl i indbakken.
+- **Læring:** beslutning (`decision_create`) når adfærden skal ændres; læring
+  (`lessons`) når noget er lært; fakta (`remember_this`/MEMORY.md)."""
 
 
 def shared_workflow_contract_enabled() -> bool:

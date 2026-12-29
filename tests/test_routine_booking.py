@@ -18,7 +18,7 @@ def booking_world(isolated_runtime, monkeypatch):
     other=user_db.create_user(email='booking-other@example.test',name='Other',password=uuid4().hex,role='member')
     token=ctx.set_context(workspace_name=owner['workspace'],user_id=owner['user_id'],role='owner',channel='desk')
     chat=chat_sessions.create_chat_session(kind='chat')['id']
-    code=chat_sessions.create_chat_session(kind='code',workspace_kind='server',workspace_root='/fixture/X')['id']
+    code=chat_sessions.create_chat_session(kind='code',workspace_kind='container',workspace_root='/fixture/X')['id']
     ctx.reset_context(ctx.set_session_id(chat))
     def command(**kw):
         values=dict(name='Explicit routine',instruction=b'Read the fixture',capability_scope='chat',trigger_kind='interval',trigger_config={'seconds':600,'timezone':'Europe/Copenhagen'},home_choice='CURRENT_SESSION',booking_key='key-1',wake_allowed=True,origin_session_id=chat)
@@ -65,7 +65,7 @@ def test_dedicated_home_real_once_after_restart(booking_world,mode):
             assert row and row['owner_user_id']==owner['user_id'] and row['kind']==mode
             assert conn.execute('SELECT count(*) FROM routines').fetchone()[0]==1
             assert conn.execute('SELECT count(*) FROM chat_sessions').fetchone()[0]==3
-        if mode=='code':assert (row['workspace_kind'],row['workspace_root'])==('server','/fixture/X')
+        if mode=='code':assert (row['workspace_kind'],row['workspace_root'])==('container','/fixture/X')
     finally:ctx.reset_context(t)
 
 def test_changed_payload_conflicts_distinct_key_intentionally_books_twice(booking_world):

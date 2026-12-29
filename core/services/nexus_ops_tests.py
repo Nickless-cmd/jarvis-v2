@@ -66,6 +66,7 @@ from core.services.nexus_ops_repo import (
     _is_refused,
     _redact_text,
 )
+from core.services import nexus_revision_binding as binding
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 JOBS_ROOT = Path(os.environ.get("JARVIS_NEXUS_TEST_JOBS", "")
@@ -185,7 +186,7 @@ def _refresh(job_id: str, meta: dict[str, Any]) -> dict[str, Any]:
 
 def _public(meta: dict[str, Any]) -> dict[str, Any]:
     keys = ("job_id", "state", "target", "exit_code", "started_at", "finished_at",
-            "revision", "dirty", "dirty_hash", "timeout_s", "timed_out", "cancelled")
+            "revision", "tree", "dirty", "dirty_hash", "timeout_s", "timed_out", "cancelled")
     return {k: meta.get(k) for k in keys}
 
 
@@ -198,11 +199,13 @@ def _git(*args: str) -> str:
 
 def _revision() -> dict[str, Any]:
     head = _git("rev-parse", "HEAD").strip()
+    tree = _git("rev-parse", "HEAD^{tree}").strip()
     diff = _git("diff", "HEAD")
     untracked = _git("ls-files", "--others", "--exclude-standard")
     dirty = bool(diff or untracked.strip())
     digest = hashlib.sha256((diff + "\0" + untracked).encode("utf-8", "replace")).hexdigest()
-    return {"revision": head or None, "dirty": dirty, "dirty_hash": digest if dirty else None}
+    return {"revision": head or None, "tree": tree or None, "dirty": dirty,
+            "dirty_hash": digest if dirty else None}
 
 
 # ── runner ───────────────────────────────────────────────────────────────
@@ -284,6 +287,15 @@ def _test_run(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict[st
     if revision != "working-tree" or params.get("worktree"):
         raise OperationRefused("only the current working tree can be tested",
                                code="REVISION_UNSUPPORTED")
+    try:
+        expected = binding.parse_expected(params)
+    except binding.BindingError as exc:
+        raise OperationRefused(exc.reason, code=exc.code) from exc
+    rev = _revision()
+    try:
+        binding.verify(expected, revision=rev["revision"], tree=rev["tree"], dirty=rev["dirty"])
+    except binding.BindingError as exc:
+        raise OperationRefused(exc.reason, code=exc.code) from exc
     target, node = _authorised_target(params.get("target"))
     timeout_s = min(max(int(params.get("timeout_s") or TIMEOUT_S), 1), TIMEOUT_S)
 
@@ -300,7 +312,7 @@ def _test_run(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict[st
         meta = {"job_id": job_id, "principal_id": principal, "target": f"{target}::{node}" if node else target,
                 "state": "running", "exit_code": None, "started_at": time.time(),
                 "finished_at": None, "timeout_s": timeout_s, "timed_out": False,
-                "cancelled": False, **_revision()}
+                "cancelled": False, **rev}
         argv = _argv(target, node, f"{SANDBOX_JOB}/junit.xml")
         with (job_dir / "stdout.txt").open("wb") as out, (job_dir / "stderr.txt").open("wb") as err:
             try:
@@ -426,7 +438,9 @@ def _build_operations() -> dict[str, Operation]:
             boundary="allowlisted test file (+ optional ::node), working tree only; fixed argv, no shell",
             service="nexus_ops_tests._test_run", evidence="job id bound to HEAD and uncommitted-change hash",
             params={"target": {"type": "string"}, "revision": {"type": "string"},
-                    "timeout_s": {"type": "integer"}}, load=_test_run),
+                    "timeout_s": {"type": "integer"},
+                    "expected_commit": {"type": "string"}, "expected_tree": {"type": "string"},
+                    "require_clean_tree": {"type": "boolean"}}, load=_test_run),
         _op("test.status", "State, exit code and revision binding of one own job",
             "nexus.test.read", False, boundary="jobs created by the calling principal",
             service="nexus_ops_tests._test_status", evidence="job metadata",

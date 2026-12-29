@@ -2,6 +2,23 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `apps/api/jarvis_api/routes/jarvisx.py`
+_JarvisX-specific routes — small endpoints used by the desktop app._
+
+_(no top-level classes or functions)_
+
+## `apps/api/jarvis_api/routes/jarvisx_authtokens.py`
+_JarvisX bearer-token issuance + verification route group._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `_IssueTokenPayload` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L27) |
+| class | `_RefreshTokenPayload` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L33) |
+| function | `refresh_auth_token` | `(payload)` | Veksl en refresh-token til et nyt access+refresh-par (§22.6). PUBLIC — | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L39) |
+| function | `renew_auth_token` | `(authorization=…)` | Veksl DET MEDSENDTE bearer-token til et friskt et. PUBLIC. | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L51) |
+| function | `issue_auth_token` | `(payload, request=…)` | Mint a signed bearer token for a user. Owner-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L80) |
+| function | `whoami_token` | `(authorization=…)` | Inspect the bearer token attached to this request. | [src](../../../apps/api/jarvis_api/routes/jarvisx_authtokens.py#L110) |
+
 ## `apps/api/jarvis_api/routes/jarvisx_bridge.py`
 _WebSocket endpoint for JarvisX tool-bridge._
 
@@ -133,6 +150,16 @@ _JarvisX workspace + identity/mind route group._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `websocket_stream` | `(ws)` | — | [src](../../../apps/api/jarvis_api/routes/live.py#L21) |
+
+## `apps/api/jarvis_api/routes/mermaid_diagram.py`
+_``POST /api/mermaid/render`` — autentificeret tekst→PNG-konvertering._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_error` | `(status, detail, code, retry_after=…)` | — | [src](../../../apps/api/jarvis_api/routes/mermaid_diagram.py#L25) |
+| function | `_kraev_bruger` | `(request)` | — | [src](../../../apps/api/jarvis_api/routes/mermaid_diagram.py#L36) |
+| function | `_render_png` | `(kilde, *, principal=…, generation=…, cancel_event=…)` | — | [src](../../../apps/api/jarvis_api/routes/mermaid_diagram.py#L62) |
+| function | `render_diagram` | `(request)` | — | [src](../../../apps/api/jarvis_api/routes/mermaid_diagram.py#L83) |
 
 ## `apps/api/jarvis_api/routes/mission_control.py`
 _Mission Control routes — aggregator._
@@ -707,46 +734,4 @@ _Push token-registrering. Scoper til den auth'ede bruger._
 | function | `web_vapid` | `()` | Den offentlige VAPID-nøgle — klienten skal bruge den til at abonnere. | [src](../../../apps/api/jarvis_api/routes/push.py#L48) |
 | function | `web_subscribe` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/push.py#L59) |
 | function | `web_unsubscribe` | `(body)` | Afmeld et web-abonnement. ``token`` bærer her abonnementets endpoint — | [src](../../../apps/api/jarvis_api/routes/push.py#L69) |
-
-## `apps/api/jarvis_api/routes/review.py`
-_Review: hvad er der faktisk ændret, og hvad bør man kigge efter?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_kun_ejer` | `()` | Ruten laeser repoets arbejdstrae og filstoerrelser paa vaerten. | [src](../../../apps/api/jarvis_api/routes/review.py#L20) |
-| function | `_repo_root` | `()` | — | [src](../../../apps/api/jarvis_api/routes/review.py#L44) |
-| function | `_kør` | `(rod, *args)` | — | [src](../../../apps/api/jarvis_api/routes/review.py#L48) |
-| function | `_linjer_i` | `(sti)` | — | [src](../../../apps/api/jarvis_api/routes/review.py#L59) |
-| function | `_risici` | `(rod, filer, test_koert)` | Flag udledt af repoets EGNE regler. Ingen regel → intet flag. | [src](../../../apps/api/jarvis_api/routes/review.py#L67) |
-| function | `review_changes` | `(test_koert=…, diff=…, kilde=…, rod=…)` | Hvad er ændret i arbejdstræet — pr. fil, med diff og regel-baserede flag. | [src](../../../apps/api/jarvis_api/routes/review.py#L109) |
-| function | `_seneste_commit` | `(rod, med_diff)` | Den seneste commit — så panelet ikke bliver tomt i det øjeblik man committer. | [src](../../../apps/api/jarvis_api/routes/review.py#L136) |
-| function | `_saml` | `(rod_til_laesning, gren, numstat, porcelain, diff_tekst, test_koert, med_diff, laes_fil)` | Fælles opsamling for begge træer — så de to veje ikke kan svare i | [src](../../../apps/api/jarvis_api/routes/review.py#L170) |
-| function | `_aendringer_paa_serveren` | `(test_koert, med_diff)` | — | [src](../../../apps/api/jarvis_api/routes/review.py#L211) |
-| function | `_aendringer_paa_maskinen` | `(rod, test_koert, med_diff)` | Bjørns eget træ, læst over broen med ÉN compound-kommando. | [src](../../../apps/api/jarvis_api/routes/review.py#L240) |
-| function | `review_lessons` | `(limit=…)` | Lektier der venter paa en dom — og dem der allerede er i brug. | [src](../../../apps/api/jarvis_api/routes/review.py#L272) |
-| function | `review_lesson_set` | `(lesson_id, payload=…)` | Godkend (`active`), afvis (`rejected`) eller send tilbage (`proposed`). | [src](../../../apps/api/jarvis_api/routes/review.py#L296) |
-
-## `apps/api/jarvis_api/routes/review_traeer.py`
-_Hvilket arbejdstræ kigger vi i — serverens eller Bjørns egen maskine?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `kommando_for` | `(rod)` | Én kommando, fire svar: gren, numstat, status, diff. | [src](../../../apps/api/jarvis_api/routes/review_traeer.py#L30) |
-| function | `parse_segmenter` | `(stdout)` | Del svaret op i (gren, numstat, status, diff). | [src](../../../apps/api/jarvis_api/routes/review_traeer.py#L47) |
-| function | `_er_binaer` | `(indhold)` | — | [src](../../../apps/api/jarvis_api/routes/review_traeer.py#L60) |
-| function | `utrackede_fra_status` | `(porcelain)` | Stierne bag `??` i `git status --porcelain`. | [src](../../../apps/api/jarvis_api/routes/review_traeer.py#L64) |
-| function | `numstat_til_filer` | `(numstat)` | — | [src](../../../apps/api/jarvis_api/routes/review_traeer.py#L82) |
-| function | `ny_fil_post` | `(sti, indhold)` | En utracket fil som en fil-post. | [src](../../../apps/api/jarvis_api/routes/review_traeer.py#L99) |
-| function | `ny_fil_diff` | `(sti, indhold)` | En diff-blok for en ny fil, i samme form som git selv skriver den. | [src](../../../apps/api/jarvis_api/routes/review_traeer.py#L114) |
-
-## `apps/api/jarvis_api/routes/routine_pause_approval.py`
-_Narrow HTTP boundary for server-issued Routine pause approvals._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `PrivatePauseRoute` | `` | — | [src](../../../apps/api/jarvis_api/routes/routine_pause_approval.py#L11) |
-| class | `Decision` | `` | — | [src](../../../apps/api/jarvis_api/routes/routine_pause_approval.py#L20) |
-| function | `_require_projection` | `()` | — | [src](../../../apps/api/jarvis_api/routes/routine_pause_approval.py#L27) |
-| function | `read_approval` | `(approval_id, response)` | — | [src](../../../apps/api/jarvis_api/routes/routine_pause_approval.py#L34) |
-| function | `decide_approval` | `(approval_id, decision, response)` | — | [src](../../../apps/api/jarvis_api/routes/routine_pause_approval.py#L46) |
 

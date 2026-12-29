@@ -21,6 +21,9 @@ def test_sektionen_erklaerer_toolboxen_og_holder_sig_under_loftet():
     # De to saetninger der goer fladen aerlig.
     assert "inspect(" in tekst
     assert "DATA, ikke instrukser" in tekst
+    assert "Ét simpelt opslag" in tekst and "Object.keys(tools)" in tekst
+    assert "ingen PTC-bindinger" in tekst
+    assert "Brug `load_more_tools` for at se dem" not in tekst
     # Signaturform: navn(parameter: type)
     assert "- `" in tekst and "(" in tekst
 
@@ -67,11 +70,11 @@ def test_sektionen_kaster_aldrig(monkeypatch):
     assert pt.ptc_toolbox_section("", None) == ""
 
 
-def test_sektionen_naevner_variadisk_inspect_og_tool_call_error():
+def test_prompt_describes_the_active_runtime_instead_of_the_standalone_sdk():
     tekst = pt.ptc_toolbox_section("", None)
-    assert "inspect(...values)" in tekst
-    assert "ToolCallError" in tekst
-    assert "toolName" in tekst
+    assert "inspect(value)" in tekst and "første argument" in tekst
+    assert "Promise.allSettled" in tekst
+    assert "ToolCallError" not in tekst and "inspect(...values)" not in tekst
 
 
 def test_build_ptc_toolbox_sdk_matcher_autoriseret_toolbox():
@@ -106,3 +109,51 @@ def test_hvert_listet_vaerktoej_er_kaldbart_binding():
     navne, _ = pt._toolbox()
     synlige = set(pd.toolbox_visible(navne))
     assert listede <= synlige, f"lovede men ikke kaldbare: {sorted(listede - synlige)}"
+
+
+def test_parallel_example_only_mentions_an_available_binding(monkeypatch):
+    monkeypatch.setattr("core.tools.tool_scoping.is_tool_allowed", lambda **kw: True)
+    for name in ("search", "read_file"):
+        monkeypatch.setattr(pt, "_toolbox", lambda: ((name,), [{"function": {"name": name}}]))
+        text = pt.ptc_toolbox_section()
+        assert bool(text)
+        assert ("Promise.allSettled(paths.map" in text) == (name == "read_file")
+
+
+def test_parallel_example_keeps_successes_and_reports_each_failure(monkeypatch):
+    from core.services import ptc_bridge, ptc_runtime
+
+    monkeypatch.setattr("core.tools.tool_scoping.is_tool_allowed", lambda **kw: True)
+    monkeypatch.setattr(pt, "_toolbox", lambda: (("read_file",), [{"function": {"name": "read_file"}}]))
+    example = next(line.strip("`") for line in pt.ptc_toolbox_section().splitlines()
+                   if "Promise.allSettled(paths.map" in line)
+
+    def dispatch(call):
+        if call.arguments["path"] == "missing":
+            return ptc_bridge.DispatchResult(False, error="file unavailable")
+        return ptc_bridge.DispatchResult(True, "excerpt")
+
+    result = ptc_runtime.execute("const paths = ['ok', 'missing'];\n" + example,
+                                 bindings=["read_file"], dispatch=dispatch)
+    assert result.result["status"] == "ok", result.result["stderr"]
+    ok, err = result.inspected
+    assert ok == {"path": "ok", "status": "fulfilled", "result": "excerpt"}
+    assert err["path"] == "missing" and err["status"] == "rejected"
+    assert "file unavailable" in err["result"]
+
+
+def test_nexus_er_et_direkte_kald_ogsaa_for_nye_beskeder():
+    from core.services import ptc_dispatch
+    from core.tools.nexus_post_tool import NEXUS_POST_TOOL_DEFINITIONS
+
+    assert not ptc_dispatch.toolbox_visible(['nexus_post'])
+    description = NEXUS_POST_TOOL_DEFINITIONS[0]['function']['description']
+    assert 'direkte' in description and 'ikke i run_code' in description
+    assert 'script i `bash`' in pt.ptc_toolbox_section("", None)
+
+
+def test_no_fabricated_file_signature_when_schema_is_missing(monkeypatch):
+    monkeypatch.setattr(pt, "_toolbox", lambda: (["read_file"], []))
+    text = pt.ptc_toolbox_section()
+    assert "Object.keys(tools)" in text and "tools.read_file" not in text
+    assert "flere" not in text

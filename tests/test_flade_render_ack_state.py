@@ -111,12 +111,24 @@ def test_concurrent_duplicate_reports_have_one_accepted_transition(scope, clock)
 
 
 def test_feature_flag_is_off_when_unset_or_unreadable(monkeypatch):
+    from core.services import canonical_token_authority
+    monkeypatch.setattr(canonical_token_authority, "writer_enabled", lambda: True)
     monkeypatch.setattr(ack, "_read_flag", lambda: None)
     assert not ack.enabled()
     monkeypatch.setattr(ack, "_read_flag", lambda: "on")
     assert ack.enabled()
+    monkeypatch.setattr(canonical_token_authority, "writer_enabled", lambda: False)
+    assert not ack.enabled()
+
+    def broken_writer():
+        raise RuntimeError("unavailable")
+
+    monkeypatch.setattr(canonical_token_authority, "writer_enabled", broken_writer)
+    assert not ack.enabled()
+
     def broken():
         raise RuntimeError("unavailable")
+
     monkeypatch.setattr(ack, "_read_flag", broken)
     assert not ack.enabled()
 

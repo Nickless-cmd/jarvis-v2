@@ -271,12 +271,12 @@ def test_cross_owner_same_owner_ab_unknown_scope_and_no_foreign_leak(world, monk
     monkeypatch.setattr(db_core, "_POOL_DISABLED", False)
     _db, _db_inbox, binding, a, b, _state, _add = world
     a2 = chat_sessions.create_chat_session(
-        kind="code", workspace_kind="server", workspace_root="/fixture/code-b",
+        kind="code", workspace_kind="container", workspace_root="/fixture/code-b",
     )["id"]
     t_o = set_context(workspace_name="other", user_id="other", role="member")
     try:
         c = chat_sessions.create_chat_session(
-            kind="code", workspace_kind="server", workspace_root="/fixture/other",
+            kind="code", workspace_kind="container", workspace_root="/fixture/other",
         )["id"]
     finally:
         reset_context(t_o)

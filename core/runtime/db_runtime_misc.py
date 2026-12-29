@@ -749,7 +749,19 @@ def signal_archive_cleanup(max_age_days: int = 30) -> int:
     with connect() as conn:
         _ensure_signal_archive_table(conn)
         cutoff = (datetime.now(UTC) - timedelta(days=max_age_days)).isoformat()
-        cursor = conn.execute("DELETE FROM signal_archive WHERE archived_at < ?", (cutoff,))
+        # Scan the covering (source_table, archived_at) index before writing.
+        # With the leading key bound, each DELETE can seek to the expired
+        # range and still recheck the timestamp when it obtains the writer.
+        sources = conn.execute(
+            "SELECT DISTINCT source_table FROM signal_archive WHERE archived_at < ?",
+            (cutoff,),
+        ).fetchall()
+        if not sources:
+            return 0
+        cursor = conn.executemany(
+            "DELETE FROM signal_archive WHERE source_table = ? AND archived_at < ?",
+            [(row[0], cutoff) for row in sources],
+        )
         conn.commit()
         return cursor.rowcount
 

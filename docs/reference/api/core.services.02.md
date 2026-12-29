@@ -7,14 +7,16 @@ _Standing policy: Jarvis approves NORMAL integration of his own agents' work (si
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_verdict_from_delivery` | `(text)` | Udled den faglige dom af reviewerens leverance. | [src](../../../core/services/agent_integration_policy.py#L58) |
-| function | `_reviewer_final_delivery` | `(conn, reviewer_assignment_id)` | Læs reviewerens afsluttende run og den dom dets leverance bærer. | [src](../../../core/services/agent_integration_policy.py#L69) |
-| function | `capability` | `(repo)` | — | [src](../../../core/services/agent_integration_policy.py#L105) |
-| function | `_refuse` | `(code, why, **extra)` | — | [src](../../../core/services/agent_integration_policy.py#L109) |
-| function | `record_review` | `(*, owner_user_id, builder_assignment_id, reviewer_assignment_id, verdict, notes=…)` | Record a reviewer's verdict bound to the revision the reviewer was HANDED (F05). | [src](../../../core/services/agent_integration_policy.py#L113) |
-| function | `_review_ok` | `(builder_assignment_id, diff_hash)` | Latest verdict for THIS diff must be explicitly positive. A later non-positive one overrides. | [src](../../../core/services/agent_integration_policy.py#L175) |
-| function | `_run_tests` | `(argv, cwd)` | — | [src](../../../core/services/agent_integration_policy.py#L196) |
-| function | `decide_integration` | `(*, approval_id, mandate_id, test_argv, session_id=…)` | Jarvis' standing-policy decision on one integration approval; executes it when approved. | [src](../../../core/services/agent_integration_policy.py#L207) |
+| function | `_verdict_from_delivery` | `(text)` | Udled den faglige dom af reviewerens leverance. | [src](../../../core/services/agent_integration_policy.py#L59) |
+| function | `_reviewer_final_delivery` | `(conn, reviewer_assignment_id)` | Læs reviewerens afsluttende run og den dom dets leverance bærer. | [src](../../../core/services/agent_integration_policy.py#L70) |
+| function | `capability` | `(repo)` | — | [src](../../../core/services/agent_integration_policy.py#L106) |
+| function | `_refuse` | `(code, why, **extra)` | — | [src](../../../core/services/agent_integration_policy.py#L110) |
+| function | `record_review` | `(*, owner_user_id, builder_assignment_id, reviewer_assignment_id, verdict, notes=…)` | Record a reviewer's verdict bound to the revision the reviewer was HANDED (F05). | [src](../../../core/services/agent_integration_policy.py#L114) |
+| function | `_source_pin` | `(row, text)` | Bind the exact reviewed message and delivery to the existing decision audit. | [src](../../../core/services/agent_integration_policy.py#L176) |
+| function | `_review_source` | `(conn, assignment_id, delivery)` | Missing projection metadata never changes an integration verdict. | [src](../../../core/services/agent_integration_policy.py#L186) |
+| function | `_review_ok` | `(builder_assignment_id, diff_hash, *, source=…)` | Latest verdict for THIS diff must be explicitly positive. A later non-positive one overrides. | [src](../../../core/services/agent_integration_policy.py#L205) |
+| function | `_run_tests` | `(argv, cwd)` | — | [src](../../../core/services/agent_integration_policy.py#L229) |
+| function | `decide_integration` | `(*, approval_id, mandate_id, test_argv, session_id=…)` | Jarvis' standing-policy decision on one integration approval; executes it when approved. | [src](../../../core/services/agent_integration_policy.py#L240) |
 
 ## `core/services/agent_loop_core.py`
 _Agentens model-/vaerktoejsloekke som ren logik (agent-contract-v1 C6, spec 12.1)._
@@ -217,20 +219,32 @@ _Fixed server-owned `agent_result` source authority and atomic scoped ACK (M4)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_read_conn` | `()` | Pure read-only checkout; never runs DDL under a dedicated writer lock. | [src](../../../core/services/agent_result_inbox_adapter.py#L25) |
-| function | `_ensure_tables_ready` | `()` | Ensure contract + feed tables BEFORE entering a dedicated writer TX. | [src](../../../core/services/agent_result_inbox_adapter.py#L31) |
-| function | `_assignment_lineage` | `(*, assignment_id, agent_id, owner_id, session_id, parent_agent_id, parent_run_id, operation, created_at)` | — | [src](../../../core/services/agent_result_inbox_adapter.py#L39) |
-| function | `_canon` | `(value)` | Kanonisk owner-id; raa discord-id og kanonisk hash giver samme resultat. | [src](../../../core/services/agent_result_inbox_adapter.py#L66) |
-| function | `_authenticated_code_context` | `()` | Read-only live validation of current authenticated scope, user, and role. | [src](../../../core/services/agent_result_inbox_adapter.py#L78) |
-| function | `capture_assignment_creation_context` | `(*, owner_user_id, origin_session_id)` | Read-only live capture of authenticated M1 creation scope; None if missing/mismatched. | [src](../../../core/services/agent_result_inbox_adapter.py#L95) |
-| function | `serialize_assignment_binding` | `(creation_ctx, *, assignment_id, agent_id, owner_user_id, origin_session_id, parent_agent_id, parent_run_id, operation, created_at)` | Pure serialization of validated creation context (zero DB/pooled calls). | [src](../../../core/services/agent_result_inbox_adapter.py#L119) |
-| function | `_parse_binding_for_row` | `(row)` | Pure in-memory verification of stored binding JSON against immutable row columns. | [src](../../../core/services/agent_result_inbox_adapter.py#L179) |
-| function | `resolve_authority` | `(source_id, occurrence_id)` | Pure SELECT reconstruction of `SourceAuthority` (no schema DDL, no writes). | [src](../../../core/services/agent_result_inbox_adapter.py#L227) |
-| function | `wake_gate` | `(auth)` | — | [src](../../../core/services/agent_result_inbox_adapter.py#L304) |
-| function | `source_event` | `(post, event)` | Wait-contract wakes use `wait:` prefix; direct agent results stay notify-only. | [src](../../../core/services/agent_result_inbox_adapter.py#L311) |
-| function | `build_execution_prompt` | `(post)` | — | [src](../../../core/services/agent_result_inbox_adapter.py#L320) |
-| function | `pending_agent_results` | `(scope=…)` | Pure SELECT query for unacknowledged terminal agent results in exact canonical owner+session. | [src](../../../core/services/agent_result_inbox_adapter.py#L328) |
-| function | `acknowledge_agent_result` | `(assignment_id, *, actor=…, _tx_hook=…)` | Atomically ACK feed ref + exact `agent_result_outbox` row on a dedicated ClosingConnection. | [src](../../../core/services/agent_result_inbox_adapter.py#L395) |
+| function | `_read_conn` | `()` | Pure read-only checkout; never runs DDL under a dedicated writer lock. | [src](../../../core/services/agent_result_inbox_adapter.py#L26) |
+| function | `_ensure_tables_ready` | `()` | Ensure contract + feed tables BEFORE entering a dedicated writer TX. | [src](../../../core/services/agent_result_inbox_adapter.py#L32) |
+| function | `_assignment_lineage` | `(*, assignment_id, agent_id, owner_id, session_id, parent_agent_id, parent_run_id, operation, created_at)` | — | [src](../../../core/services/agent_result_inbox_adapter.py#L40) |
+| function | `_canon` | `(value)` | Kanonisk owner-id; raa discord-id og kanonisk hash giver samme resultat. | [src](../../../core/services/agent_result_inbox_adapter.py#L67) |
+| function | `_authenticated_code_context` | `()` | Read-only live validation of current authenticated scope, user, and role. | [src](../../../core/services/agent_result_inbox_adapter.py#L79) |
+| function | `capture_assignment_creation_context` | `(*, owner_user_id, origin_session_id)` | Read-only live capture of authenticated M1 creation scope; None if missing/mismatched. | [src](../../../core/services/agent_result_inbox_adapter.py#L96) |
+| function | `serialize_assignment_binding` | `(creation_ctx, *, assignment_id, agent_id, owner_user_id, origin_session_id, parent_agent_id, parent_run_id, operation, created_at)` | Pure serialization of validated creation context (zero DB/pooled calls). | [src](../../../core/services/agent_result_inbox_adapter.py#L120) |
+| function | `_parse_binding_for_row` | `(row)` | Pure in-memory verification of stored binding JSON against immutable row columns. | [src](../../../core/services/agent_result_inbox_adapter.py#L180) |
+| function | `resolve_authority` | `(source_id, occurrence_id)` | Pure SELECT reconstruction of `SourceAuthority` (no schema DDL, no writes). | [src](../../../core/services/agent_result_inbox_adapter.py#L228) |
+| function | `wake_gate` | `(auth)` | — | [src](../../../core/services/agent_result_inbox_adapter.py#L305) |
+| function | `source_event` | `(post, event)` | Wait-contract wakes use `wait:` prefix; direct agent results stay notify-only. | [src](../../../core/services/agent_result_inbox_adapter.py#L312) |
+| function | `build_execution_prompt` | `(post)` | — | [src](../../../core/services/agent_result_inbox_adapter.py#L321) |
+| function | `pending_agent_results` | `(scope=…, *, with_followups=…)` | Pure SELECT query for unacknowledged terminal agent results in exact canonical owner+session. | [src](../../../core/services/agent_result_inbox_adapter.py#L329) |
+| function | `_integrated` | `(row)` | Only independent, affirmative worktree decisions settle this projection. | [src](../../../core/services/agent_result_inbox_adapter.py#L412) |
+| function | `acknowledge_agent_result` | `(assignment_id, *, actor=…, _tx_hook=…)` | Atomically ACK feed ref + exact `agent_result_outbox` row on a dedicated ClosingConnection. | [src](../../../core/services/agent_result_inbox_adapter.py#L424) |
+
+## `core/services/agent_result_review_proof.py`
+_Exclude acknowledged independent reviews only after a proven integration._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_confirmation` | `(row)` | — | [src](../../../core/services/agent_result_review_proof.py#L102) |
+| function | `_ack_times` | `(row)` | — | [src](../../../core/services/agent_result_review_proof.py#L107) |
+| function | `_proven` | `(r, auth, *, before_confirmation=…)` | — | [src](../../../core/services/agent_result_review_proof.py#L113) |
+| function | `without_integrated_reviews` | `(scope, followups)` | Revalidate all candidates in one scoped read, without touching mutation gates. | [src](../../../core/services/agent_result_review_proof.py#L183) |
+| function | `confirm_late_ack` | `(scope, assignment_id, message_id)` | Check a previously landed review after ACK commits. No Git under a DB lock. | [src](../../../core/services/agent_result_review_proof.py#L213) |
 
 ## `core/services/agent_retention.py`
 _Retention for agentartefakter og agentens hukommelse (agent-contract-v1 leverance C, hul 4; spec 12.1)._
@@ -246,6 +260,14 @@ _Retention for agentartefakter og agentens hukommelse (agent-contract-v1 leveran
 | function | `run` | `(*, now=…)` | Hele retentionrunden: worktrees (7/14/30 dage), artefakter, hukommelse. Hver del er uafhaengig. | [src](../../../core/services/agent_retention.py#L202) |
 | function | `_opsummering` | `(result)` | Én linje der kan læses i journalen: hvad runden faktisk fjernede. | [src](../../../core/services/agent_retention.py#L233) |
 | function | `run_if_due` | `()` | Throttlet til højst én runde i timen pr. proces (runden er idempotent, saa to processer er ufarligt). | [src](../../../core/services/agent_retention.py#L260) |
+
+## `core/services/agent_review_landing.py`
+_Record the existing Git ancestor observation outside inbox reads._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `landing_detail` | `(row, decided_at)` | Bind the exact reviewed integration, not the authorized second parent. | [src](../../../core/services/agent_review_landing.py#L10) |
+| function | `record_observation` | `(row, decided_at)` | Only invoked after the reconciler observed this commit and decided the worktree. | [src](../../../core/services/agent_review_landing.py#L19) |
 
 ## `core/services/agent_runtime.py`
 _Agent runtime — sub-agents, councils, swarms (facade)._
@@ -535,20 +557,20 @@ _M2 wake-contract (`agent_result` wait: prefix) adapter & shared canonical wake 
 | function | `_wait_lineage` | `(*, contract_id, owner_id, session_id, parent_run_id, condition, assignment_ids, asg_lineages, created_at)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L60) |
 | function | `_parse_wait_source_id` | `(source_id, occurrence_id)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L75) |
 | function | `_resolve_wait_proof` | `(contract_id)` | Pure SELECT proof correlating wait contract, assignments, bindings, stops, and outbox. | [src](../../../core/services/agent_wake_inbox_adapter.py#L86) |
-| function | `resolve_wait_authority` | `(source_id, occurrence_id)` | Pure read-only M1 authority resolver for `agent_result` wait-contract wakes. | [src](../../../core/services/agent_wake_inbox_adapter.py#L194) |
-| function | `wait_wake_gate` | `(auth)` | Pure read-only wake gate for wait-contract wakes. | [src](../../../core/services/agent_wake_inbox_adapter.py#L219) |
-| function | `build_wait_execution_prompt` | `(post)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L240) |
-| function | `register_wake_with_gateway` | `(rec, *, auth)` | Register a wake with exact `wake_gateway.anmod_om_vaekning` contract (no guessing). | [src](../../../core/services/agent_wake_inbox_adapter.py#L261) |
-| function | `mark_journal_queued` | `(task_id, *, kilde_id, gateway_status, expected_generation=…, expected_owner=…)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L303) |
-| function | `mark_journal_parked` | `(task_id, *, reason, kilde_id=…, expected_generation=…, expected_owner=…)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L329) |
-| function | `stage_and_register_wait_contract` | `(contract)` | Stage a fired wait contract with immutable proof and register with canonical gateway. | [src](../../../core/services/agent_wake_inbox_adapter.py#L357) |
-| function | `dispatch_claimed_wake_registration_only` | `(krav, *, generation, owner, retry_after_s)` | Legacy recovery dispatcher wake branch: registration-only, always `started: 0`. | [src](../../../core/services/agent_wake_inbox_adapter.py#L407) |
-| function | `_receipt_key` | `(post)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L473) |
-| function | `_same_receipt` | `(saved, key)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L491) |
-| function | `_read_fresh_m1_claim` | `(post, event)` | Pure SELECT verification of canonical `inbox_items` row (no DDL, closed conn). | [src](../../../core/services/agent_wake_inbox_adapter.py#L495) |
-| function | `_verified_terminal_outcome` | `(fresh_post, run_id)` | Require canonical terminal settlement AND exact persisted `visible_runs` outcome. | [src](../../../core/services/agent_wake_inbox_adapter.py#L528) |
-| function | `handle_wake_source_event` | `(post, event, *, expected_source_kind, verify_fresh_source, on_newly_accepted=…)` | Canonical M1 `source_event` handler under existing `in_flight_runs` FileLock. | [src](../../../core/services/agent_wake_inbox_adapter.py#L568) |
-| function | `wait_source_event` | `(post, event)` | Canonical M1 callback for wait-contract wakes (`agent_result` `wait:` prefix). | [src](../../../core/services/agent_wake_inbox_adapter.py#L672) |
+| function | `resolve_wait_authority` | `(source_id, occurrence_id)` | Pure read-only M1 authority resolver for `agent_result` wait-contract wakes. | [src](../../../core/services/agent_wake_inbox_adapter.py#L201) |
+| function | `wait_wake_gate` | `(auth)` | Pure read-only wake gate for wait-contract wakes. | [src](../../../core/services/agent_wake_inbox_adapter.py#L226) |
+| function | `build_wait_execution_prompt` | `(post)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L247) |
+| function | `register_wake_with_gateway` | `(rec, *, auth)` | Register a wake with exact `wake_gateway.anmod_om_vaekning` contract (no guessing). | [src](../../../core/services/agent_wake_inbox_adapter.py#L268) |
+| function | `mark_journal_queued` | `(task_id, *, kilde_id, gateway_status, expected_generation=…, expected_owner=…)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L310) |
+| function | `mark_journal_parked` | `(task_id, *, reason, kilde_id=…, expected_generation=…, expected_owner=…)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L336) |
+| function | `stage_and_register_wait_contract` | `(contract)` | Stage a fired wait contract with immutable proof and register with canonical gateway. | [src](../../../core/services/agent_wake_inbox_adapter.py#L364) |
+| function | `dispatch_claimed_wake_registration_only` | `(krav, *, generation, owner, retry_after_s)` | Legacy recovery dispatcher wake branch: registration-only, always `started: 0`. | [src](../../../core/services/agent_wake_inbox_adapter.py#L414) |
+| function | `_receipt_key` | `(post)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L480) |
+| function | `_same_receipt` | `(saved, key)` | — | [src](../../../core/services/agent_wake_inbox_adapter.py#L498) |
+| function | `_read_fresh_m1_claim` | `(post, event)` | Pure SELECT verification of canonical `inbox_items` row (no DDL, closed conn). | [src](../../../core/services/agent_wake_inbox_adapter.py#L502) |
+| function | `_verified_terminal_outcome` | `(fresh_post, run_id)` | Require canonical terminal settlement AND exact persisted `visible_runs` outcome. | [src](../../../core/services/agent_wake_inbox_adapter.py#L535) |
+| function | `handle_wake_source_event` | `(post, event, *, expected_source_kind, verify_fresh_source, on_newly_accepted=…)` | Canonical M1 `source_event` handler under existing `in_flight_runs` FileLock. | [src](../../../core/services/agent_wake_inbox_adapter.py#L575) |
+| function | `wait_source_event` | `(post, event)` | Canonical M1 callback for wait-contract wakes (`agent_result` `wait:` prefix). | [src](../../../core/services/agent_wake_inbox_adapter.py#L679) |
 
 ## `core/services/agent_wake_intentions.py`
 _Varig fortsaettelsesintention for en parent der venter paa agenter (B2, §6)._
@@ -726,47 +748,4 @@ _Worktrees til skrivende kodeagenter (agent-contract-v1 C5a, spec 8.1 og 12.3)._
 | function | `_mergede_grene` | `(repo, cache)` | Grennavne der er fuldt merget i ``main`` — ét git-kald pr. repo, ikke pr. raekke. | [src](../../../core/services/agent_worktrees.py#L878) |
 | function | `pending_decisions` | `(*, min_age=…)` | Bevarede worktrees der venter paa en beslutning - altsaa arbejde nogen skal tage stilling til. | [src](../../../core/services/agent_worktrees.py#L903) |
 | function | `reconcile` | `()` | Markér aktive/bevarede poster hvis worktree er forsvundet fra disken som ``unknown`` (ikke 'removed'). | [src](../../../core/services/agent_worktrees.py#L944) |
-
-## `core/services/agentic_checkpoints.py`
-_Durable checkpoints for visible agentic loops._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_now` | `()` | — | [src](../../../core/services/agentic_checkpoints.py#L22) |
-| function | `_load` | `()` | — | [src](../../../core/services/agentic_checkpoints.py#L26) |
-| function | `_save` | `(records)` | — | [src](../../../core/services/agentic_checkpoints.py#L33) |
-| function | `_tool_name` | `(tool_call)` | — | [src](../../../core/services/agentic_checkpoints.py#L44) |
-| function | `_compact_tool_call` | `(tool_call)` | — | [src](../../../core/services/agentic_checkpoints.py#L51) |
-| function | `_compact_result` | `(result)` | — | [src](../../../core/services/agentic_checkpoints.py#L61) |
-| function | `compact_exchange` | `(exchange)` | — | [src](../../../core/services/agentic_checkpoints.py#L69) |
-| function | `_classified_source_pilot_or_unknown` | `()` | Deny checkpoint content on a live pilot or an unreadable flag. | [src](../../../core/services/agentic_checkpoints.py#L79) |
-| function | `_unclassified_checkpoint_restricted` | `()` | — | [src](../../../core/services/agentic_checkpoints.py#L94) |
-| function | `_classified_source_restricted` | `()` | Kilden er klassificeret eller ukendt: modellen maa ikke se raa data. | [src](../../../core/services/agentic_checkpoints.py#L99) |
-| function | `save_checkpoint` | `(*, run_id, session_id, user_message, provider, model, round_index, phase, exchanges, partial_text=…, exit_reason=…, evidence=…)` | — | [src](../../../core/services/agentic_checkpoints.py#L109) |
-| function | `latest_for_session` | `(session_id)` | — | [src](../../../core/services/agentic_checkpoints.py#L161) |
-| function | `clear_run` | `(run_id)` | — | [src](../../../core/services/agentic_checkpoints.py#L176) |
-| function | `bind_cli_session` | `(run_id, *, provider, session_id, root=…, lease=…, lease_started_at=…, fencing_token=…, assignment_id=…)` | Gem CLI'ens native session-identitet for et run der kører lige nu. | [src](../../../core/services/agentic_checkpoints.py#L199) |
-| function | `cli_session_for_run` | `(run_id)` | Bindingen for et run, eller ``None`` hvis identiteten aldrig blev læst. | [src](../../../core/services/agentic_checkpoints.py#L284) |
-| function | `cli_session_for_assignment` | `(assignment_id, *, provider=…)` | Den nyeste binding for et ASSIGNMENT — det et genoptag slår op i. | [src](../../../core/services/agentic_checkpoints.py#L296) |
-| function | `cli_resume_decision` | `(assignment_id, *, provider, root=…, fencing_token=…)` | Afgør om dette run må genoptage assignmentets native session — og hvilken. | [src](../../../core/services/agentic_checkpoints.py#L328) |
-| function | `cli_checkpoint_recovery` | `(assignment_id, *, provider=…)` | Det durable spor et ``insufficient`` genoptag kan fortsætte fra. | [src](../../../core/services/agentic_checkpoints.py#L393) |
-| function | `save_cli_work_checkpoint` | `(*, run_id, session_id, assignment_id, provider, model, mandate, abort_reason, changed_files=…, test_results=…, unresolved_actions=…, files_measured=…, stream_parsed=…, root=…)` | Skriv det durable spor for et CLI-run der blev afbrudt. | [src](../../../core/services/agentic_checkpoints.py#L448) |
-| function | `clear_cli_session` | `(run_id, *, lease=…)` | Fjern bindingen når runnet er afsluttet og ikke længere kan genoptages. | [src](../../../core/services/agentic_checkpoints.py#L529) |
-| function | `clear_session` | `(session_id)` | — | [src](../../../core/services/agentic_checkpoints.py#L551) |
-| function | `checkpoint_prompt_section` | `(session_id)` | — | [src](../../../core/services/agentic_checkpoints.py#L564) |
-
-## `core/services/agentic_tool_cache.py`
-_Small durable cache for read-only agentic tool results._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_load` | `()` | — | [src](../../../core/services/agentic_tool_cache.py#L31) |
-| function | `_save` | `(records)` | — | [src](../../../core/services/agentic_tool_cache.py#L38) |
-| function | `_file_fingerprint` | `(arguments)` | — | [src](../../../core/services/agentic_tool_cache.py#L45) |
-| function | `_signature` | `(tool_name, arguments)` | — | [src](../../../core/services/agentic_tool_cache.py#L57) |
-| function | `_principal_key` | `()` | Den principal svaret blev produceret FOR — laest ved hvert kald. | [src](../../../core/services/agentic_tool_cache.py#L75) |
-| function | `_is_stale` | `(rec)` | True hvis posten er ældre end _MAX_AGE_SECONDS — eller uden brugbart tidsstempel. | [src](../../../core/services/agentic_tool_cache.py#L107) |
-| function | `get_cached_result` | `(tool_name, arguments)` | — | [src](../../../core/services/agentic_tool_cache.py#L121) |
-| function | `store_result` | `(*, tool_name, arguments, result_text, status)` | — | [src](../../../core/services/agentic_tool_cache.py#L135) |
-| function | `build_agentic_tool_cache_surface` | `()` | Mission Control-surface: hvad ligger der i cachen, og hvad er forældet? | [src](../../../core/services/agentic_tool_cache.py#L161) |
 

@@ -19,8 +19,6 @@ import threading
 import logging
 from datetime import UTC, datetime
 
-import core.services.visible_runs as _vr
-
 from core.eventbus.bus import event_bus
 
 logger = logging.getLogger(__name__)
@@ -384,6 +382,17 @@ def resolve_pending_approval(approval_id: str, *, approved: bool,
                 "chat_persisted": False,
             }
 
+    if pending.get("ptc_native_bash"):
+        from core.services.ptc_native_bash import claim
+        if not claim(approval_id):
+            try:
+                from core.services.approval_bridge_shadow import note_settled
+                note_settled(approval_id, ok=False)
+            except Exception:
+                logger.debug("Unable to settle expired PTC request", exc_info=True)
+            _vr._set_visible_approval_state(approval_id, {**pending, "status": "expired"})
+            return {"status": "expired", "tool": "bash", "error": "Code-turen er ikke længere aktiv"}
+
     try:
         from core.services.routine_visible_fence import ApprovalIdentityDenied, approval_retry_scope
         from core.services.visible_runs_sections.approval_wait import execute_approved_tool
@@ -440,7 +449,9 @@ def resolve_pending_approval(approval_id: str, *, approved: bool,
     # is still active and racing with resolve_pending_approval).
     chat_persisted = False
     session_id = str(pending.get("session_id") or "")
-    if session_id:
+    # PTC persists the parent inspect() result. Keep the card and the audit
+    # trail, but never append unfiltered child output to the transcript.
+    if session_id and not pending.get("ptc_native_bash"):
         try:
             # Use the module-level import so monkeypatching in tests works.
             _vr.append_chat_message(
@@ -522,3 +533,8 @@ def resolve_pending_approval(approval_id: str, *, approved: bool,
         "result_text": result_text,
         "chat_persisted": chat_persisted,
     }
+
+
+# visible_runs re-exports resolve_pending_approval. Define it before the
+# reciprocal import so either module can be the entry point in a fresh process.
+import core.services.visible_runs as _vr  # noqa: E402

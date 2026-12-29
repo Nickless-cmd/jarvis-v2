@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import contextvars
 import json
+import os
 from datetime import UTC, datetime
 from typing import Any
 
@@ -479,20 +480,23 @@ def delete_brain(user_id: str) -> dict[str, Any]:
 def reset_identity(user_id: str) -> dict[str, Any]:
     """Nulstil MEMORY.md og USER.md — hans billede af brugeren.
 
-    Filerne TØMMES, de slettes ikke: resten af runtimen forventer at de findes,
-    og en manglende fil ville give fejl et helt andet sted end her. En tom fil
-    er den ærlige tilstand «han ved intet om dig endnu».
+    Filerne FJERNES (27/12-2026). De blev før tømt til en tom fil, men en
+    efterladt tom fil er ikke til at skelne fra ejerens egen tomme fil — fx en
+    åben fd han endnu ikke har skrevet til. Fortrydelsen kunne derfor ikke fylde
+    den uden at frigive navnet og tabe hans skriv (Codex' tre prøver). En
+    manglende fil er utvetydig: ``read_text_for_path`` giver None og
+    prompt-sektionen udelader den, så intet kræver at filen findes.
 
     USER.md står på _PROTECTED_FILES for at forhindre at Jarvis komprimerer den
     autonomt. Det værn gælder HAM, ikke brugeren: at bede om at blive glemt er
     ikke det samme som at systemet glemmer af sig selv.
 
-    P1 (26/12-2026): fortrydelseskopien læses og arkiveres FØR nogen fil tømmes.
+    P1 (26/12-2026): fortrydelseskopien læses og arkiveres FØR nogen fil fjernes.
     Kan kopien ikke sikres, kastes ``DeletionStopped`` og intet er ændret.
     """
     from core.services import deletion_undo
     from core.services import derived_data_erasure as dde
-    from core.services.workspace_crypto import read_text_for_path, write_text_for_path
+    from core.services.workspace_crypto import read_text_for_path
 
     deletion_undo.assert_deletions_allowed()
     cleared, failed = [], []
@@ -502,11 +506,18 @@ def reset_identity(user_id: str) -> dict[str, Any]:
     targets = [p for p in _identity_paths(user_id)
                if p.exists() or p.with_name(p.name + ".enc").exists()]
     undo: dict[str, Any] = {"saved": False, "reason": "final" if final else "no_content"}
+    # Fingerprint af hver fil vi arkiverer, taget FØR læsningen. Fjernelsen må kun
+    # ramme den version der står i arkivet (se deletion_quarantine.remove);
+    # en fil ejeren har skrevet siden, bliver liggende.
+    fingerprints: dict[str, str] = {}
     if pre is not None and "identity" in pre:
         undo = pre["identity"]
+        fingerprints = dict(pre.get("_file_fingerprints") or {})
     elif final:
         pass
     elif uid:
+        fingerprints = deletion_undo.archive_fingerprints(
+            [str(p) for p in targets] + [str(p) for p in dde.daily_memory_files(uid)])
         snapshot: dict[str, str] = {}
         for path in targets:
             try:
@@ -535,20 +546,30 @@ def reset_identity(user_id: str) -> dict[str, Any]:
             except Exception as exc:
                 raise deletion_undo.DeletionStopped(
                     "commit_failed", layer="identity", detail=f"{type(exc).__name__}: {exc}") from exc
+    from core.services import deletion_quarantine
+    if uid:
+        failed.extend(["karantaene"] * deletion_quarantine.recover(uid, final=bool(final)))
     for path in targets:
+        kept_path = False
         try:
-            # Gennem krypto-laget, ikke direkte til disk: for en member skal den
-            # tomme fil skrives som .enc med hendes egen nøgle. Skrev vi
-            # plaintext, ville vi efterlade DEN KRYPTEREDE fil urørt ved siden af
-            # en tom — altså se ud som om vi havde slettet uden at have gjort det.
-            write_text_for_path(path, "")
-            cleared.append(path.name)
-        except Exception:
+            # Begge varianter: member-filen er .enc (krypteret), ellers plaintext.
+            # Navnet frigives ved en atomisk rename og versionen efterprøves mod
+            # arkivets fingerprint, så en nyere ejerfil bevares urørt.
+            for cand in (path, path.with_name(path.name + ".enc")):
+                if not (cand.exists() or cand.is_symlink()):
+                    continue
+                status = deletion_quarantine.remove(
+                    uid, cand, fingerprints.get(str(cand)), final=bool(final)) if uid else "failed"
+                if status not in ("deleted", "absent"):
+                    kept_path = True
+                    break
+            (failed if kept_path else cleared).append(path.name)
+        except OSError:
             failed.append(path.name)
     out: dict[str, Any] = {"layer": "identity", "cleared": cleared, "failed": failed,
                            "deleted": len(cleared)}
     if uid:
-        daily = dde.erase_daily_files(uid)
+        daily = dde.erase_daily_files(uid, fingerprints=fingerprints, final=bool(final))
         out.update(daily)
         out["failed"] = list(failed) + (["memory/daily"] * int(daily["daily_files_failed"]))
     out["undo"] = undo
@@ -591,17 +612,18 @@ def delete_layer(user_id: str, layer: str) -> dict[str, Any]:
     from core.services import deletion_undo
     deletion_undo.assert_deletions_allowed()     # flaget kan stoppe sletning; det genskaber aldrig noget
     require_cache_epoch_bump(user_id)            # pre-bump-gate: fejler den, afbryd FOER mutation
-    try:
-        out = fn(user_id)
-    except deletion_undo.DeletionPaused:
-        raise                                    # intet skridt taget: ingen cache at invaldiere
-    except deletion_undo.DeletionStopped:
-        raise                                    # stoppet FØR datatab: intet er ændret, cachen er stadig gyldig
-    except Exception:  # ukendt udfald midt i sletningen: noget kan vaere aendret → invalider foer fejlen gives videre
-        invalidate_owner_caches(user_id)
-        raise
-    if isinstance(out, dict):
-        out.update(invalidate_owner_caches(user_id))
+    with deletion_undo.owner_restore_lock(user_id):
+        try:
+            out = fn(user_id)
+        except deletion_undo.DeletionPaused:
+            raise                                # intet skridt taget: ingen cache at invaldiere
+        except deletion_undo.DeletionStopped:
+            raise                                # stoppet FØR datatab: intet er ændret, cachen er stadig gyldig
+        except Exception:  # ukendt udfald midt i sletningen: noget kan vaere aendret → invalider foer fejlen gives videre
+            invalidate_owner_caches(user_id)
+            raise
+        if isinstance(out, dict):
+            out.update(invalidate_owner_caches(user_id))
     return out
 
 
@@ -669,6 +691,16 @@ def _identity_undo_files(uid: str) -> dict[str, str]:
     return snap
 
 
+def _identity_undo_spec(uid: str) -> dict[str, Any]:
+    """Filer + fingerprints for identitetslaget. Fingerprints tages FØR læsningen:
+    en fil der ændres undervejs må ikke kunne fjernes uden at være arkiveret."""
+    from core.services import deletion_undo
+    from core.services import derived_data_erasure as dde
+    fingerprints = deletion_undo.archive_fingerprints(
+        [str(p) for p in _identity_paths(uid)] + [str(p) for p in dde.daily_memory_files(uid)])
+    return {"files": _identity_undo_files(uid), "fingerprints": fingerprints}
+
+
 def _collect_all_undo(uid: str) -> dict[str, dict[str, Any]]:
     """Læs fortrydelsesgrundlaget for alle fire lag (KUN læsning). Læsefejl → DeletionStopped FØR mutation."""
     from core.services import deletion_undo
@@ -677,7 +709,7 @@ def _collect_all_undo(uid: str) -> dict[str, dict[str, Any]]:
         ("sessions", lambda: {"tables": _sessions_undo_tables(uid)}),
         ("senses", lambda: {"tables": _table_undo_tables(uid, "sensory_memories")}),
         ("brain", lambda: {"tables": _table_undo_tables(uid, "private_brain_records")}),
-        ("identity", lambda: {"files": _identity_undo_files(uid)}),
+        ("identity", lambda: _identity_undo_spec(uid)),
     )
     for layer, read in readers:
         try:
@@ -706,6 +738,10 @@ def _archive_all_undo(uid: str, collected: dict[str, dict[str, Any]]) -> dict[st
                 spec = collected.get(layer) or {}
                 undo_by_layer[layer] = deletion_undo.archive_or_stop(
                     conn, uid, layer, tables=spec.get("tables"), files=spec.get("files"), key=key)
+            # Fingerprints følger arkivet videre i hukommelsen, så fjernelsen i
+            # reset_identity kan efterprøve at den version der fjernes er den arkiverede.
+            undo_by_layer["_file_fingerprints"] = dict(
+                (collected.get("identity") or {}).get("fingerprints") or {})
             try:
                 conn.commit()
             except Exception as exc:
@@ -733,36 +769,39 @@ def delete_all(user_id: str, *, final: bool = False) -> dict[str, Any]:
     deletion_undo.assert_deletions_allowed()
     require_cache_epoch_bump(user_id)            # pre-bump-gate: fejler den, afbryd FOER foerste lag
     uid = (user_id or "").strip()
-    pre: dict[str, dict[str, Any]] | None = None
-    if not final and uid:
-        pre = _archive_all_undo(uid, _collect_all_undo(uid))
-    results = []
-    token = _FINAL.set(bool(final))
-    token_pre = _PREARCHIVED.set(pre)
-    try:
-        for key in ("sessions", "senses", "brain", "identity"):
-            try:
-                results.append(_DELETERS[key](user_id))
-            except Exception as exc:
-                results.append({"layer": key, "deleted": 0, "failed": 1,
-                                "error": f"{type(exc).__name__}: {exc}"})
-    finally:
-        _FINAL.reset(token)
-        _PREARCHIVED.reset(token_pre)
-    out: dict[str, Any] = {"results": results, "completed_at": _now(), "final": bool(final),
-                           "unattributed_residue": unattributed_residue()}
-    if final and uid:
-        # ENDELIG sletning: fortrydelsesarkivet ryddes STRAKS og resten af de 7 dage ophæves.
+    # Ejer-låsen omslutter HELE sletningen — inkl. endelig og arkiv-purgen — så en samtidig
+    # restore (eller en anden sletning) først kommer ind bagefter og ser den færdige tilstand.
+    with deletion_undo.owner_restore_lock(uid):
+        pre: dict[str, dict[str, Any]] | None = None
+        if not final and uid:
+            pre = _archive_all_undo(uid, _collect_all_undo(uid))
+        results = []
+        token = _FINAL.set(bool(final))
+        token_pre = _PREARCHIVED.set(pre)
         try:
-            from core.runtime.db import connect
-            with connect() as conn:
-                out["undo_archive_purged"] = deletion_undo.purge_user(conn, uid)
-                conn.commit()
-        except Exception as exc:
-            out["undo_archive_purged"] = 0
-            results.append({"layer": "undo_archive", "deleted": 0, "failed": 1,
-                            "error": f"{type(exc).__name__}: {exc}"})
-    out.update(invalidate_owner_caches(uid))     # ogsaa ved delvise fejl: er noget slettet, maa cachen ikke baere det
+            for key in ("sessions", "senses", "brain", "identity"):
+                try:
+                    results.append(_DELETERS[key](user_id))
+                except Exception as exc:
+                    results.append({"layer": key, "deleted": 0, "failed": 1,
+                                    "error": f"{type(exc).__name__}: {exc}"})
+        finally:
+            _FINAL.reset(token)
+            _PREARCHIVED.reset(token_pre)
+        out: dict[str, Any] = {"results": results, "completed_at": _now(), "final": bool(final),
+                               "unattributed_residue": unattributed_residue()}
+        if final and uid:
+            # ENDELIG sletning: fortrydelsesarkivet ryddes STRAKS og resten af de 7 dage ophæves.
+            try:
+                from core.runtime.db import connect
+                with connect() as conn:
+                    out["undo_archive_purged"] = deletion_undo.purge_user(conn, uid)
+                    conn.commit()
+            except Exception as exc:
+                out["undo_archive_purged"] = 0
+                results.append({"layer": "undo_archive", "deleted": 0, "failed": 1,
+                                "error": f"{type(exc).__name__}: {exc}"})
+        out.update(invalidate_owner_caches(uid))  # ogsaa ved delvise fejl: er noget slettet, maa cachen ikke baere det
     return out
 
 

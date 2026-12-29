@@ -123,6 +123,9 @@ def _signal_linjer(result: dict[str, Any]) -> str:
     return ("\n" + "\n".join(linjer)) if linjer else ""
 
 
+NO_OUTPUT = "Værktøjet kørte, men gav intet output (no output)."
+
+
 def format_tool_result_for_model(
     name: str, result: dict[str, Any], *, clip: bool = True,
 ) -> str:
@@ -185,6 +188,11 @@ def format_tool_result_for_model(
         text = str(result.get("text_full") or "")
     if not text:
         text = result.get("text", "")
+    # A missing text field can carry structured data. An explicitly blank
+    # one must not turn metadata into a supposed answer. Preserve text_full.
+    if status == "ok" and ("text" in result or len(result) == 1):
+        if text is None or (isinstance(text, str) and not text.strip()):
+            text = NO_OUTPUT
     if not text:
         # Human-friendly summaries for common tool results
         path = result.get("path", "")

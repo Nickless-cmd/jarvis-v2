@@ -16,6 +16,7 @@ gruppen som en succes.
 from __future__ import annotations
 
 from core.services import visible_followup_events as _vf
+from core.tools.tool_result_format import NO_OUTPUT
 
 # #2 Per-runde-nudge (ReAct «Observation → Thought»): en KORT statisk instruks
 # paa det SIDSTE tool-resultat, saa modellen moeder den lige foer den beslutter
@@ -41,7 +42,9 @@ def _nudge() -> str:
         "\n\n(⟳ Before you continue: if these results change something, add one "
         f"short note ({lo}–{hi} characters, in Danish) on what changed and what "
         "you do next. If nothing new emerged, go straight to the next step — no "
-        "recap.)"
+        "recap. If more work remains, batch independent checks now. One simple lookup: "
+        "call directly. Multiple related reads: one `run_code` script using listed PTC names only. "
+        "Reuse prior results instead of repeating the same lookup.)"
     )
 
 
@@ -102,7 +105,7 @@ def to_followup_results(
                 # her ville det blive gemt som en succes.
                 status = status or "error"
             else:
-                content = f"[{tc_name}]: Tool call completed with no output."
+                content = f"[{tc_name}]: {NO_OUTPUT}"
         source_ref = None
         if source_run_id and source_session_id and tc_name == 'list_my_routines':
             try:
@@ -122,6 +125,9 @@ def to_followup_results(
                 source_ref=source_ref,
             )
         )
+    from core.services.visible_ptc_progress import ObservedResults
+    if isinstance(round_results, ObservedResults):
+        return round_results.for_followup(out, source_run_id, source_session_id)
     return out
 
 
@@ -145,6 +151,18 @@ def _model_projection(result: _vf.ToolResult) -> str:
     """
     del result
     return 'Resultatet kan ikke bruges i et synligt svar.'
+
+
+def _empty_output(result: _vf.ToolResult) -> bool:
+    """Match the runtime marker, including cached and fenced web results."""
+    if result.image_data_url or result.status not in {"", "ok", "done", "completed", "success"}:
+        return False
+    text = result.content.strip()
+    if text.startswith("[UTROET kilde="):
+        text = text.partition("\n")[2].partition("[/UTROET]")[0].strip()
+    first = text.partition("\n")[0]
+    return (first in {NO_OUTPUT, f"[{result.tool_name}]: {NO_OUTPUT}"}
+            or result.tool_name == "get_news" and text == "[no articles found]")
 
 
 def med_react_nudge(results: list[_vf.ToolResult]) -> list[_vf.ToolResult]:
@@ -178,12 +196,32 @@ def med_react_nudge(results: list[_vf.ToolResult]) -> list[_vf.ToolResult]:
             ud[index] = _vf.ToolResult(tool_call_id=result.tool_call_id,
                 tool_name=result.tool_name, content=content, status=result.status, source_ref=result.source_ref)
     last = ud[-1]
+    empty_hint = ""
+    if any(_empty_output(r) for r in ud):
+        empty_hint = (
+            "\nEt tomt resultat er ikke et svar. Gå videre med et andet relevant værktøj, "
+            "eller forklar, hvorfor der ikke kom noget. Gentag ikke udførte handlinger."
+        )
+    batch_hint = ""
+    # This list covers one round. Waiting for two bash calls in it misses
+    # every turn that makes one call per round, however long the sequence.
+    if any(r.tool_name == "bash" and r.status in {"ok", "done", "success"} for r in ud):
+        from core.tools.tool_scoping import current_tool_scope
+
+        if current_tool_scope() == "code":
+            batch_hint = (
+                "\nMultiple checks left, even inside one shell command? Use one run_code script. "
+                "For independent file reads use Promise.allSettled with search, read_file or "
+                "bash_read when listed. For shell or SSH checks, if listed, await tools.bash "
+                "one at a time and inspect each outcome. Otherwise use available native tools. "
+                "Keep writes and approvals separate. Never retry a denied or uncertain command."
+            )
     ud[-1] = _vf.ToolResult(
         tool_call_id=last.tool_call_id,
         tool_name=last.tool_name,
         image_data_url=last.image_data_url,
         status=last.status,
         source_ref=last.source_ref,
-        content=last.content.rstrip() + _nudge(),
+        content=last.content.rstrip() + _nudge() + batch_hint + empty_hint,
     )
     return ud

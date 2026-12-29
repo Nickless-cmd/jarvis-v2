@@ -60,7 +60,6 @@ _Simple, general-purpose tools for Jarvis visible lane._
 | function | `_canonicalize_workspace_target` | `(target)` | If target's basename is a canonical workspace file, force it to the | [src](../../../core/tools/simple_tools.py#L776) |
 | function | `classify_file_write` | `(path)` | Classify a file write: 'auto', 'approval', or 'blocked'. | [src](../../../core/tools/simple_tools.py#L822) |
 | function | `_execute_tool_impl` | `(name, arguments)` | Execute a tool call and return the result. | [src](../../../core/tools/simple_tools.py#L847) |
-| function | `_execute_tool_force_impl` | `(name, arguments)` | — | [src](../../../core/tools/simple_tools.py#L1192) |
 
 ## `core/tools/simple_tools_agent_spawn.py`
 _spawn_agent_task som modelvendt vaerktoej._
@@ -113,6 +112,13 @@ _Read-only research-agent tool with runtime/Desk execution routing._
 | function | `_vaelg_kandidat` | `(pool, brugt, runde, egnede_modeller)` | Hvilken model skal runde `runde` spoerge? ÉT sted ejer raekkefoelgen. | [src](../../../core/tools/simple_tools_explore.py#L364) |
 | function | `_modelnavn` | `(prov, mod)` | Modellens navn i en besked til Bjoern — eller at ingen blev valgt. | [src](../../../core/tools/simple_tools_explore.py#L392) |
 | function | `_exec_explore` | `(args)` | — | [src](../../../core/tools/simple_tools_explore.py#L402) |
+
+## `core/tools/simple_tools_force.py`
+_Force handler dispatch. Keep the existing registration and observer hooks on simple_tools._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_execute_tool_force_impl` | `(name, arguments)` | — | [src](../../../core/tools/simple_tools_force.py#L18) |
 
 ## `core/tools/simple_tools_native.py`
 _Native (non-operator, non-web) tool executors for Jarvis._
@@ -462,6 +468,7 @@ _One-shot subprocess execution with best-effort incremental output._
 |---|---|---|---|---|
 | class | `StreamingProcessResult` | `` | — | [src](../../../core/tools/streaming_subprocess.py#L19) |
 | function | `run_streaming` | `(argv, *, cwd, timeout_s, on_output)` | — | [src](../../../core/tools/streaming_subprocess.py#L28) |
+| function | `_collect` | `(process, started, timeout_s, on_output, isolated)` | — | [src](../../../core/tools/streaming_subprocess.py#L53) |
 
 ## `core/tools/stripe_tools.py`
 _Stripe integration tools — balance, transactions, and Issuing virtual cards._
@@ -596,12 +603,12 @@ _Outer gateway for schema checks, lifecycle interception and observation._
 |---|---|---|---|---|
 | function | `track_dispatch` | `()` | Saml navnene på de handlere der blev startet inden for blokken. | [src](../../../core/tools/tool_execution_gateway.py#L15) |
 | function | `mark_dispatched` | `(name)` | Kaldes umiddelbart før en handler startes. | [src](../../../core/tools/tool_execution_gateway.py#L29) |
-| function | `_dm_denial` | `(name=…)` | — | [src](../../../core/tools/tool_execution_gateway.py#L39) |
-| function | `_publish_undispatched` | `(name, arguments, result)` | Record a terminal attempt that never reached the inner executor. | [src](../../../core/tools/tool_execution_gateway.py#L53) |
-| function | `_with_hooks` | `(name, arguments, execute)` | — | [src](../../../core/tools/tool_execution_gateway.py#L66) |
-| function | `_genstart_afvisning` | `(name, arguments)` | I code mode kun udskudt genstart (Bjørn 4/12-2026). Se genstart_vagt. | [src](../../../core/tools/tool_execution_gateway.py#L85) |
-| function | `execute_tool_call` | `(name, arguments, *, execute, internal)` | Run the pre-dispatch contract and the post-dispatch observation once. | [src](../../../core/tools/tool_execution_gateway.py#L92) |
-| function | `execute_force_tool_call` | `(name, arguments, *, execute, internal)` | Lifecycle and observation gateway for the autonomous/approved path. | [src](../../../core/tools/tool_execution_gateway.py#L180) |
+| function | `_dm_denial` | `(name=…)` | — | [src](../../../core/tools/tool_execution_gateway.py#L42) |
+| function | `_publish_undispatched` | `(name, arguments, result)` | Record a terminal attempt that never reached the inner executor. | [src](../../../core/tools/tool_execution_gateway.py#L56) |
+| function | `_with_hooks` | `(name, arguments, execute)` | — | [src](../../../core/tools/tool_execution_gateway.py#L69) |
+| function | `_genstart_afvisning` | `(name, arguments)` | I code mode kun udskudt genstart (Bjørn 4/12-2026). Se genstart_vagt. | [src](../../../core/tools/tool_execution_gateway.py#L88) |
+| function | `execute_tool_call` | `(name, arguments, *, execute, internal)` | Run the pre-dispatch contract and the post-dispatch observation once. | [src](../../../core/tools/tool_execution_gateway.py#L95) |
+| function | `execute_force_tool_call` | `(name, arguments, *, execute, internal)` | Lifecycle and observation gateway for the autonomous/approved path. | [src](../../../core/tools/tool_execution_gateway.py#L183) |
 
 ## `core/tools/tool_limits.py`
 _Grænser for værktøjs-kørsel — ét sted, så de to bash-stier ikke driver fra hinanden._
@@ -617,14 +624,4 @@ _Self-safe persistence of tool outcomes, independent of dispatch._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_record_tool_outcome_memory` | `(name, arguments, result, *, mode)` | — | [src](../../../core/tools/tool_outcome_recording.py#L7) |
-
-## `core/tools/tool_result_format.py`
-_Formatering af vaerktoejsresultater til modellen + verify-hints._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_verify_hint_for` | `(tool, result)` | Build a brief, contextual verify-hint to attach to a mutation's result. | [src](../../../core/tools/tool_result_format.py#L15) |
-| function | `_json_safe_default` | `(o)` | json.dumps default= — GARANTERER at serialisering af et tool-resultat | [src](../../../core/tools/tool_result_format.py#L74) |
-| function | `_signal_linjer` | `(result)` | Korte linjer for signaler der ellers forsvinder naar ``text`` findes. | [src](../../../core/tools/tool_result_format.py#L90) |
-| function | `format_tool_result_for_model` | `(name, result, *, clip=…)` | Format a tool result as text for the model's context. | [src](../../../core/tools/tool_result_format.py#L126) |
 

@@ -83,9 +83,19 @@ def test_real_visible_builder_gates_and_restores_producer_output(isolated_runtim
 
     # Fixed clock producer: only policy changes between matched assemblies.
     monkeypatch.setattr(pc, '_time_pin_section', lambda **kwargs: 'FIXED_TIME')
+    # Exercise the real lifecycle + selection for every prompt, with a
+    # stable source and an empty ledger so the tick is always due.
     from core.services import central_matrix_ensemble as matrix
-    monkeypatch.setattr(matrix, 'tick_matrix_lifecycle', lambda: None)
-    monkeypatch.setattr(matrix, 'build_matrix_voices_section', lambda: 'FIXED_MATRIX')
+    matrix_calls = []
+
+    def observation():
+        matrix_calls.append(True)
+        return {"active": True, "ready_to_surface": [{"hyp_id": "test"}], "felt": "FIXED_MATRIX"}
+
+    monkeypatch.setattr(matrix, "_SURFACE_BUILDERS", {"seraph": observation})
+    monkeypatch.setattr(matrix, "_load_unaddressed", dict)
+    monkeypatch.setattr(matrix, "_load_lifecycle", dict)
+    monkeypatch.setattr(matrix, "_save_lifecycle", lambda data: None)
     monkeypatch.setattr(pc, '_safe_build_cognitive_state_for_prompt', lambda **kwargs: None)
     from core.services import prompt_assembly_telemetri as telemetry
     captured = []
@@ -93,11 +103,16 @@ def test_real_visible_builder_gates_and_restores_producer_output(isolated_runtim
                         lambda parts, **kwargs: captured.append(list(parts)))
 
     def build(mode):
+        matrix_calls.clear()
         with tool_scope(mode):
-            return pc._build_visible_chat_prompt_assembly_impl(
+            text = pc._build_visible_chat_prompt_assembly_impl(
                 provider='deepseek', model='deepseek-v4-flash', user_message='hej',
                 session_id='slim-integration',
             ).text
+
+        assert len(matrix_calls) == 1
+        assert 'FIXED_MATRIX' in text
+        return text
 
     # Prime one-time runtime registrations before the paired measurement.
     build('chat')

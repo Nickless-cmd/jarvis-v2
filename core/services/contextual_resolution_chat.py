@@ -13,6 +13,7 @@ dette tekststykke — relationerne må ikke forsvinde midt i et loop.
 from __future__ import annotations
 
 from core.services.contextual_resolution import (
+    Resolution,
     contextual_resolution_enabled,
     filtrer_dubletter,
     format_resolution,
@@ -77,7 +78,11 @@ def build_chat_mode_contract_section(user_message: str, session_id: str = "") ->
             prior = kont.prior_for(session_id=session_id, message_id=message_id)
     except Exception:  # kontinuitet maa aldrig vaelte prompt-build
         prior = None
-    res = resolve_context(user_message, session_id=session_id, prior=prior)
+    # Samme turgrænse ved genfinding og filtrering, også når en ny besked
+    # bliver gemt, mens prompten samles.
+    res = resolve_context(
+        user_message, session_id=session_id, current_message_id=message_id or None, prior=prior,
+    )
     try:
         if kont is not None and message_id:
             kont.record_selection(
@@ -89,7 +94,9 @@ def build_chat_mode_contract_section(user_message: str, session_id: str = "") ->
             )
     except Exception:  # registrering maa aldrig vaelte prompt-build
         pass
-    res = filtrer_dubletter(res, user_message=user_message, session_id=session_id)
+    res = filtrer_dubletter(
+        res, user_message=user_message, session_id=session_id, current_message_id=message_id or None,
+    )
     _t = _time.monotonic()
     block = format_resolution(res)
     res.timings["formatering"] = round((_time.monotonic() - _t) * 1000.0, 2)

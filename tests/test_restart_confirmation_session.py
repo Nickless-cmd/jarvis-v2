@@ -19,7 +19,15 @@ from __future__ import annotations
 import json
 from unittest.mock import patch
 
+import pytest
 import core.tools.restart_self_tools as rst
+from scripts import restart_coordination as coordinator
+
+
+@pytest.fixture(autouse=True)
+def isolated_restart(tmp_path, monkeypatch):
+    monkeypatch.setattr(coordinator, "STATE", tmp_path)
+    monkeypatch.setattr(rst, "_head", lambda: "1" * 40)
 
 
 def test_exec_skriver_samtalens_id_i_bekraeftelsen(tmp_path, monkeypatch):
@@ -35,7 +43,8 @@ def test_exec_skriver_samtalens_id_i_bekraeftelsen(tmp_path, monkeypatch):
          patch("core.tools.restart_self_tools.subprocess.Popen"):
         rst._exec_restart_self({"services": ["jarvis-api"]})
 
-    data = json.loads(fil.read_text())
+    assert not fil.exists()  # startup cannot claim an unverified request
+    data = json.loads(next(tmp_path.glob("restart-*.waiting")).read_text())
     assert data["session_id"] == "chat-abc"
     assert data["user_id"] == "bjorn-uid"
 

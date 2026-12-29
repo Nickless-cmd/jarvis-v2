@@ -31,6 +31,9 @@ def mark_dispatched(name: str) -> None:
     from core.services.routine_visible_fence import on_handler_dispatched
 
     on_handler_dispatched(name)
+    from core.services.visible_ptc_progress import handler_started
+
+    handler_started(name)
     startede = _DISPATCH_PROBE.get()
     if startede is not None:
         startede.append(name)

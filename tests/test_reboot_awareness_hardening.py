@@ -6,6 +6,7 @@ SQLite/lifecycle hos Jarvis er markeret i PR-beskrivelsen, ikke her.
 from __future__ import annotations
 
 import json
+import os
 import signal
 import sys
 import threading
@@ -196,6 +197,65 @@ def test_fremmed_service_evidens_afvises(env):
         env, boot,
         last_seen_at=(boot - timedelta(minutes=5)).isoformat(),
         last_seen_pid=4242, identity=_identity(), generation=1)
+    assert result["classification"] == "unexpected"
+    assert result["shutdown_evidence"] == "invalid"
+
+
+def _ticks_for(moment):
+    """start_ticks for et tidspunkt i denne boot (samme regning som koden)."""
+    btime = None
+    for line in open("/proc/stat", encoding="utf-8"):
+        if line.startswith("btime "):
+            btime = int(line.split()[1])
+            break
+    tps = os.sysconf("SC_CLK_TCK")
+    return int((moment.timestamp() - btime) * tps)
+
+
+def test_forgaenger_doed_foer_foerste_tik_giver_ren_nedlukning(env):
+    """Generation 190: forgængeren levede mellem to tik.
+
+    Markøren bærer forgængerens egen identitet, mens tilstanden husker
+    den sidst tikkende proces. Evidensen er ægte når forgængeren
+    startede efter sidste tik og lukkede før den nye proces.
+    """
+    boot = datetime.now(UTC) - timedelta(minutes=1)
+    prev_seen = boot - timedelta(minutes=10)
+    intermediate = dict(
+        _identity(pid=5555, ticks=str(_ticks_for(prev_seen + timedelta(minutes=5)))),
+        boot_id=R._boot_id())
+    shutdown = {"shutdown_at": (boot - timedelta(seconds=30)).isoformat(),
+                "shutdown_type": "graceful", "evidence": "signal",
+                "identity": intermediate, "pid": 5555}
+    (env.dir / "reboot_shutdown_jarvis-runtime.json").write_text(
+        json.dumps(shutdown))
+    result = _detect(
+        env, boot,
+        last_seen_at=prev_seen.isoformat(), last_seen_pid=4242,
+        identity=_identity(pid=4242, ticks=str(_ticks_for(prev_seen - timedelta(minutes=5)))),
+        generation=1)
+    assert result["classification"] == "clean_shutdown"
+    assert result["shutdown_evidence"] == "observed"
+    assert result["outcome"] == "clean"
+
+
+def test_stale_markoer_fra_aeldre_proces_afvises_stadig(env):
+    """Et markør der ligger fra en proces FØR sidste tik er ikke evidens."""
+    boot = datetime.now(UTC) - timedelta(minutes=1)
+    prev_seen = boot - timedelta(minutes=5)
+    old = dict(
+        _identity(pid=4444, ticks=str(_ticks_for(prev_seen - timedelta(minutes=30)))),
+        boot_id=R._boot_id())
+    shutdown = {"shutdown_at": (prev_seen - timedelta(minutes=20)).isoformat(),
+                "shutdown_type": "graceful", "evidence": "signal",
+                "identity": old, "pid": 4444}
+    (env.dir / "reboot_shutdown_jarvis-runtime.json").write_text(
+        json.dumps(shutdown))
+    result = _detect(
+        env, boot,
+        last_seen_at=prev_seen.isoformat(), last_seen_pid=4242,
+        identity=_identity(pid=4242, ticks=str(_ticks_for(prev_seen - timedelta(minutes=1)))),
+        generation=1)
     assert result["classification"] == "unexpected"
     assert result["shutdown_evidence"] == "invalid"
 

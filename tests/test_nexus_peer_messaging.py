@@ -117,7 +117,7 @@ def test_discovery_lists_only_other_active_principals_allowed_by_individual_mand
     assert gpt_peers["status"] == "ok"
     assert gpt_peers["caller_principal"] == CHATGPT
     assert {p["principal_id"] for p in gpt_peers["peers"]} == {
-        "jarvis", CLAUDE, "external:muse", "external:codex", "external:gemini", "external:dot",
+        "jarvis", CLAUDE, "external:muse", "external:muse2", "external:codex", "external:gemini", "external:dot",
     }
     assert all(p["addressable"] is True for p in gpt_peers["peers"])
     # Never exposes another principal's capabilities or credentials
@@ -127,7 +127,7 @@ def test_discovery_lists_only_other_active_principals_allowed_by_individual_mand
 
     claude_peers = peer.discover_peers(_m(CLAUDE))
     assert {p["principal_id"] for p in claude_peers["peers"]} == {
-        "jarvis", CHATGPT, "external:muse", "external:codex", "external:gemini", "external:dot",
+        "jarvis", CHATGPT, "external:muse", "external:muse2", "external:codex", "external:gemini", "external:dot",
     }
 
     # Narrow mandate: only jarvis, NOT claude
@@ -139,7 +139,7 @@ def test_discovery_lists_only_other_active_principals_allowed_by_individual_mand
     nx.revoke_principal(CLAUDE, reason="test")
     after_revoke = peer.discover_peers(_m(CHATGPT))
     assert {p["principal_id"] for p in after_revoke["peers"]} == {
-        "jarvis", "external:muse", "external:codex", "external:gemini", "external:dot",
+        "jarvis", "external:muse", "external:muse2", "external:codex", "external:gemini", "external:dot",
     }
 
 
@@ -799,3 +799,19 @@ def test_end_to_end_gpt_to_claude_over_real_nexus_asgi_surface(isolated_nexus):
     assert st["read_status"] == "read"
     assert st["model_activation_status"] == "observed_reply"
     assert st["response_refs"] == [claude_reply["result"]["message_id"]]
+
+
+def test_peer_direct_reply_proves_route_but_cannot_supply_a_home(isolated_nexus, monkeypatch):
+    from core.services import nexus_inbox_adapter as adapter
+    monkeypatch.setattr(nexus_inbox, "_register_in_inbox", lambda *a: {"status": "ok"})
+    parent = nexus_inbox.post_to_principal(recipient=CHATGPT, message_type="question",
+                                           summary="Unbound question", idempotency_key="parent-route")
+    reply = peer.send_message(_m(CHATGPT), recipient_principal="jarvis",
+                              message_type="followup", summary="Direct reply",
+                              thread_id=parent["thread_id"], reply_to=parent["message_id"],
+                              idempotency_key="inbound-route")
+    mid = reply["message_id"]
+    row = nexus_inbox._load()[mid]
+    assert adapter.verified_routing(row)
+    assert not adapter.verified_routing({**row, "task_id": "unrelated"})
+    assert adapter.resolve_authority(mid, mid) is None

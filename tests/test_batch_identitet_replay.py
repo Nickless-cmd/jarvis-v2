@@ -118,3 +118,39 @@ def test_samme_id_i_ny_runde_er_ikke_en_dublet():
     acc.round_key = "r:round:1"
     acc.add_tools(kald, res)
     assert len(acc.tool_calls) == 2 and len(acc.tool_results) == 2
+
+
+def test_budgetafvist_katalogopslag_foreslaar_ikke_samme_kald_igen():
+    from core.services.visible_followup_results import med_react_nudge
+
+    kald = [_kald("c1", "load_more_tools")]
+    plan = _RoundExecPlan(run_id="r", round_key="r:round:0")
+    plan.registrer(kald[0], 0)
+    plan.saet_disposition("c1", "deferred", "budget_exhausted")
+    data, rows = plan.luk(lambda tc: {"names": ["missing"]})
+    row, = rows
+    assert data["disposition"]["c1"]["status"] == row["status"] == "deferred"
+    assert row["result"]["defer_reason"] == "budget_exhausted"
+    assert row["result_text"] == row["result_text_full"] == row["result"]["error"]
+    assert not plan.er_dispatchet("c1")
+    prompt, = med_react_nudge(to_followup_results(kald, rows, {}))
+    assert "Bed om det igen" not in prompt.content
+    assert "Brug de værktøjer, du allerede har" in prompt.content
+    assert "Reuse prior results" in prompt.content
+    assert "Reuse prior results" not in row["result_text"]
+
+
+def test_katalograad_kun_ved_udsat_opslag_uden_dispatch():
+    plan = _RoundExecPlan(run_id="r", round_key="r:round:0")
+    for i, tool in enumerate(("run_code", "load_more_tools", "write_file")):
+        cid = str(i)
+        plan.registrer(_kald(cid, tool), i)
+        if i:
+            plan.fremryk(cid, "dispatchet")
+        plan.saet_disposition(cid, "deferred", "budget_exhausted")
+    _, rows = plan.luk(lambda tc: {})
+    assert [r["status"] for r in rows] == ["deferred", "unknown_outcome", "unknown_outcome"]
+    assert "Bed om det igen" in rows[0]["result_text"]
+    assert all(r["result"]["outcome_unknown"] for r in rows[1:])
+    assert all("Bed om det igen" not in r["result_text"] for r in rows[1:])
+    assert all("Brug de værktøjer, du allerede har" not in r["result_text"] for r in rows)

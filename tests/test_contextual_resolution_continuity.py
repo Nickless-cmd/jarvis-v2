@@ -193,7 +193,7 @@ def test_abstention_giver_ingen_traadkontinuitet(lager):
 
 @pytest.fixture
 def tomme_kilder(monkeypatch):
-    monkeypatch.setattr(cr, "_milestone_candidates", lambda q, s: [])
+    monkeypatch.setattr(cr, "_milestone_candidates", lambda q, s, **kw: [])
     monkeypatch.setattr(cr, "_open_loop_candidates", lambda q, now: [])
     monkeypatch.setattr(cr, "_recall_candidates", lambda q, s, now: [])
     monkeypatch.setattr(

@@ -1,7 +1,16 @@
 """Owner-checked, cached HTTP session history presentation."""
 from __future__ import annotations
 
+import threading
+import weakref
+
 from fastapi import HTTPException, Request, Response
+
+
+# Serialize requests per conversation. A waiter must check access and
+# read the current version after waiting, even if the previous request failed.
+_lock_guard = threading.Lock()
+_history_locks = weakref.WeakValueDictionary()
 
 
 def render_session_history(session_id: str, request: Request, response: Response, *,
@@ -22,6 +31,20 @@ def render_session_history(session_id: str, request: Request, response: Response
     derfor ikke ændres; `fetch()` ser stadig et almindeligt 200-svar med data.
     (React Native har ikke den HTTP-cache, så mobil får kun server-gevinsten.)
     """
+    with _lock_guard:
+        lock = _history_locks.get(session_id)
+        if lock is None:
+            lock = threading.Lock()
+            _history_locks[session_id] = lock
+    with lock:
+        return _render_session_history(
+            session_id, request, response, access_check=access_check, remote_check=remote_check,
+            get_version=get_version, get_session=get_session,
+        )
+
+
+def _render_session_history(session_id: str, request: Request, response: Response, *,
+                           access_check, remote_check, get_version, get_session):
     from core.services.tool_client_projection import project_historical_session
     from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted
     projection = _unclassified_checkpoint_restricted()
@@ -92,8 +115,15 @@ def render_session_history(session_id: str, request: Request, response: Response
             raise HTTPException(status_code=404, detail="Chat session not found")
     from core.services.mcp_app_legacy_redaction import redact
     from core.services.legacy_html_egress import redact_tree
-    session = redact_tree(redact(session))
+
+    def body():
+        # Redaction traverses the entire history. Only do it on a JSON cache miss.
+        result = {"session": redact_tree(redact(session))}
+        if projection:
+            result["presentation_contract"] = "registered_cards_v1"
+        return result
+
     return versioneret_json_svar(
         noegle=f"chat:session:{session_id}{':projected' if projection else ''}{cache_scope}", version=cache_version, etag=etag,
         accept_encoding=request.headers.get("accept-encoding"),
-        indhold=lambda: {"session": session, **({"presentation_contract": "registered_cards_v1"} if projection else {})})
+        indhold=body)

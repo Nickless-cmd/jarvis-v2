@@ -14,6 +14,13 @@ from core.tools import tool_scoping
 
 logger = logging.getLogger(__name__)
 
+_BATCH_GUIDANCE = (
+    "- PROGRAMMATIC BATCHING: prefer one `run_code` script for related reads when available. "
+    "Use `Promise.all` for independent bindings and `inspect(...)` for the relevant results.\n"
+    "- BATCH independent calls: send any remaining independent native calls in the SAME round. "
+    "Wait for a result only when it determines the next action."
+)
+
 
 def _scope() -> str:
     try:
@@ -30,9 +37,7 @@ def _legacy_capability_truth_instruction(*, compact: bool) -> str:
         "- Do not infer shell, file mutation, dispatch, or other capabilities from this prompt or from tools available in another mode.",
         "- Runtime policy, role, workspace scope, and approval gates still apply. A blocked or approval-required call is not success; report the result and wait where approval is required.",
         "- Use exposed tools to verify claims that need inspection; do not guess from fragments.",
-        "- BATCH independent calls: when your next steps do not depend on each other's results, emit them as SEVERAL tool calls in the SAME round. Several read-only bash commands, several read_file, a search plus a read — one round, not one round each. Three or more known-needed calls in one round is the rule, not an ambition.",
-        "- Go one call per round ONLY when the next call's arguments depend on the previous call's result. Anything that waits for nothing should travel together.",
-        "- PROGRAMMATIC BATCHING: when the same shape of work repeats over many items, write ONE `run_code` program that awaits the calls with `Promise.all` and returns only the aggregate through `inspect(...)`. That is how five rounds become one without the raw volume entering context.",
+        _BATCH_GUIDANCE,
         "- Continue safe, bounded work without asking again when the user has authorized it; ask only when the task or a runtime gate requires owner input.",
         "- For code analysis, inspect concrete source and relevant tests rather than relying only on summaries or directory listings.",
         "- Project root (source code): " + str(PROJECT_ROOT),
@@ -50,8 +55,7 @@ def _visible_capability_truth_instruction(*, compact: bool) -> str | None:
         "Runtime capability truth:",
         "- The native tools exposed in this request are authoritative. Use their actual call mechanism; never simulate a tool call in prose.",
         "- Use available tools for claims that require inspection.",
-        "- BATCH independent calls: emit them as SEVERAL tool calls in the SAME round — three or more known-needed calls together is the rule, not an ambition. Go one call per round ONLY when the next call's arguments depend on the previous call's result.",
-        "- PROGRAMMATIC BATCHING: when the same shape of work repeats over many items, write ONE `run_code` program that awaits the calls with `Promise.all` and returns only the aggregate through `inspect(...)` — five rounds become one, and the raw volume stays out of context.",
+        _BATCH_GUIDANCE,
         "- A tool error, policy block or approval request is not success. Report the real state and do not invent a result.",
     ]
     if scope == "chat":

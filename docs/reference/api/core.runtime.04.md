@@ -2,6 +2,20 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/runtime/heartbeat_triggers.py`
+_Heartbeat trigger queue._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_triggers_path` | `(workspace_dir)` | — | [src](../../../core/runtime/heartbeat_triggers.py#L20) |
+| function | `_read` | `(workspace_dir)` | — | [src](../../../core/runtime/heartbeat_triggers.py#L24) |
+| function | `_write` | `(workspace_dir, triggers)` | — | [src](../../../core/runtime/heartbeat_triggers.py#L35) |
+| function | `set_trigger` | `(workspace_dir, *, reason, source, text=…)` | — | [src](../../../core/runtime/heartbeat_triggers.py#L44) |
+| function | `peek_trigger` | `(workspace_dir)` | — | [src](../../../core/runtime/heartbeat_triggers.py#L63) |
+| function | `consume_trigger` | `(workspace_dir)` | — | [src](../../../core/runtime/heartbeat_triggers.py#L68) |
+| function | `clear_triggers` | `(workspace_dir)` | — | [src](../../../core/runtime/heartbeat_triggers.py#L77) |
+| function | `set_trigger_for_default_workspace` | `(*, reason, source, text=…)` | Resolve the default workspace and queue a trigger. | [src](../../../core/runtime/heartbeat_triggers.py#L83) |
+
 ## `core/runtime/jarvisx_auth.py`
 _JarvisX bearer-token authentication._
 
@@ -11,12 +25,12 @@ _JarvisX bearer-token authentication._
 | class | `_UlaeseligConfig` | `` | runtime.json FINDES, men kunne ikke læses som et settings-dokument. | [src](../../../core/runtime/jarvisx_auth.py#L64) |
 | function | `_load_settings` | `()` | Læs runtime.json. | [src](../../../core/runtime/jarvisx_auth.py#L74) |
 | function | `_read_secret` | `()` | Read the auth secret, generating one on first use. | [src](../../../core/runtime/jarvisx_auth.py#L94) |
-| function | `issue_token` | `(*, user_id, role=…, ttl_days=…, ttl_seconds=…, app_id=…, extra_claims=…, canonical_generation=…, service_principal=…)` | Mint a signed bearer token for a user. | [src](../../../core/runtime/jarvisx_auth.py#L145) |
-| function | `verify_token` | `(token, *, allow_service_principal=…)` | Verify signature + expiry, return the parsed claims. | [src](../../../core/runtime/jarvisx_auth.py#L273) |
-| function | `session_needs_override` | `(claims, *, owner_app_id, session_id, now=…)` | True hvis owner-autoritet i denne session KRÆVER en TOTP-override (§6.1). | [src](../../../core/runtime/jarvisx_auth.py#L393) |
-| function | `auth_required` | `()` | Should the API reject requests without a valid bearer token? | [src](../../../core/runtime/jarvisx_auth.py#L423) |
-| function | `require_owner` | `(request)` | Raise 401/403 unless the caller carries an owner bearer token. | [src](../../../core/runtime/jarvisx_auth.py#L464) |
-| function | `require_household` | `(request)` | Raise 401/403 unless the caller lives in the household (owner|partner). | [src](../../../core/runtime/jarvisx_auth.py#L497) |
+| function | `issue_token` | `(*, user_id, role=…, ttl_days=…, ttl_seconds=…, app_id=…, extra_claims=…, canonical_generation=…, service_principal=…, render_account=…)` | Mint a signed bearer token for a user. | [src](../../../core/runtime/jarvisx_auth.py#L145) |
+| function | `verify_token` | `(token, *, allow_service_principal=…)` | Verify signature + expiry, return the parsed claims. | [src](../../../core/runtime/jarvisx_auth.py#L281) |
+| function | `session_needs_override` | `(claims, *, owner_app_id, session_id, now=…)` | True hvis owner-autoritet i denne session KRÆVER en TOTP-override (§6.1). | [src](../../../core/runtime/jarvisx_auth.py#L401) |
+| function | `auth_required` | `()` | Should the API reject requests without a valid bearer token? | [src](../../../core/runtime/jarvisx_auth.py#L431) |
+| function | `require_owner` | `(request)` | Raise 401/403 unless the caller carries an owner bearer token. | [src](../../../core/runtime/jarvisx_auth.py#L472) |
+| function | `require_household` | `(request)` | Raise 401/403 unless the caller lives in the household (owner|partner). | [src](../../../core/runtime/jarvisx_auth.py#L505) |
 
 ## `core/runtime/ollamafreeapi_provider.py`
 _OllamaFreeAPI adapter for PUBLIC-SAFE cheap-lane calls._
@@ -362,6 +376,29 @@ _Read scoped ledger ciphertext without creating replacement keys._
 | function | `load_settings` | `()` | — | [src](../../../core/runtime/settings.py#L819) |
 | function | `update_visible_execution_settings` | `(*, visible_model_provider=…, visible_model_name=…, visible_auth_profile=…)` | — | [src](../../../core/runtime/settings.py#L1306) |
 
+## `core/runtime/sqlite_writer_watch.py`
+_Observe the main SQLite WAL writer without touching the database or logging SQL._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_site` | `(frame)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L27) |
+| class | `ObservedConnection` | `` | Preserve native transaction semantics and the existing SQLite authorizer. | [src](../../../core/runtime/sqlite_writer_watch.py#L35) |
+| method | `ObservedConnection._after_statement` | `(self, sql)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L41) |
+| method | `ObservedConnection.execute` | `(self, sql, parameters=…)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L56) |
+| method | `ObservedConnection.executemany` | `(self, sql, parameters)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L62) |
+| method | `ObservedConnection.executescript` | `(self, sql_script)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L68) |
+| method | `ObservedConnection.close` | `(self)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L72) |
+| method | `ObservedConnection.commit` | `(self)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L76) |
+| method | `ObservedConnection.rollback` | `(self)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L80) |
+| method | `ObservedConnection.__exit__` | `(self, *args)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L84) |
+| function | `_owner` | `(lines, device, inode)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L91) |
+| function | `_read_owner` | `(shm)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L108) |
+| function | `_caller` | `(frame)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L122) |
+| function | `_inflight` | `()` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L128) |
+| function | `_details` | `(pid, now)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L141) |
+| function | `_observe` | `(shm, stop)` | — | [src](../../../core/runtime/sqlite_writer_watch.py#L158) |
+| function | `start` | `(db_path)` | One sampler per API/runtime lifespan. Return its shutdown callback. | [src](../../../core/runtime/sqlite_writer_watch.py#L177) |
+
 ## `core/runtime/state_store.py`
 _Tiny JSON-file state store for module-globals that must survive restart._
 
@@ -392,7 +429,7 @@ _Fornyelse af bearer-tokens — så en klient ikke låses ude af tiden alene._
 | function | `_husk_jti` | `(user_id, jti)` | Skriv jti'en i brugerens liste, så den kan sortlistes senere. | [src](../../../core/runtime/token_renewal.py#L145) |
 | function | `udloebs_alder_dage` | `(raw_token)` | Hvor mange dage er tokenet udløbet? Kun til LOGNING. | [src](../../../core/runtime/token_renewal.py#L163) |
 | function | `renew` | `(raw_token, *, now=…)` | Veksl et bearer-token til et friskt et. | [src](../../../core/runtime/token_renewal.py#L189) |
-| function | `revoke_user_tokens` | `(user_id)` | Sortlist alle fornyede tokens for én bruger. Returnerer antallet. | [src](../../../core/runtime/token_renewal.py#L308) |
+| function | `revoke_user_tokens` | `(user_id)` | Sortlist alle fornyede tokens for én bruger. Returnerer antallet. | [src](../../../core/runtime/token_renewal.py#L312) |
 
 ## `core/runtime/work_ref.py`
 _Én præfikset reference til et stykke arbejde — og ét sted at opløse den._

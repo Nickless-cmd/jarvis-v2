@@ -223,3 +223,51 @@ def test_audit_kan_ikke_delegere_data_den_ikke_selv_maa_se(contract):
     ref = _put(contract, ttl_seconds=3_600, client_only=True)
     with pytest.raises(PermissionError, match="audit"):
         contract.grant(ref.id, grantor=_ctx("audit"), audience="model")
+
+
+@pytest.mark.parametrize("quota", ["count", "bytes"])
+def test_retention_releases_only_reclaimed_space(contract, monkeypatch, quota):
+    old = _put(contract, ttl_seconds=1)
+    with contract._connect() as db:
+        size = db.execute("SELECT bytes FROM refs WHERE ref_id=?", (old.id,)).fetchone()[0]
+    key = "reference_quota_max_refs" if quota == "count" else "reference_quota_max_bytes"
+    limit = 1 if quota == "count" else size
+    monkeypatch.setattr(rc, "_configured_int", lambda k, d: limit if k == key else d)
+    with pytest.raises(ValueError, match="kvoten"):
+        _put(contract)
+    assert contract.run_retention(now_epoch=time.time() + 60) == 1
+    fresh = _put(contract)
+    assert contract.resolve(old.id, revision=old.revision, caller=_ctx()).status == "expired"
+    assert contract.resolve(fresh.id, revision=fresh.revision, caller=_ctx()).status == "ok"
+    with pytest.raises(ValueError, match="kvoten"):
+        _put(contract)
+    with contract._connect() as db:
+        assert db.execute("SELECT count(*) FROM refs WHERE expired=1").fetchone()[0] == 1
+
+
+def test_retained_pin_still_uses_space(contract, monkeypatch):
+    monkeypatch.setattr(rc, "_configured_int", lambda k, d: 1 if k == "reference_quota_max_refs" else d)
+    existing = _put(contract, ttl_seconds=1)
+    contract.pin(existing.id, caller=_ctx(), holder_kind="session", holder_id="test")
+    assert contract.run_retention(now_epoch=time.time() + 60) == 0
+    with pytest.raises(ValueError, match="kvoten"):
+        _put(contract)
+    assert _put(contract, workspace_id="ws-b").id
+
+def test_ptc_can_save_again_after_retention(contract, monkeypatch):
+    from core.eventbus.context import with_actor_context
+    from core.services.ptc_run_code import run_code
+
+    monkeypatch.setattr(rc, "_configured_int", lambda k, d: 1 if k == "reference_quota_max_refs" else d)
+    args = {"code": "console.log('stored'); inspect(42)", "description": "local"}
+    with with_actor_context({"principal_id": "u1", "state": "authenticated"}), rc.entrypoint_audience("model"):
+        caller = rc.principal_from_runtime("model")
+        old = run_code(args, references=contract, caller=caller)
+        assert "ref:" in old["full_result"]
+        assert contract.run_retention(now_epoch=time.time() + 8 * 86400) == 1
+        view = run_code(args, references=contract, caller=caller)
+        assert view["status"] == "ok" and view["inspected"] == [42]
+        assert "ref:" in view["full_result"] and view["full_result"] != old["full_result"]
+        ref_id = view["full_result"].split("ref:")[1].split("@")[0]
+        resolved = contract.resolve(ref_id, caller=caller, path="inspected[0]")
+        assert (resolved.status, resolved.payload) == ("ok", 42)

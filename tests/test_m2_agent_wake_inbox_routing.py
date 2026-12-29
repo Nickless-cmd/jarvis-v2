@@ -323,3 +323,37 @@ def test_same_run_technical_crash_recovery_positive(isolated_runtime, monkeypatc
         assert len(calls) == 1
         assert calls[0]["origin"] == "" and calls[0]["recovery_task_id"] == "vis-crash-1"
         assert calls[0]["session_id"] == code_a and calls[0]["force_user_id"] == owner
+
+
+def test_wait_verifies_raw_assignment_and_reverse_alias_before_wake(isolated_runtime, monkeypatch):
+    from core.runtime import db_agent_wait
+    from core.runtime.db_agent_contract import _conn as ac_conn
+    from core.services import inbox_binding, routine_migration, agent_wake_inbox_adapter as adapter
+
+    owner, ws, sid, _ = _setup_owner_and_sessions()
+    _seed_bound_assignment(asg_id="asg-alias", owner_id=owner, session_id=sid,
+                           parent_run_id="run-alias", workspace=ws)
+    raw = "old-address"
+    with ac_conn() as conn:
+        for table in ("agent_assignments", "agent_result_outbox"):
+            conn.execute(f"UPDATE {table} SET owner_user_id=? WHERE assignment_id='asg-alias'", (raw,))
+        conn.commit()
+    real = inbox_binding.canonical_owner
+    def resolve(value):
+        return owner if value == raw else real(value)
+    monkeypatch.setattr(inbox_binding, "canonical_owner", resolve)
+    monkeypatch.setattr(adapter, "canonical_owner", resolve)
+    monkeypatch.setattr(routine_migration, "canonical_identity_aliases", lambda uid: (owner, raw))
+    contract = db_agent_wait.register_wait(owner_user_id=raw, origin_session_id=sid,
+                                           parent_run_id="run-alias", assignment_ids=["asg-alias"],
+                                           condition="all_terminal")
+    cid = contract["contract_id"]
+    auth, _, _, active = adapter._resolve_wait_proof(cid)
+    assert active and auth.scope.owner_id == owner and auth.scope.session_id == sid
+    monkeypatch.setattr(routine_migration, "canonical_identity_aliases", lambda uid: (owner,))
+    assert adapter._resolve_wait_proof(cid)[2] == "binding_mismatch"
+    monkeypatch.setattr(routine_migration, "canonical_identity_aliases", lambda uid: (owner, raw))
+    with ac_conn() as conn:
+        conn.execute("UPDATE agent_result_outbox SET owner_user_id='other' WHERE assignment_id='asg-alias'")
+        conn.commit()
+    assert not adapter._resolve_wait_proof(cid)[3]

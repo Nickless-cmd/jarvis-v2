@@ -34,6 +34,20 @@ def test_section_is_byte_stable():
     assert shared_workflow_section() == shared_workflow_section()
 
 
+def test_contract_carries_the_feedback_loop():
+    """Feedback-loopen skal stå i kontrakten: indbakke, Nexus og svarpligt."""
+    assert "## Feedback-loop" in CONTRACT_TEXT
+    assert "`inbox`" in CONTRACT_TEXT
+    assert "`nexus_post(handling='nye')`" in CONTRACT_TEXT
+    assert "svar altid" in CONTRACT_TEXT
+
+
+def test_contract_carries_defer_until_idle():
+    """Genstart står i kontrakten: altid defer_until_idle, og den melder tilbage."""
+    assert "defer_until_idle=true" in CONTRACT_TEXT
+    assert "genstart" in CONTRACT_TEXT.lower()
+
+
 def test_both_prefix_builders_place_it_after_standing_orders():
     for fn in (build_visible_stable_prefix, _build_visible_chat_prompt_assembly_impl):
         src = inspect.getsource(fn)

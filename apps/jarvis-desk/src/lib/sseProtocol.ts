@@ -27,7 +27,7 @@ export interface ContentBlockStartEvent {
   content_block:
     | { type: 'text'; text: string; phase?: AssistantTextPhase; code_answer_protocol?: number; code_answer_start?: boolean; delivery?: 'terminal'; round_key?: string; blok_id?: string }
     | { type: 'thinking'; thinking: string; round_key?: string }
-    | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown>; round_key?: string }
+    | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown>; round_key?: string; effect_class?: string }
     | { type: 'tool_result'; tool_use_id: string; status: string; content: string; is_error?: boolean; round_key?: string }
     // Billede UNDER kørslen (27/9-2026). Samme konvolut som `tool_result`:
     // ingen ny event-type, kun en blok mere `content_block_start` kan bære.
@@ -237,6 +237,9 @@ export type ContentBlock =
       input: Record<string, unknown>
       partialJson?: string
       status?: 'running' | 'done' | 'error'
+      /** Effektklassen fra serverens `execution_budget.effektklasse` — bruges til
+       *  rundelinjen når værktøjsnavnet ikke findes i klientens egen liste. */
+      effectClass?: string
       /** Runden er afsluttet — projiceret paa vaerktoejs-identitet, ikke status. */
       roundComplete?: boolean
       /** Runde-identitet projiceret af reduceren; lader tidslinjen gruppere uden

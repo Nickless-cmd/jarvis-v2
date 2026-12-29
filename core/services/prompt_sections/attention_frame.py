@@ -146,8 +146,6 @@ def _run_budget_selection(
         budget = get_attention_budget(profile)
         selected, trace = select_sections_under_budget(budget=budget, sections=sections)
         trace.authority_mode = "budgeted"
-        _last_attention_traces[profile] = trace
-        return selected, trace
     except Exception as exc:
         # Fallback: include everything as-is, no budget enforcement
         from core.services.attention_budget import (
@@ -171,5 +169,9 @@ def _run_budget_selection(
                 )
             )
             trace.total_chars_used += len(content) if content else 0
-        _last_attention_traces[profile] = trace
-        return sections, trace
+        selected = sections
+
+    from core.services.prompt_sections.visible_prefix_budget import restore_prefix
+    selected = restore_prefix(profile, sections, selected, trace)
+    _last_attention_traces[profile] = trace
+    return selected, trace

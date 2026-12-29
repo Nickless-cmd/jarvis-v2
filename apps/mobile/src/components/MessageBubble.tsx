@@ -1,6 +1,6 @@
 import { NativePasteText } from './NativePasteText'
 import { Brain, Check, Copy, MoreHorizontal, Pin, PinOff, Plus, RotateCw, Share2, Square, TextCursorInput, ThumbsDown, ThumbsUp, Volume2, History } from 'lucide-react-native'
-import { memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-native-markdown-display'
 import MarkdownIt from 'markdown-it'
 import { enforceStructure } from '../lib/enforceStructure'
@@ -13,7 +13,10 @@ import { useAuthOptional } from '../state/AuthContext'
 import { sendMessageFeedback } from '../lib/apiClient'
 import { Animated, Linking, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native'
 import { CodeBlock } from './CodeBlock'
-import { FladeFriskContext, FladeStreamingContext, NativeRichBlock } from './NativeRichBlock'
+import { MermaidBlock } from './MermaidBlock'
+import { FladeAckContext, FladeFriskContext, FladeStreamingContext, NativeRichBlock } from './NativeRichBlock'
+import { jarvisUiFences, type FladeIdentitet } from '../lib/renderAck'
+import { resolveSource, type AckSource } from '../lib/renderAckSource'
 import { MessageAttachments } from './MessageAttachments'
 import type { ChatMessage } from '../lib/types'
 import type { PersistedBlock } from '../lib/persistedBlocks'
@@ -42,10 +45,16 @@ const REACTION_OPTIONS: Array<[string, string]> = [
 // for i `style`, fordi det ikke er en STIL-forskel men en anden komponent.
 /** `jarvis-ui`-blok (DIL lag 3+4). Under streaming tegnes en halv blok som delvis flade, og en
  *  flade der ikke kan tegnes falder tilbage til koden — men aldrig over en flade der virkede. */
+/** Boblens render-ack-kilde + dens tekst (læses af FladeFence). `md` er den strukturrettede tekst; kun hvis den er uændret har spans en sikker adresse. */
+const FladeAckKildeContext = createContext<{ source: AckSource; content: string; md: string } | null>(null)
+
 function FladeFence({ code, language }: { code: string; language?: string }) {
   const streaming = useContext(FladeStreamingContext)
+  const ak = useContext(FladeAckKildeContext)
+  const renderSource = ak ? resolveSource(ak.source, ak.md, ak.content, code) : undefined
   return (
     <NativeRichBlock
+      renderSource={renderSource}
       code={code}
       hostMessageIsStreaming={streaming}
       fallbackNode={streaming ? null : <CodeBlock code={code} language={language} />}
@@ -58,6 +67,12 @@ const MARKDOWN_REGLER = {
     const lang = String(node.sourceInfo ?? '').trim().toLowerCase()
     if (lang === 'jarvis-ui') {
       return <FladeFence key={node.key} code={node.content} language={node.sourceInfo} />
+    }
+    if (lang === 'mermaid') {
+      // Som desk: et diagram, ikke rå kilde. Mobilen får serverens PNG
+      // (lib/mermaid.ts); kan det ikke tegnes, falder blokken selv
+      // tilbage til CodeBlock.
+      return <MermaidBlock key={node.key} code={node.content} />
     }
     return <CodeBlock key={node.key} code={node.content} language={node.sourceInfo} />
   },
@@ -132,6 +147,7 @@ export function sourceDomains(text: string): string[] {
 
 export const MessageBubble = memo(function MessageBubble({
   message,
+  ack,
   sessionId,
   kildeBlokke,
   vedhaeftninger,
@@ -145,8 +161,12 @@ export const MessageBubble = memo(function MessageBubble({
   reaction,
   onReaction,
   jarvisReaction,
+  ackBlockIndex,
+  runId,
 }: {
   message: ChatMessage
+  /** Render-ack: strømblokkene boblens tekst stammer fra (kun live-turen). */
+  ack?: AckSource
   sessionId?: string | null
   /** Turens strukturerede blokke, så kilderne kan læses af det han faktisk
    *  slog op i stedet for af hvad der tilfældigvis står i svarteksten. */
@@ -186,6 +206,16 @@ export const MessageBubble = memo(function MessageBubble({
    * dem én gang, under turens sidste afsnit — resten er støj.
    */
   hideActions?: boolean
+  /**
+   * Render-ACK: blokkens OPRINDELIGE strømindeks (stemplet før filtrering,
+   * se `medOprindeligtIndeks`), sat kun når rækken er præcis én tekstblok.
+   * Sammen med `sessionId` og `runId` er det halvdelen af hver flades
+   * identitet; fencens span er den anden. Mangler ét led, kvitteres der
+   * ikke — et span alene kan ramme en anden flades tilbud.
+   */
+  ackBlockIndex?: number
+  /** Render-ACK: runnet den levende række hører til. Kun sat sammen med `ackBlockIndex`. */
+  runId?: string | null
 }) {
   const tokens = useTheme()
   const styles = useStyles(makestyles)
@@ -199,6 +229,55 @@ export const MessageBubble = memo(function MessageBubble({
     const md = enforceStructure(message.content)
     return streaming ? delIBlokke(md) : [md]
   }, [message.content, streaming])
+  // Render-ACK-identitet pr. FOREKOMST. Konteksten bærer ikke længere et
+  // opslag på fence-kode: to identiske fences delte opslag, og mount af den
+  // anden kvitterede den førstes tilbud. I stedet skæres beskeden i
+  // segmenter ved de hele `jarvis-ui`-fences, og hver flade pakkes i sin
+  // egen provider med sin egen fulde identitet (session, run, blokkens
+  // oprindelige indeks, fencens span).
+  //
+  // Kun når identiteten kan bevises: session + run + oprindeligt indeks
+  // kendt, og teksten uændret af enforceStructure (ellers peger span'et
+  // ikke længere på det serveren adresserer). Ellers null = den almindelige
+  // markdown-vej uden kvittering. En halv fence under streaming er ikke
+  // hel, så den bliver i tekstsegmentet og tegnes delvis som før — den
+  // kvitteres først når den er lukket og dermed et eget segment.
+  const ackSegmenter = useMemo(() => {
+    if (ackBlockIndex === undefined || !sessionId || !runId) return null
+    if (enforceStructure(message.content) !== message.content) return null
+    const fences = jarvisUiFences(message.content)
+    if (!fences.length) return null
+    const segmenter: Array<
+      | { kind: 'tekst'; tekst: string }
+      | { kind: 'flade'; code: string; identitet: FladeIdentitet }
+    > = []
+    let pos = 0
+    for (const fence of fences) {
+      if (fence.start > pos) {
+        segmenter.push({ kind: 'tekst', tekst: message.content.slice(pos, fence.start) })
+      }
+      segmenter.push({
+        kind: 'flade',
+        code: fence.code,
+        identitet: {
+          sessionId,
+          runId,
+          blockIndex: ackBlockIndex,
+          start: fence.start,
+          end: fence.end,
+        },
+      })
+      pos = fence.end
+    }
+    if (pos < message.content.length) {
+      segmenter.push({ kind: 'tekst', tekst: message.content.slice(pos) })
+    }
+    return segmenter
+  }, [ackBlockIndex, sessionId, runId, message.content])
+  const ackKilde = useMemo(
+    () => (ack ? { source: ack, content: message.content, md: enforceStructure(message.content) } : null),
+    [ack, message.content],
+  )
   const { config } = useAuthOptional()
   const isUser = message.role === 'user'
   const [speaking, setSpeaking] = useState(false)
@@ -366,9 +445,37 @@ export const MessageBubble = memo(function MessageBubble({
           {/* Samme blokstruktur-rettelse som desk: modellen skriver tit tabeller
               og overskrifter på én linje (19/9-2026, Bjørns tråd). */}
           <FladeFriskContext.Provider value={frisk}>
+            <FladeAckKildeContext.Provider value={ackKilde}>
             <View>
-              {blokke.map((b, i) => <MarkdownBlok key={i} tekst={b} stil={markdownStyles} streaming={streaming && i === blokke.length - 1} />)}
+              {ackSegmenter ? (
+                ackSegmenter.map((segment, i) => {
+                  const sidste = i === ackSegmenter.length - 1
+                  if (segment.kind === 'flade') {
+                    return (
+                      <FladeAckContext.Provider key={i} value={segment.identitet}>
+                        <FladeStreamingContext.Provider value={streaming && sidste}>
+                          <FladeFence code={segment.code} language="jarvis-ui" />
+                        </FladeStreamingContext.Provider>
+                      </FladeAckContext.Provider>
+                    )
+                  }
+                  // Tekstsegmenterne går den almindelige vej; kun det sidste
+                  // segments sidste blok er levende under streaming.
+                  const dele = streaming ? delIBlokke(segment.tekst) : [segment.tekst]
+                  return dele.map((b, j) => (
+                    <MarkdownBlok
+                      key={`${i}-${j}`}
+                      tekst={b}
+                      stil={markdownStyles}
+                      streaming={streaming && sidste && j === dele.length - 1}
+                    />
+                  ))
+                })
+              ) : (
+                <FladeAckContext.Provider value={null}>{blokke.map((b, i) => <MarkdownBlok key={i} tekst={b} stil={markdownStyles} streaming={streaming && i === blokke.length - 1} />)}</FladeAckContext.Provider>
+              )}
             </View>
+            </FladeAckKildeContext.Provider>
           </FladeFriskContext.Provider>
         </Pressable>
       )}

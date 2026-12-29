@@ -35,6 +35,18 @@ def _lean(tail: str) -> str:
     return out[1]["content"]
 
 
+def test_script_default_and_toolbox_survive_together_inside_the_lean_tail():
+    from core.services.prompt_workflow_contract import workflow_narration_contract
+
+    workflow = workflow_narration_contract()
+    _register("workflow contract", workflow)
+    _register("ptc toolbox", _TOOLBOX)
+    lean = _lean("\n\n".join(["head", "[SELF-MONITOR]", _NOISE, workflow, _TOOLBOX, _ANCHOR]))
+    assert _NOISE not in lean and _TOOLBOX in lean
+    assert workflow in lean and "default to ONE short `run_code` script" in lean
+    assert "direct tools when the count is two" not in lean
+
+
 def test_protected_sections_survive_and_the_rest_is_still_cut():
     tail = "\n\n".join([
         "hoved",
@@ -104,3 +116,30 @@ def test_real_builder_registers_mandate_and_never_budgets_it_away(
 
     assert mandate in lean
     assert len(lean) < len(tail)
+
+
+def test_stemme_og_adhd_sektioner_er_beskyttede():
+    """B0-split 26/12-2026: output style + personality drift var ubeskyttede,
+    mens general response preferences var beskyttet."""
+    from core.services.prompt_protected_sections import PROTECTED_SECTION_NAMES
+
+    assert "output style preference" in PROTECTED_SECTION_NAMES
+    assert "personality drift signal" in PROTECTED_SECTION_NAMES
+
+
+def test_stemme_sektioner_overlever_lean_ordret():
+    style = "Svarstil: kort, ADHD-venligt, konklusion foerst."
+    drift = "Personligheds-drift: hold stemmen varm og direkte."
+    tail = "\n\n".join([
+        "hoved",
+        "[SELF-MONITOR]\n" + _NOISE,
+        style,
+        drift,
+        _ANCHOR,
+    ])
+    _register("output style preference", style)
+    _register("personality drift signal", drift)
+    lean = _lean(tail)
+    assert lean.count(style) == 1
+    assert lean.count(drift) == 1
+    assert "Rutinestøj" not in lean

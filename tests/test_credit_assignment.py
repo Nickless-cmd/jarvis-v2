@@ -29,8 +29,14 @@ from core.services.meta_reflection_daemon import _check_outcomes, tick_meta_refl
 @pytest.fixture(autouse=True)
 def _ensure_schema():
     """Ensure credit assignment columns exist in the test DB."""
+    from core.runtime.db_cognitive import _ensure_cognitive_decisions_table
+    from core.runtime.db_runtime_self_review import _ensure_runtime_self_review_outcome_table
+
     init_db()
     with connect() as conn:
+        # These base tables are lazy. A clean test home has no live schema to copy.
+        _ensure_cognitive_decisions_table(conn)
+        _ensure_runtime_self_review_outcome_table(conn)
         ensure_credit_assignment_tables(conn)
 
 

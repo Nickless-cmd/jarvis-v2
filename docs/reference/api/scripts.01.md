@@ -11,10 +11,14 @@ _Tung A/B for Contextual Resolution (L4 §4) — rigtig model, isoleret runtime.
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_load_corpus` | `()` | — | [src](../../../scripts/ab_contextual_resolution.py#L37) |
-| function | `_sse_events` | `(resp)` | Yield (event_name, data_str) fra en Anthropic-style SSE-strøm. | [src](../../../scripts/ab_contextual_resolution.py#L41) |
-| function | `run_turn` | `(client, *, session_id, message, token, model)` | Én tur mod /chat/stream/v2. Returnerer målte tal — ikke svarets tekst. | [src](../../../scripts/ab_contextual_resolution.py#L56) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/ab_contextual_resolution.py#L133) |
+| function | `_load_corpus` | `()` | — | [src](../../../scripts/ab_contextual_resolution.py#L46) |
+| function | `_sse_events` | `(resp)` | Yield (event_name, data_str) fra en Anthropic-style SSE-strøm. | [src](../../../scripts/ab_contextual_resolution.py#L50) |
+| function | `run_turn` | `(client, *, session_id, message, token, model)` | Én tur mod /chat/stream/v2. Returnerer målte tal — ikke svarets tekst. | [src](../../../scripts/ab_contextual_resolution.py#L65) |
+| function | `_session` | `(client, db, token, requested)` | — | [src](../../../scripts/ab_contextual_resolution.py#L162) |
+| function | `_check_eval_identity` | `(db, session_id, registry)` | Check the existing SQL-only eval identity before requesting a model. | [src](../../../scripts/ab_contextual_resolution.py#L176) |
+| function | `_arm_enabled` | `(db)` | Read the isolated database, not the driver's HOME or a cached value. | [src](../../../scripts/ab_contextual_resolution.py#L205) |
+| function | `_evidence` | `(db, rec, session_id, model, previous_chars, before, owner, cost_before)` | Match the current request, never the latest prompt from a previous turn. | [src](../../../scripts/ab_contextual_resolution.py#L221) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/ab_contextual_resolution.py#L256) |
 
 ## `scripts/api_docs_gen.py`
 _Generate per-package codebase reference under docs/reference/api/ from AST (static, stdlib only)._
@@ -310,9 +314,9 @@ _CLI for creating a Git commit with canonical actor attribution._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_parser` | `()` | — | [src](../../../scripts/commit_with_attribution.py#L22) |
-| function | `_laes_besked` | `(args)` | Beskeden, uanset hvilken vej den kom ind. | [src](../../../scripts/commit_with_attribution.py#L50) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/commit_with_attribution.py#L58) |
+| function | `_parser` | `()` | — | [src](../../../scripts/commit_with_attribution.py#L24) |
+| function | `_laes_besked` | `(args)` | Beskeden, uanset hvilken vej den kom ind. | [src](../../../scripts/commit_with_attribution.py#L54) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/commit_with_attribution.py#L62) |
 
 ## `scripts/cutoff_detector.py`
 _Detektor for ture der ender uden assistent-svar ("tavse cutoffs")._
@@ -384,14 +388,14 @@ _Udskudt genstart — vent til turen er SLUT, genstart saa._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_deploy_checkout_problem` | `()` | Recheck the deployment checkout after idle wait; absent env means ordinary restart. | [src](../../../scripts/deferred_restart.py#L65) |
-| function | `_run_is_alive` | `(run_id)` | True hvis runnet lever. Kan kilden ikke laeses, svarer vi True (vent). | [src](../../../scripts/deferred_restart.py#L88) |
-| function | `_andre_lever` | `(egen_run_id)` | Run-id for et ANDET levende run — "" hvis ingen, "?" hvis vi ikke ved det. | [src](../../../scripts/deferred_restart.py#L106) |
-| function | `wait_for_idle` | `(run_id, *, margin_s=…)` | Vent til MIT run er doedt OG ingen andre koersler lever. | [src](../../../scripts/deferred_restart.py#L153) |
-| function | `_ryd_op_og_sig` | `(*, run_id, kilde_id, beskrivelse)` | Ryd op efter en genstart der IKKE blev gennemfoert, og sig det hoejt. | [src](../../../scripts/deferred_restart.py#L199) |
-| function | `_afbryd` | `(waited, grund, run_id)` | Genstarten blev UDSKUDT — der koerer stadig nogen. Ryd op og sig det. | [src](../../../scripts/deferred_restart.py#L240) |
-| function | `_fejlet` | `(waited, grund, run_id)` | Genstarten blev FORSOEGT og fejlede — `sudo` naegtet, systemd nede, timeout. | [src](../../../scripts/deferred_restart.py#L254) |
-| function | `main` | `(argv)` | — | [src](../../../scripts/deferred_restart.py#L274) |
+| function | `_deploy_checkout_problem` | `()` | Recheck the deployment checkout after idle wait; absent env means ordinary restart. | [src](../../../scripts/deferred_restart.py#L68) |
+| function | `_run_is_alive` | `(run_id)` | True hvis runnet lever. Kan kilden ikke laeses, svarer vi True (vent). | [src](../../../scripts/deferred_restart.py#L94) |
+| function | `_andre_lever` | `(egen_run_id)` | Run-id for et ANDET levende run — "" hvis ingen, "?" hvis vi ikke ved det. | [src](../../../scripts/deferred_restart.py#L112) |
+| function | `wait_for_idle` | `(run_id, *, margin_s=…)` | Vent til MIT run er doedt OG ingen andre koersler lever. | [src](../../../scripts/deferred_restart.py#L160) |
+| function | `_ryd_op_og_sig` | `(*, run_id, kilde_id, beskrivelse)` | Ryd op efter en genstart der IKKE blev gennemfoert, og sig det hoejt. | [src](../../../scripts/deferred_restart.py#L206) |
+| function | `_afbryd` | `(waited, grund, run_id)` | Genstarten blev UDSKUDT — der koerer stadig nogen. Ryd op og sig det. | [src](../../../scripts/deferred_restart.py#L252) |
+| function | `_fejlet` | `(waited, grund, run_id)` | Genstarten blev FORSOEGT og fejlede — `sudo` naegtet, systemd nede, timeout. | [src](../../../scripts/deferred_restart.py#L266) |
+| function | `main` | `(argv)` | — | [src](../../../scripts/deferred_restart.py#L286) |
 
 ## `scripts/discord_dm_ingestion_preflight.py`
 _Inventory one owner-stamped DM; this command never authorizes activation._

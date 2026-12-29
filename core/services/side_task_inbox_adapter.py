@@ -1,7 +1,10 @@
 """Authenticated side-task origin and current execution authority for the inbox."""
+import logging
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from core.services import inbox_binding as binding
+
+logger = logging.getLogger(__name__)
 
 
 def capture_origin(owner, supplied_session):
@@ -54,7 +57,9 @@ def authority_for(record, occurrence_id, *, require_occurrence=True):
     authorized = auth.get('inbox_authorized') is True and side_tasks.dispatch_gate(record)[0]
     if auth.get('kind') == 'mandate' and auth.get('session_id') != scope.session_id:
         authorized = False
-    due = max(str(record.get('not_before') or ''), str(record.get('autonomy_retry_after') or ''))
+    elapsed = record.get('elapsed_inbox_timer') or {}
+    due = record.get('not_before') or (elapsed.get('due') if elapsed.get('attempt') == occurrence_id else '')
+    due = max(str(due or ''), str(record.get('autonomy_retry_after') or ''))
     return binding.SourceAuthority(scope, 'side_task', record['side_task_id'], occurrence_id,
         str(auth.get('mandate_id') or ('owner-accept:' + str(auth.get('authorized_at') or ''))),
         int(auth.get('inbox_revision') or 1), wake_allowed=authorized,
@@ -285,3 +290,40 @@ def source_decision(post, action, *, reason='', bevis=''):
         ),
     )
     return {'status': 'ok'}
+
+
+def timer_missing(record):
+    """Retry only after a successful scoped read proving the exact key absent."""
+    from core.runtime import db_inbox
+    try:
+        owner = record['owner_user_id']
+        return bool(owner) and db_inbox.hent(
+            bruger_id=owner, kilde_id=record['vaekning_id']) is None
+    except Exception as exc:
+        logger.warning("Side-task Inbox timer read failed (%s)", type(exc).__name__)
+        return False
+
+
+def retime(record, key):
+    """Only the authenticated owner may move the deadline on this same binding."""
+    from dataclasses import replace
+    from core.runtime import db_inbox, db_inbox_admission
+    try:
+        if not key:
+            key = db_inbox_admission.occurrence_key(
+                record['owner_user_id'], 'side_task', record['side_task_id'], occurrence(record))
+        post = db_inbox.hent(bruger_id=record['owner_user_id'], kilde_id=key)
+        if not post or post.get('admission_state') != 'bound':
+            return False
+        previous = binding.authority_from_dict(post['binding'])
+        current = authority_for(record, occurrence(record))
+        if (not current or not current.active or previous == current
+                or replace(previous, due_at=current.due_at) != current
+                or post['session_id'] != current.scope.session_id
+                or post['task_id'] != current.source_id):
+            return False
+        result = db_inbox_admission.rebind_item(post, current, reason='side_task_timer')
+        return key if result['status'] == 'ok' else False
+    except Exception as exc:
+        logger.warning("Side-task Inbox timer rebind failed (%s)", type(exc).__name__)
+        return False

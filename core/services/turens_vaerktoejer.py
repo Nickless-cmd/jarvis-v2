@@ -48,12 +48,19 @@ def _navn(d: dict[str, Any]) -> str:
     return str((d.get("function") or d).get("name") or "")
 
 
+def _session_extras(catalog: set[str]) -> set[str]:
+    """Keep the PTC entry promised by the prompt available even on an old pin."""
+    from core.tools.copilot_tool_pruning import flag_gated_pilot_names
+
+    return (set(flag_gated_pilot_names()) | {"run_code"}) & catalog
+
+
 # Hvilke saet af uleverbare garanterede er allerede meldt i denne proces. Uden
 # dedup ville hver agentisk runde (median 9 pr. tur) gentage samme advarsel.
 _MELDT: set[frozenset[str]] = set()
 
 
-def _meld_uleverbare(alle: list[dict[str, Any]], eget: list[dict[str, Any]]) -> None:
+def _meld_uleverbare(alle: list[dict[str, Any]], eget: list[dict[str, Any]], *, chat_scope: bool = False) -> None:
     """Meld HOEJT de garanterede som scopets katalog ikke kan baere.
 
     `_med_garanterede` lover navne; arrayet kan kun bestaa af definitioner fra
@@ -63,7 +70,7 @@ def _meld_uleverbare(alle: list[dict[str, Any]], eget: list[dict[str, Any]]) -> 
     """
     try:
         from core.services.session_tool_pin import uleverbare_garanterede
-        tabte = uleverbare_garanterede({_navn(d) for d in alle} | {_navn(d) for d in eget})
+        tabte = uleverbare_garanterede({_navn(d) for d in alle} | {_navn(d) for d in eget}, chat_scope=chat_scope)
         if not tabte or frozenset(tabte) in _MELDT:
             return
         _MELDT.add(frozenset(tabte))
@@ -143,6 +150,7 @@ def vaerktoejer_for_session(
     """
     from core.services.visible_model_fence_seam import (
         RoutineFenceDenied,
+        active_routine_tools_payload,
         assert_request_allowed,
         filter_returned_tools,
         has_active_routine_fence,
@@ -154,15 +162,16 @@ def vaerktoejer_for_session(
         return None
     assert_request_allowed(session_id=sid)
     routine_active = has_active_routine_fence(session_id=sid)
+    if routine_active:
+        rutine_payload = active_routine_tools_payload(session_id=sid)
+        if rutine_payload is not None:
+            return filter_returned_tools(rutine_payload, session_id=sid)
     try:
-        from core.services.session_tool_pin import _med_garanterede, get_pinned
+        from core.services.session_tool_pin import _er_chat_scope, _med_garanterede, get_pinned
         laast = get_pinned(sid)
         if not laast:
             return None
-        from core.tools.copilot_tool_pruning import (
-            flag_gated_pilot_names,
-            required_native_tool_names,
-        )
+        from core.tools.copilot_tool_pruning import required_native_tool_names
         by_name, malformed_names, unregistered_names = index_catalog_definitions(
             alle, registered_names=registered_names,
         )
@@ -184,9 +193,10 @@ def vaerktoejer_for_session(
         valid_laast = [n for n in laast if n in leverbare]
         if not valid_laast:
             return None
-        ekstra = flag_gated_pilot_names() & set(by_name)
-        saet = (set(_med_garanterede(valid_laast)) | ekstra) & leverbare
-        _meld_uleverbare(list(by_name.values()), injected)
+        ekstra = _session_extras(set(by_name))
+        chat_scope = _er_chat_scope(sid)
+        saet = (set(_med_garanterede(valid_laast, chat_scope=chat_scope)) | ekstra) & leverbare
+        _meld_uleverbare(list(by_name.values()), injected, chat_scope=chat_scope)
         ud = _filtrer(alle, saet, injected, by_name=by_name)
         # Final intersection AFTER required-core materialization; never mutates pins.
         filtered = filter_returned_tools(ud, session_id=sid)
@@ -220,18 +230,23 @@ def vaerktoejer_for_turen(
     """
     from core.services.visible_model_fence_seam import (
         RoutineFenceDenied,
+        active_routine_tools_payload,
         assert_request_allowed,
         filter_returned_tools,
         has_active_routine_fence,
     )
+    from core.services.run_autonomy_context import is_autonomous
     from core.tools.copilot_tool_pruning import (
-        flag_gated_pilot_names,
         required_native_tool_names,
         select_tools_for_visible,
     )
 
     assert_request_allowed(session_id=session_id)
     routine_active = has_active_routine_fence(session_id=session_id)
+    if routine_active:
+        rutine_payload = active_routine_tools_payload(session_id=session_id)
+        if rutine_payload is not None:
+            return filter_returned_tools(rutine_payload, session_id=session_id)
 
     def _fallback_visible() -> list[dict[str, Any]]:
         return select_tools_for_visible(
@@ -271,7 +286,9 @@ def vaerktoejer_for_turen(
         if not load_settings().visible_tools_unified:
             return _finalize(_fallback_visible())
         from core.services.session_tool_pin import (
+            _er_chat_scope,
             _med_garanterede,
+            pin_enabled,
             get_pinned,
             resolve as _pin_resolve,
         )
@@ -293,9 +310,10 @@ def vaerktoejer_for_turen(
                 kandidater = [_navn(d) for d in eget]
         else:
             kandidater = list(valg.selected_names or [])
-        ekstra = tuple(sorted(flag_gated_pilot_names() & fra_katalog))
-        if routine_active:
-            # Never contaminate persisted shared session pins during a routine run.
+        ekstra = tuple(sorted(_session_extras(fra_katalog)))
+        # First-pass adapters use the default lane even during autonomous work.
+        # A temporary restriction must never prune or seed the shared session pin.
+        if routine_active or is_autonomous() or lane == "autonomous":
             existing_pin = [n for n in get_pinned(str(session_id)) if n in leverbare]
             navne = existing_pin if existing_pin else list(kandidater)
         else:
@@ -305,9 +323,10 @@ def vaerktoejer_for_turen(
                 extra_required=ekstra,
                 allowed_names=leverbare,
             )
-        saet = (set(navne) | set(_med_garanterede([])) | set(ekstra)) & leverbare
+        chat_scope = pin_enabled() and _er_chat_scope(str(session_id))
+        saet = (set(navne) | set(_med_garanterede([], chat_scope=chat_scope)) | set(ekstra)) & leverbare
         ud = _filtrer(alle, saet, injected, by_name=by_name)
-        _meld_uleverbare(list(by_name.values()), injected)
+        _meld_uleverbare(list(by_name.values()), injected, chat_scope=chat_scope)
         return _finalize(ud if ud else _fallback_visible())
     except (OperationalCoreError, RoutineFenceDenied):
         raise

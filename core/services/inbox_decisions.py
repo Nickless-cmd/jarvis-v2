@@ -67,6 +67,9 @@ def _plan_source_effect(
     """Closed lock-free source-decision policy; no blanket trust of arbitrary kinds."""
     kind = authority.source_kind
 
+    if kind == 'ci_svar' and authority.occurrence_id == 'result':
+        return 'none', '', ''
+
     if kind == 'side_task':
         from core.services import side_task_resolution, side_tasks
         decision = 'completed' if action == 'done' else 'dismissed'

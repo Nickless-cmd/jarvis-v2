@@ -113,7 +113,8 @@ async def with_private_offers(source: AsyncIterator[str], scope: RunScope,
         except Exception as exc:  # The active stream stays available; late state is unknown.
             gate = f'generation:{type(exc).__name__}'
     if gate == 'klar':
-        logger.info('render-ack: gate=%s run=%s session=%s ts=%.3f', gate, scope.run, scope.session, time.time())
+        logger.info('render-ack: gate=%s klient=ukendt run=%s session=%s ts=%.3f',
+                    gate, scope.run, scope.session, time.time())
     else:
         _note_render_ack('gate', gate, scope)
     try:
@@ -195,7 +196,13 @@ async def with_private_offers(source: AsyncIterator[str], scope: RunScope,
                                          gen=str(getattr(generation, 'generation', None)),
                                          epoch=str(getattr(generation, 'epoch', None)))
                         continue
-                    logger.info('render-ack: offer udstedt run=%s surface=%s rev=%s ts=%.3f', scope.run,
+                    # B0/ACK-log (26/12-2026, fase 0B): tilbuddet er naevneren.
+                    # Klienten sender ingen identifikation i dag, og flade-itemet
+                    # baerer ingen type — begge felter logges som ukendt, saa
+                    # hullet kan maales i stedet for at vaere usynligt. Ingen
+                    # indhold, ingen payload.
+                    logger.info('render-ack: offer udstedt klient=ukendt fladetype=ukendt '
+                                'run=%s surface=%s rev=%s ts=%.3f', scope.run,
                                 ticket.surface_id, ticket.revision, time.time())
                     yield _sse_format('flade_ack_offer', {
                         'type': 'flade_ack_offer', 'session_id': scope.session, 'run_id': scope.run,

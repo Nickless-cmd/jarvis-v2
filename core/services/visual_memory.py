@@ -231,6 +231,29 @@ def tick_visual_memory_daemon() -> dict[str, object]:
 # ---------------------------------------------------------------------------
 
 
+def visual_memory_summary() -> dict[str, object]:
+    """Count recent captures without pruning or returning the records."""
+    from core.runtime.db_core import get_runtime_state_value_strict
+
+    records = get_runtime_state_value_strict(_STATE_KEY, default=[])
+    if not isinstance(records, list):
+        raise ValueError("Invalid archive")
+    now = datetime.now(UTC)
+    earliest = now - timedelta(days=_RETENTION_DAYS)
+    active = []
+    for record in records:
+        raw = record.get("captured_at") if isinstance(record, dict) else None
+        if not isinstance(raw, str) or not raw.endswith(("+00:00", "Z")) or "T" not in raw:
+            raise ValueError("Invalid capture time")
+        capture = datetime.fromisoformat(raw)
+        if capture.tzinfo is None or capture > now:
+            raise ValueError("Unexpected capture time")
+        if capture >= earliest:
+            active.append(capture)
+    latest = max(active).astimezone(UTC).replace(second=0, microsecond=0) if active else None
+    return {"count": len(active), "latest_minute": latest.isoformat() if latest else None}
+
+
 def get_visual_memories(*, limit: int = 10) -> list[dict[str, object]]:
     """Return most recent visual memory records (newest first)."""
     _prune_old_records()

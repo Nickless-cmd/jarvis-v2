@@ -24,9 +24,11 @@ Dekryptering sker KUN i memory (§16.5), aldrig skrevet i klartekst tilbage til 
 """
 from __future__ import annotations
 
+import errno
 import logging
 import os
 import tempfile
+import uuid
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -278,7 +280,15 @@ def atomic_write_text_for_path(path: str | os.PathLike, content: str | bytes) ->
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
-        os.replace(tmp, target)
+        # Publish uden at overskrive en fil nogen har oprettet samtidig: os.link lykkes kun når
+        # target ikke findes (atomisk). Findes target, er den almindelige replace vejen.
+        try:
+            os.link(tmp, target)
+        except OSError:
+            os.replace(tmp, target)
+        else:
+            os.replace(tmp, target)
+            os.unlink(tmp)
     except Exception:
         try:
             os.unlink(tmp)
@@ -303,3 +313,74 @@ def atomic_write_text_for_path(path: str | os.PathLike, content: str | bytes) ->
                 p, exc_info=True,
             )
     return target
+
+
+def write_restored_text_for_path(path: str | os.PathLike, content: str | bytes) -> str:
+    """Gendan en fortrydelseskopi: atomisk skrivning der ALDRIG overskriver nyere indhold.
+
+    Til ``deletion_undo._restore_file``. Adskilt fra ``atomic_write_text_for_path``, som andre
+    kaldere bruger, fordi en fil ejeren har skrevet samtidig ikke må clobbes:
+
+    - Findes target ikke: navnet claim'es atomisk via ``os.link`` (EEXIST = taget).
+    - Findes target (med eller uden indhold): ``FileExistsError`` — ejerens fil står urørt.
+      Også en TOM fil er ejerens: den kan være en åben fd ejeren skriver til, og at frigive
+      navnet ville tabe det skriv. Arkivrækken bevares derfor til genforsøg i stedet.
+
+    Samme sti-nøgle-regel som ``atomic_write_text_for_path``: member → .enc, ellers plaintext.
+    Returnerer skrevet sti.
+    """
+    p = str(path)
+    data = content.encode("utf-8") if isinstance(content, str) else content
+    member = member_user_id_for_path(p)
+    _advarsel_hvis_plaintext_for_member(p, member)
+    if member and encrypt_on_write():
+        from core.services.encryption import encrypt
+        from core.services.keyring_store import get_user_key
+        target = p + _ENC
+        data = encrypt(data, get_user_key(member))
+    else:
+        target = p
+    parent = os.path.dirname(target) or "."
+    os.makedirs(parent, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=os.path.basename(target) + ".", suffix=".tmp", dir=parent)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        _publish_no_clobber(tmp, target)
+    except BaseException:  # temp-filen skal ryddes foer fejlen gaar videre
+        try:
+            os.unlink(tmp)
+        except OSError:  # temp-filen er allerede væk; den ægte fejl er den vi rejser nu
+            logger.debug("workspace_crypto: temp-filen %s var allerede væk under oprydning", tmp)
+        raise
+    try:
+        os.unlink(tmp)
+    except OSError:  # target-linket er skrevet; temp-navnet er bare en ekstra reference til samme inode
+        logger.debug("workspace_crypto: temp-filen %s var allerede væk efter publish", tmp)
+    if target.endswith(_ENC) and os.path.exists(p):
+        try:
+            os.remove(p)
+        except OSError:  # .enc er skrevet og er sandheden; klartekst-resten logges
+            logger.warning(
+                "workspace_crypto: kunne ikke fjerne plaintext-rest %s efter "
+                "atomisk krypteret skrivning — data ligger i klartekst",
+                p, exc_info=True,
+            )
+    return target
+
+
+def _publish_no_clobber(tmp: str, target: str) -> None:
+    """Gør den færdigskrevne temp-fil til ``target`` uden nogensinde at overskrive indhold.
+
+    Kaster ``FileExistsError`` når target findes — også når den er tom. En tom fil kan være
+    en åben fd ejeren skriver til; at frigive navnet ville tabe det skriv (Codex' tre prøver,
+    27/12-2026). Arkivrækken bevares derfor til genforsøg i stedet.
+    """
+    try:
+        os.link(tmp, target)
+    except FileExistsError:  # navnet er taget — ejerens fil vinder
+        raise FileExistsError(f"restore: {target} findes — ejerens fil vinder") from None
+    except OSError as exc:  # Python kan rejse OSError(EEXIST) uden FileExistsError-typen
+        if exc.errno == errno.EEXIST:
+            raise FileExistsError(f"restore: {target} findes — ejerens fil vinder") from None
+        raise

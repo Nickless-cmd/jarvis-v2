@@ -69,6 +69,9 @@ from typing import Any, Callable, Iterable, Iterator
 
 from core.services import execution_budget as _eb
 from core.services.ptc_bridge import MAX_PARALLEL, Call, DispatchResult
+from core.services.visible_ptc_progress import bind_child
+from core.services import ptc_bash_read, ptc_native_bash
+from core.services.parallel_shell_reads import _MAX_SHELL_READS, isolated_read
 
 logger = logging.getLogger(__name__)
 
@@ -208,9 +211,10 @@ def _outcome_of(raw: Any) -> tuple[str, bool, str]:
 class _ScheduledSlot:
     """Én billet i den ordnede dispatch-kø. Sammenlignes altid på identitet."""
 
-    __slots__ = ("exclusive",)
+    __slots__ = ("exclusive", "shell")
 
-    def __init__(self, *, exclusive: bool) -> None:
+    def __init__(self, *, exclusive: bool, shell: bool = False) -> None:
+        self.shell = shell
         self.exclusive = exclusive
 
 
@@ -230,6 +234,7 @@ class _OrderedScheduler:
         self._pending: collections.deque[_ScheduledSlot] = collections.deque()
         self._preparing = False
         self._in_flight = 0
+        self._shell_in_flight = 0
         self._exclusive_active = False
         self._commit_lock = threading.Lock()
 
@@ -240,12 +245,15 @@ class _OrderedScheduler:
             return False
         if slot.exclusive:
             return self._in_flight == 0
+        if slot.shell and self._shell_in_flight >= _MAX_SHELL_READS:
+            return False
         return self._in_flight < self._max_parallel
 
     def acquire_prepare(
         self,
         *,
         exclusive: bool,
+        shell: bool = False,
         er_afbrudt: Callable[[], bool] | None = None,
     ) -> _ScheduledSlot | None:
         """Stil kaldet i FIFO-kø og vent til barrieren og kapaciteten tillader start.
@@ -253,7 +261,7 @@ class _OrderedScheduler:
         Returnerer ``None`` hvis kørslen afbrydes mens kaldet venter, så det
         aldrig når port 3 (budget) eller en senere port.
         """
-        slot = _ScheduledSlot(exclusive=exclusive)
+        slot = _ScheduledSlot(exclusive=exclusive, shell=shell)
         with self._cond:
             self._pending.append(slot)
             try:
@@ -299,6 +307,7 @@ class _OrderedScheduler:
                 self._pending.remove(slot)
             self._preparing = False
             self._in_flight += 1
+            self._shell_in_flight += int(slot.shell)
             self._cond.notify_all()
 
     @contextlib.contextmanager
@@ -311,6 +320,7 @@ class _OrderedScheduler:
         """Frigiv ``in_flight`` og (for ``exclusive``) barrieren EFTER port 6."""
         with self._cond:
             self._in_flight = max(0, self._in_flight - 1)
+            self._shell_in_flight -= int(slot.shell)
             if slot.exclusive:
                 self._exclusive_active = False
             self._cond.notify_all()
@@ -416,6 +426,8 @@ def build_dispatch(
     _base = ctx.parent_call_id
     _caller_context = contextvars.copy_context()
     scheduler = _OrderedScheduler(max_parallel=max_parallel)
+    host = ptc_native_bash.HostWait(er_afbrudt)
+    er_afbrudt = host.stopped
 
     def _dispatch(call: Call) -> DispatchResult:
         if er_afbrudt is not None and er_afbrudt():
@@ -429,15 +441,44 @@ def build_dispatch(
             return DispatchResult(
                 False, error="run_code kan ikke kaldes fra et PTC-program (nested PTC er ikke tilladt)")
 
+        shell = name == "bash_read"
+        if shell:
+            name = "bash"
+
         # 1. Scope — den autoriserede toolbox, ikke kataloget.
         if not is_tool_allowed(role=ctx.role, scope=ctx.tool_scope, name=name):
             return DispatchResult(
                 False, error=f"værktøjet '{name}' er ikke i den autoriserede toolbox")
 
+        if name == "bash" and not shell:
+            if call.tool != "bash" or not ptc_native_bash.valid_args(args):
+                return DispatchResult(False, error="Bash kræver command og description")
+            slot = scheduler.acquire_prepare(exclusive=True, er_afbrudt=host.stopped)
+            if slot is None:
+                return DispatchResult(False, error="Afbrudt")
+            sequence = next(seq)
+            scheduler.enter_flight(slot)
+            try:
+                worker = _caller_context.copy()
+                child = bind_child(worker, ctx, f"{_base}-{sequence}", sequence, name, args)
+                return worker.run(ptc_native_bash.execute, ctx, child, args, host)
+            finally:
+                scheduler.finish_flight(slot)
+
+        if shell:
+            from core.services.tool_concurrency import concurrency_mode
+            root = _caller_context.copy().run(
+                ptc_bash_read.project, ctx.role, ctx.tool_scope, ctx.session_id)
+            request = args
+            cmd = ptc_bash_read.command(request, root)
+            if not cmd or call.tool != "bash_read":
+                return DispatchResult(False, error="Brug head/tail/lines/bytes og en absolut projektfil i Code")
+            args = {"command": cmd, "_runtime_session_id": ctx.session_id}
+
         # 1b. Samme forudsaetninger som top-level-kaldet (_prepare_call):
         # plan-mode, chat-scope, autonomi-politik, commit-gates, R2.5 og
         # mandatets gyldighed. Subkald gik foer uden om dem (fase 1-hul 5a/5b).
-        _gate_fejl = _forudsaetning_afvisning(name, args, ctx)
+        _gate_fejl = _caller_context.copy().run(_forudsaetning_afvisning, name, args, ctx)
         if _gate_fejl:
             return DispatchResult(False, error=_gate_fejl)
 
@@ -448,7 +489,7 @@ def build_dispatch(
         # og rører ikke ejerens data. Den har sin EGEN snævre tilladelse, så
         # den kan slippe igennem uden at `allow_mutations` åbnes bredt.
         er_praesentation = eff == "presentation" and ctx.allow_presentation
-        if not is_read_only and not er_praesentation and not ctx.allow_mutations:
+        if not is_read_only and (shell or (not er_praesentation and not ctx.allow_mutations)):
             return DispatchResult(
                 False,
                 error=(f"værktøjet '{name}' er '{eff}', ikke beviseligt read_only — "
@@ -459,7 +500,8 @@ def build_dispatch(
         # beviseligt read_only får eksklusiv adgang (dræner igangværende kald
         # og blokerer alle nye indtil efter afregning).
         slot = scheduler.acquire_prepare(
-            exclusive=not is_read_only,
+            exclusive=not is_read_only or (shell and concurrency_mode() != "on"),
+            shell=shell,
             er_afbrudt=er_afbrudt,
         )
         if slot is None:
@@ -467,8 +509,12 @@ def build_dispatch(
 
         in_flight = False
         try:
+            # Recheck path restrictions after waiting for a scheduler slot.
+            if shell and cmd != ptc_bash_read.command(request, root):
+                return DispatchResult(False, error="Projektfilen blev ændret mens kaldet ventede")
             # 3. Budget — subkald forbruger af RUNDENS budget.
-            call_id = f"{_base}-{next(seq)}"
+            sequence = next(seq)
+            call_id = f"{_base}-{sequence}"
             op_key, op_scope = _eb.byg_operationsnoegle(
                 name, args,
                 owner=ctx.owner, workspace=ctx.workspace, target=ctx.target,
@@ -528,9 +574,16 @@ def build_dispatch(
 
         try:
             # 5. Udførelse gennem gatewayen — i kalderens kontekst-kopi.
+            worker = _caller_context.copy()
+            if shell:
+                worker.run(isolated_read.set, cmd)
+                worker.run(ptc_bash_read.active.set, True)
+            observed = bind_child(worker, ctx, call_id, sequence, name, args)
             try:
-                raw = _caller_context.copy().run(execute, name, args)
+                raw = worker.run(execute, name, args)
             except BaseException:
+                if observed is not None:
+                    observed.finish("unknown_outcome")
                 # Ukendt udfald: kaldet KAN have haft en sideeffekt. Det må ikke
                 # afregnes som en ren fejl der frit kan gentages.
                 with scheduler.commit_phase():
@@ -546,6 +599,10 @@ def build_dispatch(
 
             # 6. Afregning — serialiseret, før barriere og in_flight frigives.
             udfald, ok, fejl = _outcome_of(raw)
+            if shell and ok and raw.get("exit_code") != 0:
+                udfald, ok, fejl = "error", False, "Bash-læsningen mislykkedes"
+            if observed is not None:
+                observed.finish(udfald, result=raw)
             with scheduler.commit_phase():
                 try:
                     _eb.afregn(ctx.run_id, ctx.round_key, call_id=call_id, udfald=udfald)
@@ -573,6 +630,7 @@ def build_dispatch(
         finally:
             scheduler.finish_flight(slot)
 
+    _dispatch.native_wait = host
     return _dispatch
 
 
@@ -589,7 +647,7 @@ def bindings_for(ctx: DispatchContext) -> tuple[str, ...]:
     """
     navne = authorized_bindings(role=ctx.role, scope=ctx.tool_scope)
     if not ctx.allow_mutations:
-        navne = toolbox_visible(navne)
+        navne = toolbox_visible(navne, role=ctx.role, scope=ctx.tool_scope, session_id=ctx.session_id)
     return navne
 
 
@@ -606,7 +664,8 @@ def only_read_only(names: Iterable[str]) -> tuple[str, ...]:
     return tuple(beholdt)
 
 
-def toolbox_visible(names: Iterable[str]) -> tuple[str, ...]:
+def toolbox_visible(names: Iterable[str], *, role: str = "", scope: str = "",
+                    session_id: str = "", for_prompt: bool = False) -> tuple[str, ...]:
     """Bindinger et PTC-program må SE: de læsende OG de præsenterende.
 
     `presentation` er ikke `read_only` — `vis_graf` og `render_mermaid` skriver
@@ -621,6 +680,12 @@ def toolbox_visible(names: Iterable[str]) -> tuple[str, ...]:
     """
     beholdt: list[str] = []
     for name in names:
+        if name == "bash":
+            if ptc_bash_read.project(role, scope, session_id, for_prompt=for_prompt):
+                beholdt.append("bash_read")
+            if ptc_native_bash.available(role, scope, session_id, for_prompt=for_prompt):
+                beholdt.append("bash")
+            continue
         effekt = _eb.effektklasse(str(name), None)
         if _eb.er_laesende(effekt) or _eb.er_praesentation(effekt):
             beholdt.append(str(name))

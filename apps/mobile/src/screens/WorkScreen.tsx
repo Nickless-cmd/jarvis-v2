@@ -24,6 +24,7 @@ import { NewWorkTaskSheet, type NewWorkMode } from '../components/NewWorkTaskShe
 import { useSessions } from '../state/SessionContext'
 import { useStream } from '../state/StreamContext'
 import { cancelRunById, steerRun } from '../lib/apiClient'
+import { JobsPanel } from '../components/JobsPanel'
 
 export type WorkTab = 'tasks' | 'approve' | 'review' | 'new'
 
@@ -41,6 +42,8 @@ interface Props {
   focusTab?: WorkTab
   /** Tæller op ved hvert tap, så gentagne pushes også virker. */
   focusSignal?: number
+  /** Stiger når «Baggrundsjobs» vælges i tre-prik menuen. Jobs bor her. */
+  jobsSignal?: number
 }
 
 // 4 s gav ~75 kald/min fra denne skaerm alene (5 endpoints pr. runde) — og
@@ -83,7 +86,7 @@ export function tælReviewVentende(reviews: WorkReview[]): number {
  * forbindelsen, dør intet.
  */
 export function WorkScreen({ topInset = 72, syncSignal = 0, focusTab, focusSignal = 0,
-                            onPendingCount, onSyncDone }: Props) {
+                            jobsSignal = 0, onPendingCount, onSyncDone }: Props) {
   const tokens = useTheme()
   const styles = useStyles(makestyles)
   const { config } = useAuth()
@@ -101,6 +104,8 @@ export function WorkScreen({ topInset = 72, syncSignal = 0, focusTab, focusSigna
   useEffect(() => {
     if (focusSignal > 0 && focusTab) setTab(focusTab)
   }, [focusSignal, focusTab])
+  const [jobsAaben, setJobsAaben] = useState(false)
+  useEffect(() => { if (jobsSignal > 0) setJobsAaben(true) }, [jobsSignal])
   const [runs, setRuns] = useState<McRun[]>([])
   const [approvals, setApprovals] = useState<Approval[]>([])
   // En fejl baerer sin EGEN overskrift (6/9-2026). Banneret havde en fast
@@ -328,6 +333,9 @@ export function WorkScreen({ topInset = 72, syncSignal = 0, focusTab, focusSigna
 
   return (
     <View style={[styles.root, { paddingTop: topInset }]}>
+      {config ? (
+        <JobsPanel aaben={jobsAaben} onClose={() => setJobsAaben(false)} config={config} />
+      ) : null}
       <View style={styles.subTabs}>
         <SegmentedControl<WorkTab>
           compact

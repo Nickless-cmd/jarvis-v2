@@ -1,8 +1,4 @@
-"""Conservative native-surface policy for unavailable executable HTML.
-
-A client can compile nested children and template strings before rendering.
-Until its network boundary is enforced, ambiguous type expressions fail closed.
-"""
+"""Kontrol af fladetyper og dokumenter til klientens sandkasse."""
 
 
 def contains_dynamic_type(value: object) -> bool:
@@ -50,3 +46,36 @@ def contains_html_or_dynamic_type(value: object) -> bool:
         elif isinstance(item, list):
             pending.extend(item)
     return False
+
+
+def pack_surface_documents(root: dict, *, max_chars: int) -> bool:
+    """Pak HTML på en nyparset flade og dens renderbare børn. Rør ikke vilkårlige datafelter."""
+    from core.services.widget_dokument import er_vores_pakning, pak
+
+    pending = [root]
+    changed = False
+    remaining = max_chars
+    while pending:
+        node = pending.pop()
+        if not isinstance(node, dict):
+            continue
+        kind = node.get("type")
+        kind = kind.strip() if isinstance(kind, str) else ""
+        if kind == "html":
+            raw = node.get("html")
+            if not isinstance(raw, str) or not raw.strip():
+                raise ValueError("Tom HTML-flade")
+            if not er_vores_pakning(raw):
+                title = node.get("title")
+                node["html"] = pak(raw, titel=title.strip() if isinstance(title, str) else "", luft=False)
+                changed = True
+            remaining -= len(node["html"])
+            if remaining < 0:
+                raise ValueError("HTML-fladerne overskrider blokkens størrelsesgrænse")
+        elif kind in ("box", "tabs"):
+            groups = [node] if kind == "box" else node.get("tabs")
+            if isinstance(groups, list):
+                for group in groups:
+                    if isinstance(group, dict) and isinstance(group.get("children"), list):
+                        pending.extend(group["children"])
+    return changed

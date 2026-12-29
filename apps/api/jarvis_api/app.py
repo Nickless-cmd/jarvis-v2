@@ -124,6 +124,7 @@ from apps.api.jarvis_api.routes.chat_inbox import (
 )
 from apps.api.jarvis_api.routes.review import router as review_router
 from apps.api.jarvis_api.routes.mobile_memory import router as mobile_memory_router
+from apps.api.jarvis_api.routes.family_sharing import router as family_sharing_router
 from apps.api.jarvis_api.routes.chat_stream_v2 import router as chat_stream_v2_router
 from apps.api.jarvis_api.routes.flade_deferred_turn import (
     router as flade_deferred_turn_router,
@@ -140,6 +141,7 @@ from apps.api.jarvis_api.routes.peak import router as peak_router
 from apps.api.jarvis_api.routes.sensory import router as sensory_router
 from apps.api.jarvis_api.routes.live import router as live_router
 from apps.api.jarvis_api.routes.browser_stream import router as browser_stream_router
+from apps.api.jarvis_api.routes.mermaid_diagram import router as mermaid_diagram_router
 from apps.api.jarvis_api.routes.desktop_stream import router as desktop_stream_router
 from apps.api.jarvis_api.routes.jarvisx_bridge import router as jarvisx_bridge_router
 from apps.api.jarvis_api.routes.tts import router as tts_router
@@ -762,7 +764,17 @@ def create_app() -> FastAPI:
 
         logger.info("jarvis api startup complete")
         async with mcp_app.lifespan(app), nexus_app.lifespan(app):
-            yield
+            stop_writer_watch = None
+            try:
+                from core.runtime import db_core, sqlite_writer_watch
+                stop_writer_watch = sqlite_writer_watch.start(db_core.DB_PATH)
+            except Exception as exc:  # SQLite diagnostics are optional on hosts without procfs.
+                logger.warning("sqlite_writer startup unavailable: %s", type(exc).__name__)
+            try:
+                yield
+            finally:
+                if stop_writer_watch:
+                    stop_writer_watch()
         # FOERST af alt i nedlukningen: saet flaget, saa alt arbejde der naar en
         # naturlig graense kan stoppe selv i stedet for at blive tvunget.
         #
@@ -1101,6 +1113,7 @@ def create_app() -> FastAPI:
     app.include_router(chat_inbox_router)
     app.include_router(review_router)
     app.include_router(mobile_memory_router)
+    app.include_router(family_sharing_router)
     app.include_router(chat_stream_v2_router)
     app.include_router(flade_deferred_turn_router)
     from apps.api.jarvis_api.routes.routine_pause_approval import router as routine_pause_approval_router
@@ -1207,6 +1220,7 @@ def create_app() -> FastAPI:
     app.include_router(anthropic_compat_router)
     app.include_router(live_router)
     app.include_router(browser_stream_router)
+    app.include_router(mermaid_diagram_router)
     app.include_router(desktop_stream_router)
     app.include_router(jarvisx_bridge_router)
     app.include_router(tts_router, prefix="/api/tts", tags=["tts"])

@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 
 from core.runtime.jarvisx_auth import require_household
 
@@ -60,6 +60,23 @@ def companion_senses(limit: int = 20) -> dict[str, Any]:
             detail=f"Sansernes Arkiv kunne ikke læses: {type(exc).__name__}",
         ) from exc
     return {"items": items, "count": len(items)}
+
+
+@router.get("/senses/summary", dependencies=[Depends(require_household)])
+def companion_senses_summary(response: Response) -> dict[str, Any]:
+    """Antal og seneste minut fra arkivet, kun for husstanden."""
+    from core.runtime.settings import load_settings
+
+    if load_settings().extra.get("household_senses_summary_enabled") is not True:
+        raise HTTPException(status_code=404, detail="Ikke tilgængelig")
+
+    response.headers["Cache-Control"] = "private, no-store"
+    from core.services.visual_memory import visual_memory_summary
+
+    try:
+        return visual_memory_summary()
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Sansearkivet er utilgængeligt") from exc
 
 
 @router.get("/thoughts")

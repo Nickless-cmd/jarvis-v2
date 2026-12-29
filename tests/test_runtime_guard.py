@@ -805,18 +805,30 @@ def test_memtryk_venter_paa_idle_mellem_taerskel_og_haardt_loft(monkeypatch, var
     assert varsler == []
 
 
-def test_memtryk_genstarter_over_haardt_loft_selv_om_en_tur_lever(monkeypatch, varsler):
-    """Kernen draeber ved ~5,05 GiB; over det haarde loft (4,6) venter vi ikke laengere."""
+def test_preventive_restart_never_interrupts_active_work_at_high_pressure(monkeypatch, varsler):
     _sund_runtime(monkeypatch)
-    monkeypatch.setattr(rg, "laes_anon_bytes", lambda *a, **k: int(4.7 * 1024**3))
-    monkeypatch.setattr(rg, "_aktiv_tur", lambda: "visible-abc123def456")
-    kaldt: list = []
-    monkeypatch.setattr(rg, "_rejs", lambda *a, **k: (kaldt.append(a), (True, "ok"))[1])
-    monkeypatch.setattr("time.sleep", lambda _: None)
-
+    monkeypatch.setattr(rg, "laes_anon_bytes", lambda: int(4.95 * 1024**3))
+    monkeypatch.setattr(rg, "_aktiv_tur", lambda: "autonomous-test")
+    _forbyd_rejs(monkeypatch)
     m = rg.tjek_og_rejs()["memtryk"]
+    assert m["hoejt_tryk"] and m["udskudt"] and not m["genstartet"]
 
-    assert kaldt == [("restart",)] and m["genstartet"] is True and "udskudt" not in m
+
+def test_autonomous_journal_blocks_restart_even_when_latest_slot_is_empty(monkeypatch):
+    from core.services import in_flight_runs
+    monkeypatch.setattr(in_flight_runs, "levende_koersler", lambda: [{"run_id": "autonomous-live"}])
+    assert _real_aktiv_tur() == "autonomous-live"
+
+
+def test_unhealthy_warming_service_does_not_restart_twice(monkeypatch, varsler):
+    _sund_runtime(monkeypatch)
+    monkeypatch.setattr(rg, "probe_health", lambda *a, **k: False)
+    monkeypatch.setattr(rg, "_laes_state", lambda: {"mem_genstart": rg._nu().isoformat()})
+    _forbyd_rejs(monkeypatch)
+    assert rg.tjek_og_rejs()["handling"] == "vent"
+    monkeypatch.setattr(rg, "_laes_state", lambda: {
+        "mem_genstart": (rg._nu() - rg.timedelta(seconds=121)).isoformat()})
+    assert rg.tjek_og_rejs(tør_handle=False)["handling"] == "restart"
 
 
 def test_taersklen_er_4_3_gib_og_under_haardt_loft():
@@ -895,3 +907,77 @@ def test_laes_anon_bytes_none_naar_cgroup_mangler(monkeypatch):
     monkeypatch.setattr(rg.subprocess, "run", lambda *a, **k: _Tom())
     monkeypatch.setattr(rg, "laes_anon_bytes", _real_laes_anon_bytes)
     assert rg.laes_anon_bytes() is None
+
+
+def _opstart(monkeypatch, *, aktiv="active", pid="42", sub="running", start="100000000"):
+    import subprocess
+
+    def show(cmd, **kwargs):
+        assert cmd[:3] == ["systemctl", "show", "jarvis-runtime"]
+        props = {"Result": "success", "NRestarts": "2", "InvocationID": "synthetic",
+                 "ExecMainStatus": "0", "ActiveState": aktiv, "SubState": sub,
+                 "MainPID": pid, "ExecMainStartTimestampMonotonic": start}
+        return subprocess.CompletedProcess(
+            cmd, 0, stdout="".join(f"{key}={value}\n" for key, value in props.items() if key in cmd)
+        )
+
+    calls = []
+    monkeypatch.setattr(rg.subprocess, "run", show)
+    monkeypatch.setattr(rg, "laes_systemd_status", _real_laes_systemd_status)
+    monkeypatch.setattr(rg, "systemd_tilstand", lambda: aktiv)
+    monkeypatch.setattr(rg, "monotonic_ns", lambda: 102_000_000_000, raising=False)
+    monkeypatch.setattr(rg, "probe_health", lambda: False)
+    monkeypatch.setattr(rg, "_rejs", lambda action: calls.append(action) or (False, "synthetic"))
+    return calls
+
+
+def test_normal_opstart_afventer_port_uden_at_forbruge_forsoeg(monkeypatch, varsler, tmp_path):
+    calls = _opstart(monkeypatch)
+    rg._skriv_state({"forsøg": [rg._nu().isoformat()]})
+    res = rg.tjek_og_rejs()
+    assert res["handling"] == "vent" and not res["sund"] and not res["udfoert"]
+    assert res["n_restarts"] == 2 and rg._laes_state()["sidste_n_restarts"] == 2
+    assert len(rg._laes_state()["forsøg"]) == 1
+    assert "opstart" in (tmp_path / "guard.log").read_text()
+    monkeypatch.setattr(rg, "probe_health", lambda: True)
+    assert rg.tjek_og_rejs()["handling"] == "ok"
+    assert rg._laes_state()["forsøg"] == []
+    assert calls == [] and varsler == []
+
+
+def test_opstartsfrist_taelles_fra_processens_start(monkeypatch, varsler):
+    calls = _opstart(monkeypatch)
+    end_ns = (100 + rg.START_VENT_SEKUNDER) * 1_000_000_000
+    monkeypatch.setattr(rg, "monotonic_ns", lambda: end_ns - 1)
+    assert rg.tjek_og_rejs(tør_handle=False)["handling"] == "vent"
+    assert not rg._STATE_STI.exists()
+    monkeypatch.setattr(rg, "monotonic_ns", lambda: end_ns)
+    assert rg.tjek_og_rejs()["handling"] == "restart"
+    assert calls == ["restart"] and len(rg._laes_state()["forsøg"]) == 1
+
+
+@pytest.mark.parametrize(("props", "expected"), [
+    ({"aktiv": "inactive"}, "start"), ({"aktiv": "failed"}, "start"),
+    ({"sub": "exited"}, "restart"), ({"pid": "0"}, "restart"),
+    ({"start": ""}, "restart"), ({"start": "n/a"}, "restart"),
+    ({"start": "0"}, "restart"), ({"start": "103000000"}, "restart"),
+])
+def test_opstart_kraever_aktiv_proces_og_gyldig_tid(monkeypatch, varsler, props, expected):
+    calls = _opstart(monkeypatch, **props)
+    assert rg.tjek_og_rejs()["handling"] == expected
+    assert calls == [expected]
+
+
+def test_langsom_journal_aendrer_ikke_alder_ved_fejlet_probe(monkeypatch, varsler):
+    calls = _opstart(monkeypatch)
+
+    def journal(**kwargs):
+        monkeypatch.setattr(rg, "monotonic_ns", lambda: 130_000_000_000)
+        return {"cursor": "synthetic-cursor", "oom_fundet": False}
+
+    monkeypatch.setattr(rg, "laes_systemd_oom_journal", journal)
+    assert rg.tjek_og_rejs()["handling"] == "vent"
+    assert rg._laes_state()["journal_cursor"] == "synthetic-cursor"
+    assert calls == []
+    assert rg.tjek_og_rejs()["handling"] == "restart"
+    assert calls == ["restart"]

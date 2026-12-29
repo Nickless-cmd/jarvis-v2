@@ -1307,6 +1307,11 @@ def isolated_runtime(
         if name == "core.services.visible_model":
             _restore_visible_model_anchor()
 
+    # Tokenudsteder og renderkvittering skal bruge samme midlertidige
+    # runtime.json, selv når jarvisx_auth var importeret før denne prøve.
+    monkeypatch.setattr("core.runtime.jarvisx_auth._SETTINGS_FILE",
+                        modules["core.runtime.config"].SETTINGS_FILE)
+
     # Sikkerheds-restore til sidst (idempotent) hvis en senere reload alligevel
     # re-eksekverede visible_model.
     _restore_visible_model_anchor()

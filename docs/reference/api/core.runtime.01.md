@@ -97,36 +97,36 @@ _Varige approvals til agenters handlinger (agent-contract-v1 F4a, spec 8.2)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `ensure_approval_tables` | `(conn)` | — | [src](../../../core/runtime/db_agent_approvals.py#L46) |
-| function | `freeze_review_basis` | `(*, reviewer_assignment_id, builder_assignment_id, builder_run_id=…, diff_sha256, requirements_sha256=…)` | Bind en reviewers kommende dom til den revision den FAKTISK fik udleveret (F05, 14/12-2026). | [src](../../../core/runtime/db_agent_approvals.py#L138) |
-| function | `get_review_basis` | `(*, reviewer_assignment_id)` | Den frosne revision en reviewer fik udleveret, eller None (legacy uden dokumenteret binding). | [src](../../../core/runtime/db_agent_approvals.py#L157) |
-| function | `_iso` | `(dt)` | — | [src](../../../core/runtime/db_agent_approvals.py#L164) |
-| function | `_parse` | `(value)` | — | [src](../../../core/runtime/db_agent_approvals.py#L168) |
-| function | `_audit` | `(conn, approval_id, event, actor=…, detail=…)` | — | [src](../../../core/runtime/db_agent_approvals.py#L172) |
-| function | `normalize_arguments` | `(arguments)` | Kaldets argumenter UDEN serverens egne ``_runtime_*``-felter (de er ikke en del af handlingen). | [src](../../../core/runtime/db_agent_approvals.py#L177) |
-| function | `invocation_digest` | `(*, tool_name, arguments, target, assignment_id)` | Digest af netop dette kald: vaerktoej + normaliserede argumenter + target + assignment. | [src](../../../core/runtime/db_agent_approvals.py#L182) |
-| function | `safe_view` | `(tool_name, arguments)` | Hvad et menneske ser i kortet: redigerede (hemmeligheder) og afkortede argumenter. | [src](../../../core/runtime/db_agent_approvals.py#L190) |
-| function | `_row_or_none` | `(conn, approval_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L201) |
-| function | `get` | `(*, approval_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L205) |
-| function | `get_for_owner` | `(*, owner_user_id, approval_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L209) |
-| function | `request` | `(*, owner_user_id, origin_session_id, assignment_id, tool_name, arguments, run_id=…, risk_class=…, requested_by=…, kind=…, ttl=…, now=…)` | Opret (eller genfind) en ventende approval. Idempotent paa (assignment, digest): samme kald giver | [src](../../../core/runtime/db_agent_approvals.py#L214) |
-| function | `_authorized` | `(actor_user_id, owner_user_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L268) |
-| function | `decide` | `(*, approval_id, decision, actor_user_id, actor_kind, digest, note=…, now=…, actor_session_id=…)` | Afgoer EN approval. ``approve``/``deny``. Atomisk: to samtidige afgoerelser giver én vinder. | [src](../../../core/runtime/db_agent_approvals.py#L280) |
-| function | `decide_as_parent` | `(*, approval_id, decision, digest, note=…, now=…)` | Afgoer en approval for en agent JARVIS selv har startet - uden et menneske imellem. | [src](../../../core/runtime/db_agent_approvals.py#L344) |
-| function | `decide_by_policy` | `(*, approval_id, digest, policy, evidence, now=…)` | Approve ONE ``integration`` approval under the standing owner policy — not as the owner. | [src](../../../core/runtime/db_agent_approvals.py#L419) |
-| function | `consume` | `(*, approval_id, digest, now=…)` | Brug en godkendt approval. Atomisk ``approved -> consumed`` paa digest og foer udloeb - HOEJST EN | [src](../../../core/runtime/db_agent_approvals.py#L487) |
-| function | `record_terminal` | `(*, approval_id, event, detail=…)` | Skriv den TERMINALE audit-post for en forbrugt approval (``integrated`` / ``failed``). | [src](../../../core/runtime/db_agent_approvals.py#L504) |
-| function | `consumed_without_terminal` | `(*, kind=…)` | Forbrugte approvals uden ``integrated``/``failed`` - en tavs udeblivelse gjort synlig. | [src](../../../core/runtime/db_agent_approvals.py#L523) |
-| function | `expire_due` | `(*, now=…)` | Udloeb ventende og ubrugte godkendte approvals der har overskredet fristen. | [src](../../../core/runtime/db_agent_approvals.py#L532) |
-| function | `cancel_for_assignment` | `(*, assignment_id, reason)` | Annuller ventende/ubrugte approvals for et assignment der er endt. | [src](../../../core/runtime/db_agent_approvals.py#L547) |
-| function | `list_for_owner` | `(*, owner_user_id, status=…, origin_session_id=…, limit=…)` | Ejerens approvals (aldrig en andens). | [src](../../../core/runtime/db_agent_approvals.py#L561) |
-| function | `unannounced_pending` | `(*, owner_user_id, origin_session_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L577) |
-| function | `claim_announcements` | `(*, owner_user_id, origin_session_id)` | Atomisk: markér ventende, endnu ikke omtalte approvals som omtalt og returnér dem. Hver approval | [src](../../../core/runtime/db_agent_approvals.py#L585) |
-| function | `audit_trail` | `(*, approval_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L606) |
-| function | `save_checkpoint` | `(*, assignment_id, run_id, approval_id, payload)` | Gem barnets loekketilstand. Hoejst én parkeret checkpoint pr. assignment. | [src](../../../core/runtime/db_agent_approvals.py#L614) |
-| function | `parked_checkpoint` | `(*, assignment_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L638) |
-| function | `take_checkpoint` | `(*, assignment_id)` | Atomisk ``parked -> resumed``: HOEJST EN genoptagelse pr. checkpoint. Returnerer | [src](../../../core/runtime/db_agent_approvals.py#L644) |
-| function | `decided_parked` | `()` | Parkerede checkpoints hvis approval er afgjort (godkendt, afslaaet, udloebet eller annulleret) - | [src](../../../core/runtime/db_agent_approvals.py#L665) |
+| function | `ensure_approval_tables` | `(conn)` | — | [src](../../../core/runtime/db_agent_approvals.py#L47) |
+| function | `freeze_review_basis` | `(*, reviewer_assignment_id, builder_assignment_id, builder_run_id=…, diff_sha256, requirements_sha256=…)` | Bind en reviewers kommende dom til den revision den FAKTISK fik udleveret (F05, 14/12-2026). | [src](../../../core/runtime/db_agent_approvals.py#L141) |
+| function | `get_review_basis` | `(*, reviewer_assignment_id)` | Den frosne revision en reviewer fik udleveret, eller None (legacy uden dokumenteret binding). | [src](../../../core/runtime/db_agent_approvals.py#L160) |
+| function | `_iso` | `(dt)` | — | [src](../../../core/runtime/db_agent_approvals.py#L167) |
+| function | `_parse` | `(value)` | — | [src](../../../core/runtime/db_agent_approvals.py#L171) |
+| function | `_audit` | `(conn, approval_id, event, actor=…, detail=…)` | — | [src](../../../core/runtime/db_agent_approvals.py#L175) |
+| function | `normalize_arguments` | `(arguments)` | Kaldets argumenter UDEN serverens egne ``_runtime_*``-felter (de er ikke en del af handlingen). | [src](../../../core/runtime/db_agent_approvals.py#L180) |
+| function | `invocation_digest` | `(*, tool_name, arguments, target, assignment_id)` | Digest af netop dette kald: vaerktoej + normaliserede argumenter + target + assignment. | [src](../../../core/runtime/db_agent_approvals.py#L185) |
+| function | `safe_view` | `(tool_name, arguments)` | Hvad et menneske ser i kortet: redigerede (hemmeligheder) og afkortede argumenter. | [src](../../../core/runtime/db_agent_approvals.py#L193) |
+| function | `_row_or_none` | `(conn, approval_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L204) |
+| function | `get` | `(*, approval_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L208) |
+| function | `get_for_owner` | `(*, owner_user_id, approval_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L212) |
+| function | `request` | `(*, owner_user_id, origin_session_id, assignment_id, tool_name, arguments, run_id=…, risk_class=…, requested_by=…, kind=…, ttl=…, now=…, _integration_alias=…)` | Opret (eller genfind) en ventende approval. Idempotent paa (assignment, digest): samme kald giver | [src](../../../core/runtime/db_agent_approvals.py#L217) |
+| function | `_authorized` | `(actor_user_id, owner_user_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L275) |
+| function | `decide` | `(*, approval_id, decision, actor_user_id, actor_kind, digest, note=…, now=…, actor_session_id=…)` | Afgoer EN approval. ``approve``/``deny``. Atomisk: to samtidige afgoerelser giver én vinder. | [src](../../../core/runtime/db_agent_approvals.py#L287) |
+| function | `decide_as_parent` | `(*, approval_id, decision, digest, note=…, now=…)` | Afgoer en approval for en agent JARVIS selv har startet - uden et menneske imellem. | [src](../../../core/runtime/db_agent_approvals.py#L351) |
+| function | `decide_by_policy` | `(*, approval_id, digest, policy, evidence, review_id=…, now=…)` | Approve ONE ``integration`` approval under the standing owner policy — not as the owner. | [src](../../../core/runtime/db_agent_approvals.py#L426) |
+| function | `consume` | `(*, approval_id, digest, now=…)` | Brug en godkendt approval. Atomisk ``approved -> consumed`` paa digest og foer udloeb - HOEJST EN | [src](../../../core/runtime/db_agent_approvals.py#L506) |
+| function | `record_terminal` | `(*, approval_id, event, detail=…)` | Skriv den TERMINALE audit-post for en forbrugt approval (``integrated`` / ``failed``). | [src](../../../core/runtime/db_agent_approvals.py#L523) |
+| function | `consumed_without_terminal` | `(*, kind=…)` | Forbrugte approvals uden ``integrated``/``failed`` - en tavs udeblivelse gjort synlig. | [src](../../../core/runtime/db_agent_approvals.py#L542) |
+| function | `expire_due` | `(*, now=…)` | Udloeb ventende og ubrugte godkendte approvals der har overskredet fristen. | [src](../../../core/runtime/db_agent_approvals.py#L551) |
+| function | `cancel_for_assignment` | `(*, assignment_id, reason)` | Annuller ventende/ubrugte approvals for et assignment der er endt. | [src](../../../core/runtime/db_agent_approvals.py#L566) |
+| function | `list_for_owner` | `(*, owner_user_id, status=…, origin_session_id=…, limit=…)` | Ejerens approvals (aldrig en andens). | [src](../../../core/runtime/db_agent_approvals.py#L580) |
+| function | `unannounced_pending` | `(*, owner_user_id, origin_session_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L596) |
+| function | `claim_announcements` | `(*, owner_user_id, origin_session_id)` | Atomisk: markér ventende, endnu ikke omtalte approvals som omtalt og returnér dem. Hver approval | [src](../../../core/runtime/db_agent_approvals.py#L604) |
+| function | `audit_trail` | `(*, approval_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L625) |
+| function | `save_checkpoint` | `(*, assignment_id, run_id, approval_id, payload)` | Gem barnets loekketilstand. Hoejst én parkeret checkpoint pr. assignment. | [src](../../../core/runtime/db_agent_approvals.py#L633) |
+| function | `parked_checkpoint` | `(*, assignment_id)` | — | [src](../../../core/runtime/db_agent_approvals.py#L657) |
+| function | `take_checkpoint` | `(*, assignment_id)` | Atomisk ``parked -> resumed``: HOEJST EN genoptagelse pr. checkpoint. Returnerer | [src](../../../core/runtime/db_agent_approvals.py#L663) |
+| function | `decided_parked` | `()` | Parkerede checkpoints hvis approval er afgjort (godkendt, afslaaet, udloebet eller annulleret) - | [src](../../../core/runtime/db_agent_approvals.py#L684) |
 
 ## `core/runtime/db_agent_artifacts.py`
 _Artefaktlager for agentkoersler (agent-contract-v1, leverance C1, spec 9 og 12.1)._
@@ -310,6 +310,17 @@ _Varig kontekstbeslutning for et assignment: fresh/fork, valgt vej og omkostning
 | function | `ensure_fork_tables` | `(conn)` | — | [src](../../../core/runtime/db_agent_fork.py#L20) |
 | function | `record_fork` | `(*, assignment_id, agent_id, owner_user_id, origin_session_id, plan, conn=…)` | Gem planen (``agent_fork_policy.plan_context``) for assignmentet. | [src](../../../core/runtime/db_agent_fork.py#L56) |
 | function | `get_fork` | `(*, assignment_id, owner_user_id, conn=…)` | Ejer-afgraenset opslag; en andens assignment er ``None``. | [src](../../../core/runtime/db_agent_fork.py#L88) |
+
+## `core/runtime/db_agent_integration_alias.py`
+_Revalidate a verified alias on the exact connection writing an integration request._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_invalid` | `()` | — | [src](../../../core/runtime/db_agent_integration_alias.py#L12) |
+| class | `IntegrationAlias` | `` | Short-lived server evidence. Never serialize it into an approval or a prompt. | [src](../../../core/runtime/db_agent_integration_alias.py#L17) |
+| function | `_read` | `(conn, actor, registered, session, assignment)` | — | [src](../../../core/runtime/db_agent_integration_alias.py#L29) |
+| function | `capture` | `(conn, actor, wt, session, assignment)` | Read one snapshot before Git. Do not create keys, resolve by workspace or accept a child lease. | [src](../../../core/runtime/db_agent_integration_alias.py#L56) |
+| function | `registered_owner` | `(conn, proof, actor, session, assignment)` | Compare inside BEGIN IMMEDIATE. No nested connect(), key access or Git under the write lock. | [src](../../../core/runtime/db_agent_integration_alias.py#L102) |
 
 ## `core/runtime/db_agent_lease.py`
 _Workerlease med stigende fencing-token + supervisor-genopretning (agent-contract-v1 C2)._
@@ -671,11 +682,11 @@ _Durable observability storage for the Cheap Lane control center._
 | function | `finalize_cheap_lane_audit` | `(audit_id, *, after, result, error_code=…)` | — | [src](../../../core/runtime/db_cheap_lane_control.py#L323) |
 | function | `list_cheap_lane_audit` | `(*, limit=…)` | — | [src](../../../core/runtime/db_cheap_lane_control.py#L353) |
 | function | `record_redacted_payload` | `(*, invocation_id, prompt, response, status, expires_at)` | — | [src](../../../core/runtime/db_cheap_lane_control.py#L371) |
-| function | `_encode_cursor` | `(created_at, row_id)` | — | [src](../../../core/runtime/db_cheap_lane_control.py#L410) |
-| function | `_decode_cursor` | `(cursor)` | — | [src](../../../core/runtime/db_cheap_lane_control.py#L415) |
-| function | `_invocation_row` | `(row)` | — | [src](../../../core/runtime/db_cheap_lane_control.py#L432) |
-| function | `list_cheap_lane_invocations` | `(*, since, until=…, provider=…, model=…, auth_profile=…, daemon=…, status=…, error_class=…, correlation_id=…, query=…, cursor=…, limit=…)` | — | [src](../../../core/runtime/db_cheap_lane_control.py#L436) |
-| function | `get_cheap_lane_invocation_detail` | `(invocation_id)` | — | [src](../../../core/runtime/db_cheap_lane_control.py#L501) |
+| function | `_encode_cursor` | `(created_at, row_id)` | — | [src](../../../core/runtime/db_cheap_lane_control.py#L411) |
+| function | `_decode_cursor` | `(cursor)` | — | [src](../../../core/runtime/db_cheap_lane_control.py#L416) |
+| function | `_invocation_row` | `(row)` | — | [src](../../../core/runtime/db_cheap_lane_control.py#L433) |
+| function | `list_cheap_lane_invocations` | `(*, since, until=…, provider=…, model=…, auth_profile=…, daemon=…, status=…, error_class=…, correlation_id=…, query=…, cursor=…, limit=…)` | — | [src](../../../core/runtime/db_cheap_lane_control.py#L437) |
+| function | `get_cheap_lane_invocation_detail` | `(invocation_id)` | — | [src](../../../core/runtime/db_cheap_lane_control.py#L502) |
 
 ## `core/runtime/db_cheap_provider.py`
 _Persistence for the cheap-provider runtime-state + invocation cluster._
@@ -689,11 +700,4 @@ _Persistence for the cheap-provider runtime-state + invocation cluster._
 | function | `list_cheap_provider_runtime_states` | `(*, lane=…)` | — | [src](../../../core/runtime/db_cheap_provider.py#L258) |
 | function | `record_cheap_provider_invocation` | `(*, provider, model=…, lane=…, status, error_code=…, error_message=…, retry_after_seconds=…, latency_ms=…, input_tokens=…, output_tokens=…, cost_usd=…, auth_profile=…, invocation_id=…, correlation_id=…, daemon=…, task_kind=…, egress=…, error_class=…, payload_status=…, cache_hit_tokens=…, cache_miss_tokens=…, attempt=…, retry_parent_id=…, fallback_parent_id=…, route_decision_id=…)` | — | [src](../../../core/runtime/db_cheap_provider.py#L310) |
 | function | `count_cheap_provider_invocations` | `(*, provider, lane=…, since, status=…, auth_profile=…)` | — | [src](../../../core/runtime/db_cheap_provider.py#L418) |
-
-## `core/runtime/db_claude_dispatch.py`
-_Schema for the claude_dispatch_* tables._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `ensure_claude_dispatch_tables` | `(conn)` | — | [src](../../../core/runtime/db_claude_dispatch.py#L11) |
 

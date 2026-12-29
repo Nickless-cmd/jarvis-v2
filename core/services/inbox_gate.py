@@ -254,11 +254,16 @@ def _varsel(poster: list[dict[str, Any]]) -> str:
 
 def _naegtelse(poster: list[dict[str, Any]], navn: str) -> str:
     linjer = [f"  {p['id']}  «{str(p.get('beskrivelse') or '')[:60]}»" for p in poster[:5]]
+    ci_kvittering = (
+        "\nFor CI-svar skal du først kalde `inbox_ack(id)`."
+        if any(p.get("kildetype") == "ci_svar" for p in poster)
+        else ""
+    )
     return (f"{_system_maerke()}\n"
             f"`{navn}` er naegtet: {len(poster)} post(er) i indbakken har faaet "
             f"paamindelser uden at blive afgjort.\n" + "\n".join(linjer) +
             "\nLuk hver med `inbox_done(id)` eller `inbox_drop(id, reason)`. "
-            "Et blik paa `inbox` frigiver ikke — afgoerelsen goer.")
+            "Et blik paa `inbox` frigiver ikke — afgoerelsen goer." + ci_kvittering)
 
 
 def _ukvitterede_fejlede_agenter(bruger_id: str) -> list[str] | None:
@@ -468,6 +473,28 @@ def evaluer_inbox_mutation(
     # post i MIN indbakke lamme kanalen til Michelle og Mikkel (målt 8,5 timer).
     if _gaar_til_en_anden(navn, args):
         return {**tomt, "grund": "udgaaende til en anden bruger"}
+    from core.services import inbox_attention
+    receipt = inbox_attention.check(bruger_id, tur, _foer_blok())
+    if receipt and receipt["blokeret"]:
+        _spor("inbox_gate.blocked", {"bruger_id": bruger_id, "tool_name": navn,
+              "poster": receipt["poster"], "aarsag": receipt["grund"]})
+        return receipt
+    normal = _ordinary_gate(bruger_id, navn, tur, tomt)
+    if not receipt:
+        return normal
+    if normal["blokeret"]:
+        normal["varsel"] += "\n" + receipt["varsel"]
+        normal["poster"].extend(receipt["poster"])
+        return normal
+    if normal.get("varsel"):
+        receipt["varsel"] += "\n" + normal["varsel"]
+        receipt["poster"].extend(normal["poster"])
+    _spor("inbox_gate.reminded", {"bruger_id": bruger_id, "tool_name": navn,
+          "poster": receipt["poster"], "aarsag": receipt["grund"]})
+    return receipt
+
+
+def _ordinary_gate(bruger_id, navn, tur, tomt):
     poster = _gatende_poster(bruger_id)
     if poster is None:
         _spor("inbox_gate.fail_open", {"bruger_id": bruger_id, "tool_name": navn,

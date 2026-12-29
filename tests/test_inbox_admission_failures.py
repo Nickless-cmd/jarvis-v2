@@ -173,3 +173,31 @@ def test_wrapper_completed_without_exact_outcome_is_unknown(world, monkeypatch):
     monkeypatch.setattr(vr, 'get_last_visible_run_outcome', lambda: {'run_id': 'other', 'status': 'completed'})
     assert w._exact_terminal_outcome('missing', 'completed') == 'outcome_missing'
     assert w._exact_terminal_outcome('missing', 'failed') == 'failed'
+
+
+def test_callback_before_durable_terminal_waits_for_exact_run(world, monkeypatch):
+    from core.runtime import db_visible
+    from core.services import inbox_idle_waker as w, inbox_state
+
+    claim = claim_for(world)
+    monkeypatch.setattr('core.services.background_start_reservation._active_reason', lambda _: '')
+
+    def starter(text, **kw):
+        assert kw['required_admission'](visible_run_id='slow-outcome', session_id=claim['session_id'])
+        with world[0].connect() as conn:
+            db_visible.ensure_visible_tables(conn)
+            conn.execute("INSERT INTO visible_runs(run_id,lane,provider,model,status,finished_at,user_id) "
+                         "VALUES ('slow-outcome','visible','fixture','fixture','running','','owner')")
+        kw['completion_callback'](outcome='completed', visible_run_id='slow-outcome')
+        return True
+
+    monkeypatch.setattr('core.services.visible_autonomous_run.start_autonomous_run', starter)
+    assert w._start_run('ignored', session_id=claim['session_id'], user_id='owner',
+                        kilde_id=claim['kilde_id'], admission_claim=claim)
+    assert row_for(world, claim)['admission_state'] == 'accepted'
+    assert inbox_state.afregn_terminale_claims('owner')['afregnet'] == 0
+    with world[0].connect() as conn:
+        conn.execute("UPDATE visible_runs SET status='completed', finished_at='now' "
+                     "WHERE run_id='slow-outcome'")
+    assert inbox_state.afregn_terminale_claims('owner')['afregnet'] == 1
+    assert row_for(world, claim)['status'] == 'done'

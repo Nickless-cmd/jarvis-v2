@@ -70,7 +70,7 @@ class TestRelevansLiggerIKaraktererne:
         builders = {c["id"]: (lambda a=(c["id"] == "seraph"): self._surf(a))
                     for c in me._CHARACTERS}
         with patch.object(me, "_SURFACE_BUILDERS", builders), \
-             patch.object(me, "get_unaddressed", return_value=0):
+             patch.object(me, "_load_unaddressed", return_value={}):
             got = {v["cid"] for v in me.active_character_voices(limit=99)}
         assert "seraph" in got
         assert "trainman" not in got, "en inaktiv surface må ikke give en stemme"
@@ -78,7 +78,7 @@ class TestRelevansLiggerIKaraktererne:
     def test_loft_paa_antal_stemmer(self):
         builders = {c["id"]: (lambda: self._surf(True)) for c in me._CHARACTERS}
         with patch.object(me, "_SURFACE_BUILDERS", builders), \
-             patch.object(me, "get_unaddressed", return_value=0):
+             patch.object(me, "_load_unaddressed", return_value={}):
             voices = me.active_character_voices(limit=3)
         assert len(voices) == 3, "prompten må ikke oversvømmes"
 
@@ -88,7 +88,7 @@ class TestRelevansLiggerIKaraktererne:
         builders = {c["id"]: (lambda: self._surf(True)) for c in me._CHARACTERS}
         builders[me._CHARACTERS[0]["id"]] = _boom
         with patch.object(me, "_SURFACE_BUILDERS", builders), \
-             patch.object(me, "get_unaddressed", return_value=0):
+             patch.object(me, "_load_unaddressed", return_value={}):
             voices = me.active_character_voices(limit=3)
         assert voices, "de øvrige stemmer skal overleve én defekt karakter"
 
@@ -99,7 +99,7 @@ class TestEskalering:
 
     def test_ubesvaret_giver_skarpere_replik(self):
         with patch.object(me, "_SURFACE_BUILDERS", self._one_active()), \
-             patch.object(me, "get_unaddressed", return_value=3):
+             patch.object(me, "_load_unaddressed", return_value={me._CHARACTERS[1]["id"]: 3}):
             v = me.active_character_voices(limit=1)
         assert v and v[0]["unaddressed"] == 3
         assert v[0]["text"] != f"{v[0]['label']} l", "eskaleret replik forventes"
@@ -176,7 +176,7 @@ class TestLivscyklus:
         ch = next(c for c in me._CHARACTERS if c["id"] == "seraph")
         monkeypatch.setattr(me, "_SURFACE_BUILDERS", {"seraph": lambda: surf})
         monkeypatch.setattr(me, "_CHARACTERS", [ch])
-        monkeypatch.setattr(me, "get_unaddressed", lambda _c: 0)
+        monkeypatch.setattr(me, "_load_unaddressed", lambda: {})
         return ch
 
     def _alder(self, tmp_path):

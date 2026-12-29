@@ -32,6 +32,8 @@ export interface PersistedBlock {
    * gemt tur, og overskriften forsvandt i det øjeblik streamen sluttede.
    */
   id?: string
+  /** tool_use: effektklassen serveren sendte med (read_only/presentation/…). */
+  effectClass?: string
   /** tool_use_summary: rundens sætning (Claude Desktops form, 19/9-2026). */
   summary?: string
   /** tool_use_summary: de kald sætningen dækker. */

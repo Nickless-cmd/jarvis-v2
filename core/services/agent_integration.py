@@ -152,6 +152,11 @@ def request_integration(*, owner_user_id: str, origin_session_id: str, assignmen
     (pilot: node-binding ligger oven paa UI-grenen 4133c67ae, ikke paa main).
     """
     wt = _retained_worktree(owner_user_id, assignment_id)
+    registered = str(wt.get("owner_user_id") or owner_user_id)
+    alias = None
+    if registered != owner_user_id:
+        from core.runtime.db_agent_integration_alias import capture
+        alias = capture(_conn(), owner_user_id, wt, origin_session_id, assignment_id)
     ref = str(target_ref or "").strip() or _configured_target_ref()
     try:
         snap = _snapshot(wt)
@@ -172,7 +177,7 @@ def request_integration(*, owner_user_id: str, origin_session_id: str, assignmen
         raise ContractError("INVALID_TRANSITION", "agenten har ikke aendret noget at integrere")
     return appr.request(owner_user_id=owner_user_id, origin_session_id=origin_session_id,
                         assignment_id=assignment_id, tool_name=TOOL_NAME, arguments=snap, kind="integration",
-                        requested_by="jarvis", risk_class="integration")
+                        requested_by="jarvis", risk_class="integration", _integration_alias=alias)
 
 
 def _result_message(approval: dict[str, Any], payload: dict[str, Any]) -> None:
@@ -280,17 +285,32 @@ def reconcile_integrated() -> list[str]:
     eller agent-committen) er ancestor af target-reffens nuvaerende spids. Afvist/ikke-udfoert
     fast-forward => worktree'et forbliver ``retained``. Idempotent og self-safe pr. raekke.
     """
+    from core.services.agent_review_landing import record_observation
+
     done: list[str] = []
     rows = _conn().execute(
-        "SELECT w.worktree_id, w.owner_user_id, a.repo_path, a.target_ref, a.integrate_commit "
+        "SELECT w.worktree_id, w.owner_user_id, a.repo_path, a.target_ref, a.integrate_commit, "
+        "a.approval_id, a.assignment_id AS builder, a.target_commit, a.diff_sha256 AS diff, "
+        "a.consumed_at AS applied, p.decision_note, p.args_digest, "
+        "(a.consumed_at IS NOT NULL AND p.decided_by LIKE 'policy:standing-integration:%' "
+        " AND instr(p.decision_note,' source=')>0 AND EXISTS ("
+        " SELECT 1 FROM agent_approval_audit j WHERE j.approval_id=a.approval_id "
+        " AND j.event='integrated' AND j.actor='runtime' AND j.detail=a.integrate_commit)) AS exact_review "
         "FROM agent_worktrees w JOIN agent_integration_authorizations a ON a.assignment_id = w.assignment_id "
-        "WHERE w.status='retained'").fetchall()
+        "LEFT JOIN agent_approvals p ON p.approval_id=a.approval_id AND p.assignment_id=a.assignment_id "
+        "WHERE w.status='retained' ORDER BY exact_review DESC").fetchall()
+    decided_ids = set()
     for r in rows:
         try:
+            if r["worktree_id"] in decided_ids:
+                continue
             if not g.is_ancestor(r["repo_path"], r["integrate_commit"], r["target_ref"]):
                 continue
-            wtm.decide(owner_user_id=r["owner_user_id"], worktree_id=r["worktree_id"], decision="integrated")
+            decision = wtm.decide(owner_user_id=r["owner_user_id"], worktree_id=r["worktree_id"],
+                                  decision="integrated")
             done.append(r["worktree_id"])
+            decided_ids.add(r["worktree_id"])
+            record_observation(r, decision["decided_at"])
         except Exception:  # noqa: BLE001 — en raekke maa ikke stoppe de andre
             logger.warning("reconcile_integrated fejlede for %s", r["worktree_id"], exc_info=True)
     return done

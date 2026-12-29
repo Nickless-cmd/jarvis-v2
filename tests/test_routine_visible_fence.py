@@ -29,7 +29,7 @@ def fence_world(isolated_runtime, monkeypatch):
     )
     chat = chat_sessions.create_chat_session(kind="chat")["id"]
     code = chat_sessions.create_chat_session(
-        kind="code", workspace_kind="server", workspace_root="/fixture/repo",
+        kind="code", workspace_kind="container", workspace_root="/fixture/repo",
     )["id"]
     service = RoutineService(RoutinePrincipal(owner["user_id"], role="owner"))
     monkeypatch.setattr(RoutineService, "_project", staticmethod(lambda view, event: None))
@@ -132,6 +132,15 @@ def test_tool_effects_server_call_id_outcomes_and_nested_run_code(fence_world, m
                 rvf.note_definitely_no_effect()
                 return {"status": "error", "error": "enoent"}
             assert gw.execute_tool_call("read_file", {}, execute=_err_no_effect, internal=False)["status"] == "error"
+        # Missing path is a definite failed read, not an ambiguous external effect.
+        with bind_execution("missing", None, run_id=vrun, session_id=home_sid, tool_name="read_file"):
+            from core.tools.file_tools_exec import _exec_read_file
+
+            def _missing():
+                gw.mark_dispatched("read_file")
+                return _exec_read_file({"path": "/missing-" + uuid4().hex})
+
+            assert gw.execute_tool_call("read_file", {}, execute=_missing, internal=False)["status"] == "error"
         # Empty status, partial_effect, and crash after mark_dispatched all remain open 'dispatching'.
         with bind_execution("tu-empty", None, run_id=vrun, session_id=home_sid, tool_name="read_file"):
             gw.execute_tool_call("read_file", {}, execute=lambda: (gw.mark_dispatched("read_file"), {})[1], internal=False)
@@ -148,7 +157,7 @@ def test_tool_effects_server_call_id_outcomes_and_nested_run_code(fence_world, m
             "SELECT call_id, status FROM routine_tool_effects WHERE run_id=?", (run_id,),
         ).fetchall()}
     assert rows == {
-        "tu-ok": "succeeded", "tu-err-noeffect": "failed",
+        "tu-ok": "succeeded", "tu-err-noeffect": "failed", "missing": "failed",
         "tu-err": "dispatching", "tu-empty": "dispatching", "tu-partial": "dispatching", "tu-crash": "dispatching",
     }
     assert {e["call_id"] for e in db_routines.list_open_tool_effects(run_id)} == {"tu-err", "tu-empty", "tu-partial", "tu-crash"}
@@ -308,3 +317,138 @@ def test_bound_notify_projection_lost_response_bind_failure_and_durable_evidence
     })["status"] == "denied"
     assert inbox_binding.evaluate_authority("routine", view.id, f"{run_id}:succeeded", action="register").reason == "unbound"
     assert inbox_binding.evaluate_authority("routine", view.id, f"{view.id}:arbitrary", action="register").reason == "unbound"
+
+
+def test_code_rutine_i_workstation_workspace_afvises(fence_world):
+    """Fence'en må kun give code-rutiner adgang i serverens container — ikke på brugerens workstation."""
+    owner, _chat, _code, ctx, service, _admit = fence_world
+    from core.runtime import db_inbox_admission as adm, db_inbox_source_lifecycle as lc, db_routines
+    from core.services import chat_sessions, routine_dispatch, routine_runner, routine_visible_fence as rvf
+    from core.services.routine_types import RoutineCreate
+
+    ws_code = chat_sessions.create_chat_session(
+        kind="code", workspace_kind="workstation", workspace_root="/fixture/workstation",
+    )["id"]
+    t = ctx.set_session_id(ws_code)
+    try:
+        view = service.create_and_activate(RoutineCreate(
+            name="Workstation routine", instruction=b"Do fenced work", capability_scope="code",
+            trigger_kind="interval", trigger_config={"seconds": 600, "timezone": "Europe/Copenhagen"},
+            permission_policy={}, inbox_policy={"created": True, "succeeded": True, "failed": True},
+            home_choice="NEW_DEDICATED_SESSION", booking_key=f"bk-{uuid4().hex[:8]}",
+            wake_allowed=True, origin_session_id=ws_code,
+        ))
+    finally:
+        ctx.reset_context(t)
+    run = db_routines.create_run(
+        routine_id=view.id, idempotency_key=f"occ-{uuid4().hex[:8]}", trigger_source="schedule",
+    )
+    assert routine_dispatch.route_next(routine_runner.RoutineRunner()).path == "session"
+    kid = adm.occurrence_key(owner["user_id"], "routine", view.id, run["run_id"])
+    post = db_routines.find_inbox_post_readonly(owner["user_id"], kid)
+    claim = adm.claim_item(post)["claim"]
+    assert adm.start_claim(claim)
+    assert adm.prepare_accept_claim(claim, run_id="vrun-ws-1", session_id=claim["session_id"])
+    assert lc.deliver(claim, run_id="vrun-ws-1", event="accepted") is True
+    assert adm.confirm_accept_claim(claim, run_id="vrun-ws-1") is True
+    home_sid = view.delivery_policy["booking"]["scope"]["session_id"]
+    fence, reject = rvf.resolve_start_fence(
+        visible_run_id="vrun-ws-1", session_id=home_sid,
+        owner_user_id=owner["user_id"], task_id=run["run_id"], origin="routine",
+    )
+    assert fence is None and reject is True
+    assert db_routines.get_run(run["run_id"])["diagnostic_code"] == "routine_fence_unavailable"
+
+
+def test_night_routine_chat_catalog_and_dispatch_respect_owner_locks(fence_world, monkeypatch):
+    """Compare actual Chat and routine selection without touching any devices."""
+    from types import SimpleNamespace
+    from core.services import routine_visible_fence as rvf, turens_vaerktoejer as tv
+    from core.services.routine_runner import _rutine_tools_payload
+    from core.services.tool_execution_trace import bind_execution
+    from core.tools import native_tool_gate, tool_execution_gateway as gw
+    from core.tools.tool_definition_listing import get_tool_definitions
+    from core.tools.tool_scoping import tool_scope
+
+    owner, _, _, _, _, admit = fence_world
+    _, rid, sid, vid = admit(domain="chat")
+    fence = rvf.build_visible_routine_fence(
+        routine_run_id=rid, visible_run_id=vid, session_id=sid, owner_user_id=owner["user_id"],
+    )
+    assert fence is not None
+    sensors = {"look_around", "mic_listen", "record_sensory_memory", "recall_sensory_memories"}
+    from core.tools.chat_scope_gate import chat_scope_afvisning
+    booking = dict(routine_id=fence.routine_id, owner_user_id=fence.owner_user_id, version=fence.routine_version)
+    config = {}
+    monkeypatch.setattr("core.runtime.runtime_json_io.read_runtime_raw", lambda: config)
+    locked = set()
+    monkeypatch.setattr(native_tool_gate, "disabled_tools", lambda: locked.copy())
+
+    def names(defs):
+        return {d["function"]["name"] for d in defs}
+
+    def catalog():
+        return names(tv.vaerktoejer_for_turen(chat, user_message="Aftenens indtryk", session_id=sid))
+
+    direct = _rutine_tools_payload(SimpleNamespace(permission_policy={}, capability_scope="chat"))
+    assert sensors <= names(direct)
+    ordinary = {"look_around", "mic_listen"}
+    with tool_scope("chat"):
+        chat = get_tool_definitions()
+        assert names(chat) & sensors == ordinary
+        with rvf.activate_visible_routine_fence(fence):
+            for wrong in (None, {}, {**booking, "owner_user_id": "other"},
+                          {**booking, "routine_id": "other"}, {**booking, "version": fence.routine_version + 1}):
+                config["chat_sensory_routine"] = wrong
+                assert sensors.isdisjoint(catalog())
+                assert rvf.precheck_tool("look_around", {})[1]["routine_fence_denied"]
+                assert chat_scope_afvisning("record_sensory_memory", {}) is not None
+            config["chat_sensory_routine"] = booking
+            assert chat_scope_afvisning("bash", {}) is not None
+            assert sensors | {"get_news", "list_side_tasks", "read_visual_memory", "memory_upsert_section"} <= catalog()
+            assert not {"write_file", "edit_file", "bash"} & catalog()
+            assert sensors <= names(tv.vaerktoejer_for_session(chat, session_id=sid))
+            for name in ("goal_list", "read_visual_memory", "list_side_tasks", "get_news", "read_memory_topic"):
+                assert name in catalog()
+                assert chat_scope_afvisning(name, {}) is None
+            for tool in sorted(sensors):
+                with bind_execution("id-" + tool, None, run_id=vid, session_id=sid, tool_name=tool):
+                    def simulated():
+                        gw.mark_dispatched(tool)
+                        return {"status": "ok"}
+                    result = gw.execute_tool_call(tool, {}, execute=simulated, internal=False)
+                    assert result["status"] == "ok", (tool, result)
+
+            locked.add("mic_listen")
+            assert catalog() & sensors == sensors - locked
+            assert "mic_listen" not in names(tv.vaerktoejer_for_session(chat, session_id=sid))
+            with bind_execution("locked", None, run_id=vid, session_id=sid, tool_name="mic_listen"):
+                result = gw.execute_tool_call(
+                    "mic_listen", {}, execute=lambda: pytest.fail("disabled tool ran"), internal=False,
+                )
+                assert result["routine_fence_denied"] is True
+        chat = get_tool_definitions()
+        assert catalog() & sensors == {"look_around"}
+        assert chat_scope_afvisning("mic_listen", {}) is not None
+        assert chat_scope_afvisning("look_around", {}) is None
+        assert chat_scope_afvisning("record_sensory_memory", {}) is not None
+
+
+@pytest.mark.parametrize("role", ["member", "partner"])
+def test_routine_chat_core_intersects_booked_role(fence_world, monkeypatch, role):
+    from core.services import routine_visible_fence as rvf
+    from core.services.routine_types import RoutinePrincipal
+    from core.services.permission_engine import allowed_tools
+
+    owner, _, _, _, _, admit = fence_world
+    _, rid, sid, vid = admit(domain="chat")
+    fence = rvf.build_visible_routine_fence(
+        routine_run_id=rid, visible_run_id=vid, session_id=sid, owner_user_id=owner["user_id"],
+    )
+    assert fence is not None
+    monkeypatch.setattr("core.services.routine_identity.resolve_principal",
+                        lambda uid: RoutinePrincipal(uid, role=role))
+    names = {d["function"]["name"] for d in rvf.routine_tools_payload_for_fence(fence)}
+    assert {"get_weather", "madopskrift", "web_search", "web_fetch", "get_news"} <= names
+    assert names <= allowed_tools(role=role, mode="chat")
+    assert not names & {"mic_listen", "look_around", "read_visual_memory", "list_side_tasks", "bash"}

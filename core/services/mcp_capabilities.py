@@ -125,7 +125,7 @@ _CENTRAL_OPERATION_AREAS: Final[tuple[str, ...]] = (
     "tool-infrastructure", "memory", "infrastructure", "inner", "relations",
     "self-dream", "daemons", "central-cognition", "profiles", "healers",
     "autonomy", "connections", "docs-drift", "proactivity", "agent-smith",
-    "moltbook", "excess", "decentralization", "keys",
+    "moltbook", "excess", "decentralization", "keys", "budget-awareness",
 )
 
 OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
@@ -223,6 +223,34 @@ OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     # Direct principal-to-principal communication & shared rooms (Phase 1).
     # Read, send, explicit read-receipt and room-creation are separate grants,
     # and none of them is held by any household role.
+    # Nexus inspect-worker (fase 1): read-only inspect mod snapshot på nexus.
+    "inspect.status": ("nexus.inspect.read", False),
+    "exec.run": ("nexus.exec.run", True),
+    "exec.patch_proposal": ("nexus.exec.patch_proposal", True),
+    "exec.patch_read": ("nexus.exec.read", False),
+    "exec.start": ("nexus.exec.start", True),
+    "exec.status": ("nexus.exec.read", False),
+    "exec.output": ("nexus.exec.read", False),
+    "exec.cancel": ("nexus.exec.cancel", True),
+    "exec.list": ("nexus.exec.read", False),
+    "inspect.read": ("nexus.inspect.read", False),
+    "inspect.log": ("nexus.inspect.read", False),
+    "inspect.diff": ("nexus.inspect.read", False),
+    # Owner-approved audit grant (2026-12-28): six read-only operations behind
+    # one dedicated capability so the grant can name exactly what it gives.
+    "runtime.inspect": ("nexus.audit.read", False),
+    "workspace.inventory": ("nexus.audit.read", False),
+    "workspace.excerpt": ("nexus.audit.read", False),
+    "brain.trace": ("nexus.audit.read", False),
+    "db.view": ("nexus.audit.read", False),
+    "tools.audit": ("nexus.audit.read", False),
+    # Owner-approved visible-conversation audit v2 (2026-12-28): five read-only
+    # operations, same dedicated capability so the same grant can name them.
+    "visible.audit.runs": ("nexus.audit.read", False),
+    "visible.audit.rounds": ("nexus.audit.read", False),
+    "visible.audit.calls": ("nexus.audit.read", False),
+    "visible.audit.script": ("nexus.audit.read", False),
+    "visible.audit.summary": ("nexus.audit.read", False),
     "peer.discover": ("nexus.peer.read", False),
     "peer.send": ("nexus.peer.send", True),
     "peer.status": ("nexus.peer.read", False),

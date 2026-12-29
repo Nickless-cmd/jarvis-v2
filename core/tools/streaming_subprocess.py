@@ -32,6 +32,9 @@ def run_streaming(
     timeout_s: float,
     on_output: Callable[[str, str], None] | None,
 ) -> StreamingProcessResult:
+    from core.services.parallel_shell_reads import isolated_read
+    # Drain both pipes, but bound retained output when several readers run.
+    isolated = isolated_read.get() is not None
     started = time.monotonic()
     process = subprocess.Popen(
         argv,
@@ -41,16 +44,36 @@ def run_streaming(
         bufsize=0,
         start_new_session=(os.name != "nt"),
     )
+    from core.services.tool_execution_trace import observe_bash_execution
+
+    with observe_bash_execution(process):
+        return _collect(process, started, timeout_s, on_output, isolated)
+
+
+def _collect(
+    process: subprocess.Popen,
+    started: float,
+    timeout_s: float,
+    on_output: Callable[[str, str], None] | None,
+    isolated: bool,
+) -> StreamingProcessResult:
     collected: dict[str, list[bytes]] = {"stdout": [], "stderr": []}
     first_output: list[float | None] = [None]
     timing_lock = threading.Lock()
 
     def read_stream(stream_name: str, pipe) -> None:
         decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        remaining = 1024 * 1024
         while True:
             chunk = os.read(pipe.fileno(), 4096)
             if not chunk:
                 break
+            if isolated:
+                if remaining < 0:
+                    continue
+                if len(chunk) > remaining:
+                    chunk = chunk[:remaining] + b"\n[parallel read output truncated at 1 MiB]\n"
+                remaining -= len(chunk)
             collected[stream_name].append(chunk)
             with timing_lock:
                 if first_output[0] is None:

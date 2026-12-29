@@ -11,10 +11,12 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from core.services.attributed_git_commit import commit_with_attribution
-from core.services.commit_attribution import (
+from core.services.attributed_git_commit import commit_with_attribution  # noqa: E402
+from core.services.commit_attribution import (  # noqa: E402
     ACTOR_REGISTRY,
+    AttributionError,
     CommitAttribution,
+    render_attributed_message,
     new_manual_run_id,
 )
 
@@ -44,6 +46,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--path", action="append", default=[])
     parser.add_argument("--author", default="")
     parser.add_argument("--amend", action="store_true")
+    parser.add_argument("--merge-body", action="store_true",
+                        help="print a validated PR merge body for gh --body-file without committing")
     return parser
 
 
@@ -56,7 +60,8 @@ def _laes_besked(args) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = _parser().parse_args(argv)
+    parser = _parser()
+    args = parser.parse_args(argv)
     rule = ACTOR_REGISTRY[args.actor]
     attribution = CommitAttribution(
         actor=args.actor,
@@ -66,6 +71,17 @@ def main(argv: list[str] | None = None) -> int:
         origin=args.origin,
         approved_by=args.approved_by,
     )
+    if args.merge_body:
+        if args.path or args.amend or args.author:
+            parser.error("--merge-body cannot commit paths, amend, or set a Git author")
+        message = _laes_besked(args)
+        if not message.strip():
+            parser.error("supply a nonempty merge description")
+        try:
+            print(render_attributed_message(message, attribution), end="")
+        except AttributionError as exc:
+            parser.error(str(exc))
+        return 0
     result = commit_with_attribution(
         repo=Path(args.repo),
         message=_laes_besked(args),

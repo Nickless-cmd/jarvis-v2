@@ -52,6 +52,30 @@ This is a review checklist, not a new runtime registry or model job. Pending cap
 - Every commit after `.commit-attribution-baseline` is checked by `commit-msg`;
   `pre-push` checks the full outgoing range. CI repeats the range-check because
   `git push --no-verify` bypasses every local pre-push hook.
+- For a GitHub merge, generate the body before merging. GitHub creates a new
+  commit independently of the local commit hook. Use the actual merging actor,
+  origin and approver, plus the active run and session IDs when available.
+  Supply the reviewed PR head as a full SHA. Run the final command only for an
+  approved merge with green checks on that exact head.
+  ```bash
+  set -e
+  body=$(mktemp)
+  trap 'rm -f -- "$body"' EXIT
+  python scripts/commit_with_attribution.py --merge-body --message-file "$description" \
+    --actor "$actor" --origin "$origin" --approved-by "$approver" \
+    --run-id "${run_id:-}" --session-id "${session_id:-none}" > "$body"
+  python scripts/validate_commit_attribution.py --message-file "$body"
+  gh pr merge "$pr" --merge --match-head-commit "$reviewed_sha" --body-file "$body"
+  ```
+- The five published merges for PRs 43, 58, 63, 64 and 68 have retrospective
+  records in `scripts/validate_commit_attribution.py`. Each is bound to the
+  full existing object ID and ordered parents. The validator reports each use
+  and checks the six fields against the same registry. The original objects
+  remain unchanged. For PR 43 the existing run and session were retained.
+  For the other four, manual IDs identify the correction records and
+  `none` denotes an unrecorded runtime session. Interactive origin follows
+  the reported direct owner approvals. These records document historical
+  reports and do not authenticate the agent behind a GitHub account.
 - Rebase is blocked: replay creates new hashes while preserving stale actor trailers.
   `pre-rebase` gives early feedback, while the installed `reference-transaction`
   hook also blocks `git rebase --no-verify` and other non-fast-forward branch

@@ -15,7 +15,7 @@ from core.services import contextual_resolution as cr
 def kilder(monkeypatch):
     """Alle fire kilder tomme som udgangspunkt; hver test fylder den ene den bruger."""
     monkeypatch.setattr(
-        "core.services.session_milestones.get_session_milestones", lambda sid, **kw: []
+        "core.services.conversation_history.get_context_turns", lambda sid, **kw: []
     )
     monkeypatch.setattr(
         "core.services.open_loop_signal_tracking.build_runtime_open_loop_signal_surface",
@@ -37,7 +37,7 @@ def kilder(monkeypatch):
 
 def test_milepael_der_matcher_bliver_kandidat(kilder):
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens i content_json"}],
     )
     res = cr.resolve_context("tilbage til paste-proveniens — hvorfor forsvinder markøren?")
@@ -54,7 +54,7 @@ def test_loesrevet_milepael_er_ikke_et_spor_naar_sessionen_har_traade(kilder):
     besked valgt på spørge-frase-ord («hvad er klokken», «kan du anbefale»).
     """
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [{"anchor_id": "h09", "title": "hvad er klokken?"}],
     )
     kilder.setattr(
@@ -71,7 +71,7 @@ def test_loesrevet_milepael_er_ikke_et_spor_naar_sessionen_har_traade(kilder):
 def test_milepael_der_deler_ord_med_en_traad_bliver_kandidat(kilder):
     """Milepælen er fortsat et spor når den hører til en erklæret tråd."""
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [{"anchor_id": "h12", "title": "drivhuset: status?"}],
     )
     kilder.setattr(
@@ -93,7 +93,7 @@ def test_fremmed_sessions_traad_filtrerer_ikke_lokale_milepaele(kilder):
     relevant.
     """
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens i content_json"}],
     )
     kilder.setattr(
@@ -117,7 +117,7 @@ def test_fremmed_sessions_traad_filtrerer_ikke_lokale_milepaele(kilder):
 
 def test_abstain_naar_ingen_kandidat_matcher(kilder):
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [{"anchor_id": "m1", "title": "helt andet emne om vejret"}],
     )
     res = cr.resolve_context("skriv en python-funktion der sorterer en liste")
@@ -127,7 +127,7 @@ def test_abstain_naar_ingen_kandidat_matcher(kilder):
 
 def test_usikker_naar_to_kandidater_er_taet_paa_hinanden(kilder):
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [
             {"anchor_id": "m0", "title": "andet emne"},
             {"anchor_id": "m1", "title": "paste-proveniens"},
@@ -141,7 +141,7 @@ def test_usikker_naar_to_kandidater_er_taet_paa_hinanden(kilder):
 
 def test_tokenbudget_begraenser_valgte_kandidater(kilder):
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [
             {"anchor_id": f"m{i}", "title": f"paste-proveniens del {i} " + "x" * 80}
             for i in range(6)
@@ -164,7 +164,7 @@ def test_uden_scope_abstainerer_og_laeser_intet(kilder):
         kaldt["n"] += 1
         return [{"anchor_id": "m1", "title": "paste-proveniens"}]
 
-    kilder.setattr("core.services.session_milestones.get_session_milestones", milestone)
+    kilder.setattr("core.services.conversation_history.get_context_turns", milestone)
     res = cr.resolve_context("paste-proveniens", session_id="fremmed")
     assert res.abstain is True
     assert res.candidates == []
@@ -173,7 +173,7 @@ def test_uden_scope_abstainerer_og_laeser_intet(kilder):
 
 def test_aaben_forpligtelse_vejer_tungere_end_milepael(kilder):
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens"}],
     )
     kilder.setattr(
@@ -198,7 +198,7 @@ def test_en_kilde_der_feiler_vaelter_ikke_resolveren(kilder):
     def raab(sid, **kw):
         raise RuntimeError("db nede")
 
-    kilder.setattr("core.services.session_milestones.get_session_milestones", raab)
+    kilder.setattr("core.services.conversation_history.get_context_turns", raab)
     res = cr.resolve_context("paste-proveniens")
     assert res.abstain is True
     assert res.candidates == []
@@ -212,7 +212,7 @@ def test_ingen_ekstra_modelrunde(kilder):
 
     kilder.setattr(cl, "call_compact_llm", raab)
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens"}],
     )
     res = cr.resolve_context("paste-proveniens")
@@ -222,7 +222,7 @@ def test_ingen_ekstra_modelrunde(kilder):
 def test_flag_fra_giver_tom_sektion(kilder):
     kilder.setattr(cr, "get_runtime_state_value", lambda key, default=None: default)
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens"}],
     )
     assert cr.build_context_resolution_section("paste-proveniens") == ""
@@ -231,7 +231,7 @@ def test_flag_fra_giver_tom_sektion(kilder):
 def test_flag_til_giver_sektion_med_kandidat(kilder):
     kilder.setattr(cr, "get_runtime_state_value", lambda key, default=None: True)
     kilder.setattr(
-        "core.services.session_milestones.get_session_milestones",
+        "core.services.conversation_history.get_context_turns",
         lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens"}],
     )
     sec = cr.build_context_resolution_section("paste-proveniens")

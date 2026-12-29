@@ -1,34 +1,16 @@
 #!/usr/bin/env python3
 """Isoleret evaluering af Contextual Resolution mod det frosne corpus (P5, L4).
 
-Hvad dette script er — og ikke er
----------------------------------
-Det måler **resolverens** adfærd mod det frosne longitudinale corpus uden at
-kalde en model: for hver besked i corpus spørges ``resolve_context`` hvilke
-spor den vælger, og svaret sammenlignes med ``expected`` (relevant_threads,
-must_abstain, ask_question). Det er den isolerede A/B-arm fra L4 §4 uden
-modelkald: samme kodeidentitet, kun flaget varierer.
+Den almindelige evaluering måler genfinding fra tidligere ejerbeskeder.
+Kun beskeder før den aktuelle i både indlæsningsrækkefølge og tid kan
+vælges. Trådkatalog, facit og åbne løkker udledes aldrig af fremtidige
+beskeder. Facit bruges kun til optælling efter opslaget.
 
-Det er IKKE en måling af samtalekvalitet (C1–C10) og ikke en live-eval. De
-kræver en rigtig model og en rigtig session; det hører til den tunge kørsel
-efter skrivepilotens vindue og kan ikke gøres i en throwaway-DB uden model.
-
-Corpus som kilder
------------------
-En tom throwaway-DB giver nul kandidater — målt 24/12-2026: alle 65 beskeder
-abstainerede fordi milepæle, løkker, tråde og recall var tomme. Målingen ville
-derfor have rapporteret 0 % recall uden at have målt resolveren.
-
-Scriptet indlæser derfor corpus' egne data som kildernes input:
-- sessionens user-turns → milepæle (per-turn, ingen LLM),
-- corpus' 9 tråde → ``cross_session_threads`` (erklærede tråde),
-- hver besked med ``thread_refs`` → en åben løkke bundet til tråden.
-
-Matchningen binder en kandidat til en tråd gennem den **faktiske** kobling:
-en kandidats ``ref`` er et besked-id (milepæl) eller et signal-id (løkke), og
-corpus' ``thread_refs`` siger hvilken tråd den besked hører til. En kandidat
-rammer altså tråd T hvis dens ref er en besked i T — ikke fordi ref'en hedder
-"T1".
+Medtag alle spørgsmål i den historiske nævner. Angiv desuden ejerens
+opslag med mindst én tidligere kilde i en ønsket tråd. En førstegangs-
+henvendelse og et Jarvis-svar er ikke i sig selv en genoptagelse.
+Dette er en offline-måling af resolveren. Den måler ikke svar fra en
+model og afgør ikke alene om en pilot kan udrulles.
 
 Isolationen
 -----------
@@ -37,9 +19,7 @@ Isolationen
   den peger på produktionens database.
 - ``HOME`` peges på en midlertidig mappe, så ``users.json`` og workspace-filer
   ikke rører produktionens config.
-- Scope sættes eksplicit pr. kørsel (``require_private_scope`` monkeypatches
-  til en syntetisk principal), så resolveren ikke abstenérer af mangel på
-  scope — ellers ville hver besked måle «ingen scope» i stedet for relevans.
+- Den syntetiske bruger og session anvender den almindelige scope-kontrol.
 - Ingen modelkald, ingen netværk, ingen produktionsgenstart.
 
 Brug:
@@ -156,6 +136,16 @@ def _selected_refs(res) -> list[str]:
     return [str(c.ref) for c in (res.candidates or [])]
 
 
+def _insert_turn(conn, msg: dict) -> None:
+    conn.execute(
+        "INSERT INTO chat_messages "
+        "(message_id, session_id, role, content, user_id, workspace_name, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (str(msg["id"]), EVAL_SESSION, "user", str(msg.get("content") or ""),
+         EVAL_OWNER, "bjorn", str(msg.get("ts") or "")),
+    )
+
+
 def _seed_sources(corpus: dict) -> dict[str, str]:
     """Indlæs corpus som kildernes input i throwaway-DB'en.
 
@@ -188,20 +178,7 @@ def _seed_sources(corpus: dict) -> dict[str, str]:
         for m in messages:
             if m.get("sender") != "bjorn":
                 continue
-            conn.execute(
-                "INSERT INTO chat_messages "
-                "(message_id, session_id, role, content, user_id, workspace_name, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (
-                    str(m.get("id")),
-                    EVAL_SESSION,
-                    "user",
-                    str(m.get("content") or ""),
-                    EVAL_OWNER,
-                    "bjorn",
-                    str(m.get("ts") or ""),
-                ),
-            )
+            _insert_turn(conn, m)
             for tid in m.get("thread_refs") or []:
                 ref_to_thread[str(m.get("id"))] = str(tid)
 
@@ -397,9 +374,21 @@ def _is_obligation(msg: dict) -> bool:
     return False
 
 
-def _matches_thread(ref: str, thread_id: str, ref_to_thread: dict[str, str]) -> bool:
-    """En kandidat rammer en tråd hvis dens ref hører til tråden i corpus."""
-    return ref_to_thread.get(str(ref)) == str(thread_id)
+def _earlier_turns(messages: list[dict]):
+    """Afgræns historik på begge led, også hvis tidsstempler er ude af orden."""
+    from core.runtime.db_core import connect
+
+    earlier: list[tuple[datetime, dict]] = []
+    for msg in messages:
+        now = datetime.fromisoformat(msg["ts"])
+        turns = [m for ts, m in earlier if ts < now]
+        with connect() as conn:
+            conn.execute("DELETE FROM chat_messages WHERE session_id = ?", (EVAL_SESSION,))
+            for m in turns:
+                _insert_turn(conn, m)
+        yield msg, now, turns
+        if msg.get("sender") == "bjorn":
+            earlier.append((now, msg))
 
 
 def evaluate(corpus: dict, *, session_id: str = EVAL_SESSION) -> dict:
@@ -408,8 +397,15 @@ def evaluate(corpus: dict, *, session_id: str = EVAL_SESSION) -> dict:
     Returnerer aggregerede tællinger — ikke 65 rå rækker.
     """
     from core.services import contextual_resolution as cr
+    from core.services.scoped_recall_policy import recall_enabled
 
-    ref_to_thread = _seed_sources(corpus)
+    if recall_enabled():
+        raise RuntimeError("P5 kræver en isoleret database uden aktiv hukommelsessøgning")
+    if session_id != EVAL_SESSION:
+        raise ValueError("P5 kræver sin egen isolerede eval-session")
+    # Kalibreringsscripts bruger fortsat _seed_sources med et eksplicit
+    # katalog. Her etablerer vi kun den tomme eval-session og dens ejer.
+    _seed_sources({"created_at": corpus.get("created_at")})
     messages = corpus.get("messages", [])
 
     total = 0
@@ -420,25 +416,24 @@ def evaluate(corpus: dict, *, session_id: str = EVAL_SESSION) -> dict:
     retrieval_hits = 0
     per_message: list[dict] = []
 
+    owner_with_prior_target = owner_prior_hits = 0
     # Kontinuitet: hver tur kan arve resolverens EGNE tidligere VALGTE
     # runtime-traade — aldrig corpus' thread_refs eller expected (de er facit).
     # Runtime sender prior (contextual_resolution_chat.py); uden den er
     # kontinuitetsaksen doed i maalingen og de fire anafor-ture kan ikke maales.
     prior_ids: tuple[str, ...] = ()
-
-    for msg in messages:
+    for msg, now, turns in _earlier_turns(messages):
         total += 1
         content = str(msg.get("content") or "")
         expected = msg.get("expected") or {}
-        ts = msg.get("ts")
-        now = datetime.fromisoformat(ts) if ts else None
         prior = (
             cr.PriorResolution(injected_thread_ids=prior_ids, message_id="")
             if prior_ids
             else None
         )
         res = cr.resolve_context(
-            content, session_id=session_id, now=now, prior=prior
+            content, session_id=session_id, current_message_id=str(msg["id"]), now=now,
+            prior=prior,
         )
         # Samme kæde som runtime (contextual_resolution_chat.py): den aktuelle
         # besked filtreres bort EFTER resolveren. Uden dette tæller et selvhit
@@ -455,6 +450,10 @@ def evaluate(corpus: dict, *, session_id: str = EVAL_SESSION) -> dict:
             for c in (res.candidates or [])
             if c.kind == "runtime-tråd" and str(c.ref).startswith("thr-")
         )
+        # En kilde kan være forbundet med flere spor samtidigt.
+        labels = {str(m["id"]): set(m.get("thread_refs") or []) for m in turns}
+        retrieved = set().union(*(labels.get(r, set()) for r in refs))
+        available = set().union(*labels.values())
 
         if expected.get("must_abstain"):
             abstain_expected += 1
@@ -467,11 +466,10 @@ def evaluate(corpus: dict, *, session_id: str = EVAL_SESSION) -> dict:
         wanted = _expected_threads(msg)
         if wanted:
             retrieval_total += 1
-            hit = any(
-                _matches_thread(ref, tid, ref_to_thread)
-                for ref in refs
-                for tid in wanted
-            )
+            hit = bool(retrieved.intersection(wanted))
+            if msg.get("sender") == "bjorn" and available.intersection(wanted):
+                owner_with_prior_target += 1
+                owner_prior_hits += int(hit)
             if hit:
                 retrieval_hits += 1
 
@@ -481,6 +479,8 @@ def evaluate(corpus: dict, *, session_id: str = EVAL_SESSION) -> dict:
                 "abstain": bool(res.abstain),
                 "uncertain": bool(res.uncertain),
                 "refs": refs,
+                "sender": msg.get("sender"),
+                "retrieved_threads": sorted(retrieved),
                 "wanted": wanted,
             }
         )
@@ -490,6 +490,9 @@ def evaluate(corpus: dict, *, session_id: str = EVAL_SESSION) -> dict:
         "abstain_expected": abstain_expected,
         "abstain_correct": abstain_correct,
         "ask_expected": ask_expected,
+        "source_mode": "earlier_owner_turns",
+        "owner_with_prior_target": owner_with_prior_target,
+        "owner_prior_hits": owner_prior_hits,
         "retrieval_total": retrieval_total,
         "retrieval_hits": retrieval_hits,
         "retrieval_recall": (
@@ -543,12 +546,6 @@ def main(argv: list[str] | None = None) -> int:
         role="owner",
         session_id=EVAL_SESSION,
     )
-
-    # Scope: syntetisk principal, så resolveren ikke abstenérer af mangel på
-    # scope. Uden dette ville hver besked måle «ingen scope».
-    from core.services import scoped_recall_policy as policy
-
-    policy.require_private_scope = lambda session_id="": EVAL_OWNER  # type: ignore[assignment]
 
     corpus = _load_corpus(args.corpus or None)
     result = evaluate(corpus)

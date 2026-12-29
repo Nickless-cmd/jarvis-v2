@@ -49,7 +49,8 @@ def record(authorization: str, scope: RunScope, connection: str, ticket: Ticket,
         claims = verify_token(authorization)
         principal = canonical_principal(str(claims.get('sub') or '')) or str(claims.get('sub') or '').strip()
         jti, role, exp = str(claims.get('jti') or ''), str(claims.get('role') or ''), claims.get('exp')
-        generation = claims.get('canonical_generation')
+        from core.services.flade_render_login import render_generation
+        generation = render_generation(claims, principal)
         if (not principal or principal != scope.principal or not jti or not role or type(exp) not in (int, float)
                 or not math.isfinite(exp) or type(generation) is not int or generation <= 0):
             logger.info('render-ack: sen positiv afvist grund=claims')

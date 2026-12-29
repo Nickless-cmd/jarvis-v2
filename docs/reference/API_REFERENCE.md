@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-12-26 from AST fallback — 750 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-29 from AST fallback — 755 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|
@@ -8,6 +8,7 @@
 | GET | `/` |  | interlanguage_blind |
 | GET | `/absence-awareness` |  | mission_control_introspection |
 | GET | `/absence-state` |  | mission_control_living_mind |
+| GET | `/access-log` |  | family_sharing |
 | GET | `/active-file` |  | chat |
 | GET | `/active-runs` |  | chat_run_streams |
 | GET | `/active-runs` |  | routines |
@@ -505,11 +506,13 @@
 | GET | `/relational` |  | central_matrix |
 | GET | `/relationship-texture` |  | mission_control_introspection |
 | POST | `/reload` |  | tool_hooks |
+| POST | `/render` |  | mermaid_diagram |
 | POST | `/render-ack` |  | chat_stream_v2 |
 | POST | `/report` |  | internal_errors |
 | POST | `/restore` |  | account |
 | POST | `/restore` |  | provider_registry |
 | GET | `/reverse` |  | geo |
+| POST | `/revoke` |  | family_sharing |
 | POST | `/revoke` |  | totp |
 | GET | `/rhythm` |  | mission_control_introspection |
 | GET | `/roots` |  | chat |
@@ -570,6 +573,7 @@
 | GET | `/self-surprises` |  | mission_control_introspection |
 | GET | `/self-system-code-awareness` |  | mission_control_runtime_config |
 | GET | `/senses` |  | companion |
+| GET | `/senses/summary` |  | companion |
 | GET | `/sentinel` |  | central_matrix |
 | POST | `/sentinel/{attack_id}/defend` |  | central_matrix |
 | GET | `/seraph` |  | central_matrix |
@@ -707,6 +711,7 @@
 | GET | `/web/vapid` |  | push |
 | POST | `/webhook` |  | billing |
 | GET | `/white-rabbit` |  | central_matrix |
+| GET | `/who-can-see` |  | family_sharing |
 | GET | `/whoami` |  | jarvisx_workspace |
 | GET | `/widgets/live/{kilde}` |  | widgets_live |
 | GET | `/witness-daemon` |  | mission_control_jarvis_state |

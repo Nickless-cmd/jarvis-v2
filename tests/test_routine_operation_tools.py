@@ -31,7 +31,7 @@ def w(isolated_runtime, monkeypatch):
     token = ctx.set_context(workspace_name=owner['workspace'], user_id=owner['user_id'], role='owner', channel='desk')
     chat = chat_sessions.create_chat_session(kind='chat')['id']
     chat2 = chat_sessions.create_chat_session(kind='chat')['id']
-    code = chat_sessions.create_chat_session(kind='code', workspace_kind='server', workspace_root='/fixture/X')['id']
+    code = chat_sessions.create_chat_session(kind='code', workspace_kind='container', workspace_root='/fixture/X')['id']
     t2 = ctx.set_context(workspace_name=other['workspace'], user_id=other['user_id'], role='member', channel='desk')
     other_chat = chat_sessions.create_chat_session(kind='chat')['id']
     ctx.reset_context(t2)

@@ -78,7 +78,7 @@ def test_mixed_same_room_sources_keep_separate_homes(world, nexus):
     from core.services import chat_sessions, nexus_inbox_adapter as adapter
     token = set_context(workspace_name='owner', user_id='owner', role='owner')
     try:
-        second = chat_sessions.create_chat_session(kind='code', workspace_kind='server', workspace_root='/fixture/second')['id']
+        second = chat_sessions.create_chat_session(kind='code', workspace_kind='container', workspace_root='/fixture/second')['id']
     finally:
         reset_context(token)
     a, _, _ = exchange(world, nexus)

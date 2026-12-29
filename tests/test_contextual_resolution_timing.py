@@ -17,12 +17,13 @@ import pytest
 
 from core.services import contextual_resolution as cr
 from core.services import contextual_resolution_chat as chat
+from core.services import conversation_history as history
 from core.services import session_milestones as sm
 
 
 @pytest.fixture
 def kilder(monkeypatch):
-    monkeypatch.setattr(sm, "get_session_milestones", lambda sid, **kw: [])
+    monkeypatch.setattr(history, "get_context_turns", lambda sid, **kw: [])
     monkeypatch.setattr(
         "core.services.open_loop_signal_tracking.build_runtime_open_loop_signal_surface",
         lambda limit=8: {"items": []},
@@ -44,7 +45,7 @@ def kilder(monkeypatch):
 def test_hot_path_kalder_ikke_segmenterings_llm(monkeypatch):
     """>6 turns uden cache: hot-path bruger per-turn milepæle og kalder ALDRIG LLM."""
     turns = [{"id": f"m{i}", "text": f"emne {i}"} for i in range(10)]
-    monkeypatch.setattr(sm, "_user_turns", lambda sid: turns)
+    monkeypatch.setattr(history, "_user_turns", lambda sid, **kw: turns)
     kald: list[str] = []
 
     def _llm_forbudt(prompt, **kw):
@@ -52,7 +53,7 @@ def test_hot_path_kalder_ikke_segmenterings_llm(monkeypatch):
         raise AssertionError("hot-path må ikke kalde segmenterings-LLM")
 
     monkeypatch.setattr("core.context.compact_llm.call_compact_llm", _llm_forbudt)
-    out = sm.get_session_milestones("s1", tillad_llm=False)
+    out = history.get_context_turns("s1")
     assert len(out) == 10
     assert out[0] == {"anchor_id": "m0", "title": "emne 0"}
     assert kald == []
@@ -79,8 +80,8 @@ def test_rail_varianten_maa_stadig_segmentere(monkeypatch):
 
 def test_resolve_context_har_interne_maaleppunkter(kilder):
     kilder.setattr(
-        sm,
-        "get_session_milestones",
+        history,
+        "get_context_turns",
         lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens"}],
     )
     res = cr.resolve_context("paste-proveniens", session_id="s1")
@@ -99,8 +100,8 @@ def test_resolve_context_har_interne_maaleppunkter(kilder):
 
 def test_filtrer_dubletter_maaler_identitet_og_filtrering(kilder):
     kilder.setattr(
-        sm,
-        "get_session_milestones",
+        history,
+        "get_context_turns",
         lambda sid, **kw: [
             {"anchor_id": "m1", "title": "paste-proveniens"},
             {"anchor_id": "m2", "title": "paste-proveniens i content_json"},
@@ -118,8 +119,8 @@ def test_filtrer_dubletter_maaler_identitet_og_filtrering(kilder):
 
 def test_timing_linjen_baerer_session_run_id_round(kilder, capsys):
     kilder.setattr(
-        sm,
-        "get_session_milestones",
+        history,
+        "get_context_turns",
         lambda sid, **kw: [{"anchor_id": "m1", "title": "paste-proveniens i content_json"}],
     )
     from core.services import run_autonomy_context as rac
@@ -132,7 +133,7 @@ def test_timing_linjen_baerer_session_run_id_round(kilder, capsys):
         rac.reset_round_key(tok_round)
     assert "CHAT-KONTRAKT" in sec
     err = capsys.readouterr().err
-    linje = [l for l in err.splitlines() if l.startswith("contextual-resolution-timing")][0]
+    linje = next(line for line in err.splitlines() if line.startswith("contextual-resolution-timing"))
     assert "session=chat-abc" in linje
     assert "run_id=visible-test-run" in linje
     assert "round=r2" in linje

@@ -169,3 +169,14 @@ def test_agent_udfald_skriver_ikke_naar_db_fejler(monkeypatch):
     assert mod.record_agent_outcome_choice(
         assignment_id="asg-x", agent_id="a", parent_run_id="r", status="failed"
     ) is None
+
+
+def test_last_twenty_scores_use_index_without_sort():
+    with sqlite3.connect(":memory:") as conn:
+        conn.execute("CREATE TABLE runtime_self_review_outcomes(created_at TEXT)")
+        ensure_credit_assignment_tables(conn)
+        ensure_credit_assignment_tables(conn)
+        plan = conn.execute("""EXPLAIN QUERY PLAN SELECT credit_score FROM runtime_self_review_outcomes
+                               WHERE decision_id=? AND credit_score IS NOT NULL
+                               ORDER BY created_at DESC LIMIT 20""", ("test",)).fetchall()
+        assert len(plan) == 1 and "idx_review_credit_by_decision" in plan[0][3]

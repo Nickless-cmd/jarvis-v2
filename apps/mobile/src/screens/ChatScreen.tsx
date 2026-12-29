@@ -1,7 +1,7 @@
 import { makestyles } from './chatScreenStyles'
 import { useGenoptagelsesVarsel } from './useGenoptagelsesVarsel'
 import { useChatLifecycle } from './useChatLifecycle'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Animated, AppState, BackHandler, Linking, Modal, Pressable, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { laesPins, skiftPin } from '../lib/pinnedMessages'
@@ -26,6 +26,7 @@ import { ResearchStatus } from '../components/ResearchStatus'
 import { arbejdslinjeTekst } from '../lib/arbejdslinje'
 import { visibleStreamBlocks } from '../lib/streamReducer'
 import { activePauseAsk, withoutPauseAsk } from '../lib/pauseAsk'
+import { medOprindeligtIndeks } from '../lib/renderAck'
 import { PauseAndAskCard } from '../components/PauseAndAskCard'
 import { useVoiceConversation } from '../lib/useVoiceConversation'
 import { useComposerDictation } from '../lib/useComposerDictation'
@@ -64,7 +65,6 @@ import { SensesScreen } from './SensesScreen'
 import { ArtifactsScreen } from './ArtifactsScreen'
 import { BillederScreen } from './BillederScreen'
 import { WorkspacePicker } from '../components/WorkspacePicker'
-import { JobsPanel } from '../components/JobsPanel'
 import { saetSessionWorkspace } from '../lib/workspaceApi'
 import { ActivityCenterScreen } from './ActivityCenterScreen'
 import { cancelActiveRun, cancelRunById, compactNow, deleteSession, getActiveRunSnapshot, getContextUsage, getGitStatus, getActiveRuns, renameSession, setSessionFlags, steerRun, uploadAttachment, type ContextUsage, type GitStatus, spolTilbage, fortrydTilbagespoling, hentKodeAdgang, hentNotifikationer, afgoerNotifikation, setNotifikation, type Notifikation } from '../lib/apiClient'
@@ -84,6 +84,7 @@ import { tokens } from '../theme/tokens'
 import { useStyles, useTheme } from '../theme/ThemeContext'
 import { LiveSamtale } from '../components/LiveSamtale'
 import { useFladeLogSender } from '../lib/fladeLog'
+import { composerBottomInset } from '../lib/composerClearance'
 
 interface ChatScreenProps {
   /** Stiger når TopBars menu-knap trykkes — åbner sidepanelet. */
@@ -103,8 +104,6 @@ interface ChatScreenProps {
   onKodeKontekst?: (v: { titel: string; git: GitStatus | null }) => void
   /** Stiger når titlen i headeren trykkes — åbner workspace-vælgeren. */
   workspaceSignal?: number
-  /** Stiger når «Baggrundsjobs» vælges i tre-prik menuen. */
-  jobsSignal?: number
   /** Headerens samlede højde (`insets.top + headerHeight`) — se MessageList. */
   topInset?: number
   /** Samtalens visning meldes op til topbjælkens menu. */
@@ -115,7 +114,7 @@ interface ChatScreenProps {
 
 export function ChatScreen({
   openPanelSignal = 0, syncSignal = 0, onSyncDone, onKontekst, compactSignal = 0,
-  kodeTilstand = false, onSkiftFlade, onKodeKontekst, workspaceSignal = 0, jobsSignal = 0, onVisning, visningOenske, topInset = 0,
+  kodeTilstand = false, onSkiftFlade, onKodeKontekst, workspaceSignal = 0, onVisning, visningOenske, topInset = 0,
 }: ChatScreenProps) {
   const tokens = useTheme()
   const styles = useStyles(makestyles)
@@ -193,8 +192,6 @@ export function ChatScreen({
   )
   const [wsAaben, setWsAaben] = useState(false)
   useEffect(() => { if (workspaceSignal > 0) setWsAaben(true) }, [workspaceSignal])
-  const [jobsAaben, setJobsAaben] = useState(false)
-  useEffect(() => { if (jobsSignal > 0) setJobsAaben(true) }, [jobsSignal])
   const arbejder = stream.state.status === 'working'
   useEffect(() => {
     if (!config || !kodeTilstand) { setGit(null); return }
@@ -928,6 +925,16 @@ export function ChatScreen({
     sessions.messages,
     stream.state.status === 'working' ? visibleStreamBlocks(stream.state) : [],
   )
+  // Render-ACK-attribution skal bruge blokkens OPRINDELIGE strømindeks.
+  // `withoutPauseAsk` nedenfor fjerner pause-blokken fra visningslisten, så
+  // positionen i den filtrerede liste peger på naboblokkens tilbud (mount
+  // af B kvitterer A). Stempl indekset på FØR filtrering, så det følger
+  // blokken gennem listen til fladens identitet.
+  const levendeBlokke = visibleStreamBlocks(stream.state)
+  const annoteredeBlokke = useMemo(
+    () => medOprindeligtIndeks(levendeBlokke),
+    [levendeBlokke],
+  )
   // 22/12-2026: En tool-godkendelse blokerer den stream den kom fra — kun dens
   // egen samtale maa tegne kortet (samme regel som desk's GodkendelsesKort).
   // `opsamlVentende` samler stadig ejerens kort paa tvaers af samtaler, saa det
@@ -970,7 +977,7 @@ export function ChatScreen({
               outputTokens={stream.state.usage.output}
               topInset={topInset}
               messages={sessions.messages}
-              blocks={erLevendeAfloest(sessions.messages, stream.state.status) ? [] : (withoutPauseAsk(visibleStreamBlocks(stream.state)) ?? [])}
+              blocks={erLevendeAfloest(sessions.messages, stream.state.status) ? [] : (withoutPauseAsk(annoteredeBlokke) ?? [])}
               // Liveness-værnet (spejlet fra desk 3/10-2026, `8b054042f`):
               // serverens «kører»-svar dækker også runnets EFTERSLÆB —
               // `/active-runs` melder først færdig når `mark_done` er kørt til
@@ -1009,7 +1016,7 @@ export function ChatScreen({
               onTogglePin={sessions.activeId ? handleTogglePin : undefined}
               onSaveMemory={config ? handleSaveMemory : undefined}
               onScrollOffset={onScrollOffset}
-              bottomInset={liftPadding}
+              bottomInset={composerBottomInset(liftPadding, composerHeight)}
             />
             </WidgetPrompt.Provider>
           )}
@@ -1017,7 +1024,7 @@ export function ChatScreen({
         {!showGreeting ? (
           <ScrollToBottom
             visible={scrolledUp && !composerFocused && sessions.messages.length >= 2}
-            bottom={liftPadding + 84}
+            bottom={composerBottomInset(liftPadding, composerHeight) + 84}
             onPress={jumpToBottom}
             live={stream.state.status === 'working' || serverBusy}
           />
@@ -1402,10 +1409,6 @@ export function ChatScreen({
           onOpenSession={(sid) => { closeTopRoute(); handleSelectSession(sid) }}
         />
       </Modal>
-
-      {config ? (
-        <JobsPanel aaben={jobsAaben} onClose={() => setJobsAaben(false)} config={config} />
-      ) : null}
 
       {config ? (
         <WorkspacePicker

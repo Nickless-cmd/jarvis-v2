@@ -1,13 +1,4 @@
-"""restart_self tool — fire-and-forget service restart that survives process death.
-
-Design:
-1. Write a pending confirmation file with channel/context info
-2. Schedule the restart via a detached subprocess (sleep + systemctl restart)
-3. On next boot, the startup hook in app.py reads the file and sends a confirmation
-
-The tool returns immediately after scheduling — it does NOT wait for the restart.
-"""
-
+"""Schedule a version-pinned restart. Only verified outcomes reach the session."""
 from __future__ import annotations
 
 import json
@@ -16,6 +7,7 @@ import os
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -33,11 +25,9 @@ RESTART_SELF_TOOL_DEFINITIONS = [
         "function": {
             "name": "restart_self",
             "description": (
-                "Restart Jarvis' own backend services (api + runtime) in a way that "
-                "survives the process death. Writes a pending confirmation, schedules "
-                "the restart via a detached subprocess, and returns immediately. "
-                "After reboot, a startup hook sends a confirmation message. "
-                "USE WITH CARE — this kills your current session."
+                "Deploy current HEAD with defer_until_idle=true. Shares the deploy lock "
+                "and checks live versions. Already current services are skipped. "
+                "Use maintenance=true only for an explicitly requested restart of the same version."
             ),
             "parameters": {
                 "type": "object",
@@ -66,6 +56,11 @@ RESTART_SELF_TOOL_DEFINITIONS = [
                             "vinduet lober ud, ABBRYDES genstarten (den "
                             "udskydes, den draeber ikke)."
                         ),
+                        "default": False,
+                    },
+                    "maintenance": {
+                        "type": "boolean",
+                        "description": "Genstart også samme version ved udtrykkelig vedligeholdelse. Venter stadig på idle med defer_until_idle.",
                         "default": False,
                     },
                     "force": {
@@ -160,13 +155,20 @@ def _andre_aktive_koersler(egen_run_id: str, graense: int = 5) -> list[dict[str,
     ]
 
 
+def _head() -> str:
+    """Bind the request to the checkout at scheduling time, never to BOOT_COMMIT."""
+    root = Path(__file__).resolve().parents[2]
+    return subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True,
+                          text=True, timeout=5, check=True).stdout.strip()
+
+
 def _exec_restart_self(args: dict[str, Any]) -> dict[str, Any]:
     services = args.get("services") or ["jarvis-api", "jarvis-runtime"]
     channel = args.get("channel") or "discord"
     custom_message = args.get("message") or ""
 
     # Validate — only allow known Jarvis services
-    services = [s for s in services if s in ALLOWED_SERVICES]
+    services = list(dict.fromkeys(s for s in services if s in ALLOWED_SERVICES))
     if not services:
         return {
             "status": "error",
@@ -235,35 +237,33 @@ def _exec_restart_self(args: dict[str, Any]) -> dict[str, Any]:
         "session_id": _session_id,
         "user_id": _user_id,
     }
-    PENDING_RESTART_FILE.parent.mkdir(parents=True, exist_ok=True)
-    PENDING_RESTART_FILE.write_text(json.dumps(confirmation, indent=2))
-    logger.info("restart_self: wrote confirmation to %s", PENDING_RESTART_FILE)
-
-    # 2. Build the restart command.
-    #
-    # 3/10-2026: her laa en FAST `sleep 3`. Kaldes vaerktoejet midt i en tur,
-    # draeber de 3 sekunder turen: runnet stemples `interrupted` og genoptages
-    # senere af recovery-dispatcheren — og Bjoern faar TO svar paa én besked
-    # (maalt 3/10 kl. 15:43). Med `defer_until_idle` venter vi i stedet paa et
-    # FAKTUM: at runnet ikke laengere er i live. Ingen sekunder at ramme
-    # forkert, ingen afbrudt tur.
+    from scripts import restart_coordination as coordinator
+    from core.services.run_autonomy_context import current_run_id
+    _rid = str(current_run_id() or "") if _defer else ""
+    root = Path(__file__).resolve().parents[2]
+    request = uuid.uuid4().hex
+    pending = coordinator.waiting(request)
+    try:
+        target = _head()
+        if len(target) != 40 or any(c not in "0123456789abcdef" for c in target):
+            raise ValueError("Ingen gyldig Git-revision")
+        pending.parent.mkdir(parents=True, exist_ok=True)
+        pending.write_text(json.dumps(confirmation))
+        command = [sys.executable, str(root / "scripts/deferred_restart.py"), _rid, ",".join(services), "5"]
+        env = dict(os.environ, JARVIS_DEPLOY_REPO=str(root), JARVIS_DEPLOY_EXPECTED_OID=target,
+                   JARVIS_RESTART_REQUEST=request,
+                   JARVIS_RESTART_MAINTENANCE="1" if (not _defer and args.get("force")) or args.get("maintenance") is True else "0",
+                   JARVIS_RESTART_IMMEDIATE="")
+        if not _defer:
+            # Preserve the explicit operator path and its delay, but take the same lock.
+            env["JARVIS_RESTART_IMMEDIATE"] = "force" if args.get("force") else "check"
+            command = ["bash", "-c", 'sleep 3 && exec "$@"', "restart", *command]
+        proc = subprocess.Popen(command, env=env, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, start_new_session=True)
+    except Exception as exc:
+        pending.unlink(missing_ok=True)
+        return {"status": "error", "error": f"Failed to schedule restart: {exc}"}
     if _defer:
-        try:
-            from core.services.run_autonomy_context import current_run_id
-            _rid = str(current_run_id() or "")
-        except Exception:
-            _rid = ""
-        _script = Path(__file__).resolve().parents[2] / "scripts" / "deferred_restart.py"
-        try:
-            proc = subprocess.Popen(
-                [sys.executable, str(_script), _rid, ",".join(services), "5"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True,
-            )
-        except Exception as e:
-            PENDING_RESTART_FILE.unlink(missing_ok=True)
-            return {"status": "error", "error": f"Failed to schedule deferred restart: {e}"}
         logger.info("restart_self: deferred restart scheduled pid=%s run_id=%s", proc.pid, _rid)
         andre = _andre_aktive_koersler(_rid)
         return {
@@ -276,32 +276,12 @@ def _exec_restart_self(args: dict[str, Any]) -> dict[str, Any]:
             "channel": channel,
             "andre_koersler": andre,
             "note": (
-                "Genstarter naar INGEN koersler er i live — hverken min tur "
-                "eller en anden session. Ingen fast forsinkelse."
+                f"Kontrollerer {target[:9]} naar INGEN koersler er i live — hverken min tur "
+                "eller en anden session. Samme version springes over uden maintenance."
                 + (f" Venter ogsaa paa: {', '.join(k['run_id'][:12] for k in andre)}."
                    if andre else "")
             ),
         }
-    restart_cmds = " && ".join(f"sudo systemctl restart {svc}" for svc in services)
-    full_cmd = f"sleep 3 && {restart_cmds}"
-
-    # 3. Fire-and-forget via detached subprocess
-    try:
-        proc = subprocess.Popen(
-            ["bash", "-c", full_cmd],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,  # Detach from current process group
-        )
-        logger.info("restart_self: scheduled restart via detached process pid=%s", proc.pid)
-    except Exception as e:
-        PENDING_RESTART_FILE.unlink(missing_ok=True)
-        return {"status": "error", "error": f"Failed to schedule restart: {e}"}
-
-    # Missing return on success path was crashing visible-run pipeline
-    # (None returned to execute_tool_force which called .get() on it).
-    # Fixed 2026-05-09 — Jarvis got stuck in a 6-call retry loop trying
-    # to restart himself because each call crashed before returning.
     return {
         "status": "ok",
         "scheduled": True,
@@ -510,11 +490,38 @@ def send_pending_restart_confirmation() -> None:
     færdig med at connecte (= silent failure). Nu venter vi på connected
     status før vi prøver at sende, med op til 40s margin.
     """
-    # Step 0: Atomic claim — kun én worker fortsætter
-    claimed_path = _claim_restart_file()
-    if claimed_path is None:
-        return  # En anden worker klarer det
+    from scripts import restart_coordination as coordinator
+    if (coordinator.STATE / "deploy-inflight.json").exists():
+        # Never block /health waiting for our own startup.
+        import threading
+        def finish():
+            coordinator.recover()
+            deliver_verified_restarts()
+        threading.Thread(target=finish, daemon=True, name="restart-recovery").start()
+    else:
+        deliver_verified_restarts()
+    claimed = _claim_restart_file()
+    if claimed is not None:
+        _deliver_restart_file(claimed)
 
+
+def deliver_verified_restarts() -> None:
+    """One claim per verified request, even with multiple API workers."""
+    from scripts import restart_coordination as coordinator
+    for ready in coordinator.STATE.glob("restart-*.ready"):
+        claimed = ready.with_suffix(f".{os.getpid()}.claimed")
+        try:
+            ready.rename(claimed)
+        except FileNotFoundError:  # En anden worker har allerede taget denne kvittering.
+            continue
+        _deliver_restart_file(claimed)
+
+
+def _deliver_restart_file(claimed_path: Path) -> None:
+    """Preserve the originating session, including on retry."""
+    retry = PENDING_RESTART_FILE
+    if claimed_path.name.startswith("restart-"):
+        retry = claimed_path.with_suffix("").with_suffix(".ready")
     try:
         data = json.loads(claimed_path.read_text())
     except Exception as e:
@@ -570,7 +577,8 @@ def send_pending_restart_confirmation() -> None:
                 data["retries"] = retries + 1
                 # Genopret filen på den oprindelige sti til næste startup
                 try:
-                    PENDING_RESTART_FILE.write_text(json.dumps(data, indent=2))
+                    claimed_path.write_text(json.dumps(data, indent=2))
+                    claimed_path.replace(retry)
                     logger.info(
                         "restart confirmation: recreated file for retry %d/3",
                         retries + 1,

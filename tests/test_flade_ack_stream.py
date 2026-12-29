@@ -474,3 +474,37 @@ async def test_vedvarende_laas_fejler_stadig_lukket_og_andre_fejl_genproeves_ikk
     with pytest.raises(ValueError):
         await _forbered_gate(anden_fejl, lambda s: None, 'scope')
     assert tael['n'] == 103
+
+
+@pytest.mark.asyncio
+async def test_offer_logges_med_klient_og_fladetype_ukendt(isolated_runtime, monkeypatch, caplog):
+    """B0/ACK-log 26/12-2026: tilbuddet er naevneren. Klienten sender ingen
+    identifikation og itemet baerer ingen type, saa begge logges som ukendt
+    — uden indhold."""
+    import logging
+    from core.services import flade_render_ack_state as ack
+    from core.services.flade_terminal_provenance import origin, producer_terminal
+    from core.services.projected_sse_output import project_sse_stream
+    monkeypatch.setattr(ack, 'enabled', lambda: True)
+    monkeypatch.setenv('JARVISX_AUTH_SECRET', 'synthetic-only-test-signing-secret')
+    scope = canonical_scope('ack-log-run')
+    surface = {'surface_id':'ack-log-surface', 'revision':1, 'block_index':0, 'start':0, 'end':4}
+    prove(scope.run, surface)
+    release = frame('flade_surface_release', {'run_id':scope.run, 'surfaces':[surface]})
+    source = origin(scope.run, scope.session, object())
+    subscriber = object()
+    stop = producer_terminal('event: message_stop\ndata: {"type": "message_stop"}\n\n', source, outcome='completed')
+    async def upstream():
+        yield release
+        yield stop
+    projected = project_sse_stream(upstream(), trusted_run_id=scope.run, trusted_session_id=scope.session,
+                                   terminal_origin=source, terminal_subscriber=subscriber)
+    with caplog.at_level(logging.INFO, logger='apps.api.jarvis_api.routes.flade_ack_stream'):
+        values = [value async for value in with_private_offers(
+            projected, scope, AckConnections(), terminal_subscriber=subscriber, terminal_origin=source)]
+    assert any(value.startswith('event: flade_ack_offer') for value in values)
+    offer_linjer = [r.getMessage() for r in caplog.records if 'offer udstedt' in r.getMessage()]
+    assert len(offer_linjer) == 1
+    assert 'klient=ukendt' in offer_linjer[0]
+    assert 'fladetype=ukendt' in offer_linjer[0]
+    assert 'abcd' not in offer_linjer[0]

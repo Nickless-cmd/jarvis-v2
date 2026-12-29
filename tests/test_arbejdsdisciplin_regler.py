@@ -101,18 +101,22 @@ def test_batching_staar_i_kontrakten_og_code_og_chat_henviser_til_den():
     assert "`run_code`" in kontrakt
     code14 = _code_section()
     assert "**14. One round = ALL the calls you can already write.**" in code14
-    assert "WORKFLOW batching rules" in code14 and "`run_code` cannot write" in code14
+    assert "WORKFLOW batching rules" in code14
+    assert "`run_code` cannot write" not in code14
+    assert "tools.bash" in code14 and "when listed" in code14
     chat = _chat_flere_kald()
     assert "WORKFLOW batching rules" in chat and "`run_code`" in chat
 
 
 def test_alle_arme_og_testmaskineri_er_væk_fra_produktionskoden():
     import pathlib
+    import re
 
     rod = pathlib.Path(__file__).resolve().parents[1]
     assert not (rod / "core/services/prompt_sections/arbejdsdisciplin.py").exists()
     for fil in (rod / "core/services").rglob("*.py"):
-        assert "arm_scope" not in fil.read_text(encoding="utf-8"), f"eksperiment-arm i {fil}"
+        # prewarm_scope is unrelated to the retired arm_scope experiment.
+        assert not re.search(r"\barm_scope\b", fil.read_text(encoding="utf-8")), f"eksperiment-arm i {fil}"
 
 
 # ---- lean-runder: reglen når frem i opfølgningsrunderne -------------------------------------
@@ -159,6 +163,7 @@ def test_nudgen_aendrer_kun_sidste_resultat_og_ikke_den_gemte_tur():
     b = vf.ToolResult(tool_call_id="2", tool_name="bash", image_data_url="", status="ok", content="B")
     ud = med_react_nudge([a, b])
     assert ud[0].content == "A" and ud[1].content == "B" + _nudge()
+    assert "batch independent checks now" in ud[1].content and "`run_code`" in ud[1].content
     assert a.content == "A" and b.content == "B", "nudgen er skrevet ind i de ORIGINALE resultater"
 
 
@@ -188,7 +193,7 @@ def test_run_code_bliver_faktisk_sendt_til_modellen_i_begge_modes():
 
     for scope in ("chat", "code"):
         with tool_scope(scope):
-            navne = {(d.get("function") or d).get("name") for d in get_tool_definitions()}
+            navne = {(d.get("function") or d).get("name") for d in get_tool_definitions(role="owner")}
         for navn in KERNE:
             assert navn in navne, f"{navn} sendes ikke i {scope}-scope"
 

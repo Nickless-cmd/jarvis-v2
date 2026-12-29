@@ -18,6 +18,7 @@ COLUMNS = (
     ('claim_expires_at', "TEXT NOT NULL DEFAULT ''"),
     ('admitted_run_id', "TEXT NOT NULL DEFAULT ''"),
     ('source_accepted_ack', 'INTEGER NOT NULL DEFAULT 0'),
+    ('result_ack_at', "TEXT NOT NULL DEFAULT ''"),
     ('source_terminal_ack', 'INTEGER NOT NULL DEFAULT 0'),
     ('source_callback_error', "TEXT NOT NULL DEFAULT ''"),
 )
@@ -74,15 +75,17 @@ def register_occurrence(*, owner: str, kind: str, source_id: str, occurrence: st
                     'post': db._post_fra_raekke(previous)}
         owner = eff_owner
         kid = occurrence_key(owner, kind, source_id, occurrence)
+        ci_result = authority is not None and kind == 'ci_svar' and occurrence == 'result'
+        central_post = authority is not None and kind == 'central' and occurrence == 'post'
         conn.execute(
             'INSERT INTO inbox_items (bruger_id,kildetype,kilde_id,created_at,beskrivelse,'
-            'session_id,verificeret_ejer,origin,task_id,permission_session,tool_scope,'
+            'session_id,verificeret_ejer,kraever_handling,origin,task_id,permission_session,tool_scope,'
             'max_tool_calls,max_seconds,importance,binding_json,binding_version,'
             'payload_hash,admission_state,admission_reason,expires_at) '
-            'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-            (owner, 'vaekning', kid, db._nu(), payload['tekst'],
+            'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            (owner, 'ci_svar' if ci_result else ('central' if central_post else 'vaekning'), kid, db._nu(), payload['tekst'],
              authority.scope.session_id if authority else '', db.EJER_JARVIS,
-             payload.get('origin') or kind, payload.get('task_id', ''),
+             int(ci_result), payload.get('origin') or kind, payload.get('task_id', ''),
              authority.scope.session_id if authority else '',
              authority.scope.domain if authority else '',
              payload.get('max_tool_calls', 0), payload.get('max_seconds', 0),
@@ -113,6 +116,21 @@ def _authority_connection():
     return _make_connection(ClosingConnection)
 
 
+def _confirmed_interrupted_wake(conn, row) -> bool:
+    """An interrupted self-wake stays fenced itself, not as a live session."""
+    if (row["origin"] != "self_wakeup" or row["admission_state"] != "needs_reconcile"
+            or row["admission_reason"] != "visible_interrupted"
+            or row["source_callback_error"] != "terminal:interrupted"
+            or not row["source_accepted_ack"] or row["source_terminal_ack"]
+            or not row["admitted_run_id"] or row["permission_session"] != row["session_id"]):
+        return False
+    return conn.execute(
+        "SELECT 1 FROM visible_runs WHERE run_id=? AND user_id=? AND session_id=? "
+        "AND status='interrupted' AND finished_at!=''",
+        (row["admitted_run_id"], row["bruger_id"], row["session_id"]),
+    ).fetchone() is not None
+
+
 def claim_item(post: dict, *, lease_seconds: float = 120) -> dict:
     from core.runtime import db_inbox as db
     from core.services.inbox_binding import decision_for_item
@@ -139,12 +157,12 @@ def claim_item(post: dict, *, lease_seconds: float = 120) -> dict:
                 or (row['claim_token'] and row['claim_expires_at'] > now)):
             return {'status': 'denied', 'reason': 'claimed_or_terminal'}
         competing = conn.execute(
-            "SELECT 1 FROM inbox_items WHERE bruger_id=? AND session_id=? AND id!=? "
+            "SELECT * FROM inbox_items WHERE bruger_id=? AND session_id=? AND id!=? "
             "AND status=? AND (admission_state IN ('starting','accepting','accepted','needs_reconcile') OR "
-            "(admission_state='claimed' AND claim_expires_at>?)) LIMIT 1",
+            "(admission_state='claimed' AND claim_expires_at>?))",
             (row['bruger_id'], row['session_id'], row['id'], db.STATUS_AABEN, now),
-        ).fetchone()
-        if competing is not None:
+        ).fetchall()
+        if any(not _confirmed_interrupted_wake(conn, other) for other in competing):
             return {'status': 'denied', 'reason': 'session_claimed'}
         token = uuid4().hex
         until = (datetime.now(UTC) + timedelta(seconds=max(1, lease_seconds))).isoformat()

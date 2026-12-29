@@ -143,13 +143,30 @@ export function initialStreamState(): StreamState {
   }
 }
 
-/** Vis uafklaret tekst live uden at vise den bekræftede kopi to gange. */
+/**
+ * Vis uafklaret tekst live uden at vise den bekræftede kopi to gange.
+ *
+ * Render-ACK-indekset stemples på de ORIGINALE blokke her, før projektionen
+ * filtrerer den bekræftede kopi ud og hænger den syntetiske foreløbige tekst
+ * på til sidst. Stemples der først på den viste liste (positionen), får den
+ * syntetiske blok position 0 efter et relay_gap — selv om reduceren allerede
+ * kender det rigtige indeks (fx 7) — og en mount kunne kvittere blok 0's
+ * tilbud for blok 7's flade (Codex-genreview 27/12).
+ *
+ * Den syntetiske foreløbige blok får derfor `oprindeligBlokIndeks: -1`
+ * (ukendt): den vises live, men kvitteres aldrig, før commit har lagt den
+ * bekræftede tekst på dens rigtige indeks i `state.blocks`.
+ */
 export function visibleStreamBlocks(state: StreamState): ContentBlock[] {
-  if (!state.provisionalText) return state.blocks
+  const stemplede = state.blocks.map((blok, index) =>
+    blok?.type === 'text' && blok.oprindeligBlokIndeks == null
+      ? { ...blok, oprindeligBlokIndeks: index }
+      : blok)
+  if (!state.provisionalText) return stemplede
   const blocks = state.provisionalBlockIndex == null
-    ? state.blocks
-    : state.blocks.filter((_, index) => index !== state.provisionalBlockIndex)
-  return [...blocks, { type: 'text', text: state.provisionalText }]
+    ? stemplede
+    : stemplede.filter((_, index) => index !== state.provisionalBlockIndex)
+  return [...blocks, { type: 'text', text: state.provisionalText, oprindeligBlokIndeks: -1 }]
 }
 
 function estimateOutputTokens(blocks: ContentBlock[]): number {
@@ -282,7 +299,8 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
           name: cb.name,
           input: cb.input,
           partialJson: '',
-          status: 'running'
+          status: 'running',
+          ...(cb.effect_class ? { effectClass: cb.effect_class } : {}),
         }
         // Den rigtige blok er her nu — den foreløbige for SAMME værktøj skal
         // væk, ellers stod det to steder. Matches på navn: `working_step` har

@@ -39,6 +39,13 @@ def _tool_label(tool_name: str, arguments: dict | None = None) -> str:
     return _impl(tool_name, arguments)
 
 
+def _effektklasse(tool_name: str, arguments: dict | None = None) -> str:
+    """Effektklassen for et værktøjskald, så klienten kan beskrive ukendte værktøjer."""
+    from core.services.execution_budget import effektklasse
+
+    return effektklasse(tool_name, arguments)
+
+
 def _tool_hint(tool_name: str, arguments: dict | None = None) -> str:
     """Emnet alene — «git status», «raekkeModel.ts», uden label foran.
 
@@ -51,8 +58,31 @@ def _tool_hint(tool_name: str, arguments: dict | None = None) -> str:
     return _impl(tool_name, arguments)
 
 
+def _result_index(calls: list[dict], results: list[dict]) -> dict[tuple[str | None, str], dict]:
+    """Knyt resultat til (runde, kald). Kun et entydigt par må mangle rundestempel."""
+    from collections import Counter
+
+    call_counts = Counter(str(c.get("id") or "") for c in calls)
+    result_counts = Counter(str(r.get("tool_use_id") or "") for r in results)
+    rounds = {str(c.get("id") or ""): c.get("round_key") or None for c in calls}
+    index = {}
+    for result in results:
+        tid = str(result.get("tool_use_id") or "")
+        if not tid:
+            continue
+        key = result.get("round_key") or None
+        unique = call_counts[tid] == result_counts[tid] == 1
+        if unique and (key is None or rounds[tid] is None):
+            key = rounds[tid]
+        elif key is None:
+            continue
+        index[key, tid] = result
+    return index
+
+
 def _build_progress_blocks(
-    tool_calls: list[dict], tool_results: list[dict]
+    tool_calls: list[dict], tool_results: list[dict], *,
+    result_index: dict[tuple[str | None, str], dict] | None = None,
 ) -> list[dict]:
     """Byg det FLADE progress-spor for en tur (spec §5).
 
@@ -62,9 +92,7 @@ def _build_progress_blocks(
     settles fra tool_result (error hvis fejlet, ellers done). ``parent_tool_use_id``
     er altid ``None`` (fladt — træet kræver spawn-plumbing der ikke findes endnu).
     Ren funktion; sikker at teste isoleret."""
-    results_by_id: dict[str, dict] = {}
-    for r in (tool_results or []):
-        results_by_id[str(r.get("tool_use_id") or "")] = r
+    results = result_index if result_index is not None else _result_index(tool_calls or [], tool_results or [])
     out: list[dict] = []
     for tc in (tool_calls or []):
         tid = str(tc.get("id") or "")
@@ -83,7 +111,7 @@ def _build_progress_blocks(
         except Exception:
             message = name
             hint = ""
-        r = results_by_id.get(tid)
+        r = results.get((tc.get("round_key") or None, tid))
         status = "done"
         if r is not None and (
             r.get("is_error") or str(r.get("status") or "") == "error"
@@ -201,6 +229,7 @@ def _build_turn_blocks(
     # bunden (Bjørn 10. jul, 6 native kald). I det tilfælde: brug fallback der
     # lægger tools først og svaret til sidst.
     _tool_markers = sum(1 for k in (interleave or []) if k == "tool")
+    results = _result_index(tool_calls or [], tool_results or [])
     _trust_interleave = bool(interleave) and _tool_markers >= len(tool_calls or [])
     if _trust_interleave:
         # Dedupliér KUN consecutive 'text' (så én tekst-blob ikke splittes i to
@@ -212,12 +241,9 @@ def _build_turn_blocks(
                 continue
             deduped.append(e)
 
-        results_by_id: dict[str, dict] = {}
-        for r in (tool_results or []):
-            results_by_id[str(r.get("tool_use_id") or "")] = r
         text_placed = False
         # Basér på tool_calls (IKKE zip m. results) — zip truncerer hvis results
-        # er kortere → tabt tool. Result hentes robust via results_by_id[tid].
+        # er kortere → tabt tool. Slå op på både runde og kald.
         tool_pairs = list(tool_calls or [])
         pi = 0
         # Placér den (enkelt-akkumulerede) tekst ved SIDSTE 'text'-markør, ikke
@@ -279,9 +305,10 @@ def _build_turn_blocks(
                         "id": tid,
                         "name": str(tc.get("name") or ""),
                         "input": tc.get("input") or {},
+                        "effect_class": _effektklasse(str(tc.get("name") or ""), tc.get("input") or {}),
                         **({"round_key": tc["round_key"]} if tc.get("round_key") else {}),
                     })
-                    r = results_by_id.get(tid)
+                    r = results.get((tc.get("round_key") or None, tid))
                     if r is not None:
                         status = str(r.get("status") or "done")
                         blocks.append({
@@ -300,8 +327,9 @@ def _build_turn_blocks(
             tid = str(tc.get("id") or "")
             blocks.append({"type": "tool_use", "id": tid,
                            "name": str(tc.get("name") or ""), "input": tc.get("input") or {},
+                           "effect_class": _effektklasse(str(tc.get("name") or ""), tc.get("input") or {}),
                            **({"round_key": tc["round_key"]} if tc.get("round_key") else {})})
-            r = results_by_id.get(tid)
+            r = results.get((tc.get("round_key") or None, tid))
             if r is not None:
                 status = str(r.get("status") or "done")
                 blocks.append({
@@ -334,9 +362,6 @@ def _build_turn_blocks(
         # ikke foran så de falder til bunden (Bjørn 10. jul: 6 native tool-kald
         # rendrede med tekst på index 0 → kort i bunden). Ren tekst-tur (ingen
         # tools) giver bare ét tekst-blok.
-        results_by_id = {}
-        for r in (tool_results or []):
-            results_by_id[str(r.get("tool_use_id") or "")] = r
         for tc in (tool_calls or []):
             tid = str(tc.get("id") or "")
             blocks.append({
@@ -344,9 +369,10 @@ def _build_turn_blocks(
                 "id": tid,
                 "name": str(tc.get("name") or ""),
                 "input": tc.get("input") or {},
+                "effect_class": _effektklasse(str(tc.get("name") or ""), tc.get("input") or {}),
                 **({"round_key": tc["round_key"]} if tc.get("round_key") else {}),
             })
-            r = results_by_id.get(tid)
+            r = results.get((tc.get("round_key") or None, tid))
             if r is not None:
                 status = str(r.get("status") or "done")
                 blocks.append({
@@ -363,7 +389,7 @@ def _build_turn_blocks(
     # (interleave + fallback): ét settlet element pr. tool-kald + narration.
     # Fail-open: en fejl her må aldrig vælte blok-bygningen for et live run.
     try:
-        _spor = _build_progress_blocks(tool_calls, tool_results)
+        _spor = _build_progress_blocks(tool_calls, tool_results, result_index=results)
     except Exception:
         # Fail-open: et brudt spor maa ikke vaelte blok-bygningen for et live run
         _spor = []

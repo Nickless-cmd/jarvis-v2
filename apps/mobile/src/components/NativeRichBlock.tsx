@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Animated, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useFladeAnkomst } from '../lib/fladeAnkomst'
 import LottieView from 'lottie-react-native'
@@ -14,7 +14,10 @@ import { interpolérUdtryk } from '../lib/udtryk'
 import { validerFelt } from '../lib/formValidering'
 import { kompilérFlade, type FladeProgram } from '../lib/fladeProgram'
 import { fladeStatus, settleKontrol, vaelgVisning } from '../lib/fladeVisning'
+import { getRenderAck, subscribeRenderAck } from '../lib/renderAckStore'
+import type { ResolvedSource } from '../lib/renderAckSource'
 import { logFlade, type FladeUdfald as FladeLogUdfald } from '../lib/fladeLog'
+import { hentRenderAck, identitetNoegle, type FladeIdentitet } from '../lib/renderAck'
 
 type Json = Record<string, unknown>
 export type NativeSpec =
@@ -155,6 +158,18 @@ const MAPVIEW_MAX_RUTE = 8
 
 /** Er beskeden fladen sidder i stadig ved at blive streamet? Sat af `MessageBubble`. */
 export const FladeStreamingContext = createContext(false)
+/**
+ * Render-ACK-attribution: den FULDE identitet for netop denne forekomst af
+ * fladen — session, run, blokkens oprindelige strømindeks (fanget før
+ * `withoutPauseAsk`/pacering filtrerer visningslisten, se
+ * `medOprindeligtIndeks` i lib/renderAck) og fencens span.
+ *
+ * Bevidst IKKE et opslag på `code`: to identiske fences ville dele opslag,
+ * og mount af den anden ville kvittere den førstes tilbud. Udbyderen
+ * (boblen) pakker hver forekomst i sin egen provider med dens egen
+ * identitet. Null = kan ikke bevises = ingen kvittering.
+ */
+export const FladeAckContext = createContext<FladeIdentitet | null>(null)
 /**
  * En FRISK besked: den gemte besked der netop afløste den levende (eller en der lige er kommet). Dens flader glider ind,
  * selv om beskeden ikke længere streamer — det er HER en flade lander, for den levende række viser den ikke (målt 22/12-2026).
@@ -739,11 +754,17 @@ function logRenderbeslutning(udfald: FladeLogUdfald, code: string): void {
   })
 }
 
+const noAckSubscribe = (): (() => void) => () => undefined
+const noAckSnapshot = (): number => 0
+
 export function NativeRichBlock({
   code,
   hostMessageIsStreaming = false,
   fallbackNode = null,
+  renderSource,
 }: {
+  /** Render-ack: fladens adresse i serverens strømblok. Uden den kvitteres intet. */
+  renderSource?: ResolvedSource
   code: string
   hostMessageIsStreaming?: boolean
   /** Vises kun når der hverken er en ny eller en sidst virkende flade. */
@@ -768,6 +789,52 @@ export function NativeRichBlock({
     setAfvigelser(fundet)
     if (fundet.length) logRenderbeslutning('settle-afvigelse', code)
   }, [afsluttet, code]) // eslint-disable-line react-hooks/exhaustive-deps
+  const ackIdentitet = useContext(FladeAckContext)
+  const ackKoordinator = hentRenderAck()
+  // Tilbud kan ankomme efter mount, og en genforbindelse udsteder et nyt
+  // tilbud til en flade der stadig står monteret. Abonnementet får effekten
+  // nedenfor til at prøve igen ved begge dele i stedet for at tabe
+  // kvitteringen tavst.
+  const [ackKoordinatorVersion, setAckKoordinatorVersion] = useState(0)
+  useEffect(
+    () => ackKoordinator?.subscribe(() => setAckKoordinatorVersion((v) => v + 1)),
+    [ackKoordinator],
+  )
+  const ackSendt = useRef('')
+  useEffect(() => {
+    if (!ackKoordinator || !ackIdentitet) return
+    // Nøglen bærer hele identiteten plus forbindelses-epoken: genbruges
+    // komponenten til en anden flade (anden session/run/indeks), er det en
+    // ny kvittering — og efter en genforbindelse er det nye tilbud også en
+    // ny kvittering, mens den gamle forbindelses aldrig gentages.
+    const noegle = `${ackKoordinator.forbindelsesEpoke}|${identitetNoegle(ackIdentitet)}`
+    if (ackSendt.current === noegle) return
+    // Markér først som sendt når koordinatoren faktisk accepterede den.
+    // Ellers ville en mount før tilbuddets ankomst spærre for den rigtige
+    // kvittering, når tilbuddet lander.
+    if (ny && !program?.trunkeret) {
+      if (ackKoordinator.mounted(ackIdentitet)) ackSendt.current = noegle
+    } else if (!ny && afsluttet) {
+      if (ackKoordinator.failed(ackIdentitet)) ackSendt.current = noegle
+    }
+  }, [ackKoordinator, ackIdentitet, ackKoordinatorVersion, code, ny, program?.trunkeret, afsluttet])
+  // Render-ack (som desks NativeRichBlock): `rendered` når fladen er tolket og monteret, `interactive_ready` kun for betjenelige typer og først efter
+  // `rendered`, `render_failed` kun når et KOMPLET JSON-dokument ikke kan tolkes. Delvise/ufærdige flader forbliver ukendte.
+  const ack = useSyncExternalStore(subscribeRenderAck, getRenderAck)
+  const ackVersion = useSyncExternalStore(ack?.subscribe ?? noAckSubscribe, ack?.snapshot ?? noAckSnapshot)
+  useEffect(() => {
+    if (!ack || !renderSource) return
+    if (!ny) {
+      try { JSON.parse(code) } catch { return }
+      ack.failed(renderSource.blockIndex, renderSource.start, renderSource.end, renderSource.turn)
+      return
+    }
+    if (!program || program.trunkeret || visning.fallback) return
+    ack.mounted(renderSource.blockIndex, renderSource.start, renderSource.end, renderSource.turn)
+    if (visning.spec?.type === 'control' || visning.spec?.type === 'form' || visning.spec?.type === 'scene') {
+      ack.interactive(renderSource.blockIndex, renderSource.start, renderSource.end, renderSource.turn)
+    }
+  }, [ack, ackVersion, renderSource?.turn, renderSource?.blockIndex, renderSource?.start, renderSource?.end, code, ny, program, visning.fallback]) // eslint-disable-line react-hooks/exhaustive-deps
   const styles = useStyles(makeStyles)
   // Visningstilstande (arkitektur-gab 1, 19/12/2026): inline · fuldskærm.
   // Hooken staar foer den betingede return nedenfor — ellers skifter

@@ -268,8 +268,6 @@ def test_duplicates_are_one_gate_item_one_task_one_reply(g):
 
 
 def test_delivery_is_confirmed_only_when_the_recipient_reads_it(g):
-    from core.services import nexus_peer_messaging as pm
-
     mid = accepted(g)
     gate.report_outcome(mid, "completed", summary="s", evidence="e", now=NOW)
     assert rec(mid)["delivery_status"] == "stored" and rec(mid)["communicatively_closed"]
@@ -326,11 +324,18 @@ def nexus_response_gate_item(mid):
 # 3 (real tables) ── actual user activity, guests, autonomous activity ────────────────────────────────────
 
 @pytest.fixture
-def chatdb(isolated_runtime, monkeypatch):
-    import core.identity.owner_resolver as orr
+def chatdb(isolated_runtime):
+    from core.identity import users, user_db
+    from core.runtime import db
     from core.services import chat_sessions
 
-    monkeypatch.setattr(orr, "owner_user_id", lambda: "bjorn")
+    assert users.add_user(discord_id="bjorn", name="Synthetic", role="owner", workspace="lab")
+    uid = "11b0" * 8
+    now = datetime.now(UTC).isoformat()
+    db.insert_user_row(user_id=uid, email_hash=uid, email_enc=b"", name="Synthetic",
+                       role="member", workspace="lab", password_hash="",
+                       discord_id_enc=user_db._enc(uid, "bjorn"), totp_seed_enc=b"",
+                       created_at=now, updated_at=now)
     return chat_sessions
 
 
@@ -504,3 +509,92 @@ def test_awaiting_assessment_is_a_visible_open_commitment_in_surface_and_nexus_p
     # a gate failure must not hide the unread messages
     monkeypatch.setattr(gate, "open_assessments", lambda **_: (_ for _ in ()).throw(RuntimeError("x")))
     assert nexus_post_tool._exec_nexus_post({"handling": "nye"})["status"] == "ok"
+
+
+@pytest.mark.parametrize("age,reason", [
+    (1, "latest_real_owner_activity"),
+    (2, "ambiguous_equal_activity"),
+    (-1, "owner_inactive"),
+])
+def test_real_tables_delayed_history_cannot_overwrite_latest_activity(chatdb, age, reason):
+    a, b = session(chatdb), session(chatdb)
+    # Inserted out of order, with offset and UTC stamps representing instants.
+    now = datetime.fromtimestamp(NOW, UTC)
+    for sid, seconds, content in (
+        (a, age, "newest in A"), (b, 2, "newest in B"), (a, 300, "delayed history"),
+        (a, 0, "[AUTONOM] injected"),
+    ):
+        when = now - timedelta(seconds=seconds)
+        iso = when.isoformat() if seconds != 300 else (
+            (when + timedelta(hours=2)).replace(tzinfo=None).isoformat() + "+02:00"
+        )
+        chatdb.append_chat_message(session_id=sid, role="user", content=content,
+                                   user_id="bjorn", created_at=iso)
+    valid = reason == "latest_real_owner_activity"
+    expected = {
+        "valid": valid, "reason": reason, "session_id": a if valid else "",
+        "candidates": [
+            {"session_id": a, "last_owner_activity": NOW - age},
+            {"session_id": b, "last_owner_activity": NOW - 2},
+        ],
+    }
+    if reason != "ambiguous_equal_activity":
+        expected["age_s"] = age
+    assert gate.resolve_owner_session(now=NOW) == expected
+    assert gate._owner_activity() == expected["candidates"]
+
+
+def test_recent_activity_across_backfill_and_offsets(chatdb):
+    from core.runtime import db
+
+    a, b = session(chatdb), session(chatdb)
+    now = datetime(2026, 12, 31, 1, 0, tzinfo=UTC)
+    for sid, when in ((a, "2026-12-30T12:59:59-12:00"), (b, "2026-12-31T14:58:20+14:00")):
+        chatdb.append_chat_message(session_id=sid, role="user", content="hello",
+                                   user_id="bjorn", created_at=when)
+    def backfill(start, size, author):
+        with db.connect() as conn:
+            conn.executemany(
+                "INSERT INTO chat_messages (message_id,session_id,role,content,user_id,created_at) "
+                "VALUES (?,?,'user','old',?,'2026-12-31T13:00:00+14:00')",
+                [(f"history-{i}", b, author) for i in range(start, start + size)])
+            conn.commit()
+
+    backfill(0, 1999, "bjorn")
+    result = {"valid": True, "session_id": a, "reason": "latest_real_owner_activity",
+              "age_s": 1.0, "candidates": [
+                  {"session_id": a, "last_owner_activity": now.timestamp() - 1},
+                  {"session_id": b, "last_owner_activity": now.timestamp() - 100}]}
+    assert gate.resolve_owner_session(now=now.timestamp()) == result
+    backfill(1999, 8192 - 2001, "bjorn")
+    assert gate.resolve_owner_session(now=now.timestamp()) == result
+    backfill(8190, 1, "visitor")
+    assert gate.resolve_owner_session(now=now.timestamp()) == {
+        "valid": False, "session_id": "", "reason": "activity_window_overflow", "candidates": []}
+
+
+@pytest.mark.parametrize("author", ["bjorn", "11b0" * 8])
+def test_nexus_canonical_stamp_does_not_change_tool_presence(chatdb, author):
+    from core.identity import owner_resolver
+    from core.runtime import db
+
+    sid = session(chatdb)
+    with db.connect() as conn:
+        conn.execute("UPDATE chat_sessions SET owner_user_id=? WHERE session_id=?", ("11b0" * 8, sid))
+        conn.commit()
+    say(chatdb, sid, author, "hello", 2)
+    assert gate.resolve_owner_session()["session_id"] == sid
+    assert not owner_resolver.is_owner_app_session(sid)
+    assert db.soft_delete_user_row("11b0" * 8, deleted_at=datetime.now(UTC).isoformat())
+    assert not gate.resolve_owner_session()["valid"]
+
+
+def test_nexus_rejects_foreign_stamp_despite_owner_message(chatdb):
+    from core.runtime import db
+
+    sid = session(chatdb)
+    with db.connect() as conn:
+        conn.execute("UPDATE chat_sessions SET owner_user_id='other' WHERE session_id=?", (sid,))
+        conn.commit()
+    say(chatdb, sid, "bjorn", "hello", 1)
+    assert gate.resolve_owner_session()["reason"] == "no_owner_session"

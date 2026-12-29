@@ -91,10 +91,10 @@ def _routine_membership(visible_run_id: str) -> bool:
     return bool(post and dict(post.get("binding") or {}).get("source_kind") == "routine")
 
 
-def note_definitely_no_effect() -> None:
+def note_definitely_no_effect(*, tool: str | None = None) -> None:
     """Runtime-owned evidence (never result/model fields) that a started handler had no effect."""
     slot = _ACTIVE_TOOL_EFFECT.get()
-    if slot is not None:
+    if slot is not None and (tool is None or (slot.get("started") and slot.get("name") == tool)):
         slot["no_effect"] = True
 
 
@@ -207,6 +207,47 @@ def _allowed_tools_from_policy(perm: Mapping[str, Any]) -> frozenset[str] | None
     return frozenset(n.strip() for n in names)
 
 
+def routine_tools_payload_for_fence(fence: RoutineVisibleFence) -> list[dict[str, Any]]:
+    """Rutinens eget værktøjsskema til session-vækningen.
+
+    Session-lanen bygger ellers sit katalog fra chat-routeren; en rutine der
+    kører som session-vækning ville dermed få chat-sættet i stedet for sit eget.
+    """
+    from core.services.routine_runner import rutine_tools_payload
+
+    _r, run_dec = db_routines.read_routine_and_run_readonly(
+        fence.routine_id, fence.run_id, decrypt_for=fence.owner_user_id,
+    )
+    if not run_dec:
+        return []
+    snapshot = dict(run_dec.get("definition_snapshot") or {})
+    scope = snapshot.get("capability_scope")
+    if scope != fence.domain or scope not in {"chat", "code"}:
+        return []
+    policy = dict(snapshot.get("permission_policy") or {})
+    if scope == "chat":
+        from core.services.routine_identity import AmbiguousRoutineIdentity, UnresolvedRoutinePrincipal, resolve_principal
+        from core.services.routine_runner import _RUTINE_KERNE_TOOLS
+        from core.services.permission_engine import allowed_tools
+        from core.tools.tool_scoping import is_chat_forbidden_tool
+
+        try:
+            principal = resolve_principal(fence.owner_user_id)
+        except (AmbiguousRoutineIdentity, UnresolvedRoutinePrincipal):  # Uklar ejer må aldrig få et standardkatalog.
+            return []
+        if principal.canonical_user_id != fence.owner_user_id:
+            return []
+        allowed = allowed_tools(role=principal.role, mode="chat")
+        # Supplér kun standardvalget. En eksplicit liste, også [], er bindende.
+        if "tools" not in policy:
+            wanted = _RUTINE_KERNE_TOOLS | {"load_more_tools", "read_visual_memory",
+                                            "list_side_tasks", "memory_upsert_section"}
+        else:
+            wanted = _allowed_tools_from_policy(policy) or frozenset()
+        policy["tools"] = sorted(n for n in wanted if n in allowed and not is_chat_forbidden_tool(n))
+    return rutine_tools_payload(capability_scope=scope, permission_policy=policy)
+
+
 def build_visible_routine_fence(
     *,
     routine_run_id: str,
@@ -272,7 +313,10 @@ def build_visible_routine_fence(
         or not adapter._time_ready(current)
     ):
         return None
-    if expected.scope.domain == "code" and expected.scope.workspace_kind != "server":
+    # Code-rutiner må kun køre i serverens container-workspace — ikke på
+    # brugerens workstation. chat_sessions kender kun 'container' og
+    # 'workstation'; 'server' findes ikke som værdi (målt 28/12-2026).
+    if expected.scope.domain == "code" and expected.scope.workspace_kind != "container":
         return None
     _r, run_dec = db_routines.read_routine_and_run_readonly(routine_id, run_id, decrypt_for=owner)
     if not run_dec:
@@ -315,7 +359,7 @@ def _validate_live_authority(fence: RoutineVisibleFence) -> tuple[bool, str]:
         or not adapter._time_ready(current)
     ):
         return False, "routine_authority_revoked"
-    if fence.domain == "code" and fence.workspace_kind != "server":
+    if fence.domain == "code" and fence.workspace_kind != "container":
         return False, "unsupported_workspace_kind"
     return True, "ok"
 
@@ -449,8 +493,41 @@ def assert_model_round_allowed(*, session_id: str | None = None) -> None:
         raise RoutineFenceDenied(reason)
 
 
+CHAT_ROUTINE_SENSES = frozenset({
+    "look_around", "mic_listen", "record_sensory_memory", "recall_sensory_memories",
+})
+
+
+def _sensory_booking_matches(fence: RoutineVisibleFence) -> bool:
+    """Only the owner's configured routine revision may add senses to Chat."""
+    from core.runtime.runtime_json_io import read_runtime_raw
+
+    config = read_runtime_raw()
+    booking = config.get("chat_sensory_routine") if isinstance(config, dict) else None
+    return (
+        isinstance(booking, dict)
+        and fence.domain == "chat"
+        and booking.get("owner_user_id") == fence.owner_user_id
+        and booking.get("routine_id") == fence.routine_id
+        and type(booking.get("version")) is int
+        and booking["version"] == fence.routine_version
+    )
+
+
+def chat_routine_read_or_archive_allowed(name: str, arguments: Mapping[str, Any]) -> bool:
+    """Require a verified live routine, never a session id or a model claim alone."""
+    if current_origin() != "routine" or name not in {
+        "read_visual_memory", "record_sensory_memory", "recall_sensory_memories",
+        "read_memory_topic", "goal_list", "read_tool_result", "note_list",
+    }:
+        return False
+    fence, denied = precheck_tool(name, arguments)
+    return denied is None and fence is not None and fence.domain == "chat"
+
+
 def tool_allowed_for_fence(
     fence: RoutineVisibleFence, name: str, arguments: Mapping[str, Any] | None = None,
+    *, disabled: set[str] | None = None, senses_enabled: bool | None = None,
 ) -> tuple[bool, str]:
     clean = str(name or "").strip()
     if not clean:
@@ -472,6 +549,16 @@ def tool_allowed_for_fence(
         return False, "tool_not_allowed_for_routine_origin"
     if fence.allowed_tools is not None and clean not in fence.allowed_tools:
         return False, "tool_not_in_routine_permission_policy"
+    if disabled is None:
+        from core.tools.native_tool_gate import disabled_tools
+        disabled = disabled_tools()
+    if clean in disabled:
+        return False, "native_tool_disabled"
+    if fence.domain == "chat" and clean in CHAT_ROUTINE_SENSES:
+        if senses_enabled is None:
+            senses_enabled = _sensory_booking_matches(fence)
+        if not senses_enabled:
+            return False, "sensory_routine_not_enabled"
     return True, "ok"
 
 
@@ -482,9 +569,16 @@ def filter_tool_definitions(definitions: list[dict[str, Any]]) -> list[dict[str,
         return []
     if fence is None:
         return definitions
+    from core.tools.native_tool_gate import disabled_tools
+
+    disabled = disabled_tools()
+    senses_enabled = fence.domain == "chat" and _sensory_booking_matches(fence)
     return [
         defn for defn in definitions
-        if tool_allowed_for_fence(fence, str((defn.get("function") or {}).get("name") or ""))[0]
+        if tool_allowed_for_fence(
+            fence, str((defn.get("function") or {}).get("name") or ""),
+            disabled=disabled, senses_enabled=senses_enabled,
+        )[0]
     ]
 
 

@@ -236,6 +236,7 @@ class SectionResult:
     items_used: int = 0
     trimmed: bool = False
     omission_reason: str = ""
+    budgeted_chars: int | None = None
 
 
 @dataclass(slots=True)
@@ -285,6 +286,8 @@ class AttentionTrace:
                     "items": s.items_used,
                     "trimmed": s.trimmed,
                     "reason": s.omission_reason,
+                    **({"budgeted_chars": s.budgeted_chars, "restored": True}
+                       if s.budgeted_chars is not None else {}),
                 }
                 for s in self.sections
             ],

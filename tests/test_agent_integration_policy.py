@@ -356,7 +356,8 @@ def test_jarvis_still_cannot_decide_integration_as_parent_and_foreign_parent_ref
 def test_policy_does_not_touch_deployment_gate_files():
     """The protected-path list is what keeps deploy/release/hooks/policy with the owner."""
     for p in ("deploy/prod.sh", ".github/workflows/x.yml", "core/services/session_mandate.py",
-              "core/runtime/db_agent_approvals.py", ".githooks/pre-push", "scripts/release.py", "x/.env.local"):
+              "core/runtime/db_agent_approvals.py", "core/runtime/db_agent_integration_alias.py",
+              ".githooks/pre-push", "scripts/release.py", "x/.env.local"):
         assert pol.PROTECTED.search(p), p
     assert not pol.PROTECTED.search("core/services/some_feature.py")
 
@@ -454,3 +455,26 @@ def test_legacy_review_without_basis_does_not_authorize_integration(pe):
     pe.appr_._conn().commit()
     out = decide(pe, r)
     assert out["code"] == "REVIEW_MISSING_OR_NEGATIVE" and status(pe, r) == "pending"
+
+
+@pytest.mark.parametrize("verdict", ["rejected", "approved"])
+def test_review_superseded_at_decision_requires_fresh_attempt(pe, monkeypatch, verdict):
+    acc, _ = pe.finished()
+    req = pe.ask(acc)
+    assert pe.review(acc)["status"] == "ok"
+    original = pe.appr_.decide_by_policy
+
+    def supersede(**kwargs):
+        assert pe.review(acc, verdict, "rev2")["status"] == "ok"
+        return original(**kwargs)
+
+    before = pe.host()
+    with monkeypatch.context() as patch:
+        patch.setattr(pe.appr_, "decide_by_policy", supersede)
+        out = decide(pe, req)
+    assert out["status"] == "refused" and out["code"] == "REVIEW_CHANGED"
+    assert status(pe, req) == "pending" and pe.host() == before
+    if verdict == "approved":
+        assert decide(pe, req)["integration"]["status"] == "integrated"
+    else:
+        assert decide(pe, req)["code"] == "REVIEW_MISSING_OR_NEGATIVE"

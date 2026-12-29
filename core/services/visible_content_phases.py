@@ -2,13 +2,14 @@
 
 Declarations classify partial answers, never terminal runtime intent. Work defaults
 are explicit commentary; the runtime's separate delivery call owns terminal text.
-Only line-start declarations outside fenced code are protocol. No prose is buffered.
+Only line-start declarations outside fenced code are protocol. Only ambiguous declaration openings are held.
 """
 from __future__ import annotations
 
 import re
 import secrets
 
+from core.services.answer_declaration import declaration_intent
 from core.services.code_answer_boundary import LineQuoting
 from core.services.flade_stream_gate import _DEGRADERET
 
@@ -28,6 +29,23 @@ class ContentPhaseStream:
         self.line_start = True
         self.fence = ''
         self.quoting = LineQuoting()
+        self.candidate: str | None = None
+
+    def _emit(self, text: str, *, final: bool = False) -> list[tuple[str, str, str]]:
+        """Apply the same opening veto as the wire before locking the saved answer."""
+        events = []
+        if self.candidate is not None:
+            text = self.candidate + text
+            intent = declaration_intent(text, final=final)
+            if intent == "pending":
+                self.candidate = text
+                return []
+            self.candidate = None
+            self.phase = "final_answer" if intent == "answer" and text.strip() else "commentary"
+            events.append(("marker", self.phase, ""))
+        if text:
+            events.append(("text", self.phase, text))
+        return events
 
     def feed(self, text: str) -> list[tuple[str, str]]:
         return [(phase, body) for kind, phase, body in self.feed_events(text) if kind == 'text']
@@ -40,9 +58,9 @@ class ContentPhaseStream:
         """
         out: list[tuple[str, str, str]] = []
         literal: list[str] = []
-        def emit():
-            if literal:
-                out.append(('text', self.phase, ''.join(literal)))
+        def emit(*, final=False):
+            if literal or final:
+                out.extend(self._emit("".join(literal), final=final))
                 literal.clear()
         for char in text:
             if self.pending or (not self.fence and char == '['
@@ -50,9 +68,12 @@ class ContentPhaseStream:
                 self.pending += char
                 if any(marker.startswith(self.pending) for marker in _MARKERS):
                     if self.pending in _MARKERS:
-                        emit()
-                        self.phase = _MARKERS[self.pending]
-                        out.append(('marker', self.phase, ''))
+                        emit(final=True)
+                        if _MARKERS[self.pending] == "final_answer":
+                            self.candidate = ""
+                        else:
+                            self.phase = "commentary"
+                            out.append(("marker", self.phase, ""))
                         self.pending = ''
                         self.line_start = False
                     continue
@@ -82,11 +103,11 @@ class ContentPhaseStream:
         return out
 
     def flush_events(self) -> list[tuple[str, str, str]]:
-        return [('text', phase, text) for phase, text in self.flush()]
+        pending, self.pending = self.pending, ""
+        return self._emit("" if pending.startswith("[[jarvis:") else pending, final=True)
 
     def flush(self) -> list[tuple[str, str]]:
-        pending, self.pending = self.pending, ''
-        return [(self.phase, pending)] if pending and not pending.startswith('[[jarvis:') else []
+        return [(phase, text) for kind, phase, text in self.flush_events() if kind == "text"]
 
 
 def project_work_blocks(blocks: list[dict]) -> list[dict]:
@@ -240,7 +261,12 @@ class WorkContentProjection:
         if self.answer_span_state == 'open':
             self.answer_span_state = 'closed'  # en ny runde afslutter spændet
 
-    def announce_tool(self, call: dict | None) -> None:
+    def _tool_block(self, kind: str, tid: str, key: str | None) -> dict | None:
+        field = 'id' if kind == 'tool_use' else 'tool_use_id'
+        return next((b for b in self.blocks if b.get('type') == kind and b.get(field) == tid
+                     and b.get('round_key') == key), None)
+
+    def announce_tool(self, call: dict | None, *, round_key: str | None = None) -> None:
         # En hændelse UDEN et kald er ikke en runde. `start_round()` nulstiller
         # `text_index`, så næste delta åbner en ny blok — og en tom tool-liste
         # blev derfor til hundredvis af tekstblokke i samme runde (målt
@@ -255,7 +281,8 @@ class WorkContentProjection:
         # hundredvis af tekstblokke (målt 11/12-2026: 633 blokke for 208 tegn,
         # 618 af dem tekst). Dedupe-tjekket stod her allerede, men EFTER
         # `start_round()`, så det reddede kun tool_use-blokken — ikke teksten.
-        if any(block.get('type') == 'tool_use' and block.get('id') == tid for block in self.blocks):
+        key = round_key or self.round_key
+        if self._tool_block('tool_use', tid, key) is not None:
             return
         self.start_round()
         import json
@@ -266,10 +293,15 @@ class WorkContentProjection:
                 arguments = json.loads(arguments)
             except (ValueError, TypeError):
                 arguments = {}
+        from core.services.execution_budget import effektklasse
         from core.services.tool_client_projection import project_tool_arguments
-        self.blocks.append(self._stamp({'type':'tool_use', 'id':tid,
-            'name':str(function.get('name') or call.get('name') or 'tool'),
-            'input':project_tool_arguments(arguments if isinstance(arguments, dict) else {})}))
+        navn = str(function.get('name') or call.get('name') or 'tool')
+        raa_args = arguments if isinstance(arguments, dict) else None
+        self.blocks.append({'type':'tool_use', 'id':tid,
+            **({'round_key': key} if key else {}),
+            'name':navn,
+            'input':project_tool_arguments(arguments if isinstance(arguments, dict) else {}),
+            'effect_class':effektklasse(navn, raa_args)})
 
     def add_thinking(self, text: str) -> None:
         if self.thinking_index is None:
@@ -280,19 +312,23 @@ class WorkContentProjection:
     def settle_tools(self, calls: list[dict], results: list[dict]) -> None:
         for call in calls:
             tid = str(call.get('id') or '')
-            block = next((b for b in self.blocks if b.get('type') == 'tool_use' and b.get('id') == tid), None)
+            key = call.get('round_key') or self.round_key
+            block = self._tool_block('tool_use', tid, key)
             if block is None:
-                self.announce_tool(call)
+                self.announce_tool(call, round_key=key)
                 block = self.blocks[-1] if tid else None
             if block is not None:
                 block.update({'input':call.get('input') or {}, **({'round_id':call['round_id']} if call.get('round_id') else {})})
         for result in results:
             tid = result.get('tool_use_id')
-            block = next((b for b in self.blocks if b.get('type') == 'tool_result' and b.get('tool_use_id') == tid), None)
+            key = result.get('round_key') or self.round_key
+            block = self._tool_block('tool_result', tid, key) if tid else None
             if block is None:
-                self.blocks.append(self._stamp({'type':'tool_result', **result}))
-            else:
-                block.update(result)
+                block = {'type': 'tool_result'}
+                self.blocks.append(block)
+            block.update(result)
+            if key:
+                block['round_key'] = key
 
     def mark(self) -> tuple[int, int | None, int, str]:
         """Hvor projektionen står FØR et forsøg på en runde (til C11-kassering ved retry).

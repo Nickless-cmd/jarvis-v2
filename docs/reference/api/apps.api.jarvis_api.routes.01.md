@@ -81,16 +81,16 @@ _Desks laese- og styrings-API til agentkontrakten (agent-contract-v1 G, spec 10)
 | function | `_ok` | `(out)` | — | [src](../../../apps/api/jarvis_api/routes/agent_contract_view.py#L66) |
 | function | `dispatch_for_authenticated_session` | `(body)` | One API admission path. The requested session must already belong to the caller. | [src](../../../apps/api/jarvis_api/routes/agent_contract_view.py#L72) |
 | function | `dispatch` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/agent_contract_view.py#L89) |
-| function | `overview` | `(scope=…, session=…)` | Liste + taellere (aktive og opmaerksomhed er adskilte tal). ``scope=all`` giver hele agenttraeet. | [src](../../../apps/api/jarvis_api/routes/agent_contract_view.py#L94) |
-| function | `agent` | `(agent_id)` | — | [src](../../../apps/api/jarvis_api/routes/agent_contract_view.py#L103) |
-| function | `artifact` | `(agent_id, run_id, name, offset=…, limit=…, session=…)` | — | [src](../../../apps/api/jarvis_api/routes/agent_contract_view.py#L113) |
-| function | `message` | `(agent_id, body)` | — | [src](../../../apps/api/jarvis_api/routes/agent_contract_view.py#L125) |
-| function | `followup` | `(agent_id, body)` | — | [src](../../../apps/api/jarvis_api/routes/agent_contract_view.py#L131) |
-| function | `stop` | `(agent_id, body=…)` | — | [src](../../../apps/api/jarvis_api/routes/agent_contract_view.py#L138) |
-| function | `close` | `(agent_id)` | — | [src](../../../apps/api/jarvis_api/routes/agent_contract_view.py#L144) |
-| function | `feed` | `()` | Kort til notifikationsfeedet (een reference pr. assignment + een pr. ventende approval). | [src](../../../apps/api/jarvis_api/routes/agent_contract_view.py#L150) |
-| function | `read` | `(ref_kind, ref_id)` | — | [src](../../../apps/api/jarvis_api/routes/agent_contract_view.py#L157) |
-| function | `acknowledge` | `(assignment_id)` | — | [src](../../../apps/api/jarvis_api/routes/agent_contract_view.py#L166) |
+| function | `overview` | `(scope=…, session=…)` | Liste + taellere (aktive og opmaerksomhed er adskilte tal). ``scope=all`` giver hele agenttraeet. | [src](../../../apps/api/jarvis_api/routes/agent_contract_view.py#L98) |
+| function | `agent` | `(agent_id)` | — | [src](../../../apps/api/jarvis_api/routes/agent_contract_view.py#L121) |
+| function | `artifact` | `(agent_id, run_id, name, offset=…, limit=…, session=…)` | — | [src](../../../apps/api/jarvis_api/routes/agent_contract_view.py#L131) |
+| function | `message` | `(agent_id, body)` | — | [src](../../../apps/api/jarvis_api/routes/agent_contract_view.py#L143) |
+| function | `followup` | `(agent_id, body)` | — | [src](../../../apps/api/jarvis_api/routes/agent_contract_view.py#L149) |
+| function | `stop` | `(agent_id, body=…)` | — | [src](../../../apps/api/jarvis_api/routes/agent_contract_view.py#L156) |
+| function | `close` | `(agent_id)` | — | [src](../../../apps/api/jarvis_api/routes/agent_contract_view.py#L162) |
+| function | `feed` | `()` | Kort til notifikationsfeedet (een reference pr. assignment + een pr. ventende approval). | [src](../../../apps/api/jarvis_api/routes/agent_contract_view.py#L168) |
+| function | `read` | `(ref_kind, ref_id)` | — | [src](../../../apps/api/jarvis_api/routes/agent_contract_view.py#L175) |
+| function | `acknowledge` | `(assignment_id)` | — | [src](../../../apps/api/jarvis_api/routes/agent_contract_view.py#L184) |
 
 ## `apps/api/jarvis_api/routes/agent_pool.py`
 _Agent-puljen — let liste, opsummering og seneste arbejde. Owner-only._
@@ -598,7 +598,7 @@ _Central 'users' route — hvornår var hver bruger sidst aktiv, og hvordan (own
 | function | `_settle_user_stop` | `(run_id, session_id=…)` | Skriv stoppet ned FØR kørslen afbrydes — ellers ligner det en afbrudt | [src](../../../apps/api/jarvis_api/routes/chat.py#L1126) |
 | function | `chat_cancel_run` | `(run_id)` | Afbryd et aktivt visible-run via run_id. 404 hvis runnet ikke er aktivt; | [src](../../../apps/api/jarvis_api/routes/chat.py#L1139) |
 | function | `chat_steer_run` | `(run_id, body)` | Mid-flight steer: inject a user message into a running visible-run. | [src](../../../apps/api/jarvis_api/routes/chat.py#L1153) |
-| function | `chat_client_tool_result` | `(run_id, body)` | Fase 1 (jarvis-code↔v2 forening): klienten leverer resultatet af et | [src](../../../apps/api/jarvis_api/routes/chat.py#L1167) |
+| function | `chat_client_tool_result` | `(run_id, body)` | Fase 1 (jarvis-code↔v2 forening): klienten leverer resultatet af et | [src](../../../apps/api/jarvis_api/routes/chat.py#L1161) |
 
 ## `apps/api/jarvis_api/routes/chat_artifacts.py`
 _`GET /chat/artifacts` — filerne Jarvis har rørt i en mappe, paa tvaers af samtaler._

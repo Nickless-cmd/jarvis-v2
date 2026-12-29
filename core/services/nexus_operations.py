@@ -399,6 +399,32 @@ def _grant_operations() -> dict[str, Operation]:
     return dict(nexus_ops_grants.OPERATIONS)
 
 
+def _exec_operations() -> dict[str, Operation]:
+    from core.services import nexus_ops_exec
+
+    return dict(nexus_ops_exec.OPERATIONS)
+
+
+def _inspect_operations() -> dict[str, Operation]:
+    from core.services import nexus_ops_inspect
+
+    return dict(nexus_ops_inspect.OPERATIONS)
+
+
+def _audit_read_operations() -> dict[str, Operation]:
+    """Owner-approved audit grant reads (2026-12-28): runtime/workspace/brain/db/tools."""
+    from core.services import nexus_ops_audit_read
+
+    return dict(nexus_ops_audit_read.OPERATIONS)
+
+
+def _visible_audit_operations() -> dict[str, Operation]:
+    """Owner-approved visible-conversation audit v2 (2026-12-28): runs/rounds/calls/script/summary."""
+    from core.services import nexus_ops_visible_audit
+
+    return dict(nexus_ops_visible_audit.OPERATIONS)
+
+
 def _build() -> dict[str, Operation]:
     registry: dict[str, Operation] = {}
     for source in (_inbox_change_operations(), _event_operations(), _central_operations(), _implemented_operations(), _repo_operations(),
@@ -406,10 +432,12 @@ def _build() -> dict[str, Operation]:
                    _read_operations(), _workspace_operations(),
                    _context_operations(), _evidence_review_operations(),
                    _review_operations(), _task_shared_operations(),
-                   _peer_operations(), _agent_pool_operations(),
+                   _peer_operations(), _inspect_operations(), _exec_operations(), _agent_pool_operations(),
                    _shared_workspace_operations(),
                    _brain_operations(),
                    _grant_operations(),
+                   _audit_read_operations(),
+                   _visible_audit_operations(),
                    _declared_operations()):
         for key, op in source.items():
             if key in registry:

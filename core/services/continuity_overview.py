@@ -20,6 +20,10 @@ from core.services.continuity_switches import Switches
 from core.services.continuity_views import authorized_view_current
 
 
+#: Hvor mange seneste episoder oversigten viser (tallene open/closed tæller dem alle).
+EPISODE_LIMIT = 5
+
+
 def percentile(values: list[float], p: float) -> float | None:
     """Nearest-rank. Tom liste er umålt (None), ikke 0."""
     if not values:
@@ -74,6 +78,9 @@ def centralen_overview(
     else:
         local = {"available": True, "reason": ""}
     gaps = view["unknown_intervals"]
+    episodes = view["episodes"]
+    # Kilder der kun sender tilstandsskift (heartbeat, bridge) står aldrig i last_good; deres episoder skal ses.
+    recent = sorted(episodes, key=lambda e: e["opened_at"], reverse=True)[:EPISODE_LIMIT]
     # En kilde med et hul men uden en eneste god opdatering (fx slukket) hører stadig til listen.
     names = sorted(set(view["last_good"]) | {g["source"] for g in gaps})
     sources = [
@@ -89,6 +96,12 @@ def centralen_overview(
         "age_s": _age_s(now, view["effective_at"]) if view["effective_at"] else None,
         "sources": sources,
         "coverage": {"gaps": len(gaps), "open": sum(1 for g in gaps if g.get("end") is None)},
+        "episodes": {
+            "open": sum(1 for e in episodes if e["closed_at"] is None),
+            "closed": sum(1 for e in episodes if e["closed_at"] is not None),
+            "recent": [{"subject": e["subject"], "opened_at": e["opened_at"], "closed_at": e["closed_at"]}
+                       for e in recent],
+        },
         "obligations": [
             {"ref": ob["obligation_id"], "execution": ob["facets"].get("execution"),
              "review": ob["facets"].get("review")}

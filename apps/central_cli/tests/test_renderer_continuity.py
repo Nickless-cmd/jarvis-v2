@@ -39,6 +39,21 @@ def test_en_kilde_uden_god_opdatering_staar_som_det_og_ikke_som_en_alder():
     assert "tests" in out and "ingen god opdatering" in out and "NEJ" in out and "umålt" not in out.split("alder")[1].split("huller")[0]
 
 
+def test_episoder_vises_med_aaben_markeret_og_lukkede_med_interval():
+    data = {**OK, "episodes": {"open": 1, "closed": 2, "recent": [
+        {"subject": "discord", "opened_at": "2026-12-29T15:24:21Z", "closed_at": None},
+        {"subject": "heartbeat", "opened_at": "2026-12-29T15:20:00Z", "closed_at": "2026-12-29T15:24:21Z"}]}}
+    out = _text(render_continuity(data))
+    assert "episoder: 1 åbne, 2 lukkede" in out
+    assert "discord: ÅBEN siden 2026-12-29T15:24:21Z" in out
+    assert "heartbeat: 2026-12-29T15:20:00Z → 2026-12-29T15:24:21Z" in out
+
+
+def test_uden_episoder_staar_der_nul_og_ingen_liste():
+    out = _text(render_continuity({**OK, "episodes": {"open": 0, "closed": 0, "recent": []}}))
+    assert "episoder: 0 åbne, 0 lukkede" in out and "ÅBEN" not in out
+
+
 def test_maalt_levering_vises_med_tal_og_nedsat_drift_staar_tydeligt():
     data = {**OK, "pending_delivery": {"pending": 3, "lost": 2, "degraded": True}}
     assert "ventende 3, tabt 2, NEDSAT" in _text(render_continuity(data))

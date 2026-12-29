@@ -238,7 +238,7 @@ _Central HUD palette, status-maps and the ``_esc`` markup guard._
 | function | `render_generic` | `(data)` | — | [src](../../../apps/central_cli/central_cli/renderer.py#L27) |
 | function | `_fmt_age` | `(seconds)` | — | [src](../../../apps/central_cli/central_cli/renderer.py#L31) |
 | function | `render_continuity` | `(data)` | Continuity-v1: kilder med alder, huller, løfter, udeladt, levering og tid. Umålt vises som «umålt». | [src](../../../apps/central_cli/central_cli/renderer.py#L41) |
-| function | `render_for` | `(verb, data)` | Vælg renderer pr. kommando; alt ukendt falder tilbage til den generiske. | [src](../../../apps/central_cli/central_cli/renderer.py#L85) |
+| function | `render_for` | `(verb, data)` | Vælg renderer pr. kommando; alt ukendt falder tilbage til den generiske. | [src](../../../apps/central_cli/central_cli/renderer.py#L91) |
 
 ## `apps/central_cli/central_cli/script_runner.py`
 

@@ -35,6 +35,30 @@ describe('Kontinuitet', () => {
     expect(screen.getByText('t7')).toBeInTheDocument()
   })
 
+  it('viser episoder: åben markeret, lukket med interval, og tom kildeliste forklarer sig', async () => {
+    vi.mocked(api.getKontinuitet).mockResolvedValue({
+      ...OK, sources: [],
+      episodes: { open: 1, closed: 1, recent: [
+        { subject: 'discord', opened_at: '2026-12-29T15:24:21Z', closed_at: null },
+        { subject: 'heartbeat', opened_at: '2026-12-29T15:20:00Z', closed_at: '2026-12-29T15:24:21Z' }] },
+    } as never)
+    const { container } = render(<Kontinuitet config={cfg} />)
+    expect(await screen.findByText('Episoder: 1 åbne · 1 lukkede')).toBeInTheDocument()
+    const prik = (navn: string) => screen.getByText(navn).previousElementSibling
+    expect(prik('discord')).toHaveClass('on')      // åben episode: tændt prik
+    expect(prik('heartbeat')).toHaveClass('off')   // lukket: slukket prik
+    expect(container.querySelectorAll('[aria-label="Episoder"] .jm-dot')).toHaveLength(2)
+    expect(screen.getByText('åben siden 2026-12-29T15:24:21Z')).toHaveClass('mk-tone-warn')
+    expect(screen.getByText('2026-12-29T15:20:00Z → 2026-12-29T15:24:21Z')).toHaveClass('jm-dim')
+    expect(screen.getByText('Ingen kilder med målt dækning endnu.')).toBeInTheDocument()
+  })
+
+  it('uden episoder i svaret står der nul og ingen liste', async () => {
+    vi.mocked(api.getKontinuitet).mockResolvedValue(OK as never)
+    render(<Kontinuitet config={cfg} />)
+    expect(await screen.findByText('Episoder: 0 åbne · 0 lukkede')).toBeInTheDocument()
+  })
+
   it('et job der står stille og forældet levering er tydeligt dårligt', async () => {
     vi.mocked(api.getKontinuitet).mockResolvedValue({
       ...OK,

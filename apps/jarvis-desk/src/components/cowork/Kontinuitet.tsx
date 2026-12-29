@@ -33,6 +33,7 @@ export function Kontinuitet({ config }: { config?: ApiConfig }) {
   const levering = leveringVisning(data.pending_delivery)
   const cov = data.coverage ?? { gaps: 0, open: 0 }
   const kilder = data.sources ?? []
+  const episoder = data.episodes ?? { open: 0, closed: 0, recent: [] }
   const loefter = data.obligations ?? []
   const handoff = data.sections?.handoff
   const lokalt = data.local_response
@@ -43,13 +44,27 @@ export function Kontinuitet({ config }: { config?: ApiConfig }) {
         {loefter.length} løfter · {data.omitted?.optional_groups ?? 0} udeladte grupper
       </div>
       <div className="jm-feed" aria-label="Kilder">
-        {kilder.length === 0 && <div className="jm-feed-row jm-dim">Ingen kilder endnu.</div>}
+        {kilder.length === 0 && <div className="jm-feed-row jm-dim">Ingen kilder med målt dækning endnu.</div>}
         {kilder.map((k) => (
           <div key={k.source} className="jm-feed-row">
             <span className={`jm-dot ${k.enabled ? 'on' : 'off'}`} title={k.enabled ? 'tændt' : 'slukket'} />
             <b>{k.source}</b>
             <span className="jm-dim">{kildeLinje(k)}</span>
             {!k.enabled && <span className="mk-tone-warn">slukket</span>}
+          </div>
+        ))}
+      </div>
+      <div className="jm-feed" aria-label="Episoder">
+        <div className="jm-feed-row jm-dim">
+          Episoder: {episoder.open} åbne · {episoder.closed} lukkede
+        </div>
+        {episoder.recent.map((e) => (
+          <div key={`${e.subject}-${e.opened_at}`} className="jm-feed-row">
+            <span className={`jm-dot ${e.closed_at ? 'off' : 'on'}`} />
+            <b>{e.subject}</b>
+            <span className={e.closed_at ? 'jm-dim' : 'mk-tone-warn'}>
+              {e.closed_at ? `${e.opened_at} → ${e.closed_at}` : `åben siden ${e.opened_at}`}
+            </span>
           </div>
         ))}
       </div>

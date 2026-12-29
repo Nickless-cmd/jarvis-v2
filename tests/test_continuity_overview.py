@@ -164,6 +164,39 @@ def test_tabt_daekning_naar_koeen_er_fuld_staar_som_tabt(world):
     assert out["pending_delivery"] == {"pending": 2, "lost": 3, "degraded": True}
 
 
+def test_episoder_vises_ogsaa_for_kilder_der_kun_sender_tilstandsskift(world):
+    """Fundet live 29/12: heartbeat og bridge sender kun skift (aldrig målinger), så de står aldrig i last_good.
+    Oversigten sagde «ingen kilder» mens en bro-episode var åben. Episoderne skal være med."""
+    store, switches, ing, projector = world
+    ing.registry.register(SourceSpec(name="heartbeat", scope="shared", provider_ok=True))
+    ing.registry.register(SourceSpec(name="bridge", scope="shared", provider_ok=True))
+
+    def ev(key, kind, hhmm, source, subject):
+        return {"source": source, "dedupe_key": key, "kind": kind, "subject": subject,
+                "occurred_at": f"2026-12-28T{hhmm}:00Z", "fields": {}}
+
+    for r in (ev("h1", "heartbeat.degraded", "11:50", "heartbeat", "heartbeat"),
+              ev("h2", "heartbeat.recovered", "11:55", "heartbeat", "heartbeat"),
+              ev("h3", "heartbeat.degraded", "12:00", "heartbeat", "heartbeat"),
+              ev("h4", "heartbeat.recovered", "12:02", "heartbeat", "heartbeat"),
+              ev("b1", "bridge.offline", "12:05", "bridge", "discord")):
+        assert ing.ingest(r) == "added"
+    projector.refresh(holder="w")
+    out = centralen_overview(store, switches, OWNER, ingestor=ing, now=NOW)
+    assert out["episodes"]["open"] == 1 and out["episodes"]["closed"] == 2  # asymmetrisk: en ombytning ses
+    assert out["episodes"]["recent"] == [
+        {"subject": "discord", "opened_at": "2026-12-28T12:05:00Z", "closed_at": None},
+        {"subject": "heartbeat", "opened_at": "2026-12-28T12:00:00Z", "closed_at": "2026-12-28T12:02:00Z"},
+        {"subject": "heartbeat", "opened_at": "2026-12-28T11:50:00Z", "closed_at": "2026-12-28T11:55:00Z"},
+    ]
+
+
+def test_uden_episoder_er_listen_tom_og_taelles_til_nul_fordi_de_er_kendt(world):
+    store, switches, ing, _ = world
+    out = centralen_overview(store, switches, OWNER, ingestor=ing, now=NOW)
+    assert out["episodes"] == {"open": 0, "closed": 0, "recent": []}
+
+
 def test_uden_ingestor_er_levering_umaalt_og_ikke_nul(world):
     store, switches, _, _ = world
     out = centralen_overview(store, switches, OWNER, ingestor=None, now=NOW)

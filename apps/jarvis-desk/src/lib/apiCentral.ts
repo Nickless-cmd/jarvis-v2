@@ -181,6 +181,7 @@ export interface KontinuitetFlade {
   age_s?: number | null
   sources?: KontinuitetKilde[]
   coverage?: { gaps: number; open: number }
+  episodes?: { open: number; closed: number; recent: { subject: string; opened_at: string; closed_at: string | null }[] }
   obligations?: { ref: string; execution: string | null; review: string | null }[]
   omitted?: { optional_groups: number }
   pending_delivery?: KontinuitetLevering

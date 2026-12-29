@@ -69,10 +69,16 @@ def render_continuity(data: dict) -> Panel:
                     f"{' — STÅR STILLE' if job.get('stale') else ''}")
     time_info = data.get("time") or {}
     time_line = "umålt" if time_info.get("measured") is False else f"{time_info.get('n')} forsøg, størst: {time_info.get('largest')}"
+    eps = data.get("episodes") or {}
+    recent = eps.get("recent") or []
+    ep_line = (f"episoder: {eps.get('open', 0)} åbne, {eps.get('closed', 0)} lukkede"
+               + ("".join(f"\n  · {e.get('subject')}: {'ÅBEN siden ' + str(e.get('opened_at')) if not e.get('closed_at') else str(e.get('opened_at')) + ' → ' + str(e.get('closed_at'))}"
+                          for e in recent)))
     lines = [
         f"revision {data.get('revision')} · alder {_fmt_age(data.get('age_s'))}",
         f"huller: {cov.get('gaps')} (åbne {cov.get('open')}) · løfter: {len(data.get('obligations') or [])} · "
         f"udeladte grupper: {(data.get('omitted') or {}).get('optional_groups')}",
+        ep_line,
         job_line,
         f"levering: {deliv}",
         f"handoff-blok: {'til' if handoff.get('on') else 'fra'}{'' if handoff.get('on') else ' (' + str(handoff.get('reason')) + ')'}"

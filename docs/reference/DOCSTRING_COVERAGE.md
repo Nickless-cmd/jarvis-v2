@@ -1279,7 +1279,7 @@ Generated from source. 13317/24127 functions/methods documented (55%). The list 
 - `core/services/continuity_ingest.py` :: `SourceRegistry.register` (L73)
 - `core/services/continuity_local.py` :: `LocalVoice.answer` (L54)
 - `core/services/continuity_notices.py` :: `Notices.set_enabled` (L75)
-- `core/services/continuity_overview.py` :: `centralen_overview` (L62)
+- `core/services/continuity_overview.py` :: `centralen_overview` (L66)
 - `core/services/continuity_projector.py` :: `Projector.now_iso` (L429)
 - `core/services/continuity_projector.py` :: `build_optional_groups` (L308)
 - `core/services/continuity_projector.py` :: `compute_values` (L365)

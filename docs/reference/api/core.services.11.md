@@ -253,10 +253,10 @@ _Continuity-v1 inkrement 5: Centralens oversigt som DATA (spec §9)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `percentile` | `(values, p)` | Nearest-rank. Tom liste er umålt (None), ikke 0. | [src](../../../core/services/continuity_overview.py#L23) |
-| function | `summarize_spans` | `(reports)` | Hvad brugte tiden: pr. span p50/p95, den største, restandelen, og hvad der IKKE blev målt. | [src](../../../core/services/continuity_overview.py#L32) |
-| function | `_age_s` | `(now, stamp)` | — | [src](../../../core/services/continuity_overview.py#L58) |
-| function | `centralen_overview` | `(store, switches, audience, *, ingestor=…, now, partition=…, turn_reports=…, runtime=…)` | — | [src](../../../core/services/continuity_overview.py#L62) |
+| function | `percentile` | `(values, p)` | Nearest-rank. Tom liste er umålt (None), ikke 0. | [src](../../../core/services/continuity_overview.py#L27) |
+| function | `summarize_spans` | `(reports)` | Hvad brugte tiden: pr. span p50/p95, den største, restandelen, og hvad der IKKE blev målt. | [src](../../../core/services/continuity_overview.py#L36) |
+| function | `_age_s` | `(now, stamp)` | — | [src](../../../core/services/continuity_overview.py#L62) |
+| function | `centralen_overview` | `(store, switches, audience, *, ingestor=…, now, partition=…, turn_reports=…, runtime=…)` | — | [src](../../../core/services/continuity_overview.py#L66) |
 
 ## `core/services/continuity_projector.py`
 _Continuity-v1 inkrement 2: deterministisk projektion af observationer til tilstand._

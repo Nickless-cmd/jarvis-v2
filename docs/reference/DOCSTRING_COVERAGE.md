@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13244/23939 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13245/23942 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13244/23939 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9063 | 16461 | 55% |
+| `core.services` | 9064 | 16464 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -629,9 +629,9 @@ Generated from source. 13244/23939 functions/methods documented (55%). The list 
 - `core/runtime/db_lessons.py` :: `get_lesson` (L186)
 - `core/runtime/db_lessons.py` :: `list_lessons` (L193)
 - `core/runtime/db_lessons.py` :: `record_repeat` (L250)
-- `core/runtime/db_private_brain.py` :: `get_private_brain_record` (L355)
-- `core/runtime/db_private_brain.py` :: `insert_private_brain_record` (L179)
-- `core/runtime/db_private_brain.py` :: `list_private_brain_records` (L219)
+- `core/runtime/db_private_brain.py` :: `get_private_brain_record` (L362)
+- `core/runtime/db_private_brain.py` :: `insert_private_brain_record` (L186)
+- `core/runtime/db_private_brain.py` :: `list_private_brain_records` (L226)
 - `core/runtime/db_private_notes.py` :: `ensure_private_notes_tables` (L15)
 - `core/runtime/db_private_notes.py` :: `list_recent_protected_inner_voices` (L416)
 - `core/runtime/db_private_notes.py` :: `recent_private_growth_notes` (L276)

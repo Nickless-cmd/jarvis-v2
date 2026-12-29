@@ -39,7 +39,10 @@ _One strict run-to-owner proof for private reads and derived deletion._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_has_columns` | `(conn, table, required)` | — | [src](../../../core/services/run_owner_proof.py#L5) |
-| function | `proven_owner_runs_sql` | `(conn)` | Return a run-id subquery using ``:owner``; unknown/conflicting runs fail closed. | [src](../../../core/services/run_owner_proof.py#L10) |
+| function | `_sources` | `(conn)` | — | [src](../../../core/services/run_owner_proof.py#L10) |
+| function | `_links` | `(tables, *, candidate=…)` | — | [src](../../../core/services/run_owner_proof.py#L17) |
+| function | `prompt_owner_predicate` | `(conn)` | Check one candidate from outer alias r, in the same SQLite snapshot. | [src](../../../core/services/run_owner_proof.py#L28) |
+| function | `proven_owner_runs_sql` | `(conn)` | Return a run-id subquery using ``:owner``; unknown/conflicting runs fail closed. | [src](../../../core/services/run_owner_proof.py#L56) |
 
 ## `core/services/run_stream_locator.py`
 _Locate replayable run streams across API/runtime process boundaries._

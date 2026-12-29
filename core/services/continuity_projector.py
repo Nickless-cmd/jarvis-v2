@@ -483,7 +483,10 @@ class Projector:
                 expected_intervals=self.expected_intervals,
             )
             current = self.store.current_revision(self.partition)
-            if current is not None and current.values == values and current.source_positions == positions:
+            # En tilbagekaldt revision (privatlivsgenerationen er rykket) SKAL genudgives, selv om værdierne er ens: ellers
+            # bliver authorized_view_current ved med at svare refresh_pending til uafhængigt input ændrer noget.
+            if (current is not None and current.values == values and current.source_positions == positions
+                    and current.privacy_generation == privacy):
                 self.last_outcome = "unchanged"
                 return None
             rev = Revision(

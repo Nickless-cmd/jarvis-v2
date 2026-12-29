@@ -105,6 +105,10 @@ class WakeupManifest:
     # stod over alle nye id'er. Manifestet er bygget på en frisk sekvens, og dets
     # commit ERSTATTER mærket frem for at tage max.
     reset: bool = False
+    # Første id (inklusiv) i det vindue forberedelsen læste, når den ikke havde et mærke at læse fra (første tur eller
+    # nulstilling). Kvitteringen skal scanne FREM fra den, ikke vælge et nyt «seneste 30»: ellers kan en udeladt notabel
+    # hændelse falde ud af vinduet mens modellen svarer, og mærket rykker forbi den uden at den er leveret. 0 = intet vindue.
+    window_start: int = 0
 
     def with_inclusion(self, included: bool) -> "WakeupManifest":
         """Den endelige request indeholdt teksten (eller ej) efter budgettering.
@@ -285,11 +289,14 @@ def _group_key(ev: dict[str, Any]) -> tuple[str, str]:
     return (str(ev.get("kind", "")), subject)
 
 
-def _fetch_since(last_id: int) -> list[dict[str, Any]]:
+def _fetch_since(last_id: int, window_start: int = 0) -> list[dict[str, Any]]:
     from core.eventbus.bus import event_bus
 
     if last_id > 0:
         recent = event_bus.recent_since_id(last_id, limit=_LOOKBACK_LIMIT)
+    elif window_start > 0:
+        # Kvitteringen genlæser forberedelsens eget vindue og alt efter det, så intet bliver stående bag mærket.
+        recent = event_bus.recent_since_id(window_start - 1, limit=_LOOKBACK_LIMIT)
     else:
         # First turn ever — only show very recent activity, not full history.
         recent = event_bus.recent(limit=_FIRST_TURN_LIMIT)
@@ -334,6 +341,7 @@ def prepare_wakeup(session_id: str | None) -> WakeupManifest | None:
         "scanned_to": scanned_to,
         "generation": generation,
         "reset": reset,
+        "window_start": min(_event_id(e) for e in events) if last_id == 0 and events else 0,
     }
 
     if not notable:
@@ -477,14 +485,17 @@ def _commit_locked(
     # manifest er bygget på den friske sekvens: mærket læses som det er.
     last_id = 0 if is_reset_commit else max(last_seen_event_id(sid), manifest.last_id)
     try:
-        events = _fetch_since(last_id)
+        events = _fetch_since(last_id, manifest.window_start)
     except Exception as exc:
         logger.debug("session_wakeup: eventbus fetch failed on confirm: %s", exc)
         return None
 
     base_delivered = set() if is_reset_commit else _load_delivered(sid)
     delivered = base_delivered | set(manifest.covered)
-    position = last_id
+    # Uden mærke starter mærket ved forberedelsens vindue (det der lå FØR vinduet blev bevidst ikke vist ved første tur). Så en
+    # udeladt notabel hændelse i vinduet ligger efter mærket og bliver fundet af næste forberedelse, i stedet for at falde ud
+    # af «seneste 30» når mærket står på 0.
+    position = last_id if last_id > 0 else max(0, manifest.window_start - 1)
     for e in events:
         eid = _event_id(e)
         # Hul-reglen dækker også hændelser der opstod EFTER forberedelsen: en sen

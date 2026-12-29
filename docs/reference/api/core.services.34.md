@@ -444,13 +444,18 @@ _Eventbus → visible-prompt wake-up digest._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_is_notable` | `(kind)` | — | [src](../../../core/services/session_wakeup.py#L58) |
-| function | `_load_marks` | `()` | — | [src](../../../core/services/session_wakeup.py#L71) |
-| function | `_save_marks` | `(marks)` | — | [src](../../../core/services/session_wakeup.py#L84) |
-| function | `last_seen_event_id` | `(session_id)` | — | [src](../../../core/services/session_wakeup.py#L88) |
-| function | `mark_seen` | `(session_id, event_id)` | — | [src](../../../core/services/session_wakeup.py#L92) |
-| function | `_format_event` | `(ev)` | — | [src](../../../core/services/session_wakeup.py#L100) |
-| function | `wakeup_digest` | `(session_id)` | Return a short digest of notable events since this session last saw, | [src](../../../core/services/session_wakeup.py#L116) |
+| function | `_is_notable` | `(kind)` | — | [src](../../../core/services/session_wakeup.py#L73) |
+| function | `_event_id` | `(ev)` | — | [src](../../../core/services/session_wakeup.py#L86) |
+| function | `_load_marks` | `()` | — | [src](../../../core/services/session_wakeup.py#L90) |
+| function | `_save_marks` | `(marks)` | — | [src](../../../core/services/session_wakeup.py#L103) |
+| function | `last_seen_event_id` | `(session_id)` | — | [src](../../../core/services/session_wakeup.py#L107) |
+| function | `mark_seen` | `(session_id, event_id)` | — | [src](../../../core/services/session_wakeup.py#L111) |
+| function | `_load_delivered` | `(sid)` | — | [src](../../../core/services/session_wakeup.py#L119) |
+| function | `_save_delivered` | `(sid, ids)` | — | [src](../../../core/services/session_wakeup.py#L131) |
+| function | `_format_event` | `(ev)` | — | [src](../../../core/services/session_wakeup.py#L141) |
+| function | `_fetch_since` | `(last_id)` | — | [src](../../../core/services/session_wakeup.py#L157) |
+| function | `wakeup_digest` | `(session_id)` | Return a short digest of notable events since this session last saw, | [src](../../../core/services/session_wakeup.py#L168) |
+| function | `confirm_delivery` | `(session_id)` | Kvittér for den senest forberedte digest, efter et svar er observeret. | [src](../../../core/services/session_wakeup.py#L234) |
 
 ## `core/services/settlement_shadow.py`
 _Skygge-sammenligning: er den nye afregning enig med den kørende kode?_

@@ -82,7 +82,10 @@ def test_session_wakeup_surfaces_notable_events(monkeypatch):
         },
     ]
     seen: list[int] = []
+    _state: dict = {}
 
+    monkeypatch.setattr(wakeup, "load_json", lambda key, default: _state.get(key, default))
+    monkeypatch.setattr(wakeup, "save_json", lambda key, value: _state.__setitem__(key, value))
     monkeypatch.setattr(wakeup, "last_seen_event_id", lambda session_id: 10)
     monkeypatch.setattr(wakeup, "mark_seen", lambda session_id, event_id: seen.append(event_id))
     monkeypatch.setattr(
@@ -98,6 +101,9 @@ def test_session_wakeup_surfaces_notable_events(monkeypatch):
     assert digest is not None
     assert "runtime.error" in digest
     assert "approval.pending" in digest
+    # Forberedelse kvitterer ikke: først et observeret svar rykker mærket.
+    assert seen == []
+    assert wakeup.confirm_delivery("sess-3") == 13
     assert seen == [13]
 
 

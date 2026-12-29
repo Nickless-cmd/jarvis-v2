@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13244/23939 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13246/23945 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13244/23939 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9063 | 16461 | 55% |
+| `core.services` | 9065 | 16467 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 13244/23939 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3297)
+## Undocumented public functions (3296)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L241)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -2558,8 +2558,8 @@ Generated from source. 13244/23939 functions/methods documented (55%). The list 
 - `core/services/session_tool_pin.py` :: `build_session_tool_pin_surface` (L333)
 - `core/services/session_tool_pin.py` :: `clear` (L159)
 - `core/services/session_view.py` :: `saet_visning` (L58)
-- `core/services/session_wakeup.py` :: `last_seen_event_id` (L88)
-- `core/services/session_wakeup.py` :: `mark_seen` (L92)
+- `core/services/session_wakeup.py` :: `last_seen_event_id` (L107)
+- `core/services/session_wakeup.py` :: `mark_seen` (L111)
 - `core/services/settlement_shadow.py` :: `taellere` (L60)
 - `core/services/shadow_ledger_writer.py` :: `taellere` (L51)
 - `core/services/shadow_scan_daemon.py` :: `build_shadow_scan_surface` (L273)
@@ -2818,10 +2818,9 @@ Generated from source. 13244/23939 functions/methods documented (55%). The list 
 - `core/services/visible_followup_request.py` :: `build_request` (L6)
 - `core/services/visible_followup_results.py` :: `to_followup_results` (L56)
 - `core/services/visible_member_prompt.py` :: `build_member_prompt` (L66)
-- `core/services/visible_model.py` :: `available_ollama_models_for_visible_target` (L421)
+- `core/services/visible_model.py` :: `available_ollama_models_for_visible_target` (L448)
 - `core/services/visible_model.py` :: `available_provider_models` (L177)
 - `core/services/visible_model.py` :: `execute_visible_model` (L278)
-- `core/services/visible_model.py` :: `stream_visible_model` (L344)
 - `core/services/visible_model_adapters.py` :: `visible_execution_readiness` (L717)
 - `core/services/visible_model_prompt.py` :: `visible_capability_continuity_summary` (L295)
 - `core/services/visible_model_prompt.py` :: `visible_continuity_summary` (L336)

@@ -486,6 +486,11 @@
       "beskrivelse": "Mandater fra Bjørn der holder gennem flere ture — tidsbestemt (expires_at) eller bundet til en session. Læses ind i prompten hver tur.",
       "registreret": "2026-12-03"
     },
+    "session_wakeup_delivered": {
+      "ejer": "core/services/session_wakeup.py",
+      "beskrivelse": "Leverede wake-up-hændelser bag et hul i mærket (Continuity-v1 §5); afgrænset til 500 ids pr. session og beskåret når mærket rykker.",
+      "registreret": "2026-12-29"
+    },
     "session_wakeup_marks": {
       "ejer": "core/services/session_wakeup.py",
       "beskrivelse": "Eventbus → visible-prompt wake-up digest.",

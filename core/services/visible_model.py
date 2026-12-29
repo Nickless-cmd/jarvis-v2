@@ -350,6 +350,33 @@ def stream_visible_model(
     controller=None,
     thinking_mode: str = "think",
 ) -> Iterator[VisibleModelDelta | VisibleModelStreamDone]:
+    """Fælles søm for alle udbydere. Kvitterer for wake-up-digesten ved det
+    første observerede svar-event (Continuity-v1 §5): en prompt der blev
+    bygget men aldrig fik svar, har ikke leveret noget."""
+    confirmed = False
+    for item in _stream_visible_model_routed(
+        message=message, provider=provider, model=model, session_id=session_id,
+        controller=controller, thinking_mode=thinking_mode,
+    ):
+        if not confirmed:
+            confirmed = True
+            try:
+                from core.services.session_wakeup import confirm_delivery
+                confirm_delivery(session_id)
+            except Exception:
+                logger.debug("wake-up delivery confirm failed", exc_info=True)
+        yield item
+
+
+def _stream_visible_model_routed(
+    *,
+    message: str,
+    provider: str,
+    model: str,
+    session_id: str | None = None,
+    controller=None,
+    thinking_mode: str = "think",
+) -> Iterator[VisibleModelDelta | VisibleModelStreamDone]:
     from core.services.routine_visible_fence import assert_model_round_allowed
     assert_model_round_allowed(session_id=session_id)
     _stempl_afsendt_inbox(message, session_id)

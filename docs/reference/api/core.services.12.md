@@ -348,8 +348,10 @@ _Ekstern sandhed til adfærds-reviews — hvad der FAKTISK skete i vinduet._
 | function | `_inner_state_since` | `(since, until)` | Den indre tilstand, som runtime selv skrev den ned i vinduet. | [src](../../../core/services/decision_evidence.py#L427) |
 | function | `gather_evidence` | `(*, since, until=…, workspace=…, decision_id=…)` | Saml regnskabet for vinduet. Returnerer også en kompakt tekst. | [src](../../../core/services/decision_evidence.py#L457) |
 | function | `channel_has_data` | `(evidence, channel)` | Har den kanal dommen hviler på faktisk data i vinduet? | [src](../../../core/services/decision_evidence.py#L600) |
-| function | `anchor_matches_evidence` | `(evidence, anchor)` | Findes dommens anker i det regnskab runtime selv skrev? | [src](../../../core/services/decision_evidence.py#L615) |
-| function | `evidence_permits_verdict` | `(verdict, evidence, *, channel=…, anchor=…)` | Nedgradér en dom der ikke har dækning i regnskabet. | [src](../../../core/services/decision_evidence.py#L629) |
+| function | `_scope_navne` | `(scope_tools)` | Beslutningens værktøjs-scope som et sæt navne. Tomt = uden scope. | [src](../../../core/services/decision_evidence.py#L615) |
+| function | `_kanal_haendelser` | `(evidence, channel)` | De konkrete hændelser i ÉN kanal — det et anker må pege på. | [src](../../../core/services/decision_evidence.py#L631) |
+| function | `anchor_matches_evidence` | `(evidence, anchor, *, channel=…, scope_tools=…)` | Findes dommens anker som en konkret hændelse i den valgte kanal? | [src](../../../core/services/decision_evidence.py#L666) |
+| function | `evidence_permits_verdict` | `(verdict, evidence, *, channel=…, anchor=…, scope_tools=…)` | Nedgradér en dom der ikke har dækning i regnskabet. | [src](../../../core/services/decision_evidence.py#L699) |
 
 ## `core/services/decision_gate.py`
 _Decision gate — pre-execution decision conflict detection._

@@ -237,6 +237,7 @@ def test_positiv_dom_paa_tom_kanal_er_ikke_en_dom():
         "channels": {"tools": True, "commits": False, "words": False,
                      "signals": False, "inner": False},
         "has_evidence": True, "has_any_channel": True,
+        "tools": {"bash": 2},
         "summary": "Værktøjer kørt (2 kald): bash×2",
     }
     assert DE.evidence_permits_verdict(
@@ -422,8 +423,30 @@ def test_kept_med_anker_i_regnskabet_staar():
         "channels": {"tools": True},
         "has_evidence": True, "has_any_channel": True,
         "signals_for_decision": 0,
+        "tools": {"bash": 2, "read_file": 1},
         "summary": "Værktøjer kørt (3 kald): bash×2, read_file×1 · Commits: ingen",
     }
+    assert DE.evidence_permits_verdict(
+        "kept", ev, channel="tools", anchor="bash×2"
+    ) == "kept"
+
+
+def test_anker_fra_overskriften_taeller_ikke():
+    """ChatGPTs modprøve (29/12-2026, PR #71): «kald» og «ingen» fra overskriften."""
+    ev = {
+        "channels": {"tools": True},
+        "has_evidence": True, "has_any_channel": True,
+        "signals_for_decision": 0, "decision_id": "decision-A",
+        "tools": {"bash": 2},
+        "summary": "Værktøjer kørt (2 kald): bash×2 · Commits (0): ingen",
+    }
+    for anker in ("kald", "ingen"):
+        assert DE.evidence_permits_verdict(
+            "kept", ev, channel="tools", anchor=anker
+        ) == "unknown"
+        assert DE.evidence_permits_verdict(
+            "partial", ev, channel="tools", anchor=anker
+        ) == "unknown"
     assert DE.evidence_permits_verdict(
         "kept", ev, channel="tools", anchor="bash×2"
     ) == "kept"

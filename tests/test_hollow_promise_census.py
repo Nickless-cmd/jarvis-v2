@@ -440,15 +440,32 @@ def test_tomt_resultat_er_ikke_et_fejlet_kald(tmp_path, monkeypatch):
     assert r["kæde"]["tomt_eller_fejlet"] is True
 
 
-def test_resultat_anvendt_naar_modellen_svarede_efter(tmp_path, monkeypatch):
+def test_resultat_gemt_naar_modellen_svarede_efter(tmp_path, monkeypatch):
+    """En assistant-række efter tool-rækken er «gemt» — ikke «anvendt»/«leveret».
+
+    ChatGPTs modprøve (29/12-2026, PR #71): en tool-række efterfulgt af
+    uvedkommende assistant-tekst er ikke belæg for inklusion i næste modelkald.
+    """
     c = _spor_db(tmp_path, monkeypatch)
     _event(c, "tool.completed", {"tool": "read_file", "status": "ok", "run_id": "run-5"}, _tid(10, 20))
     _besked(c, "t5", "tool", "[indhold]", _tid(10, 20), "run-5", "read_file")
     _besked(c, "a5", "assistant", "Filen siger X.", _tid(10, 40), "run-5")
     r = hpc.klassificer_spor("run-5", final_text="Filen siger X.")
-    assert r["kæde"]["anvendt"] is True
-    assert r["kæde"]["leveret"] is True
-    assert r["tilstand"] == "leveret"
+    assert r["kæde"]["gemt"] is True
+    assert r["kæde"]["anvendt"] is False
+    assert r["kæde"]["leveret"] is False
+    assert r["tilstand"] == "gemt"
+
+
+def test_assistant_raekke_alene_er_gemt_ikke_leveret(tmp_path, monkeypatch):
+    """ChatGPTs modprøve: tom events-tabel + kun én assistant-række → gemt."""
+    c = _spor_db(tmp_path, monkeypatch)
+    _besked(c, "a6", "assistant", "Jeg undersøger sagen.", _tid(10, 40), "run-a")
+    r = hpc.klassificer_spor("run-a", final_text="")
+    assert r["kæde"]["gemt"] is True
+    assert r["kæde"]["anvendt"] is False
+    assert r["kæde"]["leveret"] is False
+    assert r["tilstand"] == "gemt"
 
 
 def test_ukendt_naar_sporet_mangler(tmp_path, monkeypatch):

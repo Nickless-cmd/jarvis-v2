@@ -313,6 +313,7 @@ def review_pending_decisions(*, max_reviews: int | None = None) -> dict[str, Any
         # positiv dom skal have et anker der kan genfindes i regnskabet.
         verdict = evidence_permits_verdict(
             paastand, evidence, channel=kanal, anchor=anker,
+            scope_tools=full.get("scope_tools"),
         )
         if verdict != paastand:
             downgraded += 1

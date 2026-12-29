@@ -612,23 +612,93 @@ def channel_has_data(evidence: dict[str, Any], channel: str) -> bool:
     return bool(evidence.get("has_evidence"))
 
 
-def anchor_matches_evidence(evidence: dict[str, Any], anchor: str | None) -> bool:
-    """Findes dommens anker i det regnskab runtime selv skrev?
+def _scope_navne(scope_tools: Any) -> set[str]:
+    """Beslutningens værktøjs-scope som et sæt navne. Tomt = uden scope."""
+    if not scope_tools:
+        return set()
+    if isinstance(scope_tools, str):
+        try:
+            raw = json.loads(scope_tools)
+        except (TypeError, ValueError):
+            raw = [n.strip() for n in scope_tools.split(",")]
+    else:
+        raw = list(scope_tools)
+    if not isinstance(raw, list):
+        return set()
+    return {str(n).strip().lower() for n in raw if str(n).strip()}
+
+
+def _kanal_haendelser(evidence: dict[str, Any], channel: str) -> list[str]:
+    """De konkrete hændelser i ÉN kanal — det et anker må pege på.
+
+    «Værktøj» er den faste overskrift i summary, ikke en hændelse, og et kald
+    fra en anden opgave står i vinduet uden at være i beslutningen (codex,
+    29/12-2026, PR #71).
+    """
+    ch = str(channel or "").strip().lower()
+    if ch == "tools":
+        tools = evidence.get("tools")
+        if not isinstance(tools, dict):
+            return []
+        navne: list[str] = []
+        for navn, antal in tools.items():
+            navne.append(str(navn))
+            navne.append(f"{navn}×{antal}")
+        return navne
+    if ch == "commits":
+        commits = evidence.get("commits")
+        return [str(c) for c in commits] if isinstance(commits, list) else []
+    if ch in ("words", "messages", "inner"):
+        kanal = evidence.get(ch)
+        if not isinstance(kanal, dict):
+            return []
+        return [str(s) for s in kanal.get("samples") or []]
+    if ch == "signals":
+        items = (evidence.get("signals") or {}).get("items") or []
+        return [
+            f"{i.get('decision_id') or '?'} via {i.get('trigger_name') or '?'}"
+            for i in items
+            if isinstance(i, dict)
+        ]
+    return []
+
+
+def anchor_matches_evidence(
+    evidence: dict[str, Any], anchor: str | None, *,
+    channel: str | None = None, scope_tools: Any = None,
+) -> bool:
+    """Findes dommens anker som en konkret hændelse i den valgte kanal?
 
     Ankeret er et konkret uddrag af regnskabet — «bash×2», en commit-hash eller
     et citat fra en kanal. Det binder dommen til en hændelse i vinduet frem for
     til kanalens blotte tilstedeværelse (målt 29/12-2026: et review dømte
     `kept` på 10.487 kald og 65 commits fra FØR forpligtelsen fandtes).
+
+    Ankeret matches mod kanalens egne forekomster, ikke mod summary som hel
+    tekst. Er beslutningen afgrænset til et værktøjs-scope, skal ankeret pege
+    på et værktøj inden for scopet.
     """
     a = str(anchor or "").strip().lower()
     if len(a) < 3:
         return False
+    if channel:
+        # Kanalen er navngivet: ankeret skal pege på en forekomst i DEN kanal.
+        # Mangler kanalens struktur (eller har den ingen forekomster), er
+        # svaret nej — en delstreng fra overskriften må ikke tælle.
+        haendelser = _kanal_haendelser(evidence, channel)
+        if not haendelser or not any(a in h.lower() for h in haendelser):
+            return False
+        scope = _scope_navne(scope_tools)
+        if scope and str(channel).strip().lower() == "tools":
+            return any(navn in a for navn in scope)
+        return True
+    # Uden kanal: bagud-kompatibilitet — match mod summary som før.
     return a in str(evidence.get("summary") or "").lower()
 
 
 def evidence_permits_verdict(
     verdict: str, evidence: dict[str, Any], *, channel: str | None = None,
-    anchor: str | None = None,
+    anchor: str | None = None, scope_tools: Any = None,
 ) -> str:
     """Nedgradér en dom der ikke har dækning i regnskabet.
 
@@ -667,5 +737,7 @@ def evidence_permits_verdict(
             return "unknown"
         if int(evidence.get("signals_for_decision") or 0) > 0:
             return v
-        return v if anchor_matches_evidence(evidence, anchor) else "unknown"
+        return v if anchor_matches_evidence(
+            evidence, anchor, channel=channel, scope_tools=scope_tools,
+        ) else "unknown"
     return v or "unknown"

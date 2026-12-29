@@ -235,8 +235,9 @@ SPOR_TILSTANDE = (
     "forsoegt",     # tool.invoked eller et tool-kald er registreret
     "afsluttet",    # tool.completed med ok-status
     "tomt_eller_fejlet",  # tool.completed med fejl-status eller tomt resultat
-    "anvendt",      # resultatet indgik i næste prompt/runde
-    "leveret",      # svaret nåede brugeren (assistant-række persisteret)
+    "gemt",         # svaret er persisteret i chat_messages — ikke bevis for levering
+    "anvendt",      # resultatet indgik i næste modelkald — kræver selvstændigt bevis
+    "leveret",      # svaret nåede brugeren — kræver klient-kvittering
 )
 
 #: Statusser der betyder «kaldet lykkedes» — samme mængde som
@@ -336,35 +337,28 @@ def klassificer_spor(run_id: str, *, final_text: str = "", conn: Any = None) -> 
     tomme_rows = [r for r in rows if not r["content"].strip()]
     kæde["tomt_eller_fejlet"] = bool(fejl_events) or bool(tomme_rows)
 
-    # 5. anvendt — resultatet indgik i næste runde. Sporet er en assistant-række
-    #    EFTER tool-rækken i samme run (modellen så resultatet og svarede).
-    anvendt = False
-    if rows:
-        try:
-            seneste_tool = max(r["created_at"] for r in rows)
-            næste = conn.execute(
-                "SELECT COUNT(*) FROM chat_messages "
-                "WHERE role = 'assistant' AND run_id = ? AND created_at > ?",
-                (rid, seneste_tool),
-            ).fetchone()
-            anvendt = bool(næste and int(næste[0] or 0) > 0)
-        except Exception as exc:  # self-safe: kan «anvendt» ikke måles, er svaret nej — ikke en exception
-            logger.debug("hollow_promise_census: kunne ikke måle anvendt: %s", exc)
-            anvendt = False
-    kæde["anvendt"] = anvendt
-
-    # 6. leveret — en assistant-række for runnet er persisteret (nåede brugeren).
-    leveret = False
+    # 5. gemt — en assistant-række for runnet er persisteret i chat_messages.
+    #    Det beviser at rækken findes, ikke at den nåede brugeren.
+    gemt = False
     try:
         svar = conn.execute(
             "SELECT COUNT(*) FROM chat_messages WHERE role = 'assistant' AND run_id = ?",
             (rid,),
         ).fetchone()
-        leveret = bool(svar and int(svar[0] or 0) > 0)
-    except Exception as exc:  # self-safe: kan «leveret» ikke måles, er svaret nej — ikke en exception
-        logger.debug("hollow_promise_census: kunne ikke måle leveret: %s", exc)
-        leveret = False
-    kæde["leveret"] = leveret
+        gemt = bool(svar and int(svar[0] or 0) > 0)
+    except Exception as exc:  # self-safe: kan «gemt» ikke måles, er svaret nej — ikke en exception
+        logger.debug("hollow_promise_census: kunne ikke måle gemt: %s", exc)
+        gemt = False
+    kæde["gemt"] = gemt
+
+    # 6. anvendt — «medtaget i næste modelkald». En assistant-række efter
+    #    tool-rækken er IKKE belæg for at resultatet indgik i det næste kald
+    #    (chatgpt, 29/12-2026, PR #71). Uden et selvstændigt spor er svaret ukendt.
+    kæde["anvendt"] = False
+
+    # 7. leveret — «nåede brugeren». En persisteret række er «gemt», ikke
+    #    «leveret»: levering kræver en klient-kvittering, og uden den er svaret ukendt.
+    kæde["leveret"] = False
 
     bevis = {
         "events": len(events),

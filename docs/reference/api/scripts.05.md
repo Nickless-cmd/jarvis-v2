@@ -238,16 +238,16 @@ _Validate commit attribution for commit-msg and pre-push hooks._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | class | `MergeCorrection` | `` | Reviewed metadata for one immutable, already published merge. | [src](../../../scripts/validate_commit_attribution.py#L26) |
-| function | `_git` | `(repo, *args)` | — | [src](../../../scripts/validate_commit_attribution.py#L64) |
-| function | `validate_message_file` | `(path)` | Validate one COMMIT_EDITMSG-style file. | [src](../../../scripts/validate_commit_attribution.py#L73) |
-| function | `_rev_list` | `(repo, revision)` | — | [src](../../../scripts/validate_commit_attribution.py#L83) |
-| function | `_default_branch_ref` | `(root)` | The remote's default branch ref, or empty when there is none. | [src](../../../scripts/validate_commit_attribution.py#L91) |
-| function | `_published_before` | `(root, from_ref, to_ref)` | Commits already on the default branch before this push. | [src](../../../scripts/validate_commit_attribution.py#L102) |
-| function | `commits_in_enforced_range` | `(repo, baseline, from_ref, to_ref)` | Return pushed commits that are also newer than the activation baseline. | [src](../../../scripts/validate_commit_attribution.py#L119) |
-| function | `validate_range` | `(repo, commits)` | Return validation failures keyed by commit hash. | [src](../../../scripts/validate_commit_attribution.py#L150) |
-| function | `_print_failures` | `(failures)` | — | [src](../../../scripts/validate_commit_attribution.py#L177) |
-| function | `_pre_push` | `(repo)` | — | [src](../../../scripts/validate_commit_attribution.py#L184) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/validate_commit_attribution.py#L211) |
+| function | `_git` | `(repo, *args)` | — | [src](../../../scripts/validate_commit_attribution.py#L74) |
+| function | `validate_message_file` | `(path)` | Validate one COMMIT_EDITMSG-style file. | [src](../../../scripts/validate_commit_attribution.py#L83) |
+| function | `_rev_list` | `(repo, revision)` | — | [src](../../../scripts/validate_commit_attribution.py#L93) |
+| function | `_default_branch_ref` | `(root)` | The remote's default branch ref, or empty when there is none. | [src](../../../scripts/validate_commit_attribution.py#L101) |
+| function | `_published_before` | `(root, from_ref, to_ref)` | Commits already on the default branch before this push. | [src](../../../scripts/validate_commit_attribution.py#L112) |
+| function | `commits_in_enforced_range` | `(repo, baseline, from_ref, to_ref)` | Return pushed commits that are also newer than the activation baseline. | [src](../../../scripts/validate_commit_attribution.py#L129) |
+| function | `validate_range` | `(repo, commits)` | Return validation failures keyed by commit hash. | [src](../../../scripts/validate_commit_attribution.py#L160) |
+| function | `_print_failures` | `(failures)` | — | [src](../../../scripts/validate_commit_attribution.py#L187) |
+| function | `_pre_push` | `(repo)` | — | [src](../../../scripts/validate_commit_attribution.py#L194) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/validate_commit_attribution.py#L221) |
 
 ## `scripts/verify_capability_reconciliation.py`
 _commit-msg-vagt: en ændret tool-kontrakt skal vurderes mod promptlaget._

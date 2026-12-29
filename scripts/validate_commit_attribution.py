@@ -58,6 +58,16 @@ MERGE_CORRECTIONS = {
         CommitAttribution("jarvis", "agent", "manual-20261229T141625Z-751a4ea0", "none", "interactive", "bjorn"),
         "PR 68 / nxm_1e315352c36c46c09412 and nxm_7e974ad837e74e038f7a",
     ),
+    "d1fac36346a9626e23d0a584a3e942942c2bfd3d": MergeCorrection(  # pragma: allowlist secret
+        "53750b33100baf746fe90f3a2447d129a61118c2 f4b3ecc281327d81869cd38d731d3c66b9681b6c",
+        CommitAttribution("jarvis", "agent", "manual-20261229T195209Z-1b350568", "none", "interactive", "bjorn"),
+        "PR 74 / nxm_e4f96a2861cd4c15945d",
+    ),
+    "e207985c96d9bc955d7da1eee5c57d7b6538ebb9": MergeCorrection(  # pragma: allowlist secret
+        "d1fac36346a9626e23d0a584a3e942942c2bfd3d 227367d71d3c6bcb57a417f8dd5d5bfd28d5cbe4",
+        CommitAttribution("jarvis", "agent", "manual-20261229T195209Z-d9521258", "none", "interactive", "bjorn"),
+        "PR 75 / https://github.com/Nickless-cmd/jarvis-v2/pull/75",
+    ),
 }
 
 

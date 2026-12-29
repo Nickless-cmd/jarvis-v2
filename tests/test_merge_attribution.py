@@ -51,7 +51,7 @@ def test_original_objects_are_still_invalid_without_corrections():
         pytest.skip("needs full Git history")
     if subprocess.check_output(["git", "-C", str(repo), "rev-parse", "--is-shallow-repository"], text=True).strip() == "true":
         pytest.skip("needs complete parents")
-    assert len(revisions) == 5
+    assert len(revisions) == 7
     for rev in revisions:
         body = subprocess.check_output(["git", "-C", str(repo), "show", "-s", "--format=%B", rev], text=True)
         assert validate_commit_message(body)

@@ -3336,7 +3336,7 @@ Generated from source. 13299/24037 functions/methods documented (55%). The list 
 - `scripts/vaert_boot_vagt.py` :: `indlaes_state` (L169)
 - `scripts/vaert_boot_vagt.py` :: `main` (L219)
 - `scripts/vaert_boot_vagt.py` :: `rapport` (L190)
-- `scripts/validate_commit_attribution.py` :: `main` (L211)
+- `scripts/validate_commit_attribution.py` :: `main` (L221)
 - `scripts/verify_capability_reconciliation.py` :: `er_kontrakt` (L51)
 - `scripts/verify_capability_reconciliation.py` :: `main` (L92)
 - `scripts/verify_capability_reconciliation.py` :: `prompt_filer` (L67)

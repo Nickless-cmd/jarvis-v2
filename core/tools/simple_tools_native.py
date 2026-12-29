@@ -2383,11 +2383,19 @@ def _exec_look_around(args: dict[str, Any]) -> dict[str, Any]:
                 "captured_at": result.get("captured_at"),
                 "camera": result.get("camera"),
             }
+        # Ingen capture → ingen sansning gemt. Sig det til rutine-ledgeren, så
+        # en fejlende kørsel afregnes i stedet for at parkere i timevis.
+        from core.services.routine_visible_fence import note_definitely_no_effect
+
+        note_definitely_no_effect(tool="look_around")
         return {
             "status": "error",
             "error": result.get("error") or result.get("reason") or str(result),
         }
     except Exception as exc:
+        from core.services.routine_visible_fence import note_definitely_no_effect
+
+        note_definitely_no_effect(tool="look_around")
         return {"error": str(exc), "status": "error"}
 
 

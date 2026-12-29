@@ -264,7 +264,7 @@ type SessionSvar = { session: ChatSession & { messages?: ChatMessage[] } }
 
 // Keep up to two histories for the current authenticated config. Switching
 // still requires a server response (access and Desk sharing precede 304).
-type History = { etag: string; svar: SessionSvar }
+type History = { etag: string; svar: SessionSvar; recent: boolean }
 let histories = new WeakMap<ApiConfig, Map<string, History>>()
 
 export function _nulstilSessionCache(): void {
@@ -273,15 +273,17 @@ export function _nulstilSessionCache(): void {
 
 export async function getSession(
   config: ApiConfig,
-  sessionId: string
+  sessionId: string,
+  recent = false
 ): Promise<{ session: ChatSession; messages: ChatMessage[]; uaendret: boolean }> {
   const cache = histories.get(config) ?? new Map<string, History>()
   histories.set(config, cache)
-  const kendt = cache.get(sessionId)
+  const entry = cache.get(sessionId)
+  const kendt = entry?.recent === recent ? entry : undefined
   let etag: string | null = null
   const raw = await apiFetch<SessionSvar | typeof IKKE_AENDRET>(
     config,
-    `/chat/sessions/${encodeURIComponent(sessionId)}`,
+    `/chat/sessions/${encodeURIComponent(sessionId)}${recent ? '?history=recent' : ''}`,
     { ifNoneMatch: kendt?.etag, paaEtag: (e) => { etag = e } }
   ).catch((error) => {
     if ([401, 403, 404].includes(error?.statusCode)) {
@@ -299,7 +301,7 @@ export async function getSession(
   if (raw === IKKE_AENDRET || svar.session?.id !== sessionId) throw new Error('Session selection superseded')
   cache.delete(sessionId)
   if (etag) {
-    cache.set(sessionId, { etag, svar })
+    cache.set(sessionId, { etag, svar, recent })
     if (cache.size > 2) cache.delete(cache.keys().next().value!)
   }
 

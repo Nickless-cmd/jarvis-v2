@@ -12,7 +12,7 @@ const mockGetRoutineUpdates = jest.fn()
 jest.mock('../lib/apiClient', () => ({
   listSessions: (config: unknown) => mockListSessions(config),
   createSession: (config: unknown) => mockCreateSession(config),
-  getSession: (config: unknown, sessionId: string) => mockGetSession(config, sessionId),
+  getSession: (...args: unknown[]) => mockGetSession(...args),
   getRoutineUpdates: (config: unknown, sessionId: string) => mockGetRoutineUpdates(config, sessionId)
 }))
 
@@ -668,4 +668,31 @@ it.each([{ kind: 'chat' }, { kind: 'code', archived: true }])('afviser en gemt C
   })
   expect(result.current.activeId).toBeNull()
   expect(result.current.messages).toEqual([])
+})
+
+it('henter først et Code-vindue og bevarer ældre beskeder under efterfølgende Desk-opdateringer', async () => {
+  const { result } = await renderHook(useSessions, { wrapper: SessionProvider })
+  const session = { id: 'desk', kind: 'code' }
+  const full = { session, messages: [{ id: 'first' }, { id: 'last' }] }
+  mockGetSession.mockResolvedValueOnce({ session: { ...session, history_truncated: true }, messages: [{ id: 'last' }] })
+  await act(async () => { await result.current.select(config, 'desk', false, 'code') })
+  expect(mockGetSession).toHaveBeenLastCalledWith(config, 'desk', true)
+  expect(result.current.activeSession?.history_truncated).toBe(true)
+  let finish!: (v: unknown) => void
+  mockGetSession.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  await act(async () => {
+    const loading = result.current.select(config, 'desk', true, 'code', true)
+    await expect(result.current.select(config, 'desk', true)).rejects.toThrow('superseded')
+    finish(full)
+    await loading
+  })
+  expect(mockGetSession).toHaveBeenLastCalledWith(config, 'desk', false)
+  expect(result.current.messages).toHaveLength(2)
+  mockGetSession.mockResolvedValueOnce(full)
+  await act(async () => { await result.current.select(config, 'desk', true) })
+  expect(mockGetSession).toHaveBeenLastCalledWith(config, 'desk', false)
+  await act(async () => { result.current.newChat(true) })
+  mockGetSession.mockResolvedValueOnce(full)
+  await act(async () => { await result.current.select(config, 'desk') })
+  expect(mockGetSession).toHaveBeenLastCalledWith(config, 'desk', true)
 })

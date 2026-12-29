@@ -383,7 +383,8 @@ export function ChatScreen({
     }
   }
   // «Nye beskeder»: første besked man ikke har set (Claude Desktop §10).
-  const nyeFra = useNyeBeskeder(sessions.activeId ?? null, sessions.messages.map((m) => String(m.id)), !scrolledUp)
+  const messageIds = useMemo(() => sessions.messages.map(m => String(m.id)), [sessions.messages])
+  const nyeFra = useNyeBeskeder(sessions.activeId ?? null, messageIds, !scrolledUp)
   const [modalStack, setModalStack] = useState<MobileRoute[]>([])
   const [isOwner, setIsOwner] = useState(false)
   const [inHousehold, setInHousehold] = useState(false)
@@ -942,6 +943,10 @@ export function ChatScreen({
     stream.approval && config && (!stream.approval.sessionId || stream.approval.sessionId === sessions.activeId)
       ? stream.approval
       : null
+  const partial = sessions.activeSession?.history_truncated ? sessions.activeId : null
+  const onLoadHistory = config && partial ? async () => {
+    await sessions.select(config, partial, true, 'code', true)
+  } : undefined
   const startside = !!companion && home
   const hasCard = canRetry || Boolean(synligApproval) || Boolean(genoptagelse?.message) || Boolean(pendingPauseAsk)
 
@@ -957,7 +962,7 @@ export function ChatScreen({
             topbjælke, hvor man hverken kan se eller ramme det.
             insets.top + 52 = under bjælken; tråden ruller videre bagved. */}
         <View style={[styles.floatSearch, { top: companion ? 64 : insets.top + 52 }]} pointerEvents="box-none">
-        <ChatSearchBar
+        <ChatSearchBar key={sessions.activeId} onLoadHistory={onLoadHistory}
           visible={!startside && soegAaben}
           messages={sessions.messages}
           onJump={(id) => listRef.current?.jumpToMessage(id)}
@@ -1000,7 +1005,7 @@ export function ChatScreen({
             <GreetingHero userName={displayName} presence={presence} />
           ) : (
             <WidgetPrompt.Provider value={widgetPrompt}>
-            <MessageList
+            <MessageList onLoadHistory={onLoadHistory}
               ref={listRef}
               sessionId={sessions.activeId}
               presentation={art}

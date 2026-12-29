@@ -1,7 +1,8 @@
 import { ptcResult, ptcSummary } from '../lib/observedPtc'
 import { forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useRaekkeFn, useSenesteFn } from '../lib/stabileHandlinger'
-import { type NativeScrollEvent, type NativeSyntheticEvent, FlatList, useWindowDimensions, LayoutAnimation, StyleSheet, Text, View } from 'react-native'
+import { type NativeScrollEvent, type NativeSyntheticEvent, ActivityIndicator, Pressable, FlatList, useWindowDimensions, LayoutAnimation, StyleSheet, Text, View } from 'react-native'
+import { ChevronUp, RotateCcw } from 'lucide-react-native'
 import { useBundFoelger } from '../lib/voksGlid'
 import { saetStickyPrompt } from '../lib/stickyPrompt'
 import type { ContentBlock } from '../lib/sseProtocol'
@@ -55,6 +56,8 @@ interface MessageListProps {
   messages: ChatMessage[]
   blocks: ContentBlock[]
   sessionId?: string | null
+  /** Kun sat, hvis første viste besked stadig har en ældre historik. */
+  onLoadHistory?: () => Promise<void>
   /** Desk-kontrakten der skal tegnes: rolig Chat-flow eller fuld Code-række. */
   presentation?: 'chat' | 'code'
   /** Den aktive tur adskiller pacing-cursoren fra næste tur. */
@@ -142,7 +145,7 @@ const rowKey = (row: Row) => row.key
 const keepVisible = { minIndexForVisible: 1 }
 
 export const MessageList = forwardRef<MessageListHandle, MessageListProps>(function MessageList(
-  { messages, blocks, sessionId, presentation = 'code', runId, outputTokens, working = false, arbejdslinje, turStart, finalAnswerStarted = false, onResend, onScrollOffset, bottomInset = 0, topInset = 0, pins, onTogglePin, onSaveMemory, rundeEtiketter, skillFlade, nyeFra, visning = 'normal', tankeResumeer, onRewind },
+  { messages, blocks, sessionId, onLoadHistory, presentation = 'code', runId, outputTokens, working = false, arbejdslinje, turStart, finalAnswerStarted = false, onResend, onScrollOffset, bottomInset = 0, topInset = 0, pins, onTogglePin, onSaveMemory, rundeEtiketter, skillFlade, nyeFra, visning = 'normal', tankeResumeer, onRewind },
   ref
 ) {
   const { config } = useAuthOptional()
@@ -739,7 +742,12 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
   useEffect(() => () => saetStickyPrompt(null), [])
 
   const isCompanion = Boolean(companion)
+  const partial = Boolean(onLoadHistory)
+  const loadHistory = useSenesteFn(async () => { await onLoadHistory?.() })
   const footer = useMemo(() => {
+    // Listen er vendt om. Knappen står over den ældste viste besked og
+    // erstattes af det rigtige starttidspunkt, når hele historikken er hentet.
+    if (partial) return <HistoryButton key={presentation + ':' + sessionId} load={loadHistory} />
     const start = messages.find(m => m.role === 'user' || m.role === 'assistant')?.created_at
     const time = start ? conversationTime(start) : ''
     if (!time) return null
@@ -747,7 +755,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
       color:isCompanion ? '#a5b2b1' : tokens.color.fg3, marginTop:10, marginBottom:isCompanion ? 3 : 14 }}>
       {companionCode ? 'Jarvis · Code · ' + time : time}
     </Text>
-  }, [messages, isCompanion, companionCode, tokens.color.fg3])
+  }, [messages, isCompanion, companionCode, tokens.color.fg3, partial, loadHistory, presentation, sessionId])
 
   // FlatList er en PureComponent. Et tryk i komponisten eller en ændring i
   // synlige indeks skal ikke sende alle monterede celler gennem renderItem.
@@ -980,6 +988,48 @@ const makestyles = (tokens: Theme) => StyleSheet.create({
     // Tallet kommer nu fra App.tsx, som allerede måler headerHeight til
     // WorkScreen. Ét tal, ét sted.
   }
+})
+
+// Egen tilstand pr. samtale. Et forsinket svar efter et skift kan kun
+// opdatere den gamle knap, og tryk påvirker ikke resten af beskedlisten.
+function HistoryButton({ load }: { load: () => Promise<void> }) {
+  const tokens = useTheme()
+  const [state, setState] = useState<'idle' | 'loading' | 'error'>('idle')
+  const inFlight = useRef(false)
+  const busy = state === 'loading'
+  const failed = state === 'error'
+  const label = busy ? 'Henter ældre beskeder…' : failed ? 'Kunne ikke hente. Prøv igen' : 'Hent ældre beskeder'
+  const press = async () => {
+    if (inFlight.current) return
+    inFlight.current = true
+    setState('loading')
+    try {
+      await load()
+      setState('idle')
+    } catch {
+      setState('error')
+    } finally {
+      inFlight.current = false
+    }
+  }
+  const tint = failed ? tokens.color.accentText : tokens.color.fg2
+  return (
+    <Pressable testID="load-history" accessibilityRole="button" accessibilityLabel={label}
+      accessibilityState={{ busy, disabled: busy }} accessibilityLiveRegion="polite"
+      disabled={busy} onPress={() => void press()}
+      style={({ pressed }) => [historyStyle.button, pressed && { backgroundColor: tokens.color.bg2 }]}>
+      {busy ? <ActivityIndicator size="small" color={tint} /> :
+        failed ? <RotateCcw size={15} color={tint}/> : <ChevronUp size={16} color={tint}/>}
+      <Text style={{ color: tint, fontSize: 13 }}>{label}</Text>
+    </Pressable>
+  )
+}
+
+const historyStyle = StyleSheet.create({
+  button: {
+    alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6,
+    minHeight: 48, paddingHorizontal: 14, borderRadius: 24,
+  },
 })
 
 // FlatList er vendt om. Footer står derfor over den første synlige tur.

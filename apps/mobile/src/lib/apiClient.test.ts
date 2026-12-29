@@ -481,3 +481,18 @@ it('genbruger Chat og Code efter serverens 304, aldrig på tværs af login eller
   await getSession(config, 'desk')
   expect(tag()).toBeUndefined()
 })
+
+it('sender aldrig et kort historikvindues ETag ved hentning af hele samtalen', async () => {
+  _nulstilSessionCache()
+  const f = global.fetch as jest.Mock
+  const mock = (partial: boolean) => f.mockResolvedValueOnce({ ok: true, status: 200,
+    headers: { get: () => partial ? 'window' : 'all' },
+    json: async () => ({ session: { id: 'desk', messages: [], history_truncated: partial } }) })
+  mock(true)
+  await getSession(config, 'desk', true)
+  expect(f.mock.calls.at(-1)[0]).toMatch(/desk\?history=recent$/)
+  mock(false)
+  await getSession(config, 'desk')
+  expect(f.mock.calls.at(-1)[0]).toMatch(/desk$/)
+  expect(f.mock.calls.at(-1)[1].headers['If-None-Match']).toBeUndefined()
+})

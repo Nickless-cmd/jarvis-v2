@@ -67,3 +67,16 @@ it('er helt væk når den ikke er åben', async () => {
   )
   expect(screen.queryByTestId('chat-search')).toBeNull()
 })
+
+it('venter på ældre Code-beskeder før den melder antal fund og tillader et nyt forsøg', async () => {
+  const load = jest.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined)
+  const props = { visible: true, onJump: jest.fn(), onClose: jest.fn() }
+  const screen = await render(<ChatSearchBar {...props} messages={[]} onLoadHistory={load} />)
+  await fireEvent.changeText(screen.getByTestId('chat-search-input'), 'broen')
+  expect(screen.queryByText('ingen')).toBeNull()
+  await fireEvent.press(await screen.findByText('Prøv igen'))
+  expect(load).toHaveBeenCalledTimes(2)
+  expect(screen.getByText('Henter historik…')).toBeTruthy()
+  await screen.rerender(<ChatSearchBar {...props} messages={BESKEDER} />)
+  expect(screen.getByText('1 af 2')).toBeTruthy()
+})

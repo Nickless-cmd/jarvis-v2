@@ -41,7 +41,7 @@ interface SessionContextValue {
    * altid på en ny chat i stedet for den huskede samtale.
    */
   refresh: (config: ApiConfig, art?: 'chat' | 'code', background?: boolean) => Promise<ChatSession[]>
-  select: (config: ApiConfig, sessionId: string, background?: boolean, expectedKind?: 'chat' | 'code') => Promise<ChatSession>
+  select: (config: ApiConfig, sessionId: string, background?: boolean, expectedKind?: 'chat' | 'code', fullHistory?: boolean) => Promise<ChatSession>
   create: (config: ApiConfig, titel?: string, art?: 'chat' | 'code', beforeActivate?: (id: string) => void) => Promise<ChatSession>
   appendLocalMessage: (message: ChatMessage) => void
   mergeRoutineUpdates: (sessionId: string, messages: ChatMessage[]) => void
@@ -66,6 +66,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const listGeneration = useRef(0)
   const selectionGeneration = useRef(0)
   const opening = useRef(false)
+  const expanded = useRef<string | null>(null)
+  const expanding = useRef<number | null>(null)
   const routineIds = useRef<{ sessionId: string; ids: Set<string> }>({ sessionId: '', ids: new Set() })
 
   const value = useMemo<SessionContextValue>(
@@ -88,12 +90,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           if (!background && ticket === listGeneration.current && !opening.current) setLoading(false)
         }
       },
-      select: async (config, sessionId, background = false, expectedKind) => {
+      select: async (config, sessionId, background = false, expectedKind, fullHistory = false) => {
         // A delayed Desk refresh must never supersede a tap or mode change.
-        if (background && (opening.current || activeIdRef.current !== sessionId)) {
+        if (background && (opening.current || activeIdRef.current !== sessionId ||
+            (!fullHistory && expanding.current === selectionGeneration.current))) {
           throw new Error('Session selection superseded')
         }
         const generation = ++selectionGeneration.current
+        if (fullHistory) expanding.current = generation
         if (!background) {
           opening.current = true
           setSessionLoadError('')
@@ -139,11 +143,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
               throw error
             }
           }
-          const result = await getSession(config, sessionId)
+          // The server applies the window only to Code. A selected older
+          // message must stay visible after a Desk poll or resume.
+          const recent = !fullHistory && !(activeIdRef.current === sessionId && expanded.current === sessionId)
+          const result = await getSession(config, sessionId, recent)
           if (generation !== selectionGeneration.current) throw new Error('Session selection superseded')
           if (expectedKind && (result.session.kind !== expectedKind || result.session.archived)) {
             throw new Error('Samtalen hører ikke til her')
           }
+          if (fullHistory && result.session.history_truncated) throw new Error('Historikken er ufuldstændig')
+          expanded.current = recent ? null : sessionId
           const sameSession = activeIdRef.current === null || activeIdRef.current === result.session.id
           activeIdRef.current = result.session.id
           setActiveId(result.session.id)
@@ -178,6 +187,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           }
           throw error
         } finally {
+          if (expanding.current === generation) expanding.current = null
           if (!background && generation === selectionGeneration.current) {
             opening.current = false
             setLoading(false)
@@ -259,6 +269,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           setSessions([])
         }
         selectionGeneration.current++
+        expanded.current = null
         opening.current = false
         setActiveSession(null)
         setLoading(false)

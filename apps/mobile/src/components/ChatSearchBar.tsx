@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react-native'
 import { soegIBeskeder, flytTraef, type SoegeTraef } from '../lib/chatSearch'
@@ -18,18 +18,32 @@ import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
 
 export interface ChatSearchBarProps {
   visible: boolean
+  onLoadHistory?: () => Promise<void>
   messages: ChatMessage[]
   onJump: (messageId: string) => void
   onClose: () => void
 }
 
-export function ChatSearchBar({ visible, messages, onJump, onClose }: ChatSearchBarProps) {
+export function ChatSearchBar({ visible, messages, onJump, onClose, onLoadHistory }: ChatSearchBarProps) {
   const tokens = useTheme()
   const styles = useStyles(makestyles)
   const [query, setQuery] = useState('')
   const [aktiv, setAktiv] = useState(0)
 
-  const traef: SoegeTraef[] = useMemo(() => soegIBeskeder(messages, query), [messages, query])
+  const loader = useRef(onLoadHistory)
+  loader.current = onLoadHistory
+  const partial = !!onLoadHistory
+  const [failed, setFailed] = useState(false)
+  const [attempt, retry] = useState(0)
+  useEffect(() => {
+    if (!visible || !partial) return
+    let current = true
+    setFailed(false)
+    void loader.current?.().catch(() => { if (current) setFailed(true) })
+    return () => { current = false }
+  }, [visible, partial, attempt])
+  const traef: SoegeTraef[] = useMemo(() =>
+    visible && !partial ? soegIBeskeder(messages, query) : [], [visible, partial, messages, query])
 
   if (!visible) return null
 
@@ -58,7 +72,11 @@ export function ChatSearchBar({ visible, messages, onJump, onClose }: ChatSearch
           returnKeyType="search"
           onSubmitEditing={() => spring(1)}
         />
-        {harQuery ? (
+        {partial ? (
+          failed ? <Pressable accessibilityRole="button" onPress={() => retry(n => n + 1)}>
+            <Text style={styles.count}>Prøv igen</Text>
+          </Pressable> : <Text style={styles.count}>Henter historik…</Text>
+        ) : harQuery ? (
           <Text testID="chat-search-count" style={styles.count}>
             {traef.length ? `${aktiv + 1} af ${traef.length}` : 'ingen'}
           </Text>

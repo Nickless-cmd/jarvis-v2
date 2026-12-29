@@ -909,3 +909,47 @@ it.each(['chat','code'] as const)('shows a live count outside the paced title in
       ptcChildren:[{id:'a',seq:1,tool:'bash',detail:'Bash',status:'running'}]}]}/>)
   expect(view.getByTestId('active-ptc')).toHaveTextContent('1 underkald')
 })
+
+describe('ældre beskeder', () => {
+  const messages = [msg({id:'recent', content:'Seneste besked'})]
+  it('bevarer tråden og viser først starttiden, når hele historikken er hentet', async () => {
+    const load = jest.fn(async () => undefined)
+    const ui = await render(<MessageList messages={messages} blocks={[]} onLoadHistory={load}/>)
+    expect(ui.queryByTestId('conversation-time')).toBeNull()
+    expect(load).not.toHaveBeenCalled()
+    await fireEvent.press(ui.getByLabelText('Hent ældre beskeder'))
+    expect(load).toHaveBeenCalledTimes(1)
+    await ui.rerender(<MessageList messages={[msg({id:'older', content:'Første besked'}), ...messages]} blocks={[]}/>)
+    expect(ui.getByTestId('conversation-time')).toBeTruthy()
+    expect(ui.queryByTestId('load-history')).toBeNull()
+    expect(ui.getByText('Første besked')).toBeTruthy()
+    expect(ui.getByText('Seneste besked')).toBeTruthy()
+  })
+
+  it('viser en ny chance ved fejl uden at lække serverens svar', async () => {
+    const load = jest.fn(async () => undefined).mockRejectedValueOnce(new Error('intern fejl'))
+    const ui = await render(<MessageList messages={messages} blocks={[]} onLoadHistory={load} />)
+    await fireEvent.press(ui.getByTestId('load-history'))
+    expect(ui.queryByText('intern fejl')).toBeNull()
+    expect(ui.getByText('Seneste besked')).toBeTruthy()
+    await fireEvent.press(ui.getByLabelText('Kunne ikke hente. Prøv igen'))
+    expect(load).toHaveBeenCalledTimes(2)
+    expect(ui.getByLabelText('Hent ældre beskeder')).toBeTruthy()
+  })
+
+  it('afviser dobbelttryk og lader ikke tidligere fejl følge med til en ny samtale', async () => {
+    let reject!: () => void
+    const load = jest.fn(() => new Promise<void>((_, fail) => { reject = () => fail(new Error('fejl')) }))
+    const next = jest.fn(async () => undefined)
+    const ui = await render(<MessageList sessionId="a" messages={messages} blocks={[]} onLoadHistory={load} />)
+    await fireEvent.press(ui.getByTestId('load-history'))
+    expect(ui.getByLabelText('Henter ældre beskeder…').props.accessibilityState.busy).toBe(true)
+    await fireEvent.press(ui.getByTestId('load-history'))
+    expect(load).toHaveBeenCalledTimes(1)
+    await ui.rerender(<MessageList sessionId="b" messages={messages} blocks={[]} onLoadHistory={next} />)
+    await act(async () => { reject() })
+    await fireEvent.press(ui.getByLabelText('Hent ældre beskeder'))
+    expect(next).toHaveBeenCalledTimes(1)
+    expect(load).toHaveBeenCalledTimes(1)
+  })
+})

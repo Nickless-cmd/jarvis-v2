@@ -23,6 +23,7 @@ export interface ChatSession {
   title: string
   updated_at: string
   message_count?: number
+  history_truncated?: boolean
   /** Fastgjort: staar oeverst i listen. */
   pinned?: boolean
   /** Arkiveret: falder ud af listen. Serveren filtrerer dem fra, saa feltet er

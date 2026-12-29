@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13262/23980 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13263/23981 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,7 +41,7 @@ Generated from source. 13262/23980 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 542 | 1118 | 48% |
+| `scripts` | 543 | 1119 | 48% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 7 | 18 | 38% |
 | `scripts.pipelines` | 64 | 83 | 77% |
@@ -3332,7 +3332,7 @@ Generated from source. 13262/23980 functions/methods documented (55%). The list 
 - `scripts/vaert_boot_vagt.py` :: `indlaes_state` (L169)
 - `scripts/vaert_boot_vagt.py` :: `main` (L219)
 - `scripts/vaert_boot_vagt.py` :: `rapport` (L190)
-- `scripts/validate_commit_attribution.py` :: `main` (L196)
+- `scripts/validate_commit_attribution.py` :: `main` (L211)
 - `scripts/verify_capability_reconciliation.py` :: `er_kontrakt` (L51)
 - `scripts/verify_capability_reconciliation.py` :: `main` (L92)
 - `scripts/verify_capability_reconciliation.py` :: `prompt_filer` (L67)

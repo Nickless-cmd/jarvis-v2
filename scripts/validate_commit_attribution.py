@@ -88,16 +88,31 @@ def _rev_list(repo: Path, revision: str) -> tuple[str, ...]:
     return tuple(line for line in result.stdout.splitlines() if line)
 
 
-def _published_on_default_branch(root: Path) -> set[str]:
-    """Commits already on the remote's default branch — not newly pushed."""
+def _default_branch_ref(root: Path) -> str:
+    """The remote's default branch ref, or empty when there is none."""
     ref = _git(root, "symbolic-ref", "refs/remotes/origin/HEAD").stdout.strip()
     if not ref:
         for candidate in ("refs/remotes/origin/main", "refs/remotes/origin/master"):
             if _git(root, "rev-parse", "--verify", candidate).returncode == 0:
                 ref = candidate
                 break
+    return ref
+
+
+def _published_before(root: Path, from_ref: str, to_ref: str) -> set[str]:
+    """Commits already on the default branch before this push.
+
+    Når to_ref selv ligger på default-grenen (CI kører efter at pushet er
+    landet), er hele rækken ny for fjernen — så er kun historikken op til
+    from_ref fritaget. Ellers (en feature-branch) er alt der allerede står på
+    default-grenen accepteret og valideres ikke igen.
+    """
+    ref = _default_branch_ref(root)
     if not ref:
         return set()
+    on_default = _git(root, "merge-base", "--is-ancestor", to_ref, ref)
+    if on_default.returncode == 0:
+        return set(_rev_list(root, from_ref)) if from_ref else set()
     return set(_rev_list(root, ref))
 
 
@@ -122,7 +137,7 @@ def commits_in_enforced_range(
             f"commit attribution baseline {baseline[:12]} is not an ancestor of {to_ref}"
         )
     after_baseline = _rev_list(root, f"{baseline}..{to_ref}")
-    published = _published_on_default_branch(root)
+    published = _published_before(root, from_ref, to_ref)
     if not from_ref:
         return tuple(commit for commit in after_baseline if commit not in published)
     pushed = set(_rev_list(root, f"{from_ref}..{to_ref}"))

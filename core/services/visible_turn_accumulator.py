@@ -522,10 +522,15 @@ class TurnAccumulator:
             ids = [str(i) for i in ((etik or {}).get("tool_use_ids") or []) if str(i).strip()]
             if not ids or (not summary and not resume):
                 return
-            if any(b["preceding_tool_use_ids"] == ids for b in self.round_labels):
+            key = etik.get("round_key") or None
+            if key is not None and not isinstance(key, str):
+                return
+            if any(b.get("round_key") == key and b["preceding_tool_use_ids"] == ids
+                   for b in self.round_labels):
                 return
             blok = {
                 "type": "tool_use_summary",
+                **({"round_key": key} if key else {}),
                 "summary": summary,
                 "preceding_tool_use_ids": ids,
             }

@@ -964,6 +964,10 @@ def collect_scoped_inbox(
     for res in results.values():
         for raw, auth in res.authorized:
             kilde_meta[id(raw)] = _authority_meta(auth)
+            # Only a verified source follow-up may wait for evidence. A durable
+            # inbox post or a timeout cannot supply this marker itself.
+            if res is agent_res and auth.source_kind == "agent_result" and not auth.active:
+                kilde_meta[id(raw)]["awaiting_evidence"] = True
 
     ud = inbox_view._render_indbakke(
         scope.owner_id,

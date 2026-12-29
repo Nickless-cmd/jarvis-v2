@@ -81,8 +81,8 @@ _Indbakken som LÆSEFLADE. Otte sektioner, én linje per post, aldrig payload._
 | function | `_med_loft` | `(navn, poster)` | (viste, skjulte). Et loft der ikke siger hvad det skjuler er selv en tavshed. | [src](../../../core/services/inbox_view.py#L583) |
 | function | `_med_loft_detaljer` | `(navn, poster)` | (viste, skjulte, blokerende_skjulte, ordnet). | [src](../../../core/services/inbox_view.py#L589) |
 | function | `_render_indbakke` | `(bruger_id, *, nu_ts, alle_poster, side_opgaver_raekker, vaekning_raekker, job_raekker, godkendelse_raekker, planlagte_raekker, gentagende_raekker, proces_lever, turens_wake=…, planlagte_vaek_ids=…, afgjorte_vaek_ids=…, ekstra_afgjorte=…, inkluder_sideopgaver=…, filter_min_post=…, backlog_tal=…, backlog_handling_tal=…, workspace_navn=…, kilde_meta=…, group_similar_titles=…, apply_caps=…)` | Delt ren renderer til indbakke-sektioner. Kaldes efter scope-filter. | [src](../../../core/services/inbox_view.py#L606) |
-| function | `_byg_indbakke_ren` | `(bruger_id, *, nu_ts=…, kilder=…)` | Privat ren renderer-indgang til legacy/pure-renderer unit tests. | [src](../../../core/services/inbox_view.py#L1124) |
-| function | `byg_indbakke` | `(bruger_id, *, nu_ts=…, kilder=…)` | Scope-autoriseret session-indbakke via M1 `current_inbox_scope`. | [src](../../../core/services/inbox_view.py#L1178) |
+| function | `_byg_indbakke_ren` | `(bruger_id, *, nu_ts=…, kilder=…)` | Privat ren renderer-indgang til legacy/pure-renderer unit tests. | [src](../../../core/services/inbox_view.py#L1126) |
+| function | `byg_indbakke` | `(bruger_id, *, nu_ts=…, kilder=…)` | Scope-autoriseret session-indbakke via M1 `current_inbox_scope`. | [src](../../../core/services/inbox_view.py#L1180) |
 
 ## `core/services/inbox_view_format.py`
 _Pure row formatting shared by the existing inbox projection._
@@ -131,8 +131,8 @@ _Scope-before-count read boundary for the unified inbox view (M4)._
 | class | `ScopedInboxSnapshot` | `` | — | [src](../../../core/services/inbox_view_scope.py#L809) |
 | function | `_unknown_snapshot` | `(*, reason, nu_ts)` | — | [src](../../../core/services/inbox_view_scope.py#L836) |
 | function | `collect_scoped_inbox` | `(bruger_id, *, nu_ts=…, kilder=…)` | Canonical M4 collector: reads each source once, scoped before count/limit. | [src](../../../core/services/inbox_view_scope.py#L855) |
-| function | `project_bounded_view` | `(snapshot)` | Project canonical uncapped snapshot into the bounded public inbox view. | [src](../../../core/services/inbox_view_scope.py#L1085) |
-| function | `byg_scoped_indbakke` | `(bruger_id, *, nu_ts=…, kilder=…)` | Public M4 scope-before-count unified inbox read entrypoint. | [src](../../../core/services/inbox_view_scope.py#L1148) |
+| function | `project_bounded_view` | `(snapshot)` | Project canonical uncapped snapshot into the bounded public inbox view. | [src](../../../core/services/inbox_view_scope.py#L1089) |
+| function | `byg_scoped_indbakke` | `(bruger_id, *, nu_ts=…, kilder=…)` | Public M4 scope-before-count unified inbox read entrypoint. | [src](../../../core/services/inbox_view_scope.py#L1152) |
 
 ## `core/services/inbox_vist.py`
 _«Vist» = posten stod i en prompt der blev AFSENDT til modeludbyderen. Hverken mere eller mindre._

@@ -19,7 +19,7 @@ def read_agent_results(scope):
         if auth.scope != scope:
             continue
         instruction = ("Kvittér med inbox_ack(id)." if auth.active
-                       else "Kvitteret. Fortsat åben indtil bevis for behandling.")
+                       else "Kvitteret. Afventer bevis fra kilden. inbox_done kan ikke afslutte et agentresultat.")
         row = {
             'id': auth.source_id, 'kilde_id': auth.source_id,
             'bruger_id': scope.owner_id, 'session_id': scope.session_id,

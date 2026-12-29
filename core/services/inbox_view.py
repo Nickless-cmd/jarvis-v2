@@ -788,11 +788,13 @@ def _render_indbakke(
             continue
         if not _claim_occurrence(p):
             continue
+        # Keep the open source row. Only the rendered follow-up waits for proof.
+        waiting = (kilde_meta or {}).get(id(p), {}).get("awaiting_evidence") is True
         sti = str(p.get("output_sti") or "")
         vis_sti = _indenfor_workspace(
             sti, bruger_id, workspace_navn=workspace_navn)
         post = _post(
-            post_id=str(p["id"]), status=str(p.get("status") or ""),
+            post_id=str(p["id"]), status="venter" if waiting else str(p.get("status") or ""),
             beskrivelse=str(p.get("beskrivelse") or ""),
             ejer=str(p.get("verificeret_ejer") or db_inbox.EJER_UKENDT),
             kildetype=str(p.get("kildetype") or ""),
@@ -800,7 +802,7 @@ def _render_indbakke(
             output_bytes=p.get("output_bytes"),
             har_artefakt=bool(sti) and vis_sti,
             alder_dage=_alder_dage(str(p.get("created_at") or ""), nu),
-            forfalden_dage=_alder_dage(str(p.get("created_at") or ""), nu),
+            forfalden_dage=None if waiting else _alder_dage(str(p.get("created_at") or ""), nu),
             bloker=bool(p.get("bloker")),
             # Udløb er BEREGNET (Opgave 8), og den læses fra `db_inbox` — ikke
             # genberegnet her. To definitioner af «død» ville drive fra

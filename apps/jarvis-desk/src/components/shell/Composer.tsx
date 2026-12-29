@@ -846,7 +846,7 @@ export function Composer({
           <ContextRing tokens={contextTokens} compactAt={ringDenominator} overheadTokens={overheadTokens} modelLabel={currentModelLabel} onManualCompact={compacting ? undefined : onManualCompact} />
         </div>
       )}
-      {browserDraft?.mark && <DraftMark draft={browserDraft} />}
+      {browserDraft?.mark && <DraftMark draft={browserDraft} editor={ref} />}
       {planDraft?.items.map(item => (
         <button type="button" className="composer-line-ref" key={lineLabel(item)}
           aria-label={'Fjern filreference ' + lineLabel(item)} title={lineLabel(item)}

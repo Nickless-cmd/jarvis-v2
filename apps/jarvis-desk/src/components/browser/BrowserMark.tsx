@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Scan, X } from 'lucide-react'
 import { pickArea, type Area } from '../../../electron/areaPicker'
 import './browserMark.css'
@@ -28,10 +28,11 @@ export function browserMarkText(m: BrowserMark) {
 // Same scope as file references. Never put a browser mark in persisted drafts,
 // history suggestions, a different conversation or another workspace.
 export function useBrowserDraft(key: string) {
+  const focusEditor = useRef<(() => void) | null>(null)
   const [stored, set] = useState<{ key: string; mark: BrowserMark } | null>(null)
   useEffect(() => { set(prev => prev?.key === key ? prev : null) }, [key])
   return useMemo(() => key ? ({
-    key,
+    key, focusEditor,
     mark: stored?.key === key ? stored.mark : null,
     add: (mark: BrowserMark) => set({ key, mark }),
     clear: () => set(prev => prev?.key === key ? null : prev),
@@ -102,8 +103,24 @@ function Preview({ mark, draft, dismiss, retry }: {
   </section>
 }
 
-export function DraftMark({ draft }: { draft: BrowserDraft }) {
-  const m = draft.mark
+export function DraftMark({ draft, editor }: {
+  draft: BrowserDraft
+  editor: React.RefObject<HTMLTextAreaElement | null>
+}) {
+  const { focusEditor, mark: m } = draft
+  // The composer may be covered by the dock until it closes. Never focus
+  // a replacement composer if the owner switches sessions in that frame.
+  useLayoutEffect(() => {
+    let frame: number | undefined
+    focusEditor.current = () => {
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => editor.current?.focus({ preventScroll: true }))
+    }
+    return () => {
+      focusEditor.current = null
+      if (frame !== undefined) cancelAnimationFrame(frame)
+    }
+  }, [editor, focusEditor, m])
   if (!m) return null
   return <button type="button" className="browser-mark-chip" onClick={draft.clear}
     title={browserMarkText(m)} aria-label="Fjern browserområde">

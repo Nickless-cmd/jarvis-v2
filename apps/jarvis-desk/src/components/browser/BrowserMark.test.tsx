@@ -20,10 +20,10 @@ const send = vi.fn()
 const pageSentinel = 'fixture-sensitive'
 const button = (name: string) => screen.getByRole('button', { name })
 
-function Fixture({ scope = 'owner/chat/one', open = true } = {}) {
+function Fixture({ scope = 'owner/chat/one', open = true, onClose = vi.fn() } = {}) {
   const draft = useBrowserDraft(scope)
   return <PermissionProvider>
-    <JarvisBrowserPanel aaben={open} browserDraft={draft} />
+    <JarvisBrowserPanel aaben={open} onClose={onClose} browserDraft={draft} />
     <Composer model="m" onSend={send} onStop={vi.fn()} streaming={false} sessionId="one"
       config={{ apiBaseUrl: 'http://x', authToken: 'test' }} showPermissions={false}
       getSessionId={async () => 'one'} browserDraft={draft} />
@@ -141,5 +141,40 @@ it('lets the owner inspect the exact text, cancel with Escape and reselect befor
   fireEvent.click(await screen.findByText('Markér igen'))
   fireEvent.click(await screen.findByText('Føj til kladde'))
   expect(button('Fjern browserområde')).toBeVisible()
+  expect(send).not.toHaveBeenCalled()
+})
+
+it('returns from a marked browser to the same draft without sending or releasing control', async () => {
+  const close = vi.fn()
+  const ui = render(<Fixture onClose={close} />)
+  const field = document.querySelector('textarea')!
+  fireEvent.change(field, { target: { value: 'Min kladde' } })
+  expect(screen.queryByText('Åbn kladde')).toBeNull()
+  await choose()
+  const go = button('Åbn kladde')
+  expect(screen.getByText('Ikke sendt')).toBeVisible()
+  expect(go).toHaveAccessibleDescription(/ikke sendt/i)
+  expect(go.closest('[role=tablist]')).toBeNull()
+  fireEvent.click(go)
+  expect(close).toHaveBeenCalledOnce()
+  expect(button('Giv Jarvis styringen')).toBeEnabled()
+  ui.rerender(<Fixture open={false} onClose={close} />)
+  await waitFor(() => expect(field).toHaveFocus())
+  expect(field).toHaveValue('Min kladde')
+  expect(send).not.toHaveBeenCalled()
+  fireEvent.click(button('Fjern browserområde'))
+  expect(screen.queryByText('Åbn kladde')).toBeNull()
+})
+
+it('removes the shortcut and any pending focus on a conversation change', async () => {
+  const ui = render(<Fixture />)
+  await choose()
+  fireEvent.click(button('Giv Jarvis styringen'))
+  await screen.findByText('Jarvis styrer')
+  fireEvent.click(button('Åbn kladde'))
+  ui.rerender(<Fixture scope="owner/code/other" />)
+  expect(screen.queryByText('Åbn kladde')).toBeNull()
+  await act(async () => new Promise<void>(resolve => requestAnimationFrame(() => resolve())))
+  expect(document.querySelector('textarea')).not.toHaveFocus()
   expect(send).not.toHaveBeenCalled()
 })

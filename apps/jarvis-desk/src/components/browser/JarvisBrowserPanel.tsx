@@ -460,35 +460,43 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
   return (
     <aside className="jbrowser" aria-label="Jarvis' browser">
       <div className="jbrowser-toolbar">
-        <div className="jbrowser-faner" role="tablist" aria-label="Jarvis faner">
-          {faner.length === 0 ? (
-            <div className="jbrowser-fane aktiv is-empty-tab" role="tab" aria-selected>
-              <span className="jbrowser-fane-titel"><span>New tab</span></span>
-            </div>
-          ) : (
-            faner.map((f) => (
-              <div key={f.id} className={`jbrowser-fane${f.aktiv ? ' aktiv' : ''}`} role="tab"
-                   aria-selected={f.aktiv}>
-                <button type="button" className="jbrowser-fane-titel" disabled={watching}
-                        title={f.url}
-                        onClick={() => handling(() => b.vaelg(f.id), 'skifte fane')}>
-                  <Globe size={12} />
-                  <span>{faneNavn(f)}</span>
-                </button>
-                <button type="button" className="jbrowser-fane-luk" disabled={watching} aria-label={`Luk ${faneNavn(f)}`}
-                        onClick={() => handling(() => b.luk(f.id), 'lukke fanen')}>
-                  <X size={11} />
-                </button>
+        <div className="jbrowser-faner">
+          <div className="jbrowser-tabs" role="tablist" aria-label="Jarvis faner">
+            {faner.length === 0 ? (
+              <div className="jbrowser-fane aktiv is-empty-tab" role="tab" aria-selected>
+                <span className="jbrowser-fane-titel"><span>New tab</span></span>
               </div>
-            ))
-          )}
-          {!fejl && (
-            <button type="button" className="jbrowser-ny" disabled={watching} aria-label="Ny fane" title="Ny fane"
-                    onClick={() => handling(() => b.aabn('about:blank'), 'åbne en fane')}>
-              <Plus size={14} />
+            ) : (
+              faner.map((f) => (
+                <div key={f.id} className={`jbrowser-fane${f.aktiv ? ' aktiv' : ''}`} role="tab"
+                     aria-selected={f.aktiv}>
+                  <button type="button" className="jbrowser-fane-titel" disabled={watching}
+                          title={f.url}
+                          onClick={() => handling(() => b.vaelg(f.id), 'skifte fane')}>
+                    <Globe size={12} />
+                    <span>{faneNavn(f)}</span>
+                  </button>
+                  <button type="button" className="jbrowser-fane-luk" disabled={watching} aria-label={`Luk ${faneNavn(f)}`}
+                          onClick={() => handling(() => b.luk(f.id), 'lukke fanen')}>
+                    <X size={11} />
+                  </button>
+                </div>
+              ))
+            )}
+            {!fejl && (
+              <button type="button" className="jbrowser-ny" disabled={watching} aria-label="Ny fane" title="Ny fane"
+                      onClick={() => handling(() => b.aabn('about:blank'), 'åbne en fane')}>
+                <Plus size={14} />
+              </button>
+            )}
+          </div>
+          {browserDraft?.mark && onClose && (
+            <button type="button" className="browser-open-draft" title="Browserområdet er ikke sendt"
+              onClick={() => { browserDraft.focusEditor.current?.(); onClose() }}>
+              Åbn kladde
+              <small aria-hidden>Ikke sendt</small>
             </button>
           )}
-          <span className="jbrowser-fane-fyld" />
           {kontrol}
         </div>
 

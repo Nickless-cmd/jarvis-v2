@@ -1,3 +1,4 @@
+import { scriptStart } from './bashScript'
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronRight, Code2, Terminal } from 'lucide-react'
 import type { ContentBlock, PtcChild } from '../../lib/sseProtocol'
@@ -42,6 +43,7 @@ function childTitle(child: PtcChild) {
   const command = visKommando(child.commandPreview ?? '').trim()
   if (child.tool !== 'bash') return visKommando(ptcTrinTekst(child))
   if (!command) return ptcTrinTekst(child)
+  if (scriptStart(command)) return 'Kør script'
   return bashHandling(command) || command.replace(/\s+/g, ' ')
 }
 
@@ -61,7 +63,8 @@ export function TerminalKald({ b, streaming }: { b: Kald; streaming: boolean }) 
   const description = egenBeskrivelse(b.name, input ?? b.input, program ? b.partialJson : undefined)
   const firstWord = input && streaming && !input.command && !Object.keys(b.input).length
     ? /^\s*\{\s*"command"\s*:\s*"([\w./-]+)\s/.exec(b.partialJson ?? '')?.[1] : ''
-  const label = description || (input && visKommando(input.command).replace(/\s+/g, ' ')) || firstWord
+  const script = input && scriptStart(input.command)
+  const label = description || (script ? 'Kør script' : input && visKommando(input.command).replace(/\s+/g, ' ')) || firstWord
   return <>
     <KaldFold direct={!program} program={program ? b.name : undefined} title={visKommando(label || (program ? '' : 'Bash'))}
       running={aktiv} error={failed} status={status || 'Færdig'}>

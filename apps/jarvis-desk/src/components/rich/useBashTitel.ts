@@ -1,3 +1,4 @@
+import { scriptStart } from './bashScript'
 import { useCallback, useState } from 'react'
 import type { ContentBlock } from '../../lib/sseProtocol'
 import { egenBeskrivelse } from '../../lib/toolRound'
@@ -80,10 +81,12 @@ export function useBashTitel(kald: Kald[], aktiv: boolean, plads: number, forkla
   }, [runde, id])
   if (!valgt) return
   const hel = visKommando(valgt.kommando).trim()
+  const script = scriptStart(hel)
   const handling = bashHandling(hel)
   const beskrivelse = visKommando(valgt.beskrivelse || (kald.length === 1 ? forklaring : ''))
   return {
-    tekst: kommando ? kortKommando(valgt.kommando, plads)
+    tekst: kommando ? kortKommando(script ?? valgt.kommando, plads)
+      : script ? (visKommando(valgt.beskrivelse ?? '') || 'Kør script')
       : handling || beskrivelse || 'Bash-kommando',
     kommando,
     videre: vist.has(valgt.id) ? undefined : videre,

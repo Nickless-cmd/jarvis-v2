@@ -1,3 +1,4 @@
+import { scriptStart } from './bashScript'
 import type { ContentBlock, PtcChild } from '../../lib/sseProtocol'
 import { bashInput, kommandoUdfald, visKommando } from './KommandoDetalje'
 
@@ -19,7 +20,7 @@ function emne(tool: string, cmd: string) {
   const action = cmd.replace(/^cd\s+[\w./-]+\s*&&\s*/, '')
   if (/^nohup\s/.test(action)) return 'processtart'
   if (procesTjek.test(action)) return 'proces'
-  if (/^(?:python3?|bash|sh|node)\s+(?:-\s*)?<<[^<]/.test(action)) return 'script'
+  if (scriptStart(cmd)) return 'script'
   // Et sammensat shell-kald beviser ikke, hvilke delkommandoer der kørte.
   if (/[;&|\n\x60]|\$\(/.test(action)) return 'kommando'
   if (/^python3?\s+[\w./-]+\s+--status(?:\s|$)/.test(action)) return 'status'

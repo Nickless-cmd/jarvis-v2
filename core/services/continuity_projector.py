@@ -283,14 +283,18 @@ def build_obligations(
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     """Åbne forpligtelser forbliver åbne indtil en GYLDIG lukning med evidens.
 
-    Udførelse og gennemgang er uafhængige facetter: en gennemført test lader gennemgangen stå."""
-    obligations: dict[str, dict[str, Any]] = {}
+    Udførelse og gennemgang er uafhængige facetter: en gennemført test lader gennemgangen stå.
+
+    En forpligtelse er identificeret af (scope, id): samme id i to scopes er to forpligtelser. En overgang gælder kun
+    forpligtelsen i SIN egen scope, så en privat lukning aldrig kan lukke en delt forpligtelse eller lægge sin evidens på den."""
+    obligations: dict[tuple[str, str], dict[str, Any]] = {}
     rejected: list[dict[str, str]] = []
     for obs in ordered:
         oid = str(obs.fields.get("obligation_id") or "")
-        if obs.kind == "obligation.opened" and oid and oid not in obligations:
+        slot = (obs.scope, oid)
+        if obs.kind == "obligation.opened" and oid and slot not in obligations:
             kind = str(obs.fields.get("type") or "task")
-            obligations[oid] = {
+            obligations[slot] = {
                 "obligation_id": oid, "scope": obs.scope, "type": kind,
                 "originating_request": str(obs.fields.get("request") or ""),
                 "responsible": str(obs.fields.get("responsible") or ""),
@@ -299,8 +303,8 @@ def build_obligations(
                 "facets": {"execution": "open", **({"review": "pending"} if kind == "review" else {})},
                 "state": "open", "completion_evidence": [], "evidence_ids": [obs.obs_id],
             }
-        elif oid in obligations and obligations[oid]["state"] == "open":
-            ob = obligations[oid]
+        elif slot in obligations and obligations[slot]["state"] == "open":
+            ob = obligations[slot]
             if obs.kind == "task.completed":
                 ob["facets"]["execution"] = "completed"
                 ob["evidence_ids"].append(obs.obs_id)
@@ -316,7 +320,7 @@ def build_obligations(
                 ob["state"] = "closed"
                 ob["completion_evidence"] = [evidence]
                 ob["evidence_ids"].append(obs.obs_id)
-    return sorted(obligations.values(), key=lambda o: (o["opened_at"], o["obligation_id"])), rejected
+    return sorted(obligations.values(), key=lambda o: (o["opened_at"], o["obligation_id"], o["scope"])), rejected
 
 
 def build_optional_groups(ordered: list[Observation]) -> list[dict[str, Any]]:
@@ -368,7 +372,7 @@ def _attention_items(
         if ob["state"] != "open":
             continue
         items.append({
-            "key": f"obligation:{ob['obligation_id']}",
+            "key": f"obligation:{ob['scope']}:{ob['obligation_id']}",
             "class": "watch" if ob["type"] == "watch" else "commitment",
             "deadline": ob["due_at"], "relevance": 0, "since": ob["opened_at"],
             "subject": ob["obligation_id"], "scope": ob["scope"],
@@ -434,7 +438,7 @@ class Projector:
 
     def compute(self) -> dict[str, Any]:
         """Tilstand udledt af ALLE observationer lige nu. Ingen publicering (task 5)."""
-        observations = [o for _, o in self.store.observations(limit=100_000)]
+        observations = [o for _, o in self.store.all_observations()]
         return compute_values(
             observations, now=self._clock(), active_subjects=self.active_subjects,
             expected_intervals=self.expected_intervals,
@@ -466,7 +470,7 @@ class Projector:
                 return None
             self._lease_generation = generation
             privacy = self.store.privacy_generation(self._privacy_owner)
-            rows = self.store.observations(limit=100_000)
+            rows = self.store.all_observations()
             high_water = max((i for i, _ in rows), default=0)
             positions: dict[str, tuple[int, int]] = {}
             for ingest_id, obs in rows:

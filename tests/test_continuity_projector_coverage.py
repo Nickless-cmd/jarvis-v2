@@ -187,8 +187,8 @@ def test_aabne_forpligtelser_staar_i_opmaerksomhedskoeen_efter_deres_type():
                       "responsible": "jarvis"})
     v = _values([watch, _open_review(due_at="2026-12-29T09:00:00Z")])
     classes = {a["key"]: a["class"] for a in v["attention"]}
-    assert classes == {"obligation:ob_watch": "watch", "obligation:ob_review": "commitment"}
-    assert v["attention"][0]["key"] == "obligation:ob_review"  # forpligtelse rangerer over overvågning
+    assert classes == {"obligation:shared:ob_watch": "watch", "obligation:shared:ob_review": "commitment"}
+    assert v["attention"][0]["key"] == "obligation:shared:ob_review"  # forpligtelse rangerer over overvågning
 
 
 def test_valgfrie_grupper_bliver_til_en_sorteret_liste():

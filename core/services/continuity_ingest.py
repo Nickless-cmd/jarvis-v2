@@ -295,10 +295,7 @@ class Ingestor:
 
         ``since`` er kaldens egen markør (et kørende job husker den); uden den genfindes positionen i lageret.
         ``last_bus_id`` og ``last_batch`` fortæller kalderen hvor langt bussen er læst."""
-        cursor = since if since is not None else max(
-            (o.seq or 0 for _, o in self.store.observations(limit=100_000) if o.dedupe_key.startswith("bus:")),
-            default=0,
-        )
+        cursor = since if since is not None else self.store.max_bus_seq()
         added = 0
         events = bus.recent_since_id(cursor, limit=limit)
         self.last_batch = len(events)

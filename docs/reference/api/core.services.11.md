@@ -295,17 +295,17 @@ _Continuity-v1 inkrement 2: deterministisk projektion af observationer til tilst
 | function | `build_episodes` | `(ordered, now)` | Episoder pr. (familie, emne, scope) i forekomstrækkefølge. | [src](../../../core/services/continuity_projector.py#L122) |
 | function | `build_coverage` | `(ordered, now, expected_intervals)` | Intervaller der IKKE er observeret, plus sidste gode observation pr. kilde. | [src](../../../core/services/continuity_projector.py#L178) |
 | function | `build_obligations` | `(ordered)` | Åbne forpligtelser forbliver åbne indtil en GYLDIG lukning med evidens. | [src](../../../core/services/continuity_projector.py#L281) |
-| function | `build_optional_groups` | `(ordered)` | — | [src](../../../core/services/continuity_projector.py#L322) |
-| function | `rank_attention` | `(items, now)` | Klasse, så deadline (tidligst først, ingen sidst), så relevans, så alder (ældst først). | [src](../../../core/services/continuity_projector.py#L335) |
-| function | `_attention_items` | `(episodes, obligations, active_subjects)` | — | [src](../../../core/services/continuity_projector.py#L354) |
-| function | `compute_values` | `(observations, *, now, active_subjects=…, expected_intervals=…)` | — | [src](../../../core/services/continuity_projector.py#L379) |
-| function | `_collect_evidence` | `(values)` | — | [src](../../../core/services/continuity_projector.py#L405) |
-| class | `Projector` | `` | — | [src](../../../core/services/continuity_projector.py#L413) |
-| method | `Projector.__init__` | `(self, store, *, clock, partition, active_subjects=…, expected_intervals=…)` | — | [src](../../../core/services/continuity_projector.py#L414) |
-| method | `Projector.compute` | `(self)` | Tilstand udledt af ALLE observationer lige nu. Ingen publicering (task 5). | [src](../../../core/services/continuity_projector.py#L435) |
-| method | `Projector.now_iso` | `(self)` | — | [src](../../../core/services/continuity_projector.py#L443) |
-| method | `Projector.replay_values` | `(self)` | Tilstand genopbygget fra observationerne alene, uden at røre revisioner eller lease. | [src](../../../core/services/continuity_projector.py#L446) |
-| method | `Projector.refresh` | `(self, *, holder, ttl_s=…)` | Beregn og publicér ÉN revision under leasen. None = intet publiceret (se last_outcome). | [src](../../../core/services/continuity_projector.py#L454) |
+| function | `build_optional_groups` | `(ordered)` | — | [src](../../../core/services/continuity_projector.py#L326) |
+| function | `rank_attention` | `(items, now)` | Klasse, så deadline (tidligst først, ingen sidst), så relevans, så alder (ældst først). | [src](../../../core/services/continuity_projector.py#L339) |
+| function | `_attention_items` | `(episodes, obligations, active_subjects)` | — | [src](../../../core/services/continuity_projector.py#L358) |
+| function | `compute_values` | `(observations, *, now, active_subjects=…, expected_intervals=…)` | — | [src](../../../core/services/continuity_projector.py#L383) |
+| function | `_collect_evidence` | `(values)` | — | [src](../../../core/services/continuity_projector.py#L409) |
+| class | `Projector` | `` | — | [src](../../../core/services/continuity_projector.py#L417) |
+| method | `Projector.__init__` | `(self, store, *, clock, partition, active_subjects=…, expected_intervals=…)` | — | [src](../../../core/services/continuity_projector.py#L418) |
+| method | `Projector.compute` | `(self)` | Tilstand udledt af ALLE observationer lige nu. Ingen publicering (task 5). | [src](../../../core/services/continuity_projector.py#L439) |
+| method | `Projector.now_iso` | `(self)` | — | [src](../../../core/services/continuity_projector.py#L447) |
+| method | `Projector.replay_values` | `(self)` | Tilstand genopbygget fra observationerne alene, uden at røre revisioner eller lease. | [src](../../../core/services/continuity_projector.py#L450) |
+| method | `Projector.refresh` | `(self, *, holder, ttl_s=…)` | Beregn og publicér ÉN revision under leasen. None = intet publiceret (se last_outcome). | [src](../../../core/services/continuity_projector.py#L458) |
 
 ## `core/services/continuity_records.py`
 _Continuity-v1 inkrement 2: rene datatyper for lokal kontinuitet._
@@ -368,34 +368,36 @@ _Continuity-v1 inkrement 2: SQLite-lageret for lokal kontinuitet._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_row_to_observation` | `(row)` | — | [src](../../../core/services/continuity_store.py#L89) |
-| class | `StoreBusy` | `` | Lageret kunne ikke fås inden timeout: en anden skriver holder låsen, eller en vedligeholdelse | [src](../../../core/services/continuity_store.py#L107) |
-| class | `ContinuityStore` | `` | — | [src](../../../core/services/continuity_store.py#L112) |
-| method | `ContinuityStore.__init__` | `(self, path, *, clock, busy_timeout_s=…, maintenance_timeout_s=…)` | — | [src](../../../core/services/continuity_store.py#L113) |
-| method | `ContinuityStore._locked` | `(self, *, exclusive)` | Cross-proces-lås på en sidefil. DELT for hver forbindelse (læsere og skrivere), EKSKLUSIV for | [src](../../../core/services/continuity_store.py#L135) |
-| method | `ContinuityStore._busy` | `(exc)` | — | [src](../../../core/services/continuity_store.py#L160) |
-| method | `ContinuityStore._tx` | `(self)` | — | [src](../../../core/services/continuity_store.py#L165) |
-| method | `ContinuityStore._read` | `(self)` | — | [src](../../../core/services/continuity_store.py#L186) |
-| method | `ContinuityStore.transaction` | `(self)` | En skrive-transaktion (BEGIN IMMEDIATE) til moduler der har egne tabeller i samme fil. | [src](../../../core/services/continuity_store.py#L195) |
-| method | `ContinuityStore.reader` | `(self)` | — | [src](../../../core/services/continuity_store.py#L199) |
-| method | `ContinuityStore.now_iso` | `(self)` | — | [src](../../../core/services/continuity_store.py#L202) |
-| method | `ContinuityStore.add_observation` | `(self, obs)` | — | [src](../../../core/services/continuity_store.py#L206) |
-| method | `ContinuityStore.observations` | `(self, *, since_ingest_id=…, limit=…)` | — | [src](../../../core/services/continuity_store.py#L235) |
-| method | `ContinuityStore.max_ingest_id` | `(self)` | — | [src](../../../core/services/continuity_store.py#L245) |
-| method | `ContinuityStore.acquire_lease` | `(self, partition, holder, ttl_s)` | Generation hvis holderen nu har leasen, ellers None. | [src](../../../core/services/continuity_store.py#L251) |
-| method | `ContinuityStore.renew_lease` | `(self, partition, holder, generation, ttl_s)` | — | [src](../../../core/services/continuity_store.py#L280) |
-| method | `ContinuityStore.publish` | `(self, rev, *, lease_generation, holder, privacy_owner, privacy_generation)` | Publicér ÉN hel revision, eller intet. Afviser en gammel skriver (lease/generation), | [src](../../../core/services/continuity_store.py#L296) |
-| method | `ContinuityStore.current_revision` | `(self, partition)` | — | [src](../../../core/services/continuity_store.py#L348) |
-| method | `ContinuityStore.purge_source` | `(self, source, *, reason)` | Slet en kilde: tombstone nøglerne, fjern observationerne, blank ALLE afledte | [src](../../../core/services/continuity_store.py#L368) |
-| method | `ContinuityStore._blank_revisions` | `(conn)` | — | [src](../../../core/services/continuity_store.py#L391) |
-| method | `ContinuityStore._bump` | `(conn, owner_id)` | — | [src](../../../core/services/continuity_store.py#L398) |
-| method | `ContinuityStore.export_snapshot` | `(self, dest)` | — | [src](../../../core/services/continuity_store.py#L405) |
-| method | `ContinuityStore.restore_snapshot` | `(self, snapshot_path)` | Gendan en (ældre) snapshot UDEN at lade det slettede genopstå. | [src](../../../core/services/continuity_store.py#L416) |
-| method | `ContinuityStore._overlay_and_verify` | `(self, path, tombstones, generations, leases)` | — | [src](../../../core/services/continuity_store.py#L456) |
-| method | `ContinuityStore._verify_copy` | `(path)` | Den færdige kopi skal være hel og må ikke indeholde en eneste tombstonet observation, | [src](../../../core/services/continuity_store.py#L483) |
-| method | `ContinuityStore.tombstone` | `(self, obs_id, *, source, reason)` | Marker en nøgle som slettet. Gemmer kun hash og kilde, aldrig indhold. | [src](../../../core/services/continuity_store.py#L499) |
-| method | `ContinuityStore.privacy_generation` | `(self, owner_id)` | Ejerens egen generation plus den globale («*»): en global bump rammer alle. | [src](../../../core/services/continuity_store.py#L507) |
-| method | `ContinuityStore.bump_privacy_generation` | `(self, owner_id)` | — | [src](../../../core/services/continuity_store.py#L525) |
+| function | `_row_to_observation` | `(row)` | — | [src](../../../core/services/continuity_store.py#L90) |
+| class | `StoreBusy` | `` | Lageret kunne ikke fås inden timeout: en anden skriver holder låsen, eller en vedligeholdelse | [src](../../../core/services/continuity_store.py#L108) |
+| class | `ContinuityStore` | `` | — | [src](../../../core/services/continuity_store.py#L113) |
+| method | `ContinuityStore.__init__` | `(self, path, *, clock, busy_timeout_s=…, maintenance_timeout_s=…)` | — | [src](../../../core/services/continuity_store.py#L114) |
+| method | `ContinuityStore._locked` | `(self, *, exclusive)` | Cross-proces-lås på en sidefil. DELT for hver forbindelse (læsere og skrivere), EKSKLUSIV for | [src](../../../core/services/continuity_store.py#L136) |
+| method | `ContinuityStore._busy` | `(exc)` | — | [src](../../../core/services/continuity_store.py#L161) |
+| method | `ContinuityStore._tx` | `(self)` | — | [src](../../../core/services/continuity_store.py#L166) |
+| method | `ContinuityStore._read` | `(self)` | — | [src](../../../core/services/continuity_store.py#L187) |
+| method | `ContinuityStore.transaction` | `(self)` | En skrive-transaktion (BEGIN IMMEDIATE) til moduler der har egne tabeller i samme fil. | [src](../../../core/services/continuity_store.py#L196) |
+| method | `ContinuityStore.reader` | `(self)` | — | [src](../../../core/services/continuity_store.py#L200) |
+| method | `ContinuityStore.now_iso` | `(self)` | — | [src](../../../core/services/continuity_store.py#L203) |
+| method | `ContinuityStore.add_observation` | `(self, obs)` | — | [src](../../../core/services/continuity_store.py#L207) |
+| method | `ContinuityStore.observations` | `(self, *, since_ingest_id=…, limit=…)` | — | [src](../../../core/services/continuity_store.py#L236) |
+| method | `ContinuityStore.all_observations` | `(self, *, page=…)` | ALLE observationer i indtagelsesrækkefølge, læst side for side. | [src](../../../core/services/continuity_store.py#L246) |
+| method | `ContinuityStore.max_bus_seq` | `(self)` | Højeste eventbus-position der er indtaget (0 hvis ingen). Slået op direkte, ikke ud fra en afkortet læsning. | [src](../../../core/services/continuity_store.py#L261) |
+| method | `ContinuityStore.max_ingest_id` | `(self)` | — | [src](../../../core/services/continuity_store.py#L269) |
+| method | `ContinuityStore.acquire_lease` | `(self, partition, holder, ttl_s)` | Generation hvis holderen nu har leasen, ellers None. | [src](../../../core/services/continuity_store.py#L275) |
+| method | `ContinuityStore.renew_lease` | `(self, partition, holder, generation, ttl_s)` | — | [src](../../../core/services/continuity_store.py#L304) |
+| method | `ContinuityStore.publish` | `(self, rev, *, lease_generation, holder, privacy_owner, privacy_generation)` | Publicér ÉN hel revision, eller intet. Afviser en gammel skriver (lease/generation), | [src](../../../core/services/continuity_store.py#L320) |
+| method | `ContinuityStore.current_revision` | `(self, partition)` | — | [src](../../../core/services/continuity_store.py#L372) |
+| method | `ContinuityStore.purge_source` | `(self, source, *, reason)` | Slet en kilde: tombstone nøglerne, fjern observationerne, blank ALLE afledte | [src](../../../core/services/continuity_store.py#L392) |
+| method | `ContinuityStore._blank_revisions` | `(conn)` | — | [src](../../../core/services/continuity_store.py#L415) |
+| method | `ContinuityStore._bump` | `(conn, owner_id)` | — | [src](../../../core/services/continuity_store.py#L422) |
+| method | `ContinuityStore.export_snapshot` | `(self, dest)` | — | [src](../../../core/services/continuity_store.py#L429) |
+| method | `ContinuityStore.restore_snapshot` | `(self, snapshot_path)` | Gendan en (ældre) snapshot UDEN at lade det slettede genopstå. | [src](../../../core/services/continuity_store.py#L440) |
+| method | `ContinuityStore._overlay_and_verify` | `(self, path, tombstones, generations, leases)` | — | [src](../../../core/services/continuity_store.py#L480) |
+| method | `ContinuityStore._verify_copy` | `(path)` | Den færdige kopi skal være hel og må ikke indeholde en eneste tombstonet observation, | [src](../../../core/services/continuity_store.py#L507) |
+| method | `ContinuityStore.tombstone` | `(self, obs_id, *, source, reason)` | Marker en nøgle som slettet. Gemmer kun hash og kilde, aldrig indhold. | [src](../../../core/services/continuity_store.py#L523) |
+| method | `ContinuityStore.privacy_generation` | `(self, owner_id)` | Ejerens egen generation plus den globale («*»): en global bump rammer alle. | [src](../../../core/services/continuity_store.py#L531) |
+| method | `ContinuityStore.bump_privacy_generation` | `(self, owner_id)` | — | [src](../../../core/services/continuity_store.py#L549) |
 
 ## `core/services/continuity_surface.py`
 _Continuity-v1 inkrement 5: Centralens flade for kontinuitet (owner-view, skrivebeskyttet)._

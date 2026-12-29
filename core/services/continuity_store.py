@@ -81,6 +81,7 @@ CREATE TABLE IF NOT EXISTS current_revision (
 
 #: Særligt «ejer»-navn: summen af alle rettighedsgenerationer.
 PRIVACY_ALL = "ALL"
+READ_PAGE = 5_000  # rækker pr. side når hele historikken læses
 
 AddResult = Literal["added", "duplicate", "conflict", "tombstoned"]
 PublishResult = Literal["published", "stale_writer", "superseded_rights", "conflict"]
@@ -241,6 +242,29 @@ class ContinuityStore:
                 (int(since_ingest_id), int(limit)),
             ).fetchall()
         return [(int(r["ingest_id"]), _row_to_observation(r)) for r in rows]
+
+    def all_observations(self, *, page: int | None = None) -> list[tuple[int, Observation]]:
+        """ALLE observationer i indtagelsesrækkefølge, læst side for side.
+
+        ``observations(limit=N)`` giver de ÆLDSTE N rækker. Lageret vokser uden oprydning (bridge- og heartbeat-målinger), så en
+        fast grænse ville for evigt skjule alt nyere. En læser af hele historikken bruger denne."""
+        size = max(1, int(page or READ_PAGE))
+        out: list[tuple[int, Observation]] = []
+        last = 0
+        while True:
+            rows = self.observations(since_ingest_id=last, limit=size)
+            out.extend(rows)
+            if len(rows) < size:
+                return out
+            last = rows[-1][0]
+
+    def max_bus_seq(self) -> int:
+        """Højeste eventbus-position der er indtaget (0 hvis ingen). Slået op direkte, ikke ud fra en afkortet læsning."""
+        with self._read() as conn:
+            row = conn.execute(
+                "SELECT COALESCE(MAX(seq), 0) AS m FROM observations WHERE substr(dedupe_key, 1, 4) = 'bus:'"
+            ).fetchone()
+        return int(row["m"])
 
     def max_ingest_id(self) -> int:
         with self._read() as conn:

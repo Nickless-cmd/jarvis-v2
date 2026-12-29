@@ -281,6 +281,9 @@ def test_run_in_own_scope_laegger_systemd_run_foran(monkeypatch):
 
     argv = fanget["argv"]
     assert argv[:2] == ["/usr/bin/systemd-run", "--user"]
+    assert "RuntimeMaxSec=10s" in argv
+    assert "MemoryMax=4G" in argv
+    assert "MemorySwapMax=512M" in argv
     assert any(a.startswith("--unit=jarvis-maaling-") for a in argv)
     assert argv[argv.index("--") + 1 :] == ["npx", "vitest", "run"]
     assert r.returncode == 0

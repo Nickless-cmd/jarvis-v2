@@ -30,6 +30,7 @@ Den samlede grænse er altså ikke en erstatning for agentens egen, og omvendt.
 """
 from __future__ import annotations
 
+import math
 import os
 import shutil
 import subprocess
@@ -221,7 +222,13 @@ def run_in_own_scope(
             argv, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout_s
         )
     unit = f"{unit_prefix}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
-    fuld = [*prefix, f"--unit={unit}", "--", *argv]
+    # Python kan selv forsvinde, før timeout-vagten når at stoppe alle
+    # testprocesser. Giv hele gruppen et uafhængigt loft i systemd.
+    limits = [
+        "-p", f"RuntimeMaxSec={max(1, math.ceil(timeout_s)) + 5}s",
+        "-p", "MemoryMax=4G", "-p", "MemorySwapMax=512M",
+    ]
+    fuld = [*prefix, *limits, f"--unit={unit}", "--", *argv]
     proc = subprocess.Popen(
         fuld,
         cwd=cwd,

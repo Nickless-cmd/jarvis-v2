@@ -15,6 +15,7 @@ import { maaPolle } from '../lib/ro'
 import { reportUnauthorized } from '../lib/authEvents'
 import { RenderAckCoordinator } from '../lib/renderAck'
 import { RenderAckContext } from '../lib/renderAckContext'
+import { waitForSegment } from '../lib/segmentContinuation'
 import { SessionContext } from './SessionContext'
 
 /** Struktureret bruger-vendt fejl (unified fejl-system, central_error_envelope).
@@ -340,7 +341,9 @@ export function StreamProvider({
   const afslutOverride = useCallback((terminalRunId: string | null = runIdRef.current) =>
     setOverride((o) => overrideEfterTerminal(o, terminalRunId)), [])
   // Netværks-reconnect (re-attach til det LEVENDE run via followRun — IKKE re-POST).
-  const reconnectCtrlRef = useRef<{ abort: () => void } | null>(null)
+  const reconnectCtrlRef = useRef<{ abort: () => void; getOffset?: () => number } | null>(null)
+  const endedSegments = useRef(new Set<string>())
+  const cursor = useRef<{ id: string; offset: number } | null>(null)
   // GENERATIONER. Fase 10, kriterium 3: «fences late old-generation callbacks».
   //
   // Begge controller-refs blev FOER overskrevet uden at den forrige blev
@@ -412,32 +415,44 @@ export function StreamProvider({
   const [autoContinue, setAutoContinue] = useState<string | null>(null)
   const autoContinueRef = useRef<string | null>(null)
 
+  const stopFollowing = useCallback(() => {
+    reconnectGenRef.current++
+    if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current)
+    reconnectTimerRef.current = null
+    reconnectCtrlRef.current?.abort()
+    reconnectCtrlRef.current = null
+  }, [])
+  useEffect(() => () => { controlGenRef.current++; stopFollowing() }, [stopFollowing])
+
   // Netværks-reconnect: re-attach til det LEVENDE run via followRun (GET /live SSE)
   // i stedet for at re-POSTe beskeden (= dublet). Backoff 1s→30s, vent på 'online'
   // hvis vi er offline. Serverens run kører videre detached (A3) → vi følger det bare.
-  const reattach = useCallback((sessionId: string) => {
+  const reattach = useCallback((sessionId: string, recovering = false) => {
     connectionHealthyRef.current = false
-    if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current)
-    const delay = _RECONNECT_BACKOFF_MS[Math.min(reconnectAttemptRef.current, _RECONNECT_BACKOFF_MS.length - 1)]
-    saetOverride('reconnecting')
+    const previous = runIdRef.current ?? controlRef.current?.getRunId() ?? null
+    if (previous && !runIdRef.current) runIdRef.current = previous
+    const planned = recovering || (!!previous && endedSegments.current.has(previous))
+    stopFollowing()
     const minKoersel = controlGenRef.current
+    const minGen = reconnectGenRef.current
+    const erAktuel = () => reconnectGenRef.current === minGen && controlGenRef.current === minKoersel
+    const delay = _RECONNECT_BACKOFF_MS[Math.min(reconnectAttemptRef.current, _RECONNECT_BACKOFF_MS.length - 1)]
     const arm = () => {
-      if (controlGenRef.current !== minKoersel) return
+      if (!erAktuel()) return
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         const onOnline = () => {
           window.removeEventListener('online', onOnline)
-          if (controlGenRef.current === minKoersel) reattach(sessionId)
+          if (erAktuel()) reattach(sessionId)
         }
         window.addEventListener('online', onOnline, { once: true })
+        reconnectCtrlRef.current = { abort: () => window.removeEventListener('online', onOnline) }
         return
       }
       let sawStop = false
       let segmentRecovering = false
-      // Afbryd den forrige FOER vi laver en ny. Uden det kunne to
-      // `/live`-strømme paa samme session dispatche parallelt.
-      reconnectCtrlRef.current?.abort()
-      const minGen = ++reconnectGenRef.current
-      const erAktuel = () => reconnectGenRef.current === minGen && controlGenRef.current === minKoersel
+      const id = runIdRef.current
+      const offset = id && cursor.current?.id === id ? cursor.current.offset
+        : id && controlRef.current?.getRunId() === id ? controlRef.current.getOffset?.() : 0
       reconnectCtrlRef.current = followRun(
         { apiBaseUrl: config.apiBaseUrl, authToken: config.authToken },
         sessionId,
@@ -465,15 +480,23 @@ export function StreamProvider({
         },
         (reason) => {
           if (!erAktuel()) return
+          const offset = reconnectCtrlRef.current?.getOffset?.()
+          if (id && offset !== undefined) cursor.current = { id, offset }
           reconnectCtrlRef.current = null
           if (reason === 'terminal' && sawStop && segmentRecovering) {
-            reattach(sessionId)
+            reattach(sessionId, true)
           } else if (reason === 'terminal' && sawStop) {
             reconnectAttemptRef.current = 0
             afslutOverride()
             dispatch({ type: 'message_stop' } as StreamEvent)
             deskRunBridge()?.setActiveRun?.(null)
           } else if (reason === 'reconcile' || reason === 'idle') {
+            if (endedSegments.current.size) {
+              // En fortsættelse kan allerede være ryddet fra streamloggen.
+              // Kun dens egen opgave må afgøre om vi er færdige.
+              reattach(sessionId, true)
+              return
+            }
             // 404/410/204 er ikke en terminal frame. Hent begge autoriteter før
             // UI'et slipper working: transcriptet kan være færdigt, eller et nyt
             // stabilt run-id kan være dukket op under proces-genstarten.
@@ -483,7 +506,7 @@ export function StreamProvider({
               .then(([snapshot, active]) => {
                 if (!erAktuel()) return
                 const live = active.find((item) => item.session_id === sessionId && item.run_id)
-                if (live) {
+                if (live && (!fulgteRun || live.run_id === fulgteRun)) {
                   runIdRef.current = live.run_id
                   reconnectAttemptRef.current = 0
                   reattach(sessionId)
@@ -520,29 +543,80 @@ export function StreamProvider({
             saetOverride('error')
           }
         },
-        runIdRef.current,
+        id,
+        ...(offset || endedSegments.current.size ? [{ fromIndex: offset, ended: endedSegments.current }] as const : []),
       )
     }
-    reconnectTimerRef.current = setTimeout(arm, delay)
-  }, [config, saetOverride, afslutOverride, rydSessionApproval])
+
+    if (!planned) {
+      saetOverride('reconnecting')
+      reconnectTimerRef.current = setTimeout(arm, delay)
+      return
+    }
+
+    // 'recovering' afslutter kun ét segment. Det er ikke et transportbrud.
+    // Følg aldrig det lukkede id igen, heller ikke ved et manuelt genforsøg.
+    setOverride(null)
+    const clearNotice = () => dispatch({
+      type: 'system_event', kind: 'run_recovery', payload: { ryddet: true },
+    } as unknown as StreamEvent)
+    const unresolved = (reason: 'offline' | 'failed_terminal' | 'unconfirmed' = 'unconfirmed') => {
+      clearNotice()
+      // Afslut den lokale visning under fejlen. Ellers viser et lukket
+      // fejlbanner en evig arbejdsindikator uden nogen aktiv læser.
+      rydSessionApproval(sessionId)
+      dispatch({ type: 'message_stop' } as StreamEvent)
+      const message = reason === 'offline' ? 'Kunne ikke kontakte Jarvis.'
+        : reason === 'failed_terminal' ? 'Fortsættelsen mislykkedes.'
+        : 'Jarvis kunne ikke bekræfte fortsættelsen.'
+      setStreamError({ code: reason === 'offline' ? 'network' : 'continuation_unconfirmed', severity: 'warning',
+        message,
+        fixHint: 'Tjek samtalen igen, før du sender noget nyt.', retryable: false, correlationId: '' })
+      saetOverride('error')
+      deskRunBridge()?.setActiveRun?.(null)
+    }
+    if (!previous) { unresolved(); return }
+    endedSegments.current.add(previous)
+    reconnectCtrlRef.current = waitForSegment(config, sessionId, previous, endedSegments.current, result => {
+      if (!erAktuel()) return
+      reconnectCtrlRef.current = null
+      if (result.state === 'successor') {
+        runIdRef.current = result.run_id
+        cursor.current = null
+        reconnectAttemptRef.current = 0
+        deskRunBridge()?.setActiveRun?.(result.run_id)
+        arm()
+      } else if (result.state === 'completed' || result.state === 'cancelled') {
+        clearNotice()
+        rydSessionApproval(sessionId)
+        dispatch({ type: 'message_stop' } as StreamEvent)
+        deskRunBridge()?.setActiveRun?.(null)
+        const current = sessionContextRef.current
+        if (current?.activeId === sessionId) void current.refreshMessages()
+      } else {
+        unresolved(result.state)
+      }
+    })
+  }, [config, saetOverride, afslutOverride, rydSessionApproval, stopFollowing])
 
   // FIX (Bjørn 2026-06-23): X-knappen på fejl-banneret var en no-op. Ryd nu fejlen
   // RIGTIGT — afbryd evt. reconnect og forlad error/reconnecting-status.
   const clearError = useCallback(() => {
-    if (reconnectTimerRef.current) { clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null }
-    reconnectCtrlRef.current?.abort()
-    reconnectCtrlRef.current = null
+    stopFollowing()
     reconnectAttemptRef.current = 0
     setError(null)
     setStreamError(null)
     canonical.dismiss()
     setOverride((o) => (o && (o.kind === 'error' || o.kind === 'reconnecting') ? null : o))
-  }, [canonical.dismiss])
+  }, [canonical.dismiss, stopFollowing])
 
   const send = useCallback((message: string, opts: SendOpts) => {
     setError(null)
     setStreamError(null)
     canonical.dismiss()
+    stopFollowing()
+    endedSegments.current.clear()
+    cursor.current = null
     sessionRef.current = opts.sessionId
     connectionHealthyRef.current = false
     reconnectAttemptRef.current = 0
@@ -575,8 +649,6 @@ export function StreamProvider({
     deskRunBridge()?.setRunAuth?.(config.apiBaseUrl, config.authToken)
     const minKoersel = ++controlGenRef.current
     controlRef.current?.abort()
-    reconnectCtrlRef.current?.abort()
-    reconnectCtrlRef.current = null
     const koerslenErAktuel = () => controlGenRef.current === minKoersel
     let segmentRecovering = false
     let pauseHistoryRequested = false
@@ -718,7 +790,7 @@ export function StreamProvider({
           if (!koerslenErAktuel()) return
           if (segmentRecovering && opts.sessionId) {
             ack?.close()
-            reattach(opts.sessionId)
+            reattach(opts.sessionId, true)
             return
           }
           ack?.finish()
@@ -736,11 +808,12 @@ export function StreamProvider({
         },
       },
     )
-  }, [config, selectedSurface, reattach, saetOverride, afslutOverride, saetSessionApproval, rydSessionApproval, canonical.dismiss, canonical.addFromStreamError, canonical.addFromEventPayload])
+  }, [config, selectedSurface, reattach, stopFollowing, saetOverride, afslutOverride, saetSessionApproval, rydSessionApproval, canonical.dismiss, canonical.addFromStreamError, canonical.addFromEventPayload])
 
   const abort = useCallback(async () => {
     ackRef.current?.close()
-    const runId = controlRef.current?.getRunId() ?? runIdRef.current
+    const runId = runIdRef.current ?? controlRef.current?.getRunId()
+    stopFollowing()
     const minKoersel = controlGenRef.current
     // R3: server-cancel FØR lokal abort. Men hvis runnet allerede er dødt
     // server-side (proces-/loop-død) fejler cancelRun — det MÅ ikke blokere
@@ -754,16 +827,13 @@ export function StreamProvider({
     rydSessionApproval(sessionRef.current)
     controlRef.current?.abort()
     // Stop også en evt. igangværende reconnect (bruger valgte at afbryde).
-    if (reconnectTimerRef.current) { clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null }
-    reconnectCtrlRef.current?.abort()
-    reconnectCtrlRef.current = null
     reconnectAttemptRef.current = 0
     // Brugerens stop er terminal for DET run der blev stoppet. Under reconnect/hung
     // kommer der ingen onComplete (forbindelsen er væk), så override ville hænge.
     afslutOverride(runId)
     dispatch({ type: 'message_stop' } as StreamEvent)
     deskRunBridge()?.setActiveRun?.(null)
-  }, [config, afslutOverride, rydSessionApproval])
+  }, [config, afslutOverride, rydSessionApproval, stopFollowing])
 
   const continueFromPartial = useCallback(() => {
     // Et sent klik fra et kort, der er ved at forsvinde, maa aldrig starte en

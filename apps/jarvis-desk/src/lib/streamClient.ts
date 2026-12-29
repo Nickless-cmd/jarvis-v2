@@ -245,6 +245,7 @@ export interface StreamControl {
   abort: () => void
   /** Aktivt run_id fra message_start, eller null hvis endnu ukendt. */
   getRunId: () => string | null
+  getOffset?: () => number
 }
 
 /**
@@ -776,5 +777,6 @@ export function startStream(
       abortController.abort()
     },
     getRunId: () => activeRunId,
+    getOffset: () => framesSeen,
   }
 }

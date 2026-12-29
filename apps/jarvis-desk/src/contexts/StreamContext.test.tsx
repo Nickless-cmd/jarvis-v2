@@ -31,6 +31,7 @@ vi.mock('../lib/streamClient', () => ({
 const cancelRunMock = vi.fn().mockResolvedValue(undefined)
 const followRunMock = vi.fn((..._a: unknown[]) => ({ abort: vi.fn() }))
 vi.mock('../lib/api', () => ({
+  apiFetch: vi.fn(async () => ({ state: 'pending' })),
   cancelRun: (...a: unknown[]) => cancelRunMock(...a),
   approveTool: vi.fn(),
   denyTool: vi.fn(),
@@ -64,31 +65,21 @@ describe('StreamContext', () => {
     expect(result.current.status).toBe('done')
   })
 
-  it('follows a recovering segment instead of completing the agentic run', async () => {
+  it('venter på en fortsættelse uden at genafspille den afsluttede strøm', async () => {
     followRunMock.mockClear()
     const { result, unmount } = renderHook(() => useStream(), { wrapper })
     act(() => { result.current.send('hej', { sessionId: 'recover-session' }) })
     act(() => {
+      handlersRef.current?.onRunId('visible-1')
       handlersRef.current?.onEvent({ type: 'message_delta', delta: { stop_reason: 'recovering' },
         usage: { input_tokens: 0, output_tokens: 0 } })
       handlersRef.current?.onEvent({ type: 'message_stop' })
       handlersRef.current?.onComplete()
     })
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 1100)))
-    expect(result.current.status).toBe('reconnecting')
-    expect(followRunMock).toHaveBeenCalled()
-    const onEvent = followRunMock.mock.calls.at(-1)![2] as (event: unknown) => void
-    const onComplete = followRunMock.mock.calls.at(-1)![3] as (reason: string) => void
-    const calls = followRunMock.mock.calls.length
-    act(() => {
-      onEvent({ type: 'message_delta', delta: { stop_reason: 'recovering' },
-        usage: { input_tokens: 0, output_tokens: 0 } })
-      onEvent({ type: 'message_stop' })
-      onComplete('terminal')
-    })
-    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 1100)))
-    expect(followRunMock.mock.calls.length).toBeGreaterThan(calls)
-    expect(result.current.status).toBe('reconnecting')
+    expect(result.current.status).toBe('working')
+    expect(result.current.turSlut).toBeNull()
+    expect(followRunMock).not.toHaveBeenCalled()
     unmount()
   })
 

@@ -69,11 +69,12 @@ export function followRun(
   onEvent: (ev: import('./sseProtocol').StreamEvent) => void,
   onDone: (reason: FollowEndReason) => void,
   runId?: string | null,
+  { fromIndex = 0, ended }: { fromIndex?: number; ended?: ReadonlySet<string> } = {},
 ): FollowRunControl {
   let ctrl: AbortController | null = null
   let aborted = false
   let generation = 0
-  let offset = 0
+  let offset = runId && Number.isSafeInteger(fromIndex) && fromIndex > 0 ? fromIndex : 0
   let currentRunId = runId ?? null
   let finished = false
   let attempt = 0
@@ -110,6 +111,11 @@ export function followRun(
       }
       if (aborted || generation !== myGeneration) return
       const responseRunId = resp.headers.get('x-run-id')
+      if (currentRunId && responseRunId && currentRunId !== responseRunId) {
+        ctrl.abort()
+        finish('reconcile')
+        return
+      }
       if (responseRunId) currentRunId = responseRunId
       if (resp.status === 204) { finish('idle'); return }
       if (resp.status === 404 || resp.status === 410) { finish('reconcile'); return }
@@ -150,17 +156,28 @@ export function followRun(
               let event: import('./sseProtocol').StreamEvent
               try { event = JSON.parse(data) as import('./sseProtocol').StreamEvent } catch { continue }
               if (aborted || generation !== myGeneration) return
+              // A stale relay must not turn a closed segment back into live work.
+              if (ended?.size) {
+                const incoming = event.type === 'message_start' ? event.message.id
+                  : event.type === 'system_event' && event.kind === 'run' ? event.payload?.run_id : null
+                if (typeof incoming === 'string' && ended.has(incoming)) {
+                  ctrl.abort()
+                  finish('reconcile')
+                  return
+                }
+              }
+              const before = offset
               if (event.type === 'system_event' && event.kind === 'relay_gap') {
                 const raw = event as unknown as { resume_idx?: unknown; payload?: { resume_idx?: unknown } }
                 const resume = Number(raw.resume_idx ?? raw.payload?.resume_idx)
-                if (Number.isFinite(resume) && resume >= 0) offset = resume
+                if (Number.isSafeInteger(resume) && resume >= offset) offset = resume
               } else if (event.type !== 'ping') {
                 offset += 1
               }
               // Nyt autoritativt indhold beviser fremgang. Retry-loftet beskytter
               // mod en ubrudt fejlspiral, ikke mod mange adskilte netværksbrud i
               // et langt run.
-              if (event.type !== 'ping') attempt = 0
+              if (offset > before) attempt = 0
               onEvent(event)
               if (event.type === 'message_stop') {
                 sawStop = true

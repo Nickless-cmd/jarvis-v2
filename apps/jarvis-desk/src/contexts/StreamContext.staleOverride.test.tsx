@@ -37,6 +37,7 @@ vi.mock('../lib/streamClient', () => ({
 const followRunMock = vi.fn((..._a: unknown[]) => ({ abort: vi.fn() }))
 const getActiveRunSessionsMock = vi.fn(async () => [] as Array<{ session_id: string; run_id: string }>)
 vi.mock('../lib/api', () => ({
+  apiFetch: vi.fn(async () => ({ state: 'pending' })),
   cancelRun: vi.fn().mockResolvedValue(undefined),
   approveTool: vi.fn(),
   denyTool: vi.fn(),
@@ -138,7 +139,7 @@ describe.each(['chat', 'code'] as const)('stale override — %s', (mode) => {
     expect(result.current.status).toBe('done')
   })
 
-  it('en recovering-segmentstop er IKKE terminal: reconnecting bevares', async () => {
+  it('en recovering-segmentstop er IKKE terminal: working bevares', async () => {
     const { result } = await begynd()
     act(() => {
       handlersRef.current?.onEvent({ type: 'message_delta', delta: { stop_reason: 'recovering' }, usage: { input_tokens: 0, output_tokens: 0 } })
@@ -146,7 +147,7 @@ describe.each(['chat', 'code'] as const)('stale override — %s', (mode) => {
       handlersRef.current?.onComplete()
     })
     await act(() => new Promise<void>((r) => setTimeout(r, 1100)))
-    expect(result.current.status).toBe('reconnecting')
+    expect(result.current.status).toBe('working')
     expect(result.current.turSlut).toBeNull()
   })
 

@@ -3,7 +3,6 @@ import sqlite3
 
 import pytest
 
-import core.runtime.db_routines  # noqa: F401  (facade must load first)
 from core.runtime import db_routine_schema as schema
 
 
@@ -32,7 +31,11 @@ def test_ensure_tables_is_idempotent():
 def test_a_legacy_routine_runs_table_gains_the_new_columns():
     conn = sqlite3.connect(":memory:")
     conn.execute("CREATE TABLE routine_runs (run_id TEXT PRIMARY KEY, status TEXT, created_at TEXT)")
+    conn.execute("INSERT INTO routine_runs(run_id,status,created_at) VALUES ('old','queued','t')")
     schema._ensure_tables(conn)
+    schema._ensure_tables(conn)
+    assert conn.execute("SELECT visible_run_id FROM routine_runs WHERE run_id='old'").fetchone() == ("",)
+    assert [r[2] for r in conn.execute("PRAGMA index_info(idx_routine_runs_visible)")] == ["visible_run_id"]
     columns = {r[1] for r in conn.execute("PRAGMA table_info(routine_runs)")}
     assert {"lease_expires_at", "visible_run_id", "session_id"} <= columns
 

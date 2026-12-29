@@ -341,3 +341,27 @@ def test_failed_camera_is_not_an_observation(night, monkeypatch, case):
     assert memory_write_queue.process_queue()["processed"] == 0
     assert sensory_archive.count() == int(case == "stale")
     print("NO DATA", case, "error visible to model, no natrutine write")
+
+
+@pytest.mark.parametrize("first", ["db_routine_inbox", "db_routines", "db_routine_schema"])
+def test_routine_modules_can_start_independently(first, tmp_path):
+    """Match the deploy probe, without relying on imports in pytest's process."""
+    import os
+    from pathlib import Path
+    import subprocess
+    import sys
+
+    env = dict(os.environ, JARVIS_HOME=str(tmp_path), JARVIS_STATE_DIR=str(tmp_path / "state"),
+               JARVIS_DB_PATH=str(tmp_path / "state" / "jarvis.db"))
+    result = subprocess.run(
+        [sys.executable, "-B", "-c", (
+            "from importlib import import_module\n"
+            "import sys\n"
+            "import_module('core.runtime.' + sys.argv[1])\n"
+            "from core.runtime import db_routine_inbox, db_routines\n"
+            "assert db_routines.accept_inbox_run is db_routine_inbox.accept_inbox_run\n"
+            "assert db_routines.settle_inbox_run is db_routine_inbox.settle_inbox_run\n"
+        ), first],
+        cwd=Path(__file__).resolve().parents[1], env=env, capture_output=True, text=True, timeout=20,
+    )
+    assert result.returncode == 0, result.stderr

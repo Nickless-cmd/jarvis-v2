@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import sqlite3
-from core.runtime import db_routines as _facade
+
 
 def _ensure_tables(conn: sqlite3.Connection) -> None:
+    from core.runtime import db_routines as _facade
+
     conn.executescript(
         f"""
         CREATE TABLE IF NOT EXISTS routines (
@@ -76,8 +78,6 @@ def _ensure_tables(conn: sqlite3.Connection) -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_routine_runs_claim
             ON routine_runs(status, created_at);
-        CREATE INDEX IF NOT EXISTS idx_routine_runs_visible
-            ON routine_runs(visible_run_id);
 
         CREATE TABLE IF NOT EXISTS routine_run_activations (
             run_id TEXT PRIMARY KEY REFERENCES routine_runs(run_id),
@@ -215,3 +215,5 @@ def _ensure_tables(conn: sqlite3.Connection) -> None:
             "ALTER TABLE routine_runs ADD COLUMN session_id TEXT NOT NULL DEFAULT ''"
         )
 
+    # Older routine tables lack the column until the upgrades above have run.
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_routine_runs_visible ON routine_runs(visible_run_id)")

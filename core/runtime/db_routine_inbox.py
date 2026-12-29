@@ -12,8 +12,8 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 from typing import Any, Callable, Mapping
 
-from core.runtime import db_routines as _facade
-
+# db_routines re-exports these functions. Import it only inside the functions
+# that need it so either module can be the first import of a fresh process.
 _TERMINAL_STATUSES = frozenset({"succeeded", "failed", "cancelled", "skipped"})
 _SESSION_POLICY = "persisted_exact_home"
 
@@ -26,6 +26,8 @@ def _writer_connection():
 
 
 def _run_values(row: Mapping[str, Any], *, decrypt_for: str | None = None) -> dict[str, Any]:
+    from core.runtime import db_routines as _facade
+
     result = dict(row)
     if decrypt_for is not None:
         result["execution_context"] = _facade._open_json(decrypt_for, row["execution_context_enc"])
@@ -127,6 +129,8 @@ def _run_fp(row: Mapping[str, Any]) -> tuple[Any, ...]:
 
 
 def _read_raw_pair(routine_id: str, run_id: str) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    from core.runtime import db_routines as _facade
+
     try:
         with _facade.connect() as conn:
             r_row = conn.execute(
@@ -149,6 +153,8 @@ def read_routine_readonly(
     routine_id: str, *, decrypt_for: str | None = None,
 ) -> dict[str, Any] | None:
     """Pure SELECT read of one routine; never runs DDL, creates keys, or writes."""
+    from core.runtime import db_routines as _facade
+
     try:
         with _facade.connect() as conn:
             r_row = conn.execute(
@@ -165,6 +171,8 @@ def read_routine_readonly(
 
 def read_run_readonly(run_id: str) -> dict[str, Any] | None:
     """Pure SELECT read of one routine_runs row; never runs DDL or writes."""
+    from core.runtime import db_routines as _facade
+
     try:
         with _facade.connect() as conn:
             row = conn.execute(
@@ -181,6 +189,8 @@ def read_run_for_routine_readonly(
     routine_id: str, run_id: str, owner_user_id: str,
 ) -> dict[str, Any] | None:
     """Pure SELECT read of one routine_runs row verified to belong to (routine_id, owner)."""
+    from core.runtime import db_routines as _facade
+
     try:
         with _facade.connect() as conn:
             row = conn.execute(
@@ -201,6 +211,8 @@ def run_exists_for_routine_readonly(routine_id: str, run_id: str, owner_user_id:
 
 def read_run_by_visible_run_id_readonly(visible_run_id: str) -> dict[str, Any] | None:
     """Pure SELECT lookup of a routine_runs row strictly by exact visible_run_id."""
+    from core.runtime import db_routines as _facade
+
     vrun = str(visible_run_id or "").strip()
     if not vrun:
         return None
@@ -218,6 +230,8 @@ def read_run_by_visible_run_id_readonly(visible_run_id: str) -> dict[str, Any] |
 
 def find_inbox_post_by_visible_run_id_readonly(visible_run_id: str) -> dict[str, Any] | None:
     """Pure SELECT lookup of an inbox_items row strictly by exact admitted_run_id."""
+    from core.runtime import db_routines as _facade
+
     from core.runtime import db_inbox
 
     vrun = str(visible_run_id or "").strip()
@@ -237,6 +251,8 @@ def find_inbox_post_by_visible_run_id_readonly(visible_run_id: str) -> dict[str,
 
 def has_failed_delivery_readonly(run_id: str) -> bool:
     """Pure SELECT check for a durable failed delivery on routine_deliveries."""
+    from core.runtime import db_routines as _facade
+
     try:
         with _facade.connect() as conn:
             row = conn.execute(
@@ -327,6 +343,8 @@ def record_fenced_tool_effect_started(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Atomically validate live routine/version/mandate/claim and insert 'dispatching' effect."""
+    from core.runtime import db_routines as _facade
+
     if not all((run_id, routine_id, owner_user_id, session_id, visible_run_id, call_id, tool_name, holder, claim_token)):
         raise ValueError("invalid routine effect parameters")
     effect_id = _facade._id("effect")
@@ -398,6 +416,8 @@ def read_fenced_camera_times(
     *, run_id: str, owner: str, generation: int, visible_run_id: str,
 ) -> list[tuple[str, str]]:
     """Read only successful camera receipts belonging to this live routine lease."""
+    from core.runtime import db_routines as _facade
+
     from core.services.routine_crypto import _read_existing_owner_key
 
     with _facade.connect() as conn:
@@ -433,6 +453,8 @@ def settle_fenced_tool_effect(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Atomically settle a dispatching tool effect on a dedicated writer connection."""
+    from core.runtime import db_routines as _facade
+
     now_str = (now or datetime.now(UTC)).isoformat()
     # Seal before acquiring the writer. Never store the frame, prompt or description.
     receipt = None
@@ -491,6 +513,8 @@ def read_routine_and_run_readonly(
     routine_id: str, run_id: str, *, decrypt_for: str | None = None,
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     """Pure SELECT read for resolvers; never runs DDL, creates keys, or writes."""
+    from core.runtime import db_routines as _facade
+
     with _facade.connect() as conn:
         try:
             r_row = conn.execute(
@@ -528,6 +552,8 @@ def read_routine_and_run_readonly(
 
 def has_run_event_readonly(run_id: str, event_id: str) -> bool:
     """Pure SELECT existence check on routine_run_events."""
+    from core.runtime import db_routines as _facade
+
     try:
         with _facade.connect() as conn:
             row = conn.execute(
@@ -543,6 +569,8 @@ def has_run_event_readonly(run_id: str, event_id: str) -> bool:
 
 def find_inbox_post_readonly(owner_user_id: str, kilde_id: str) -> dict[str, Any] | None:
     """Pure SELECT lookup on inbox_items without schema DDL or writer locks."""
+    from core.runtime import db_routines as _facade
+
     from core.runtime import db_inbox
 
     try:
@@ -652,6 +680,8 @@ def accept_inbox_run(
     now: datetime | None = None,
 ) -> bool:
     """Atomically verify canonical inbox accepting state + bind lease/session/visible/event/activation."""
+    from core.runtime import db_routines as _facade
+
     if not all((run_id, routine_id, owner_user_id, session_id, visible_run_id, holder, claim_token, receipt_event_id)):
         return False
     r_raw, run_raw = _read_raw_pair(routine_id, run_id)
@@ -803,6 +833,8 @@ def settle_inbox_run(
     terminal evidence matches. Updates consecutive_failures/auto-pause only on
     the initial running -> terminal transition so replays never clobber newer counts.
     """
+    from core.runtime import db_routines as _facade
+
     denied = {"ok": False, "status": "", "auto_paused": False, "replayed": False}
     if outcome not in {"succeeded", "failed", "cancelled"} or expected_grund not in {"completed", "failed", "cancelled"}:
         return denied

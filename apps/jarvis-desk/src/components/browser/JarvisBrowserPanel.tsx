@@ -129,6 +129,7 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
   const { active, report } = useBrowserWork(control, !aaben || !!pending || unavailable, aktiv?.id, holder)
   const hasControl = webTilstand || !!nativeControl
   const watching = hasControl && (pending !== null || control?.mode !== 'user')
+  const [reviewing, setReviewing] = useState(false)
 
   useEffect(() => {
     const current = ++generation.current
@@ -191,7 +192,7 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
   const rammeStr = useRef({ w: 1, h: 1 })
   const sidsteMus = useRef(0)
   const touch = useBrowserTouch(strom, rammeStr,
-    aaben && webTilstand && !watching && !unavailable ? control?.version : undefined,
+    aaben && webTilstand && !watching && !reviewing && !unavailable ? control?.version : undefined,
     aktiv?.id, aktiv?.url)
 
   const sendStorrelse = useCallback(() => {
@@ -598,7 +599,7 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
             )}
             {browserDraft && control?.mode === 'user' && !pending && aktiv && (
               <MarkButton key={JSON.stringify([browserDraft.key, control.version, aktiv.id])} page={aktiv.url}
-                draft={browserDraft} tab={aktiv.id} native={elektronBro()} holder={holder} />
+                draft={browserDraft} tab={aktiv.id} native={elektronBro()} holder={holder} onReview={setReviewing} />
             )}
             <button type="button" disabled={!unavailable && (!control || !!pending)}
               style={{ color: 'inherit', font: 'inherit', background: 'transparent', border: '1px solid var(--line)',
@@ -621,8 +622,8 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
             ref={canvas}
             {...touch}
             data-testid="jbrowser-canvas"
-            inert={watching}
-            tabIndex={watching ? -1 : 0}
+            inert={watching || reviewing}
+            tabIndex={watching || reviewing ? -1 : 0}
             aria-label="Jarvis' browser"
             style={{
               width: '100%',

@@ -30,9 +30,14 @@
 .browser-mark-actions button:first-child { margin-right: auto; }
 .browser-mark-actions button:last-child { background: var(--accent); color: var(--bg-1); font-weight: 600; }
 .browser-mark-chip:hover, .browser-mark-pick:hover { background: color-mix(in srgb, var(--accent) 15%, var(--bg-2)); }
+.browser-mark-guard {
+  position: absolute; inset: 0; z-index: 4; touch-action: none; user-select: none;
+  cursor: default; overflow: hidden; overscroll-behavior: contain;
+}
 .browser-mark-outline {
   position: absolute; pointer-events: none; box-sizing: border-box; border-radius: var(--radius-xs);
   outline: 1px solid #142b28; border: 2px solid #68e4c4; background: #54eac533;
+  box-shadow: 0 0 0 9999px #0e161d4d;
 }
 .browser-mark-map {
   position: relative; display: inline-block; flex: none;

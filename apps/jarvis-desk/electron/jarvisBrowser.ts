@@ -44,7 +44,7 @@ import { paintPoint } from './browserActivity'
  * api.srvlab.dk` som præfiks og er en anden vært. `URL.origin` sammenlignes
  * som helhed.
  */
-import { cancelBrowserArea, selectBrowserArea } from './browserArea'
+import { cancelBrowserArea, layoutBrowserArea, selectBrowserArea } from './browserArea'
 import { WebContentsView, BrowserWindow, shell, session as elSession } from 'electron'
 
 export interface Faneblad {
@@ -406,10 +406,10 @@ export function vaelg(id: number): void {
 
 export function saetRect(r: { x: number; y: number; width: number; height: number }): void {
   if (rect.width !== Math.round(r.width) || rect.height !== Math.round(r.height)) {
-    cancelBrowserArea()
     clearPoint()
   }
   rect = { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }
+  layoutBrowserArea(rect)
   anvendBounds()
 }
 

@@ -68,8 +68,10 @@ function PageOutline({ mark, host }: { mark: BrowserMark; host: HTMLElement }) {
     observe.observe(host)
     return () => observe.disconnect()
   }, [host, mark])
-  if (moved) return null
-  return createPortal(<Rectangle mark={mark} outline />, host)
+  return createPortal(<div className="browser-mark-guard" aria-hidden
+    onContextMenu={e => e.preventDefault()}>
+    {!moved && <Rectangle mark={mark} outline />}
+  </div>, host)
 }
 
 function Preview({ mark, draft, dismiss, retry }: {
@@ -128,7 +130,8 @@ export function DraftMark({ draft, editor }: {
   </button>
 }
 
-export function MarkButton({ draft, tab, native, holder, page }: {
+export function MarkButton({ draft, tab, native, holder, page, onReview }: {
+  onReview: (active: boolean) => void
   draft: BrowserDraft
   page: string
   tab: number
@@ -136,15 +139,31 @@ export function MarkButton({ draft, tab, native, holder, page }: {
   holder: React.RefObject<HTMLDivElement | null>
 }) {
   const active = useRef<AbortController | null>(null)
+  const held = useRef<AbortController | null>(null)
   const button = useRef<HTMLButtonElement>(null)
   const [picking, setPicking] = useState(false)
   const [preview, setPreview] = useState<BrowserMark | null>(null)
   const [failed, setFailed] = useState(false)
-  useEffect(() => {
+  useLayoutEffect(() => {
     setPreview(null)
     setFailed(false)
-    return () => { active.current?.abort() }
+    return () => {
+      active.current?.abort()
+      held.current?.abort()
+      held.current = null
+    }
   }, [page])
+  useLayoutEffect(() => {
+    if (!preview) return
+    onReview(true)
+    return () => onReview(false)
+  }, [preview, onReview])
+
+  function releasePreview() {
+    held.current?.abort()
+    held.current = null
+    setPreview(null)
+  }
 
   async function begin() {
     if (active.current || !holder.current) return
@@ -161,10 +180,11 @@ export function MarkButton({ draft, tab, native, holder, page }: {
         : await pickArea(holder.current, request.signal)
       if (!area || request.signal.aborted) return
       const mark = asBrowserMark(area, tab, native ? 'Desk' : 'PWA')
-      if (!mark) { setFailed(true); return }
+      if (!mark) { request.abort(); setFailed(true); return }
+      if (native) held.current = request
       setPreview(mark)
     } catch {
-      if (!request.signal.aborted) setFailed(true)
+      if (!request.signal.aborted) { request.abort(); setFailed(true) }
     } finally {
       if (active.current === request) {
         active.current = null
@@ -174,19 +194,19 @@ export function MarkButton({ draft, tab, native, holder, page }: {
   }
 
   function dismiss() {
-    setPreview(null)
+    releasePreview()
     requestAnimationFrame(() => button.current?.focus({ preventScroll: true }))
   }
 
   if (native && !native.pickArea) return null
   return <>
     <button ref={button} type="button" className="browser-mark-pick" aria-pressed={picking}
-      onClick={picking ? () => active.current?.abort() : () => { setPreview(null); void begin() }}>
+      onClick={picking ? () => active.current?.abort() : () => { releasePreview(); void begin() }}>
       <Scan size={14} />{picking ? 'Annullér' : 'Vis Jarvis'}
     </button>
     {failed && <span role="alert">Markér området igen.</span>}
     {preview && <Preview mark={preview} draft={draft} dismiss={dismiss}
-      retry={() => { setPreview(null); void begin() }} />}
+      retry={() => { releasePreview(); void begin() }} />}
     {preview && !native && holder.current && <PageOutline mark={preview} host={holder.current} />}
   </>
 }

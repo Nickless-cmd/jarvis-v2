@@ -29,7 +29,7 @@ NOW = datetime(2026, 12, 28, 12, 10, tzinfo=UTC)
 PROVIDER = Audience(owner_id="u1", workspace="w", mode="chat", destination="provider")
 
 
-def O(kind, hhmm, key, *, day="28", subject="watched_link", source="watched_link", scope="shared", fields=None):
+def O(kind, hhmm, key, *, day="28", subject="watched_link", source="watched_link", scope="shared:provider", fields=None):
     ts = f"2026-12-{day}T{hhmm}:00Z"
     return Observation(source=source, source_generation=1, seq=None, dedupe_key=key, subject=subject,
                        scope=scope, kind=kind, occurred_at=ts, ingested_at=ts, fields=fields or {})
@@ -82,8 +82,8 @@ def test_projektionen_har_spec_skemaet_og_kun_provider_egnede_felter():
 
 
 def test_en_privat_post_naar_aldrig_projektionen_heller_ikke_som_tal():
-    obs = _scenario() + [O("group.optional", "12:08", "gp", scope="owner:u1:code", fields={"group": "kun-kode"}),
-                         O("incident.opened", "12:09", "pc", scope="owner:u1:code", subject="deploy-sti")]
+    obs = _scenario() + [O("group.optional", "12:08", "gp", scope="owner:u1@w:code", fields={"group": "kun-kode"}),
+                         O("incident.opened", "12:09", "pc", scope="owner:u1@w:code", subject="deploy-sti")]
     p = build_projection(view(obs), kind="retrospective", now=NOW).payload
     assert p["omitted_optional_groups"] == 2
     assert "kun-kode" not in json.dumps(p) and "deploy-sti" not in json.dumps(p)
@@ -122,6 +122,20 @@ def test_rutine_ser_kun_det_der_er_aabent_eller_nyt_og_retrospektiv_ser_hele_int
 def test_en_aaben_episode_er_kritisk_og_med_i_en_rutine():
     p = build_projection(view([O("link.down", "08:12", "d")]), kind="routine", now=NOW).payload
     assert [(e["subject"], e["up"]) for e in p["episodes"]] == [("watched_link", None)]
+
+
+def test_et_internt_delt_faktum_naar_aldrig_en_udbyders_projektion():
+    """ChatGPTs fund B: «shared i sig selv» er ikke en tilladelse til ekstern deling."""
+    obs = [O("link.down", "12:00", "a", subject="intern-sag", scope="shared"),
+           O("link.down", "12:01", "b", subject="udad-sag", scope="shared:provider")]
+    p = build_projection(view(obs), kind="routine", now=NOW).payload
+    assert [e["subject"] for e in p["episodes"]] == ["udad-sag"] and "intern-sag" not in json.dumps(p)
+
+
+def test_en_projektion_uden_noget_at_sige_er_ingen_blok_og_paastaar_aldrig_stilhed():
+    only_internal = [O("link.down", "12:00", "a", subject="intern-sag", scope="shared")]
+    assert build_projection(view(only_internal), kind="routine", now=NOW) is None
+    assert build_projection(view([]), kind="retrospective", now=NOW) is None
 
 
 def test_ingen_tilstand_giver_ingen_projektion():

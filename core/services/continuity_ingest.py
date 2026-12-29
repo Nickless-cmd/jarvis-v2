@@ -25,7 +25,10 @@ from core.services.continuity_projector import MAX_FUTURE_SKEW_S
 from core.services.continuity_records import (
     MAX_FIELDS,
     MAX_VALUE_CHARS,
+    SHARED,
+    SHARED_PROVIDER,
     Observation,
+    parse_scope,
     parse_utc,
     utc_iso,
 )
@@ -38,9 +41,27 @@ DEFAULT_QUEUE_LIMIT = 500
 
 @dataclass(frozen=True, slots=True)
 class SourceSpec:
+    """En tilmeldt kilde. Scope og TILLADELSE er tildelt her, aldrig af kilden selv.
+
+    ``provider_ok`` er en SÆRSKILT, udtrykkelig tilladelse til at kilden må indgå i det der sendes til
+    en ekstern udbyder (spec §7: udgående data vurderes for sig). Standard er FRA: at et faktum er delt
+    internt er ikke en tilladelse til at sende det ud. Kun en delt kilde kan få den; privat aldrig."""
+
     name: str
-    scope: str  # "shared" eller "owner:<id>:<mode>" — tildelt af registret, ikke af kilden
+    scope: str  # "shared" eller "owner:<id>@<workspace>:<mode>"
     expected_interval_s: int | None = None
+    provider_ok: bool = False
+
+    def __post_init__(self) -> None:
+        if parse_scope(self.scope) is None or self.scope == SHARED_PROVIDER:
+            raise ValueError(f"ugyldigt scope for en kilde: {self.scope!r}")
+        if self.provider_ok and self.scope != SHARED:
+            raise ValueError("provider_ok kan kun gives til en delt kilde, aldrig en privat")
+
+    @property
+    def effective_scope(self) -> str:
+        """Scope'et observationerne får: ``shared:provider`` kun med en udtrykkelig tilladelse."""
+        return SHARED_PROVIDER if self.provider_ok else self.scope
 
 
 class SourceRegistry:
@@ -64,10 +85,13 @@ _BUS_KINDS = {
 }
 
 
-def default_registry() -> SourceRegistry:
+def default_registry(*, provider_ok: frozenset[str] = frozenset()) -> SourceRegistry:
+    """Standardkilderne er delt LOKALT men IKKE tilladt til en ekstern udbyder. Ejeren tilmelder en kilde
+    til udbyder-udlevering ved navn (``provider_ok={"heartbeat"}``); en fri ``payload.subject`` fra en
+    helbredskilde er aldrig i sig selv en tilladelse (ChatGPTs fund B)."""
     registry = SourceRegistry()
     for source in sorted({source for source, _ in _BUS_KINDS.values()}):
-        registry.register(SourceSpec(name=source, scope="shared"))
+        registry.register(SourceSpec(name=source, scope=SHARED, provider_ok=source in provider_ok))
     return registry
 
 
@@ -128,7 +152,7 @@ class Ingestor:
         return Observation(
             source=spec.name, source_generation=int(raw.get("source_generation") or 1),
             seq=raw.get("seq"), dedupe_key=str(raw["dedupe_key"]), subject=str(raw["subject"]),
-            scope=spec.scope,  # fra registret, aldrig fra råt input
+            scope=spec.effective_scope,  # fra registret, aldrig fra råt input
             kind=str(raw["kind"]), occurred_at=occurred_at, ingested_at=utc_iso(now),
             fields=fields, evidence_ref=str(raw.get("evidence_ref") or ""),
             retention_class=str(raw.get("retention_class") or "normal"), time_uncertain=uncertain,
@@ -185,7 +209,7 @@ class Ingestor:
                 self.store.add_observation(Observation(
                     source=source, source_generation=1, seq=None,
                     dedupe_key=f"lost:{source}:{lost['start']}:{lost['end']}", subject=source,
-                    scope=spec.scope, kind="source.coverage_lost", occurred_at=lost["end"],
+                    scope=spec.effective_scope, kind="source.coverage_lost", occurred_at=lost["end"],
                     ingested_at=utc_iso(self._clock()),
                     fields={"start": lost["start"], "end": lost["end"], "count": str(lost["count"])},
                 ))

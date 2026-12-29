@@ -30,7 +30,7 @@ class Clock:
         return self.now
 
 
-def O(kind, hhmm, key, *, subject="watched_link", source="watched_link", scope="shared", fields=None):
+def O(kind, hhmm, key, *, subject="watched_link", source="watched_link", scope="shared:provider", fields=None):
     ts = f"2026-12-28T{hhmm}:00Z"
     return Observation(source=source, source_generation=1, seq=None, dedupe_key=key, subject=subject,
                        scope=scope, kind=kind, occurred_at=ts, ingested_at=ts, fields=fields or {})
@@ -47,7 +47,7 @@ def world(tmp_path, clock):
     for i in range(5):
         store.add_observation(O("link.down", f"0{i}:10", f"d{i}", subject=f"tjeneste-{i}"))
         store.add_observation(O("link.up", f"0{i}:20", f"u{i}", subject=f"tjeneste-{i}"))
-    store.add_observation(O("incident.opened", "10:00", "p", subject="privat-sag", scope="owner:u1:code"))
+    store.add_observation(O("incident.opened", "10:00", "p", subject="privat-sag", scope="owner:u1@w:code"))
     store.add_observation(O("source.unavailable", "12:00", "un", source="kilde-a"))
     store.add_observation(O("source.sample", "12:07", "s", source="kilde-a"))
     projector = Projector(store, clock=clock, partition="shared")
@@ -166,6 +166,17 @@ def test_privat_post_naar_aldrig_en_udbyderside_men_koden_ser_sin_egen(world, cl
     assert "privat-sag" not in repr(provider) and provider["remaining"] == 0
     code = _read(store, clock, audience=CODE, page_size=100)
     assert "privat-sag" in repr(code)
+
+
+def test_en_intern_delt_raekke_naar_aldrig_en_udbyders_detaljeside(world, clock):
+    store, projector = world
+    store.add_observation(O("incident.opened", "11:00", "int", subject="intern-sag", scope="shared"))
+    projector.refresh(holder="w")
+    provider = _read(store, clock, page_size=100)
+    assert "intern-sag" not in repr(provider)
+    local = _read(store, clock, audience=Audience(owner_id="u1", workspace="w", mode="chat", destination="local"),
+                  page_size=100)
+    assert "intern-sag" in repr(local)
 
 
 def test_feltvalget_er_en_hvidliste(world, clock):

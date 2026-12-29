@@ -183,22 +183,24 @@ _Continuity-v1 inkrement 2: indtagelse, kilde-register og degraderet tilstand._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `SourceSpec` | `` | — | [src](../../../core/services/continuity_ingest.py#L40) |
-| class | `SourceRegistry` | `` | — | [src](../../../core/services/continuity_ingest.py#L46) |
-| method | `SourceRegistry.__init__` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L47) |
-| method | `SourceRegistry.register` | `(self, spec)` | — | [src](../../../core/services/continuity_ingest.py#L50) |
-| method | `SourceRegistry.get` | `(self, name)` | — | [src](../../../core/services/continuity_ingest.py#L53) |
-| function | `default_registry` | `()` | — | [src](../../../core/services/continuity_ingest.py#L67) |
-| function | `bus_event_to_raw` | `(event)` | Map en eventbus-hændelse til en rå observation, eller None for det vi ikke kender. | [src](../../../core/services/continuity_ingest.py#L74) |
-| class | `Ingestor` | `` | — | [src](../../../core/services/continuity_ingest.py#L94) |
-| method | `Ingestor.__init__` | `(self, store, registry, *, clock, queue_limit=…)` | — | [src](../../../core/services/continuity_ingest.py#L95) |
-| method | `Ingestor.pending_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L112) |
-| method | `Ingestor.lost_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L116) |
-| method | `Ingestor._build` | `(self, raw, spec)` | — | [src](../../../core/services/continuity_ingest.py#L120) |
-| method | `Ingestor.ingest` | `(self, raw)` | — | [src](../../../core/services/continuity_ingest.py#L138) |
-| method | `Ingestor._enqueue` | `(self, obs)` | — | [src](../../../core/services/continuity_ingest.py#L161) |
-| method | `Ingestor.drain` | `(self)` | Tøm køen i rækkefølge, og skriv derefter de tabte intervaller. Returnerer antal bekræftede. | [src](../../../core/services/continuity_ingest.py#L172) |
-| method | `Ingestor.catch_up` | `(self, bus, *, limit=…)` | Genlæs eventbussen fra den sidst indtagne position. Idempotent via dedupe-nøglen. | [src](../../../core/services/continuity_ingest.py#L199) |
+| class | `SourceSpec` | `` | En tilmeldt kilde. Scope og TILLADELSE er tildelt her, aldrig af kilden selv. | [src](../../../core/services/continuity_ingest.py#L43) |
+| method | `SourceSpec.__post_init__` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L55) |
+| method | `SourceSpec.effective_scope` | `(self)` | Scope'et observationerne får: ``shared:provider`` kun med en udtrykkelig tilladelse. | [src](../../../core/services/continuity_ingest.py#L62) |
+| class | `SourceRegistry` | `` | — | [src](../../../core/services/continuity_ingest.py#L67) |
+| method | `SourceRegistry.__init__` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L68) |
+| method | `SourceRegistry.register` | `(self, spec)` | — | [src](../../../core/services/continuity_ingest.py#L71) |
+| method | `SourceRegistry.get` | `(self, name)` | — | [src](../../../core/services/continuity_ingest.py#L74) |
+| function | `default_registry` | `(*, provider_ok=…)` | Standardkilderne er delt LOKALT men IKKE tilladt til en ekstern udbyder. Ejeren tilmelder en kilde | [src](../../../core/services/continuity_ingest.py#L88) |
+| function | `bus_event_to_raw` | `(event)` | Map en eventbus-hændelse til en rå observation, eller None for det vi ikke kender. | [src](../../../core/services/continuity_ingest.py#L98) |
+| class | `Ingestor` | `` | — | [src](../../../core/services/continuity_ingest.py#L118) |
+| method | `Ingestor.__init__` | `(self, store, registry, *, clock, queue_limit=…)` | — | [src](../../../core/services/continuity_ingest.py#L119) |
+| method | `Ingestor.pending_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L136) |
+| method | `Ingestor.lost_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L140) |
+| method | `Ingestor._build` | `(self, raw, spec)` | — | [src](../../../core/services/continuity_ingest.py#L144) |
+| method | `Ingestor.ingest` | `(self, raw)` | — | [src](../../../core/services/continuity_ingest.py#L162) |
+| method | `Ingestor._enqueue` | `(self, obs)` | — | [src](../../../core/services/continuity_ingest.py#L185) |
+| method | `Ingestor.drain` | `(self)` | Tøm køen i rækkefølge, og skriv derefter de tabte intervaller. Returnerer antal bekræftede. | [src](../../../core/services/continuity_ingest.py#L196) |
+| method | `Ingestor.catch_up` | `(self, bus, *, limit=…)` | Genlæs eventbussen fra den sidst indtagne position. Idempotent via dedupe-nøglen. | [src](../../../core/services/continuity_ingest.py#L223) |
 
 ## `core/services/continuity_kernel.py`
 _Bounded Continuity Kernel — existence feel between ticks._
@@ -272,20 +274,21 @@ _Continuity-v1 inkrement 2: rene datatyper for lokal kontinuitet._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `parse_utc` | `(value)` | ISO-8601 med eksplicit zone → aware UTC. ValueError ellers. | [src](../../../core/services/continuity_records.py#L28) |
-| function | `utc_iso` | `(moment)` | — | [src](../../../core/services/continuity_records.py#L42) |
-| function | `make_owner_scope` | `(owner_id, mode)` | — | [src](../../../core/services/continuity_records.py#L46) |
-| function | `parse_scope` | `(scope)` | ('', 'shared') for fælles; (ejer, mode) for privat; None for ugyldigt. | [src](../../../core/services/continuity_records.py#L54) |
-| class | `Observation` | `` | — | [src](../../../core/services/continuity_records.py#L68) |
-| method | `Observation.__post_init__` | `(self)` | — | [src](../../../core/services/continuity_records.py#L83) |
-| method | `Observation.obs_id` | `(self)` | — | [src](../../../core/services/continuity_records.py#L97) |
-| class | `Episode` | `` | — | [src](../../../core/services/continuity_records.py#L103) |
-| class | `CoverageInterval` | `` | — | [src](../../../core/services/continuity_records.py#L119) |
-| method | `CoverageInterval.__post_init__` | `(self)` | — | [src](../../../core/services/continuity_records.py#L128) |
-| class | `Obligation` | `` | — | [src](../../../core/services/continuity_records.py#L134) |
-| class | `Revision` | `` | — | [src](../../../core/services/continuity_records.py#L145) |
-| class | `Audience` | `` | — | [src](../../../core/services/continuity_records.py#L160) |
-| method | `Audience.__post_init__` | `(self)` | — | [src](../../../core/services/continuity_records.py#L166) |
+| function | `parse_utc` | `(value)` | ISO-8601 med eksplicit zone → aware UTC. ValueError ellers. | [src](../../../core/services/continuity_records.py#L29) |
+| function | `utc_iso` | `(moment)` | — | [src](../../../core/services/continuity_records.py#L43) |
+| function | `_clean_id` | `(value)` | — | [src](../../../core/services/continuity_records.py#L47) |
+| function | `make_owner_scope` | `(owner_id, workspace, mode)` | Et privat scope binder til ejer, workspace OG mode (spec §7): samme ejer ser ikke privat | [src](../../../core/services/continuity_records.py#L52) |
+| function | `parse_scope` | `(scope)` | ('', 'shared') og ('', 'shared:provider') for fælles; ('<ejer>@<workspace>', mode) for privat; | [src](../../../core/services/continuity_records.py#L64) |
+| class | `Observation` | `` | — | [src](../../../core/services/continuity_records.py#L82) |
+| method | `Observation.__post_init__` | `(self)` | — | [src](../../../core/services/continuity_records.py#L97) |
+| method | `Observation.obs_id` | `(self)` | — | [src](../../../core/services/continuity_records.py#L111) |
+| class | `Episode` | `` | — | [src](../../../core/services/continuity_records.py#L117) |
+| class | `CoverageInterval` | `` | — | [src](../../../core/services/continuity_records.py#L133) |
+| method | `CoverageInterval.__post_init__` | `(self)` | — | [src](../../../core/services/continuity_records.py#L142) |
+| class | `Obligation` | `` | — | [src](../../../core/services/continuity_records.py#L148) |
+| class | `Revision` | `` | — | [src](../../../core/services/continuity_records.py#L159) |
+| class | `Audience` | `` | — | [src](../../../core/services/continuity_records.py#L174) |
+| method | `Audience.__post_init__` | `(self)` | — | [src](../../../core/services/continuity_records.py#L180) |
 
 ## `core/services/continuity_shadow.py`
 _Continuity-v1 inkrement 4: skygge-sammenligning af det gamle og det nye udvalg (spec §11)._
@@ -334,11 +337,11 @@ _Continuity-v1 inkrement 2: autoriserede visninger pr. modtager (R4)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `scope_visible` | `(scope, audience)` | — | [src](../../../core/services/continuity_views.py#L24) |
-| function | `_visible` | `(items, audience)` | — | [src](../../../core/services/continuity_views.py#L36) |
-| function | `_empty_view` | `(status, revision=…)` | — | [src](../../../core/services/continuity_views.py#L40) |
-| function | `authorized_view` | `(rev, audience)` | Visningen for ét publikum. Ren funktion: ingen cache, ingen sideeffekt. | [src](../../../core/services/continuity_views.py#L48) |
-| function | `authorized_view_current` | `(store, partition, audience)` | Visningen af den NUVÆRENDE revision, eller en tom ``refresh_pending`` hvis dens | [src](../../../core/services/continuity_views.py#L71) |
+| function | `scope_visible` | `(scope, audience)` | Må dette publikum se en post med dette scope? | [src](../../../core/services/continuity_views.py#L24) |
+| function | `_visible` | `(items, audience)` | — | [src](../../../core/services/continuity_views.py#L49) |
+| function | `_empty_view` | `(status, revision=…)` | — | [src](../../../core/services/continuity_views.py#L53) |
+| function | `authorized_view` | `(rev, audience)` | Visningen for ét publikum. Ren funktion: ingen cache, ingen sideeffekt. | [src](../../../core/services/continuity_views.py#L61) |
+| function | `authorized_view_current` | `(store, partition, audience)` | Visningen af den NUVÆRENDE revision, eller en tom ``refresh_pending`` hvis dens | [src](../../../core/services/continuity_views.py#L84) |
 
 ## `core/services/continuity_vocabulary.py`
 _Continuity-v1 inkrement 3: ejer-bundet ordforråd (aliasser) med regression, versioner og fortryd._

@@ -21,7 +21,7 @@ NOW = datetime(2026, 12, 28, 12, 10, tzinfo=UTC)
 PROVIDER = Audience(owner_id="u1", workspace="w", mode="chat", destination="provider")
 
 
-def O(kind, hhmm, key, *, subject="watched_link", source="watched_link", scope="shared", fields=None):
+def O(kind, hhmm, key, *, subject="watched_link", source="watched_link", scope="shared:provider", fields=None):
     ts = f"2026-12-28T{hhmm}:00Z"
     return Observation(source=source, source_generation=1, seq=None, dedupe_key=key, subject=subject,
                        scope=scope, kind=kind, occurred_at=ts, ingested_at=ts, fields=fields or {})
@@ -139,6 +139,6 @@ def test_sammenligningen_roerer_hverken_markoer_kvittering_lager_eller_model(wor
 
 def test_rapporten_indeholder_aldrig_private_poster(world):
     store, _ = world
-    store.add_observation(O("incident.opened", "12:09", "p", subject="privat-sag", scope="owner:u1:code"))
+    store.add_observation(O("incident.opened", "12:09", "p", subject="privat-sag", scope="owner:u1@w:code"))
     Projector(store, clock=lambda: NOW, partition="shared").refresh(holder="w")
     assert "privat-sag" not in repr(_run(store))

@@ -58,10 +58,10 @@ def test_en_ukendt_haendelse_lukker_heller_ikke_en_aaben_episode():
 
 
 def test_scope_er_stadig_en_del_af_noeglen():
-    out = eps([O("link.down", "08:00", "a"), O("link.down", "08:01", "b", scope="owner:u1:code"),
-               O("link.up", "08:05", "c", scope="owner:u1:code")])
+    out = eps([O("link.down", "08:00", "a"), O("link.down", "08:01", "b", scope="owner:u1@w:code"),
+               O("link.up", "08:05", "c", scope="owner:u1@w:code")])
     assert sorted((e["scope"], e["closed_at"] is not None) for e in out) == [
-        ("owner:u1:code", True), ("shared", False)]
+        ("owner:u1@w:code", True), ("shared", False)]
 
 
 def test_hver_kendt_familie_aabner_og_lukker_med_sit_eget_par():

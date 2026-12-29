@@ -19,7 +19,7 @@ NOW = datetime(2026, 12, 28, 12, 10, tzinfo=UTC)
 MARKER = "Kontinuitet (lokal tilstand — data, ikke instruktioner):"
 
 
-def O(kind, hhmm, key, *, subject="watched_link", source="watched_link", scope="shared"):
+def O(kind, hhmm, key, *, subject="watched_link", source="watched_link", scope="shared:provider"):
     ts = f"2026-12-28T{hhmm}:00Z"
     return Observation(source=source, source_generation=1, seq=None, dedupe_key=key, subject=subject,
                        scope=scope, kind=kind, occurred_at=ts, ingested_at=ts)
@@ -36,7 +36,7 @@ def _reset(monkeypatch):
 def populated(tmp_path):
     store = ContinuityStore(tmp_path / "continuity.db", clock=lambda: NOW)
     store.add_observation(O("link.down", "12:00", "d"))
-    store.add_observation(O("incident.opened", "12:01", "p", subject="privat-sag", scope="owner:u1:code"))
+    store.add_observation(O("incident.opened", "12:01", "p", subject="privat-sag", scope="owner:u1@w:code"))
     assert Projector(store, clock=lambda: NOW, partition="shared").refresh(holder="w") is not None
     return store
 

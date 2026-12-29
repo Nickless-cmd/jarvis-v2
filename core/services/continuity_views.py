@@ -17,20 +17,33 @@ from __future__ import annotations
 
 from typing import Any
 
-from core.services.continuity_records import SHARED, Audience, Revision, parse_scope
+from core.services.continuity_records import SHARED, SHARED_PROVIDER, Audience, Revision, parse_scope
 from core.services.continuity_store import PRIVACY_ALL, ContinuityStore
 
 
 def scope_visible(scope: str, audience: Audience) -> bool:
+    """Må dette publikum se en post med dette scope?
+
+    - ``shared``: alle LOKALE publikummer, men aldrig en ekstern udbyder: at et faktum er delt internt
+      er ikke en tilladelse til at sende det ud (spec §7: «A local owner-only observation does not
+      automatically qualify for a remote model»; ChatGPTs fund B).
+    - ``shared:provider``: alle, også en udbyder. Tilladelsen er givet pr. KILDE ved tilmeldingen.
+    - privat ``owner:<id>@<workspace>:<mode>``: kun lokalt, for samme ejer, i SAMME workspace og samme mode.
+    - alt andet, herunder det gamle private format uden workspace: ineligibelt for alle.
+    """
     parsed = parse_scope(scope)
     if parsed is None:
-        return False  # ineligibelt: manglende ejer, ukendt mode eller ødelagt række
-    owner, mode = parsed
-    if mode == SHARED:
+        return False  # ineligibelt: manglende ejer/workspace, ukendt mode eller ødelagt række
+    owner_key, mode = parsed
+    if mode == SHARED_PROVIDER:
         return True
+    if mode == SHARED:
+        return audience.destination == "local"
     if audience.destination != "local":
         return False  # intet privat forlader maskinen
-    return bool(audience.owner_id) and owner == audience.owner_id and mode == audience.mode
+    if not audience.owner_id or not audience.workspace:
+        return False
+    return owner_key == f"{audience.owner_id}@{audience.workspace}" and mode == audience.mode
 
 
 def _visible(items: list[dict[str, Any]], audience: Audience) -> list[dict[str, Any]]:

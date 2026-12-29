@@ -69,7 +69,7 @@ def test_scenariet_09_00_til_12_08_uden_et_eneste_modelkald(tmp_path, tripwires)
     registry = SourceRegistry()
     registry.register(SourceSpec(name="watched_link", scope="shared", expected_interval_s=300))
     registry.register(SourceSpec(name="tests", scope="shared"))
-    registry.register(SourceSpec(name="kode-privat", scope="owner:u1:code"))
+    registry.register(SourceSpec(name="kode-privat", scope="owner:u1@w:code"))
     ing = Ingestor(store, registry, clock=clock)
     worker = Projector(store, clock=clock, partition="shared", expected_intervals={"watched_link": 300})
 

@@ -50,18 +50,37 @@ def test_tidsstempel_skal_vaere_utc_med_zone(ts):
         _obs(occurred_at=ts)
 
 
-@pytest.mark.parametrize("scope", ["owner::chat", "owner:u1:", "owner:u1:ukendt", "private", "", "owner:u1"])
-def test_privat_scope_uden_ejer_eller_mode_er_ineligibelt(scope):
+@pytest.mark.parametrize("scope", [
+    "owner::chat", "owner:u1:", "owner:u1:ukendt", "private", "", "owner:u1",
+    # Et privat scope skal binde til ejer OG workspace (spec §7). Uden workspace — det gamle format
+    # `owner:<id>:<mode>` — kan det vises i ethvert workspace for samme ejer, så det er ineligibelt.
+    "owner:u1:code", "owner:u1@:code", "owner:@w:code", "owner:u1@w@x:code", "owner:u1@w:ukendt",
+    "shared:andet", "shared:", "provider",
+])
+def test_privat_scope_uden_ejer_workspace_eller_mode_er_ineligibelt(scope):
     with pytest.raises(ValueError, match="scope"):
         _obs(scope=scope)
 
 
 def test_scope_roundtrip():
-    scope = make_owner_scope("u1", "code")
-    assert scope == "owner:u1:code"
-    assert parse_scope(scope) == ("u1", "code")
+    scope = make_owner_scope("u1", "w1", "code")
+    assert scope == "owner:u1@w1:code"
+    assert parse_scope(scope) == ("u1@w1", "code")
     assert parse_scope("shared") == ("", "shared")
+    assert parse_scope("shared:provider") == ("", "shared:provider")
     assert parse_scope("owner::chat") is None  # utilstrækkeligt → ineligibelt, ikke en fejl
+    assert parse_scope("owner:u1:code") is None  # det gamle format uden workspace
+
+
+@pytest.mark.parametrize("owner,workspace,mode", [("", "w", "code"), ("u1", "", "code"), ("u1", "w", "x"),
+                                                   ("u1@x", "w", "code"), ("u1", "w@x", "code")])
+def test_make_owner_scope_kraever_ejer_workspace_og_mode(owner, workspace, mode):
+    with pytest.raises(ValueError):
+        make_owner_scope(owner, workspace, mode)
+
+
+def test_forskellige_workspaces_giver_forskellige_scopes():
+    assert make_owner_scope("u1", "w1", "code") != make_owner_scope("u1", "w2", "code")
 
 
 def test_audience_validerer_mode_og_destination():

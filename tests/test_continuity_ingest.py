@@ -30,7 +30,7 @@ def store(tmp_path):
 def ing(store):
     registry = SourceRegistry()
     registry.register(SourceSpec(name="watched_link", scope="shared", expected_interval_s=300))
-    registry.register(SourceSpec(name="min-kode", scope="owner:u1:code"))
+    registry.register(SourceSpec(name="min-kode", scope="owner:u1@w:code"))
     return Ingestor(store, registry, clock=_clock, queue_limit=3)
 
 
@@ -52,7 +52,50 @@ def test_scope_udledes_af_registret_ikke_af_det_kilden_haevder(ing, store):
     assert ing.ingest(raw("a", scope="owner:u9:code")) == "added"   # forsøg på at påstå et scope
     assert ing.ingest(raw("b", source="min-kode", scope="shared")) == "added"
     scopes = {o.source: o.scope for _, o in store.observations()}
-    assert scopes == {"watched_link": "shared", "min-kode": "owner:u1:code"}
+    assert scopes == {"watched_link": "shared", "min-kode": "owner:u1@w:code"}
+
+
+def test_udbydertilladelsen_er_slukket_som_standard_og_goer_scope_til_shared_provider_naar_den_gives(store):
+    registry = SourceRegistry()
+    registry.register(SourceSpec(name="intern", scope="shared"))
+    registry.register(SourceSpec(name="udad", scope="shared", provider_ok=True))
+    ing = Ingestor(store, registry, clock=_clock)
+    ing.ingest(raw("a", source="intern"))
+    ing.ingest(raw("b", source="udad"))
+    assert {o.source: o.scope for _, o in store.observations()} == {"intern": "shared", "udad": "shared:provider"}
+
+
+def test_en_privat_kilde_kan_aldrig_faa_udbydertilladelse_og_ugyldige_scopes_afvises():
+    with pytest.raises(ValueError, match="kun give|delt kilde"):
+        SourceSpec(name="x", scope="owner:u1@w:code", provider_ok=True)
+    for bad in ("shared:provider", "owner:u1:code", "private", ""):
+        with pytest.raises(ValueError, match="scope"):
+            SourceSpec(name="x", scope=bad)
+
+
+def test_det_kilden_haevder_om_tilladelse_ignoreres(ing, store):
+    ing.ingest(raw("a", scope="shared:provider", provider_ok=True, egress="provider"))
+    assert store.observations()[0][1].scope == "shared"  # watched_link er IKKE tilmeldt til udbyder
+
+
+def test_standardkilderne_er_ikke_tilladt_til_en_udbyder_foer_ejeren_siger_til():
+    assert default_registry().get("heartbeat").effective_scope == "shared"
+    assert default_registry(provider_ok=frozenset({"heartbeat"})).get("heartbeat").effective_scope == "shared:provider"
+    assert default_registry(provider_ok=frozenset({"heartbeat"})).get("bridge").effective_scope == "shared"
+
+
+def test_tabt_daekning_bærer_kildens_scope_og_tilladelse(store):
+    registry = SourceRegistry()
+    registry.register(SourceSpec(name="udad", scope="shared", provider_ok=True))
+    ing = Ingestor(store, registry, clock=_clock, queue_limit=1)
+    disk = Disk(store)
+    disk.full = True
+    for i in range(3):
+        ing.ingest(raw(f"k{i}", source="udad", kind="source.sample", hhmm=f"12:0{i}"))
+    disk.full = False
+    ing.drain()
+    lost = [o for _, o in store.observations() if o.kind == "source.coverage_lost"]
+    assert lost and all(o.scope == "shared:provider" for o in lost)
 
 
 def test_samme_noegle_to_gange_er_duplicate(ing):

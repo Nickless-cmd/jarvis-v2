@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 SHARED = "shared"
+SHARED_PROVIDER = "shared:provider"
 MODES = ("chat", "code")
 DESTINATIONS = ("local", "provider")
 COVERAGE_STATES = ("observed", "unknown", "disabled", "unavailable", "backfilled")
@@ -22,7 +23,7 @@ COVERAGE_STATES = ("observed", "unknown", "disabled", "unavailable", "backfilled
 MAX_FIELDS = 20
 MAX_VALUE_CHARS = 200
 
-Scope = str  # "shared" | "owner:<user_id>:<mode>"
+Scope = str  # "shared" | "shared:provider" | "owner:<user_id>@<workspace>:<mode>"
 
 
 def parse_utc(value: str) -> datetime:
@@ -43,24 +44,37 @@ def utc_iso(moment: datetime) -> str:
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def make_owner_scope(owner_id: str, mode: str) -> Scope:
-    if not str(owner_id or "").strip():
-        raise ValueError("scope kræver en ejer")
+def _clean_id(value: str) -> bool:
+    text = str(value or "")
+    return bool(text.strip()) and not any(c in text for c in ":@\n\x00")
+
+
+def make_owner_scope(owner_id: str, workspace: str, mode: str) -> Scope:
+    """Et privat scope binder til ejer, workspace OG mode (spec §7): samme ejer ser ikke privat
+    Code-arbejde fra et andet workspace."""
+    if not _clean_id(owner_id):
+        raise ValueError("scope kræver en ejer uden ':' og '@'")
+    if not _clean_id(workspace):
+        raise ValueError("scope kræver et workspace uden ':' og '@'")
     if mode not in MODES:
         raise ValueError(f"scope kræver en kendt mode: {mode!r}")
-    return f"owner:{owner_id}:{mode}"
+    return f"owner:{owner_id}@{workspace}:{mode}"
 
 
 def parse_scope(scope: str) -> tuple[str, str] | None:
-    """('', 'shared') for fælles; (ejer, mode) for privat; None for ugyldigt.
+    """('', 'shared') og ('', 'shared:provider') for fælles; ('<ejer>@<workspace>', mode) for privat;
+    None for ugyldigt.
 
-    None er «ineligibelt», ikke en fejl: ældre eller ødelagte rækker må aldrig kunne
-    vises, men skal heller ikke vælte en læsning."""
-    if scope == SHARED:
-        return ("", SHARED)
+    ``shared`` er lokalt delt; ``shared:provider`` er desuden UDTRYKKELIGT tilladt til en ekstern udbyder.
+    None er «ineligibelt», ikke en fejl: ældre eller ødelagte rækker — og det gamle private format uden
+    workspace — må aldrig kunne vises, men skal heller ikke vælte en læsning."""
+    if scope in (SHARED, SHARED_PROVIDER):
+        return ("", scope)
     parts = str(scope or "").split(":")
-    if len(parts) == 3 and parts[0] == "owner" and parts[1].strip() and parts[2] in MODES:
-        return (parts[1], parts[2])
+    if len(parts) == 3 and parts[0] == "owner" and parts[2] in MODES:
+        owner, _, workspace = parts[1].partition("@")
+        if _clean_id(owner) and _clean_id(workspace):
+            return (parts[1], parts[2])
     return None
 
 

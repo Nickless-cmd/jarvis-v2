@@ -103,6 +103,11 @@ def build_projection(view: dict[str, Any], *, kind: str, now: datetime) -> Proje
             item["review"] = facets["review"]
         obligations.append(item)
 
+    if not episodes and not gaps and not obligations and not view.get("omitted_optional_groups", 0):
+        # Intet at sige: en TOM blok ville fortælle modellen «der er intet», og det ved vi ikke. En manglende
+        # blok påstår intet; en tom påstår stilhed (spec §3: fravær af poster er ikke fravær af hændelser).
+        return None
+
     payload: dict[str, Any] = {
         "schema": SCHEMA, "revision": view.get("revision"),
         "window_utc": [utc_iso(start), utc_iso(now)], "display_zone": "Europe/Copenhagen",

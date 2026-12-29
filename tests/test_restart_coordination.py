@@ -186,3 +186,36 @@ def test_local_backups_do_not_allow_unrelated_dirt(tmp_path, monkeypatch, line, 
     monkeypatch.setattr(dr.subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(
         cmd, 0, stdout=NEW if "rev-parse" in cmd else line + "\n"))
     assert bool(dr._deploy_checkout_problem()) is blocked
+
+
+# Exercise the real polling budget instead of the one-shot test fixture.
+_CONFIGURED_TRIES = rc.TRIES
+
+
+@pytest.mark.parametrize("ready_at,cost", [(40, 0), (45, 2), (None, 0), (None, 2)])
+def test_delayed_health_keeps_single_dispatch(host, monkeypatch, ready_at, cost):
+    from types import SimpleNamespace
+
+    clock = [0]
+
+    def advance(seconds):
+        clock[0] += seconds
+
+    def version(service):
+        value = (host / service).read_text()
+        if service == "jarvis-runtime" and value == NEW:
+            advance(cost)
+            if ready_at is None or clock[0] < ready_at:
+                return ""
+        return value
+
+    monkeypatch.setattr(rc, "TRIES", _CONFIGURED_TRIES)
+    monkeypatch.setattr(rc, "time", SimpleNamespace(monotonic=lambda: clock[0], sleep=advance))
+    monkeypatch.setattr(rc, "_version", version)
+    pending = host / "deploy-inflight.json"
+    assert run() == (1 if ready_at is None else 0)
+    assert pending.exists() == (ready_at is None)
+    if ready_at is None:
+        assert 60 <= clock[0] <= 78
+        assert run() == 2  # unresolved intent must keep blocking new restarts
+    assert (host / "calls").read_text().splitlines() == PAIR

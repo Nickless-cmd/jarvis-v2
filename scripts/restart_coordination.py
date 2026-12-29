@@ -16,7 +16,10 @@ from core.runtime.config import JARVIS_HOME
 
 STATE = Path(JARVIS_HOME) / "state"
 PORTS = {"jarvis-api": 8080, "jarvis-runtime": 8011}
-TRIES = 20
+# Cold runtime startup has taken 40–45 seconds even after systemd
+# reports active. Extend observation only, never issue a second restart.
+HEALTH_WINDOW_S = 75
+TRIES = HEALTH_WINDOW_S + 1
 logger = logging.getLogger(__name__)
 
 
@@ -112,9 +115,13 @@ def _settle(intent, *, attempts):
                 or not set(services) <= PORTS.keys() or not isinstance(previous, dict)
                 or not issued or not set(issued) <= set(services) or not set(previous) <= set(issued)):
             return False
+        deadline = time.monotonic() + HEALTH_WINDOW_S
         for attempt in range(attempts):
             if attempt:
-                time.sleep(1)
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                time.sleep(min(1.0, remaining))
             if (all(_version(svc) == target for svc in issued)
                     and all(_invocation(svc) != old for svc, old in previous.items())):
                 if set(issued) != set(record["needed"]):

@@ -371,18 +371,18 @@ _One host lock for the service pair. A request is never proof of a restart._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `Deferred` | `` | No new service command was dispatched. | [src](../../../scripts/restart_coordination.py#L23) |
-| function | `_exclusive` | `()` | — | [src](../../../scripts/restart_coordination.py#L28) |
-| function | `waiting` | `(request)` | Only a random request ID may select a confirmation within state/. | [src](../../../scripts/restart_coordination.py#L35) |
-| function | `_write` | `(path, data)` | — | [src](../../../scripts/restart_coordination.py#L42) |
-| function | `unresolved` | `(request)` | Keep only the receipt owned by an indeterminate action. | [src](../../../scripts/restart_coordination.py#L51) |
-| function | `_ready` | `(request, message=…, restarted=…)` | — | [src](../../../scripts/restart_coordination.py#L62) |
-| function | `_version` | `(service)` | — | [src](../../../scripts/restart_coordination.py#L77) |
-| function | `_invocation` | `(service)` | — | [src](../../../scripts/restart_coordination.py#L95) |
-| function | `_settle` | `(intent, *, attempts)` | — | [src](../../../scripts/restart_coordination.py#L104) |
-| function | `recover` | `()` | Called off the startup thread. Observe only, never dispatch a restart. | [src](../../../scripts/restart_coordination.py#L137) |
-| function | `_restart` | `(service)` | — | [src](../../../scripts/restart_coordination.py#L144) |
-| function | `dispatch` | `(services, *, target, request, maintenance, checkout, busy)` | Serialize both callers from the last idle/checkout checks through health. | [src](../../../scripts/restart_coordination.py#L151) |
+| class | `Deferred` | `` | No new service command was dispatched. | [src](../../../scripts/restart_coordination.py#L26) |
+| function | `_exclusive` | `()` | — | [src](../../../scripts/restart_coordination.py#L31) |
+| function | `waiting` | `(request)` | Only a random request ID may select a confirmation within state/. | [src](../../../scripts/restart_coordination.py#L38) |
+| function | `_write` | `(path, data)` | — | [src](../../../scripts/restart_coordination.py#L45) |
+| function | `unresolved` | `(request)` | Keep only the receipt owned by an indeterminate action. | [src](../../../scripts/restart_coordination.py#L54) |
+| function | `_ready` | `(request, message=…, restarted=…)` | — | [src](../../../scripts/restart_coordination.py#L65) |
+| function | `_version` | `(service)` | — | [src](../../../scripts/restart_coordination.py#L80) |
+| function | `_invocation` | `(service)` | — | [src](../../../scripts/restart_coordination.py#L98) |
+| function | `_settle` | `(intent, *, attempts)` | — | [src](../../../scripts/restart_coordination.py#L107) |
+| function | `recover` | `()` | Called off the startup thread. Observe only, never dispatch a restart. | [src](../../../scripts/restart_coordination.py#L144) |
+| function | `_restart` | `(service)` | — | [src](../../../scripts/restart_coordination.py#L151) |
+| function | `dispatch` | `(services, *, target, request, maintenance, checkout, busy)` | Serialize both callers from the last idle/checkout checks through health. | [src](../../../scripts/restart_coordination.py#L158) |
 
 ## `scripts/retire_execution_budget_idempotency.py`
 _Retire the unused, empty legacy budget column without discarding data._

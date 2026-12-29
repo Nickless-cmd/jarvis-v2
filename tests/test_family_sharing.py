@@ -240,3 +240,41 @@ def test_already_seen_counts_only_revoked_generation(isolated_runtime) -> None:
     assert second["revoked_generation"] == 3
     assert second["already_seen_count"] == 0
     assert second["already_seen_access_count"] == 0
+
+
+# Codex-review efb392c0d: faelles frist maa ikke gaa tabt i API-et
+def test_common_expiry_applies_to_partner_and_guest(isolated_runtime) -> None:
+    rec = _share(expires_days=2, recipients=[
+        {"user_id": PARTNER}, {"user_id": GUEST}])
+    assert [r["expires_at"] for r in rec["recipients"]] == [
+        "2026-12-30T20:00:00Z", "2026-12-30T20:00:00Z"]
+
+
+def test_route_omits_unset_recipient_expiry(monkeypatch) -> None:
+    import asyncio
+
+    from apps.api.jarvis_api.routes import family_sharing as route
+    from core.services import family_sharing as service
+
+    captured = {}
+
+    def fake_create_share(**kwargs):
+        captured.update(kwargs)
+        return {"ok": True}
+
+    monkeypatch.setattr(route, "_uid", lambda: OWNER)
+    monkeypatch.setattr(route, "_document_source", lambda item_id, uid: (OWNER, 3))
+    monkeypatch.setattr(service, "create_share", fake_create_share)
+    body = route.CreateShare(
+        item_id="d1", expires_days=2, recipients=[
+            {"user_id": PARTNER},
+            {"user_id": GUEST, "expires_days": None},
+            {"user_id": GUEST2, "expires_days": 5}])
+    asyncio.run(route.create_share_route(body))
+    # Uden individuel frist skal noeglen mangle helt, saa den faelles
+    # expires_days=2 gaelder i stedet for None (partner 30 dage / gaest 400).
+    # Udeladt og eksplicit null behandles ens: begge arver faelles frist.
+    assert captured["recipients"] == [
+        {"user_id": PARTNER}, {"user_id": GUEST},
+        {"user_id": GUEST2, "expires_days": 5}]
+    assert captured["expires_days"] == 2

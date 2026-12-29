@@ -57,7 +57,7 @@ async def create_share_route(body: CreateShare) -> dict:
         rec = await asyncio.to_thread(
             create_share, owner_user_id=owner, item_kind="chat_document",
             item_id=body.item_id, object_version=version,
-            recipients=[r.model_dump() for r in body.recipients],
+            recipients=[r.model_dump(exclude_none=True) for r in body.recipients],
             visibility=body.visibility, expires_days=body.expires_days,
             eternal=body.eternal)
     except ValueError as exc:

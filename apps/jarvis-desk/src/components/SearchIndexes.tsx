@@ -1,3 +1,4 @@
+import { SearchTaskAgent } from './SearchTaskAgent'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { taskStatusLabels as labels } from '../lib/taskStatusLabels'
 import { SideOpgaveDetalje } from './code/SideOpgaveDetalje'
@@ -137,6 +138,8 @@ export function SearchIndexes({ page, config, query, actions, includeTasks, chil
       </section>
       <TaskConversation actions={actions} id={task.session_id} />
       {workSession !== task.session_id && <TaskConversation actions={actions} id={workSession} work />}
+      {task.agent_id && task.assignment_id && <SearchTaskAgent config={config}
+        agent={task.agent_id} assignment={task.assignment_id} run={task.arbejds_run_id} />}
       <button type="button" className="index-link" onClick={() => setDetail(true)}>Vis opgavedetaljer</button>
       {detail && <SideOpgaveDetalje opgave={task} config={config}
         onClose={() => setDetail(false)} onAendret={() => refresh(n => n + 1)} />}

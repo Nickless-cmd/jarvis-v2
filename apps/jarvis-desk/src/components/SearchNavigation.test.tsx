@@ -7,7 +7,10 @@ import { useDeskHistory } from '../hooks/useDeskHistory'
 import { useMessageDestination } from '../hooks/useMessageDestination'
 import { useVindueretHistorik } from '../lib/vindueretHistorik'
 
-const api = vi.hoisted(() => ({ sessions: vi.fn(), tasks: vi.fn().mockResolvedValue([]), files: vi.fn() }))
+const api = vi.hoisted(() => ({ contract: vi.fn(), sessions: vi.fn(), tasks: vi.fn().mockResolvedValue([]), files: vi.fn() }))
+vi.mock('../lib/agentContractApi', async importOriginal => ({
+  ...await importOriginal<typeof import('../lib/agentContractApi')>(), getKontraktAgent: api.contract,
+}))
 vi.mock('../lib/sessionSearchApi', () => ({ searchSessions: api.sessions }))
 vi.mock('../lib/sideTasksApi', () => ({ getAlleSideTasks: api.tasks }))
 vi.mock('../lib/artefakter', () => ({ hentArtefakter: api.files, laesKodeMappe: () => ({ root: 'repo' }) }))
@@ -216,6 +219,60 @@ describe('Opgaver i den fælles søgning', () => {
     indexes={{ sessionIds: new Set(sessions), session: jump, artifact: vi.fn(), gallery: vi.fn() }} />)
   const task = { side_task_id: 's-1', title: 'Havnen', prompt: 'Hent kort', tldr: 'Billeder',
     session_id: 'chat', arbejds_session: 'code', status: 'running' }
+
+  const assigned = { ...task, agent_id: 'agent-1', assignment_id: 'asg-1', arbejds_run_id: 'run-1' }
+  const contract = {
+    agent: { agent_id: 'agent-1', role: 'Kortlæser', assignment_id: 'asg-new', bucket: 'failed' },
+    assignments: [{ assignment_id: 'asg-1', status: 'completed' }],
+    runs: [
+      { assignment_id: 'asg-new', run_id: 'run-2', model: 'Anden model' },
+      { assignment_id: 'asg-1', run_id: 'run-1', model: 'Flash', status: 'completed', attempt_no: 2 },
+    ],
+  }
+
+  it('henter først på klik og adskiller agentens forsøg fra opgavens status', async () => {
+    api.tasks.mockResolvedValue([assigned])
+    api.contract.mockResolvedValue(contract)
+    showTasks(['chat'])
+    fireEvent.click(await screen.findByText('Havnen'))
+    expect(api.contract).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Vis agent og kørsel'))
+    expect(await screen.findByText('Kortlæser')).toBeVisible()
+    expect(screen.getByText('Forsøg 2 · Flash · Færdig')).toBeVisible()
+    expect(screen.getByRole('region', { name: 'Opgavestatus' })).toHaveTextContent('Kører')
+    expect(screen.queryByText(/Anden model|Fejlet/)).toBeNull()
+    expect(api.contract).toHaveBeenCalledWith(cfg, 'agent-1')
+    expect(api.contract).toHaveBeenCalledOnce()
+  })
+
+  it('viser ingen fremmed agent eller kørsel ved skift af tildeling', async () => {
+    api.tasks.mockResolvedValue([assigned])
+    api.contract.mockResolvedValueOnce({ ...contract, agent: { ...contract.agent, agent_id: 'other' } })
+      .mockResolvedValueOnce({ ...contract, assignments: [] })
+      .mockResolvedValueOnce({ ...contract, runs: [{ ...contract.runs[1], assignment_id: 'other' }] })
+    showTasks(['chat'])
+    fireEvent.click(await screen.findByText('Havnen'))
+    for (let i = 0; i < 2; i++) {
+      fireEvent.click(screen.getByText('Vis agent og kørsel'))
+      expect(await screen.findByText('Tildelingen er ikke tilgængelig.')).toBeVisible()
+      expect(screen.queryByText('Kortlæser')).toBeNull()
+      fireEvent.click(screen.getByText('Skjul agent og kørsel'))
+    }
+    fireEvent.click(screen.getByText('Vis agent og kørsel'))
+    expect(await screen.findByText('Kortlæser')).toBeVisible()
+    expect(screen.queryByText(/Flash/)).toBeNull()
+  })
+
+  it('kan prøve igen efter et afvist opslag og skjuler tekniske fejl', async () => {
+    api.tasks.mockResolvedValue([assigned])
+    api.contract.mockRejectedValueOnce(Error('Privat fejl')).mockResolvedValueOnce(contract)
+    showTasks(['chat'])
+    fireEvent.click(await screen.findByText('Havnen'))
+    fireEvent.click(screen.getByText('Vis agent og kørsel'))
+    fireEvent.click(await screen.findByText('Prøv igen'))
+    expect(await screen.findByText('Kortlæser')).toBeVisible()
+    expect(screen.queryByText(/Privat fejl/)).toBeNull()
+  })
 
   it('navngiver begge tilknyttede samtaler fra det aktuelle udsnit og fjerner forældede titler', async () => {
     api.tasks.mockResolvedValue([task])

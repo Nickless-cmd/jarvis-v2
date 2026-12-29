@@ -30,6 +30,8 @@ export interface SideTask {
   /** Samtalen der løser/løste opgaven. */
   arbejds_session?: string
   arbejds_run_id?: string
+  agent_id?: string
+  assignment_id?: string
   state_reason?: string
   current_step?: string
   last_progress_at?: string

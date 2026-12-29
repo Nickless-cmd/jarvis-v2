@@ -505,7 +505,8 @@ _Runtime lease, authority, tool-policy, and effect fence for visible routine run
 | function | `_resolve_server_call_id` | `(fence, name, *, internal)` | Derive effect ledger call_id solely from server-bound current_execution_scope. | [src](../../../core/services/routine_visible_fence.py#L617) |
 | function | `precheck_tool` | `(name, arguments)` | Pre-dispatch fence check for tool_execution_gateway (direct, nested, approval retry). | [src](../../../core/services/routine_visible_fence.py#L637) |
 | function | `on_handler_dispatched` | `(name)` | Handler-boundary hook invoked by tool_execution_gateway.mark_dispatched. | [src](../../../core/services/routine_visible_fence.py#L667) |
-| function | `fenced_execute_tool` | `(fence, name, arguments, execute, *, internal=…)` | Wrap inner tool execution to record/settle routine_tool_effects truthfully. | [src](../../../core/services/routine_visible_fence.py#L699) |
+| function | `_declared_read_only` | `(name)` | Kurateret læse-kontrakt: en fejlende læsning kan ikke have efterladt en mutation. | [src](../../../core/services/routine_visible_fence.py#L706) |
+| function | `fenced_execute_tool` | `(fence, name, arguments, execute, *, internal=…)` | Wrap inner tool execution to record/settle routine_tool_effects truthfully. | [src](../../../core/services/routine_visible_fence.py#L722) |
 
 ## `core/services/rule_definitions.py`
 _Rule definitions — production rules feeding the rule_engine._

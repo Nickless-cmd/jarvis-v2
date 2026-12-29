@@ -696,6 +696,29 @@ def on_handler_dispatched(name: str) -> None:
     slot["started"] = True
 
 
+#: Læse-kontrakten er kurateret, men to værktøjer skriver via deres ARGUMENTER:
+#: `central_query` har owner-only mutationer (`resolve_and_route`, `depromote`)
+#: og `db_query` kan bære skrivende SQL. Deres kontrakt er ikke ren læsning, så
+#: en fejl fra dem afregnes IKKE automatisk (29/12-2026).
+_ARGUMENT_MUTATING = frozenset({"central_query", "db_query"})
+
+
+def _declared_read_only(name: str) -> bool:
+    """Kurateret læse-kontrakt: en fejlende læsning kan ikke have efterladt en mutation.
+
+    Kilden er `execution_outcome._LÆSENDE_KONTRAKT` — ét sted, ikke en kopi.
+    Uden for kontrakten er svaret nej: ukendt effekt behandles som muterende.
+    """
+    if str(name or "") in _ARGUMENT_MUTATING:
+        return False
+    try:
+        from core.services.execution_outcome import _LÆSENDE_KONTRAKT
+
+        return str(name or "") in _LÆSENDE_KONTRAKT
+    except Exception:  # ukendt klassifikation må ikke gøre en fejl til en afregnet effekt
+        return False
+
+
 def fenced_execute_tool(
     fence: RoutineVisibleFence,
     name: str,
@@ -764,7 +787,9 @@ def fenced_execute_tool(
         return result
     if status in _EXPLICIT_SUCCESS_STATUSES:
         succeeded = True
-    elif status in _EXPLICIT_FAILURE_STATUSES and slot.get("no_effect") is True:
+    elif status in _EXPLICIT_FAILURE_STATUSES and (
+        slot.get("no_effect") is True or _declared_read_only(name)
+    ):
         succeeded = False
     else:
         return result

@@ -102,6 +102,52 @@ def test_runtime_no_effect_evidence_settles_failed(ledger):
     assert [c["succeeded"] for c in ledger["settled"]] == [False]
 
 
+def _run_named(tool, result, *, no_effect_tool=None):
+    def execute():
+        mark_dispatched(tool)
+        if no_effect_tool:
+            rvf.note_definitely_no_effect(tool=no_effect_tool)
+        return result
+
+    with bind_execution("call-1", None, run_id="vr", session_id="s", tool_name=tool):
+        return rvf.fenced_execute_tool(_fence(), tool, {}, execute, internal=False)
+
+
+def test_failed_read_only_tool_settles_as_failed(ledger):
+    """En fejlende læsning kan ikke have efterladt en mutation — afregn den."""
+    _run_named("read_file", {"status": "error", "error": "File not found"})
+    assert [c["succeeded"] for c in ledger["settled"]] == [False]
+
+
+def test_failed_mutating_tool_without_evidence_stays_uncertain(ledger):
+    """En fejlende mutation uden runtime-bevis må fortsat stå åben."""
+    _run_named("write_file", {"status": "error", "error": "disk full"})
+    assert ledger["settled"] == []
+
+
+def test_argument_mutating_tools_are_not_read_only():
+    assert rvf._declared_read_only("read_file") is True
+    assert rvf._declared_read_only("central_query") is False
+    assert rvf._declared_read_only("db_query") is False
+    assert rvf._declared_read_only("write_file") is False
+
+
+def test_flag_side_task_validation_error_settles_failed(ledger):
+    """Valideringsfejlen sker før nogen skrivning → no_effect → afregnet."""
+    from core.services.run_finding_accounting import record_finding
+
+    def execute():
+        mark_dispatched("flag_side_task")
+        return record_finding(
+            kind="other", disposition="side_task", path="", behavior="",
+            evidence="", title="x", next_step="y",
+        )
+
+    with bind_execution("call-1", None, run_id="vr", session_id="s", tool_name="flag_side_task"):
+        rvf.fenced_execute_tool(_fence(), "flag_side_task", {}, execute, internal=False)
+    assert [c["succeeded"] for c in ledger["settled"]] == [False]
+
+
 def test_explicit_success_settles(ledger):
     _run({"status": "ok"})
     assert [c["succeeded"] for c in ledger["settled"]] == [True]

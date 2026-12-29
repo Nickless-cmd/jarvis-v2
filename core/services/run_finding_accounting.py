@@ -34,6 +34,18 @@ def _ledger() -> list[dict[str, Any]]:
     return [r for r in raw if isinstance(r, dict)] if isinstance(raw, list) else []
 
 
+def _afvisning(fejl: str) -> dict[str, Any]:
+    """En valideringsfejl HER er sket før nogen skrivning — sig det til rutine-ledgeren.
+
+    Uden markøren bliver effekten stående `dispatching` og parkerer hele
+    rutinekørslen som `tool_outcome_unknown` (målt 29/12-2026).
+    """
+    from core.services.routine_visible_fence import note_definitely_no_effect
+
+    note_definitely_no_effect(tool="flag_side_task")
+    return {"status": "error", "error": fejl}
+
+
 def record_finding(*, kind: str, disposition: str, path: str, behavior: str,
                    evidence: str, title: str, next_step: str = "", reason: str = "",
                    run_id: str = "", session_id: str = "", finding_key: str = "",
@@ -45,18 +57,18 @@ def record_finding(*, kind: str, disposition: str, path: str, behavior: str,
     path, behavior = str(path or "").strip(), str(behavior or "").strip()
     evidence, title = str(evidence or "").strip(), str(title or "").strip()
     if kind not in _KINDS or disposition not in _DISPOSITIONS:
-        return {"status": "error", "error": "invalid finding kind or disposition"}
+        return _afvisning("invalid finding kind or disposition")
     if not path or not behavior or not evidence:
-        return {"status": "error", "error": "path, behavior and evidence are required"}
+        return _afvisning("path, behavior and evidence are required")
     if kind == "new_test_failure" and disposition == "side_task":
-        return {"status": "error", "error": "a new relevant test failure must be handled in the current work"}
+        return _afvisning("a new relevant test failure must be handled in the current work")
     if disposition == "side_task" and (not title or not next_step.strip()):
-        return {"status": "error", "error": "side tasks require a title and concrete next_step"}
+        return _afvisning("side tasks require a title and concrete next_step")
     if disposition == "declined" and not reason.strip():
-        return {"status": "error", "error": "declined findings require a reason"}
+        return _afvisning("declined findings require a reason")
     if disposition == "existing_side_task":
         if not existing_side_task_id or side_tasks.get(existing_side_task_id) is None:
-            return {"status": "error", "error": "existing side task was not found"}
+            return _afvisning("existing side task was not found")
 
     key = str(finding_key or "").strip() or _key(kind, path, behavior)
     task_id = existing_side_task_id if disposition == "existing_side_task" else ""

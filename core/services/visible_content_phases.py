@@ -261,7 +261,12 @@ class WorkContentProjection:
         if self.answer_span_state == 'open':
             self.answer_span_state = 'closed'  # en ny runde afslutter spændet
 
-    def announce_tool(self, call: dict | None) -> None:
+    def _tool_block(self, kind: str, tid: str, key: str | None) -> dict | None:
+        field = 'id' if kind == 'tool_use' else 'tool_use_id'
+        return next((b for b in self.blocks if b.get('type') == kind and b.get(field) == tid
+                     and b.get('round_key') == key), None)
+
+    def announce_tool(self, call: dict | None, *, round_key: str | None = None) -> None:
         # En hændelse UDEN et kald er ikke en runde. `start_round()` nulstiller
         # `text_index`, så næste delta åbner en ny blok — og en tom tool-liste
         # blev derfor til hundredvis af tekstblokke i samme runde (målt
@@ -276,7 +281,8 @@ class WorkContentProjection:
         # hundredvis af tekstblokke (målt 11/12-2026: 633 blokke for 208 tegn,
         # 618 af dem tekst). Dedupe-tjekket stod her allerede, men EFTER
         # `start_round()`, så det reddede kun tool_use-blokken — ikke teksten.
-        if any(block.get('type') == 'tool_use' and block.get('id') == tid for block in self.blocks):
+        key = round_key or self.round_key
+        if self._tool_block('tool_use', tid, key) is not None:
             return
         self.start_round()
         import json
@@ -291,10 +297,11 @@ class WorkContentProjection:
         from core.services.tool_client_projection import project_tool_arguments
         navn = str(function.get('name') or call.get('name') or 'tool')
         raa_args = arguments if isinstance(arguments, dict) else None
-        self.blocks.append(self._stamp({'type':'tool_use', 'id':tid,
+        self.blocks.append({'type':'tool_use', 'id':tid,
+            **({'round_key': key} if key else {}),
             'name':navn,
             'input':project_tool_arguments(arguments if isinstance(arguments, dict) else {}),
-            'effect_class':effektklasse(navn, raa_args)}))
+            'effect_class':effektklasse(navn, raa_args)})
 
     def add_thinking(self, text: str) -> None:
         if self.thinking_index is None:
@@ -305,19 +312,23 @@ class WorkContentProjection:
     def settle_tools(self, calls: list[dict], results: list[dict]) -> None:
         for call in calls:
             tid = str(call.get('id') or '')
-            block = next((b for b in self.blocks if b.get('type') == 'tool_use' and b.get('id') == tid), None)
+            key = call.get('round_key') or self.round_key
+            block = self._tool_block('tool_use', tid, key)
             if block is None:
-                self.announce_tool(call)
+                self.announce_tool(call, round_key=key)
                 block = self.blocks[-1] if tid else None
             if block is not None:
                 block.update({'input':call.get('input') or {}, **({'round_id':call['round_id']} if call.get('round_id') else {})})
         for result in results:
             tid = result.get('tool_use_id')
-            block = next((b for b in self.blocks if b.get('type') == 'tool_result' and b.get('tool_use_id') == tid), None)
+            key = result.get('round_key') or self.round_key
+            block = self._tool_block('tool_result', tid, key) if tid else None
             if block is None:
-                self.blocks.append(self._stamp({'type':'tool_result', **result}))
-            else:
-                block.update(result)
+                block = {'type': 'tool_result'}
+                self.blocks.append(block)
+            block.update(result)
+            if key:
+                block['round_key'] = key
 
     def mark(self) -> tuple[int, int | None, int, str]:
         """Hvor projektionen står FØR et forsøg på en runde (til C11-kassering ved retry).

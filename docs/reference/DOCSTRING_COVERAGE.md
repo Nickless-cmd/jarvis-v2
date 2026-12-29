@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13252/23950 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13253/23952 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13252/23950 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9069 | 16470 | 55% |
+| `core.services` | 9070 | 16472 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 169 | 260 | 65% |
@@ -2800,10 +2800,10 @@ Generated from source. 13252/23950 functions/methods documented (55%). The list 
 - `core/services/visible_content_phases.py` :: `ContentPhaseStream.flush` (L109)
 - `core/services/visible_content_phases.py` :: `ContentPhaseStream.flush_events` (L105)
 - `core/services/visible_content_phases.py` :: `WorkContentProjection.add_text` (L249)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.add_thinking` (L299)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.announce_tool` (L264)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.settle_tools` (L305)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.snapshot` (L445)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.add_thinking` (L306)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.announce_tool` (L269)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.settle_tools` (L312)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.snapshot` (L456)
 - `core/services/visible_content_phases.py` :: `WorkContentProjection.start_round` (L253)
 - `core/services/visible_delivery.py` :: `DeliveryCommit.close_work` (L22)
 - `core/services/visible_first_pass_output.py` :: `FirstPassOutputFilter.feed` (L117)

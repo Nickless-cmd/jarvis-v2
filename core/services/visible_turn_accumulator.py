@@ -616,17 +616,16 @@ class TurnAccumulator:
         # Målt 26/10-2026: formen «svar skrevet, så tvunget kald» gav
         # ``phase=commentary`` på det der var turens eneste svar.
         krop = _mark_text_phases(krop)
-        ptc = {(r.get("round_key"), r["tool_use_id"]): r["ptc_children"]
-               for r in self.tool_results if r.get("ptc_children")}
-        cards = {r['tool_use_id']: r['registered_card'] for r in self.tool_results
-                 if r.get('registered_card') and r.get('tool_use_id')}
+        extras = {(r.get("round_key"), r["tool_use_id"]): r for r in self.tool_results
+                  if r.get("tool_use_id") and (r.get("ptc_children") or r.get("registered_card"))}
         for block in krop:
-            if block.get("type") == "tool_result" and ptc:
-                children = ptc.get((block.get("round_key"), block.get("tool_use_id")))
-                if children:
-                    block["ptc_children"] = children
-            if block.get('type') == 'tool_result' and block.get('tool_use_id') in cards:
-                block['registered_card'] = cards[block['tool_use_id']]
+            if block.get("type") != "tool_result" or not extras:
+                continue
+            result = extras.get((block.get("round_key"), block.get("tool_use_id")))
+            if result:
+                for field in ("ptc_children", "registered_card"):
+                    if result.get(field):
+                        block[field] = result[field]
         if self.skill_surface:
             return [dict(self.skill_surface), *krop]
         return krop

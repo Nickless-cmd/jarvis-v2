@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13308/24050 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13316/24063 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13308/24050 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1135 | 1977 | 57% |
-| `core.services` | 9100 | 16518 | 55% |
+| `core.services` | 9108 | 16531 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 170 | 261 | 65% |
@@ -1117,7 +1117,7 @@ Generated from source. 13308/24050 functions/methods documented (55%). The list 
 - `core/services/central_injection_units.py` :: `register_default_units` (L44)
 - `core/services/central_instrument.py` :: `Finding.signature` (L118)
 - `core/services/central_keymaker.py` :: `list_keys` (L281)
-- `core/services/central_learning.py` :: `learning_summary` (L239)
+- `core/services/central_learning.py` :: `learning_summary` (L287)
 - `core/services/central_lexicon.py` :: `active_terms` (L190)
 - `core/services/central_lexicon.py` :: `operators` (L194)
 - `core/services/central_machines.py` :: `build_machines_surface` (L73)

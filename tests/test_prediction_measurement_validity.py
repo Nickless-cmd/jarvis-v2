@@ -26,13 +26,14 @@ def store(monkeypatch):
     monkeypatch.setattr("core.runtime.state_store.load_json",
                         lambda name, default=None: copy.deepcopy(data.get(name, default)))
     monkeypatch.setattr("core.runtime.state_store.save_json", _save)
+    monkeypatch.setattr("core.runtime.state_store.save_json_strict", _save)
     return data
 
 
 @pytest.fixture
 def absorbed(monkeypatch):
     calls: list = []
-    monkeypatch.setattr(smp, "_absorb", lambda *a, **k: calls.append((a, k)))
+    monkeypatch.setattr(smp, "_absorb", lambda *a, **k: calls.append((a, k)) or True)
     return calls
 
 
@@ -187,3 +188,160 @@ def test_cyklussen_er_wiret():
     from core.services import internal_cadence_central_wiring as wiring
 
     assert "register_self_model_prediction_producer" in inspect.getsource(wiring)
+
+
+# ── Codex-review af 1794a6d7b: seks blokeringer ─────────────────────────────
+
+
+@pytest.fixture
+def real_store(isolated_runtime, monkeypatch):
+    """Rigtig state_store i isoleret HOME; kun tick-kilden er slået fra."""
+    from core.runtime import state_store
+    monkeypatch.setattr(smp, "_tick_quality_stats", lambda days=14: {})
+    return state_store
+
+
+def _due(state_store, metric="tick_quality.avg", threshold=60.0):
+    made = datetime.now(UTC) - timedelta(hours=200)
+    state_store.save_json("tick_quality_evaluations", [
+        {"evaluated_at": (made + timedelta(hours=i)).isoformat(), "score": 20}
+        for i in range(20)
+    ])
+    assert smp.record_prediction(metric, threshold, True, 0.6, made_at=made.isoformat())
+
+
+def test_1_laering_naar_modtageren_uden_at_aabne_egress(real_store):
+    from core.eventbus.bus import event_bus
+    from core.services import central_learning, internal_cadence
+
+    _due(real_store)
+    subscriber = event_bus.subscribe()
+    try:
+        spec = internal_cadence.ProducerSpec(
+            name="test_self_model_prediction", cooldown_minutes=30,
+            visible_grace_minutes=0, run_fn=smp.run_prediction_cycle)
+        out = internal_cadence._run_producer_bounded(
+            spec, trigger="test", last_visible_at="", timeout_s=30)
+        event_bus.flush()
+        seen = []
+        while not subscriber.empty():
+            seen.append(subscriber.get_nowait())
+    finally:
+        internal_cadence._stop_worker(spec.name)
+        event_bus.unsubscribe(subscriber)
+
+    assert (out["status"], out["newly_scored"]) == ("ok", 1)
+    (got,) = central_learning.received_learning("self:prediction_accuracy")
+    assert got["value"]["n"] == 1 and got["value"]["accuracy"] == 0.0
+    assert central_learning.learning_summary()["received"] == [got]
+    assert not [e for e in seen if str(e.get("kind", "")).startswith("central.")]
+    assert smp.run_prediction_cycle()["newly_scored"] == 0
+    assert len(central_learning.received_learning()) == 1
+
+
+def test_1_fejlet_levering_meldes_og_proeves_igen_uden_dublet(real_store, monkeypatch):
+    from core.services import central_learning
+
+    _due(real_store)
+
+    def _fail(*a, **k):
+        raise OSError("disk")
+
+    with monkeypatch.context() as m:
+        m.setattr(real_store, "save_json_private", _fail)
+        assert smp.run_prediction_cycle()["status"] == "error"
+    assert central_learning.received_learning() == []
+    # Levering lykkes, men kvitteringen på recorden fejler → samme id, ingen dublet.
+    with monkeypatch.context() as m:
+        m.setattr(smp, "_mark_learned", lambda *a: False)
+        assert smp.run_prediction_cycle()["status"] == "error"
+    assert smp.run_prediction_cycle()["status"] == "ok"
+    assert len(central_learning.received_learning()) == 1
+    assert real_store.load_json("self_model_predictions", [])[0]["learned"] is True
+
+
+@pytest.mark.parametrize("mode", ["raises", "silently_dropped"])
+def test_2_fejlet_skrivning_melder_ikke_succes(real_store, absorbed, monkeypatch, mode):
+    _due(real_store)
+
+    def _save(*a, **k):
+        if mode == "raises":
+            raise OSError("disk")
+
+    monkeypatch.setattr(real_store, "save_json_strict", _save)
+    for _ in range(2):
+        out = smp.run_prediction_cycle()
+        assert (out["status"], out["newly_scored"]) == ("error", 0)
+    res = smp.score_predictions()
+    assert res["save_failed"] is True and res["persisted"] is False
+    assert (res["scored"], res["n"], res["last_scored_at"]) == (0, 0, None)
+    assert smp.record_prediction("tick_quality.avg", 1.0, True, 0.5) is False
+    assert absorbed == []
+
+
+def test_3_budget_scoring_laerer_ikke_gamle_tick_tal(real_store, absorbed, monkeypatch):
+    monkeypatch.setattr("core.services.budget_experience_bridge.rounds_per_run_samples",
+                        lambda start, end: [5.0] * 20)
+    old = [_rec(i, said=True, happened=False, p=0.9) for i in range(6)]
+    real_store.save_json("self_model_predictions", old)
+    _due(real_store, "budget.rounds_per_run", 3.0)
+    out = smp.run_prediction_cycle()
+    assert out["newly_by_metric"] == {"budget.rounds_per_run": 1}
+    ((args, kwargs),) = absorbed
+    assert args[1] == "prediction_accuracy:budget.rounds_per_run"
+    assert kwargs["learn_key"] == "self:prediction_accuracy:budget.rounds_per_run"
+    assert (args[2]["n"], args[2]["accuracy"], args[2]["newly_scored"]) == (1, 1.0, 1)
+    assert not kwargs["flag_if"](args[2])
+
+
+@pytest.mark.parametrize("bad", [
+    {"predicted_above": None},
+    {"predicted_above": "false"},
+    {"actual": "NaN", "hit": None, "brier": None},
+    {"actual": float("nan")},
+    {"threshold": "inf"},
+    {"probability": "NaN"},
+    {"probability": 1.5},
+    {"horizon_hours": "NaN"},
+    {"horizon_hours": 1e300},
+])
+def test_4_5_6_ugyldig_post_isoleres(store, bad):
+    broken = {**_rec(0, said=False, happened=False), **bad}
+    good = _rec(1, said=True, happened=True)
+    res = _evaluate(store, [broken, good])
+    m = res["by_metric"]["tick_quality.avg"]
+    assert m["confusion_matrix"] == {"tp": 1, "fp": 0, "tn": 0, "fn": 0}
+    assert (res["n"], m["invalid_records"]) == (1, 1)
+
+
+@pytest.mark.parametrize("bad", [
+    {"horizon_hours": "NaN"}, {"horizon_hours": 0}, {"predicted_above": "false"},
+    {"threshold": "NaN"},
+])
+def test_6_ugyldig_uscoret_post_voides(store, bad):
+    rec = {**_rec(0, said=True, happened=True), "scored": False, **bad}
+    store["self_model_predictions"] = [rec]
+    res = smp.score_predictions()
+    assert (res["void"], res["scored"], res["pending"]) == (1, 0, 0)
+    assert store["self_model_predictions"][0]["void"] is True
+
+
+def test_5_ikke_endelige_maalinger_taelles_ikke(store):
+    made = datetime.now(UTC) - timedelta(hours=200)
+    store["tick_quality_evaluations"] = [
+        {"evaluated_at": (made + timedelta(hours=i)).isoformat(), "score": "NaN"}
+        for i in range(20)
+    ]
+    smp.record_prediction("tick_quality.avg", 50.0, True, 0.6, made_at=made.isoformat())
+    res = smp.score_predictions()
+    assert (res["scored"], res["insufficient"]) == (0, 1)
+
+
+@pytest.mark.parametrize("args", [
+    ("tick_quality.avg", float("nan"), True, 0.5),
+    ("tick_quality.avg", 1.0, "false", 0.5),
+    ("tick_quality.avg", 1.0, True, float("inf")),
+])
+def test_ugyldigt_input_gemmes_ikke(store, args):
+    assert smp.record_prediction(*args) is False
+    assert "self_model_predictions" not in store

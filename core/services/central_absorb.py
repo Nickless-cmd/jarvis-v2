@@ -8,20 +8,20 @@ en LEVENDE central-nerve — ikke en død ``observe``. "Fuld behandling" =
   2. **Flag/notifikation** — hvis ``flag_if(value)`` er sand: publicér
      ``event_bus.publish(f"{cluster}.flag", …)`` + en ekstra observe med
      kind="flag", så nerven kan farve Centralen og notificere.
-  3. **Læring** — hvis ``learn_key`` er sat: fodr værdien ind i Centralens
-     adaptive læring. ``central_learning`` er rent læse/analyse-lag (ingen
-     sikker (key,value)-indtags-entrypoint), og ``central_adaptation``
-     beregner bias fra track-record via ticks — heller ingen direkte
-     værdi-feed. Derfor er hooken den plan-angivne fallback: publicér
-     ``central.learn`` med ``{key, value}`` som eventbus-krog, som lærings-
-     pipelines kan abonnere på.
+  3. **Læring** — hvis ``learn_key`` er sat: aflevér værdien til
+     ``central_learning.receive_learning`` (lokalt, varigt, ejer-only). Den går
+     IKKE over eventbussen: ``central`` er med vilje ikke en event-familie
+     (egress-membranen §24.4), så et ``central.learn``-event blev altid afvist.
 
 SELF-SAFE ende-til-ende: hvert delskridt i sit eget try/except. ``absorb``
 KASTER ALDRIG — en wiring-kald må ikke vælte den producerende route.
 """
 from __future__ import annotations
 
+import logging
 from typing import Any, Callable, Optional
+
+logger = logging.getLogger(__name__)
 
 
 def _compact(value: Any, *, limit: int = 400) -> Any:
@@ -60,7 +60,8 @@ def absorb(
     flag_if: Optional[Callable[[Any], Any]] = None,
     flag_reason: str = "",
     learn_key: Optional[str] = None,
-) -> None:
+    learn_id: Optional[str] = None,
+) -> bool:
     """Absorbér en producent-værdi som en levende central-nerve. Kaster ALDRIG.
 
     Args:
@@ -70,8 +71,12 @@ def absorb(
         flag_if: Valgfrit prædikat. Hvis ``flag_if(value)`` er sand, rejses et
             flag (``{cluster}.flag``-event + observe kind="flag").
         flag_reason: Menneskelæselig grund vist på flaget.
-        learn_key: Valgfri lærings-nøgle. Hvis sat, fodres værdien ind i
-            Centralens adaptive læring via ``central.learn``-eventet.
+        learn_key: Valgfri lærings-nøgle. Hvis sat, afleveres værdien til
+            ``central_learning.receive_learning``.
+        learn_id: Valgfrit id der gør levering af samme læring idempotent.
+
+    Returns:
+        True kun når læringen er kvitteret gemt hos modtageren.
     """
     compact = _compact(value)
 
@@ -115,17 +120,18 @@ def absorb(
         except Exception:
             pass
 
-    # 3) Læring — betinget hook. central_learning/central_adaptation har ingen
-    #    sikker (key,value)-indtags-entrypoint, så vi bruger den plan-angivne
-    #    eventbus-fallback: central.learn med {key, value}. ────────────────────
-    if learn_key is not None:
-        try:
-            from core.eventbus.bus import event_bus
-            event_bus.publish(
-                "central.learn",
-                {"key": learn_key, "value": compact, "cluster": cluster, "nerve": nerve},
-            )
-        except Exception:
-            pass
+    # 3) Læring — intern modtager, aldrig eventbussen. ───────────────────────
+    if learn_key is None:
+        return False
+    try:
+        return _deliver_learning(learn_key, compact, cluster, nerve, learn_id)
+    except Exception as exc:  # absorb kaster aldrig; False fortæller kalderen at den mangler
+        logger.warning("central_absorb: læring %s blev ikke gemt: %s", learn_key, exc)
+        return False
 
-    return None
+
+def _deliver_learning(key: str, value: Any, cluster: str, nerve: str,
+                      learn_id: Optional[str]) -> bool:
+    from core.services.central_learning import receive_learning
+    receive_learning(key, value, cluster=cluster, nerve=nerve, learn_id=learn_id)
+    return True

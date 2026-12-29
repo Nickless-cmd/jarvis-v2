@@ -21,8 +21,11 @@ Output: dict that can be rendered as prompt section. Cheap to compute
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import math
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -141,7 +144,7 @@ _PRED_HORIZON_HOURS = 168.0   # 7 dage: en helt adskilt uge
 _PRED_MIN_SAMPLES = 10        # for lidt data i vinduet = ingen dom, ikke et hit
 
 
-def _maybe_record_from_model(model: dict[str, Any]) -> None:
+def _maybe_record_from_model(model: dict[str, Any]) -> bool:
     """Uddrag en FALSIFICERBAR prediktion fra modellen og persistér den.
 
     Tærsklen er den værdi modellen netop målte, og udsagnet gælder en adskilt
@@ -149,18 +152,18 @@ def _maybe_record_from_model(model: dict[str, Any]) -> None:
     væddemål der kan tabes — i modsætning til den tidligere formulering, hvor
     forudsigelsen og scoringen målte næsten samme vindue.
 
-    Debounced. Self-safe.
+    Debounced. Self-safe. False kun når en ny prediktion ikke kunne gemmes.
     """
     tq = model.get("tick_quality") or {}
     if not isinstance(tq, dict):
-        return
+        return True
     avg = tq.get("avg")
     if avg is None:
-        return
+        return True
     try:
         avg_f = float(avg)
     except (TypeError, ValueError):  # en ikke-numerisk avg er ikke en måling
-        return
+        return True
 
     # Debounce mod seneste tick_quality-prediktion.
     try:
@@ -169,7 +172,7 @@ def _maybe_record_from_model(model: dict[str, Any]) -> None:
             if isinstance(p, dict) and p.get("metric") == "tick_quality.avg":
                 age = _age_hours(str(p.get("made_at", "")))
                 if age is not None and age < _RECORD_DEBOUNCE_HOURS:
-                    return
+                    return True
                 break
     except Exception:  # kan debounce ikke læses, registrér hellere end at springe over
         pass
@@ -192,7 +195,7 @@ def _maybe_record_from_model(model: dict[str, Any]) -> None:
     tilt = 0.1 if trend == "improving" else (-0.1 if trend == "degrading" else 0.0)
     probability = round(0.5 + tilt * confidence, 3)
 
-    record_prediction(
+    return record_prediction(
         metric="tick_quality.avg",
         threshold=threshold,
         predicted_above=predicted_above,
@@ -388,13 +391,65 @@ def _load_predictions() -> list[dict[str, Any]]:
         return []
 
 
-def _save_predictions(preds: list[dict[str, Any]]) -> None:
-    """Persistér prediktions-records (kompakt, capped). Aldrig kast."""
+def _write_and_verify(records: list[dict[str, Any]]) -> bool:
+    from core.runtime.state_store import load_json, save_json_strict
+    save_json_strict(_PRED_STORE_KEY, records)
+    stored = load_json(_PRED_STORE_KEY, None)
+    # Sammenlign som JSON-tekst: et historisk NaN er ikke lig sig selv som tal.
+    return json.dumps(stored, default=str) == json.dumps(records, default=str)
+
+
+def _save_predictions(preds: list[dict[str, Any]]) -> bool:
+    """Persistér prediktions-records (capped). True kun når de er læst tilbage. Aldrig kast."""
     try:
-        from core.runtime.state_store import save_json
-        save_json(_PRED_STORE_KEY, list(preds)[-_PRED_MAX:])
-    except Exception:  # en manglende skrivning må ikke vælte den kaldende prompt-sti
-        pass
+        return _write_and_verify(list(preds)[-_PRED_MAX:])
+    except Exception as exc:  # fejlen meldes til kalderen som False, den må ikke vælte turen
+        logger.warning("self_model_predictive: prediktioner blev ikke gemt: %s", exc)
+        return False
+
+
+def _store_lock():
+    """Tværproces-lås om read-modify-write (to producenter skriver samme fil)."""
+    from core.runtime.state_store import med_laas
+    return med_laas(_PRED_STORE_KEY)
+
+
+def _finite(value: Any) -> float | None:
+    """Endeligt tal eller None. NaN, inf, bool og tekst-skrald er ikke målinger."""
+    if isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):  # ikke et tal = ingen måling
+        return None
+    return number if math.isfinite(number) else None
+
+
+_MAX_HORIZON_HOURS = 24.0 * 3650
+
+
+def _horizon(p: dict[str, Any]) -> float | None:
+    """Recordens horisont i timer; mangler den, gælder standardugen. Ugyldig = None."""
+    raw = p.get("horizon_hours")
+    hours = _PRED_HORIZON_HOURS if raw is None else _finite(raw)
+    return hours if hours is not None and 0 < hours <= _MAX_HORIZON_HOURS else None
+
+
+def _invalid_reason(p: dict[str, Any]) -> str:
+    """Hvorfor en scoret record ikke må indgå i målingen ("" = gyldig)."""
+    if not isinstance(p.get("predicted_above"), bool):
+        return "ukendt retning"
+    if _parse_iso(p.get("made_at")) is None:
+        return "ugyldigt made_at"
+    if _horizon(p) is None:
+        return "ugyldig horisont"
+    for key in ("threshold", "probability", "actual", "actual_exact", "brier"):
+        if p.get(key) is not None and _finite(p.get(key)) is None:
+            return f"ikke-endeligt tal: {key}"
+    prob = p.get("probability")
+    if prob is not None and not 0.0 <= float(prob) <= 1.0:
+        return "sandsynlighed uden for 0..1"
+    return ""
 
 
 def _tick_scores_in_window(start: datetime, end: datetime) -> list[float]:
@@ -421,19 +476,22 @@ def _tick_scores_in_window(start: datetime, end: datetime) -> list[float]:
             from core.services.agent_self_evaluation import comparable_score
             pct = comparable_score(e)
             # Ingen afrunding før udfaldet er afgjort — 50,004 er over 50.
-            out.append(float(pct) if pct is not None else float(e.get("score") or 0))
+            score = _finite(pct if pct is not None else e.get("score") or 0)
+            if score is not None:
+                out.append(score)
         except (TypeError, ValueError):  # en score der ikke kan læses tælles ikke med
             continue
     return out
 
 
-def _absorb(cluster: str, nerve: str, value: Any, **kwargs: Any) -> None:
+def _absorb(cluster: str, nerve: str, value: Any, **kwargs: Any) -> bool:
     """Indirektion over central_absorb.absorb — patchbar i test, self-safe."""
     try:
         from core.services.central_absorb import absorb
-        absorb(cluster, nerve, value, **kwargs)
-    except Exception:  # absorption er en bivirkning; central_absorb må ikke vælte læsningen
-        pass
+        return absorb(cluster, nerve, value, **kwargs)
+    except Exception as exc:  # absorption er en bivirkning; central_absorb må ikke vælte læsningen
+        logger.warning("self_model_predictive: absorb fejlede: %s", exc)
+        return False
 
 
 def record_prediction(
@@ -445,8 +503,10 @@ def record_prediction(
     *,
     horizon_hours: float = _PRED_HORIZON_HOURS,
     baseline: float | None = None,
-) -> None:
+) -> bool:
     """Persistér en FALSIFICERBAR prediktions-record. Skalar, self-safe.
+
+    Returnerer True kun når recorden er gemt; ugyldigt input gemmes ikke.
 
     metric          hvilken størrelse (fx "tick_quality.avg")
     threshold       tærskel prediktionen udtaler sig om
@@ -468,7 +528,7 @@ def record_prediction(
             "metric": str(metric),
             "producer": _producer_for(metric),
             "threshold": float(threshold),
-            "predicted_above": bool(predicted_above),
+            "predicted_above": predicted_above,
             "probability": float(probability),
             "made_at": made.isoformat(),
             "horizon_hours": horizon,
@@ -478,14 +538,25 @@ def record_prediction(
         }
         if baseline is not None:
             rec["baseline"] = round(float(baseline), 2)
-    except Exception:  # en record der ikke kan bygges gemmes ikke — den findes ikke
-        return
+        reason = _invalid_reason(rec)
+    except Exception as exc:  # en record der ikke kan bygges gemmes ikke — den findes ikke
+        logger.warning("self_model_predictive: ugyldig prediktion for %s: %s", metric, exc)
+        return False
+    if reason:
+        logger.warning("self_model_predictive: afviste prediktion for %s: %s", metric, reason)
+        return False
     try:
+        return _append_prediction(rec)
+    except Exception as exc:  # en fejlet skrivning må ikke ramme den kaldende tur
+        logger.warning("self_model_predictive: kunne ikke gemme prediktion: %s", exc)
+        return False
+
+
+def _append_prediction(rec: dict[str, Any]) -> bool:
+    with _store_lock():
         preds = _load_predictions()
         preds.append(rec)
-        _save_predictions(preds)
-    except Exception:  # en fejlet skrivning må ikke ramme den kaldende tur
-        pass
+        return _save_predictions(preds)
 
 
 def _age_hours(made_at: str) -> float | None:
@@ -511,32 +582,31 @@ def _score_record(p: dict[str, Any], now: datetime) -> tuple[str, dict[str, Any]
     made = _parse_iso(p.get("made_at"))
     if made is None:
         return "void", {"void_reason": "ugyldigt made_at"}
-    try:
-        horizon = float(p.get("horizon_hours") or _PRED_HORIZON_HOURS)
-    except (TypeError, ValueError):
-        horizon = _PRED_HORIZON_HOURS
-    if horizon <= 0:
+    horizon = _horizon(p)
+    if horizon is None:
         return "void", {"void_reason": "ugyldig horisont"}
+    if not isinstance(p.get("predicted_above"), bool):
+        return "void", {"void_reason": "ukendt retning"}
+
+    threshold = _finite(p.get("threshold"))
+    probability = _finite(p.get("probability"))
+    if threshold is None or probability is None or not 0.0 <= probability <= 1.0:
+        return "void", {"void_reason": "ugyldig tærskel/sandsynlighed"}
 
     end = made + timedelta(hours=horizon)
     if now < end:
         return "pending", {}
 
-    scores = _window_scores(str(p.get("metric") or ""), made, end)
+    window = _window_scores(str(p.get("metric") or ""), made, end)
+    scores = [v for v in (_finite(x) for x in window) if v is not None]
     if len(scores) < _PRED_MIN_SAMPLES:
         return "insufficient", {"n_window": len(scores)}
-
-    try:
-        threshold = float(p.get("threshold"))
-        probability = float(p.get("probability"))
-    except (TypeError, ValueError):  # manglende horisont falder tilbage på standardugen
-        return "void", {"void_reason": "ugyldig tærskel/sandsynlighed"}
 
     actual = math.fsum(scores) / len(scores)
     # DET autoritative udfald: afgjort her på fuld præcision og gemt. Accuracy,
     # Brier og kalibrering læser ``outcome`` — aldrig det afrundede ``actual``.
     actual_above = actual > threshold
-    hit = actual_above == bool(p.get("predicted_above"))
+    hit = actual_above == p["predicted_above"]
     # Brier måler SANDHEDEN af den udtalte sandsynlighed for «metric > threshold»
     # — uafhængigt af om retningen var rigtig. 0 = perfekt, 0.25 = en mønt.
     outcome = 1.0 if actual_above else 0.0
@@ -647,12 +717,9 @@ def _overlap(records: list[dict[str, Any]]) -> dict[str, Any]:
     windows: list[tuple[datetime, datetime]] = []
     for p in records:
         made = _parse_iso(p.get("made_at"))
-        if made is None:
+        hours = _horizon(p)
+        if made is None or hours is None:
             continue
-        try:
-            hours = float(p.get("horizon_hours") or _PRED_HORIZON_HOURS)
-        except (TypeError, ValueError):
-            hours = _PRED_HORIZON_HOURS
         windows.append((made, made + timedelta(hours=hours)))
     windows.sort()
     independent = 0
@@ -680,13 +747,21 @@ def _ratio(a: float, b: float) -> float | None:
 
 def _evaluate(records: list[dict[str, Any]]) -> dict[str, Any]:
     """Rullende målegrundlag for ÉN metric. Udefineret er ``None``, aldrig 0 eller 1."""
-    pairs = [(p, _authoritative_outcome(p)) for p in records]
+    invalid: dict[str, int] = {}
+    valid: list[dict[str, Any]] = []
+    for record in records:
+        why = _invalid_reason(record)
+        if why:
+            invalid[why] = invalid.get(why, 0) + 1
+        else:
+            valid.append(record)
+    pairs = [(p, _authoritative_outcome(p)) for p in valid]
     known = [(p, o) for p, o in pairs if o is not None][-_ACCURACY_N:]
     n = len(known)
     cm = {"tp": 0, "fp": 0, "tn": 0, "fn": 0}
     briers: list[float] = []
     for p, outcome in known:
-        said = bool(p.get("predicted_above"))
+        said = p["predicted_above"]
         cm[("t" if said == outcome else "f") + ("p" if said else "n")] += 1
         try:
             briers.append((float(p.get("probability")) - float(outcome)) ** 2)
@@ -718,6 +793,8 @@ def _evaluate(records: list[dict[str, Any]]) -> dict[str, Any]:
         )
     return {
         "n": n,
+        "invalid_records": sum(invalid.values()),
+        "invalid_reasons": invalid,
         "unknown_outcomes": len(pairs) - sum(1 for _, o in pairs if o is not None),
         "accuracy": accuracy,
         "brier": round(sum(briers) / len(briers), 4) if briers else None,
@@ -764,80 +841,92 @@ def score_predictions(min_age_hours: float = 24.0, *, persist: bool = True) -> d
     Returnerer accuracy (ramte vi retningen), Brier (hvor skarp sandsynligheden
     var) og kalibreringsbøtter. Begge er None når intet endnu er scoret.
     ``persist=False`` beregner samme resultat uden at gemme scoringer.
+    Kan de ikke gemmes, er ``save_failed`` True, ``scored`` 0, og tallene
+    gælder kun det der faktisk står i storen.
 
     Topniveauets tal gælder KUN ``tick_quality.avg``; hver metric/producent står
     for sig i ``by_metric``. ``scored`` er nye scoringer i dette kald, mens
     ``n``/``accuracy``/``brier`` er det samlede rullende grundlag.
     """
-    try:
-        preds = _load_predictions()
-    except Exception:
-        preds = []
-    if not isinstance(preds, list):
-        preds = []
-
-    now = datetime.now(UTC)
-    newly_scored = 0
-    new_by_metric: dict[str, int] = {}
-    annotated = 0
-    newly_void = 0
-    pending = 0
-    insufficient = 0
-
-    for p in preds:
+    with _store_lock() if persist else nullcontext():
         try:
-            if not isinstance(p, dict):
-                continue
-            # v1 blev scoret mod næsten samme vindue som det den forudsagde ud
-            # fra. Uanset om den gamle kørsel kaldte det et hit, er udfaldet
-            # meningsløst — den erklæres void, også når den allerede står som
-            # scoret, så historikken ikke kan læses som præcision.
-            try:
-                version = int(p.get("v") or 1)
-            except (TypeError, ValueError):
-                version = 1
-            if version < _PRED_VERSION:
-                if not p.get("void"):
-                    p["void"] = True
-                    p["void_reason"] = (
-                        "v1: forudsigelse og scoring delte vindue (tautologisk)"
-                    )
-                    newly_void += 1
-                continue
-            if p.get("scored"):
-                # Additivt: ældre udfald stemples én gang; intet overskrives.
-                if "outcome" not in p and not p.get("void"):
-                    outcome_value = _authoritative_outcome(p)
-                    p["outcome"] = outcome_value
-                    p["outcome_source"] = (
-                        "unknown" if outcome_value is None else "reconstructed"
-                    )
-                    annotated += 1
-                continue
-            outcome, detail = _score_record(p, now)
-            if outcome == "pending":
-                pending += 1
-                continue
-            if outcome == "insufficient":
-                insufficient += 1
-                continue
-            p["scored"] = True
-            p["scored_at"] = now.isoformat()
-            if outcome == "void":
-                p["void"] = True
-                p["void_reason"] = detail.get("void_reason", "")
-                newly_void += 1
-            else:
-                p.update(detail)
-                newly_scored += 1
-                metric = str(p.get("metric") or "")
-                new_by_metric[metric] = new_by_metric.get(metric, 0) + 1
+            preds = _load_predictions()
         except Exception:
-            # Skør enkelt-record forgifter aldrig hele scoringen.
-            continue
+            preds = []
+        if not isinstance(preds, list):
+            preds = []
 
-    if persist and (newly_scored or newly_void or annotated):
-        _save_predictions(preds)
+        now = datetime.now(UTC)
+        newly_scored = 0
+        new_by_metric: dict[str, int] = {}
+        annotated = 0
+        newly_void = 0
+        pending = 0
+        insufficient = 0
+
+        for p in preds:
+            try:
+                if not isinstance(p, dict):
+                    continue
+                # v1 blev scoret mod næsten samme vindue som det den forudsagde ud
+                # fra. Uanset om den gamle kørsel kaldte det et hit, er udfaldet
+                # meningsløst — den erklæres void, også når den allerede står som
+                # scoret, så historikken ikke kan læses som præcision.
+                try:
+                    version = int(p.get("v") or 1)
+                except (TypeError, ValueError):
+                    version = 1
+                if version < _PRED_VERSION:
+                    if not p.get("void"):
+                        p["void"] = True
+                        p["void_reason"] = (
+                            "v1: forudsigelse og scoring delte vindue (tautologisk)"
+                        )
+                        newly_void += 1
+                    continue
+                if p.get("scored"):
+                    if not p.get("void") and _invalid_reason(p):
+                        continue  # isoleres i _evaluate; historikken omskrives ikke
+                    # Additivt: ældre udfald stemples én gang; intet overskrives.
+                    if "outcome" not in p and not p.get("void"):
+                        outcome_value = _authoritative_outcome(p)
+                        p["outcome"] = outcome_value
+                        p["outcome_source"] = (
+                            "unknown" if outcome_value is None else "reconstructed"
+                        )
+                        annotated += 1
+                    continue
+                outcome, detail = _score_record(p, now)
+                if outcome == "pending":
+                    pending += 1
+                    continue
+                if outcome == "insufficient":
+                    insufficient += 1
+                    continue
+                p["scored"] = True
+                if outcome != "void":
+                    p["learned"] = False  # kvitteres af cyklussen når læringen er modtaget
+                p["scored_at"] = now.isoformat()
+                if outcome == "void":
+                    p["void"] = True
+                    p["void_reason"] = detail.get("void_reason", "")
+                    newly_void += 1
+                else:
+                    p.update(detail)
+                    newly_scored += 1
+                    metric = str(p.get("metric") or "")
+                    new_by_metric[metric] = new_by_metric.get(metric, 0) + 1
+            except Exception as exc:  # skør enkelt-record forgifter aldrig hele scoringen
+                logger.warning("self_model_predictive: record kunne ikke scores: %s", exc)
+                continue
+
+        save_failed = False
+        if persist and (newly_scored or newly_void or annotated):
+            save_failed = not _save_predictions(preds)
+    if save_failed:
+        # Intet blev kvitteret: meld kun det der allerede er varigt gemt.
+        preds = _load_predictions()
+        newly_scored, newly_void, new_by_metric = 0, 0, {}
 
     scored_v2: dict[str, list[dict[str, Any]]] = {}
     last_scored_at = ""
@@ -854,7 +943,7 @@ def score_predictions(min_age_hours: float = 24.0, *, persist: bool = True) -> d
                 # Kun GEMTE scoringer: en forhåndsvisning har intet tidspunkt endnu.
                 if persist or p.get("scored_at") != now.isoformat():
                     last_scored_at = max(last_scored_at, str(p.get("scored_at") or ""))
-        except (TypeError, ValueError):  # skør enkelt-record holdes ude
+        except (TypeError, ValueError, OverflowError):  # skør enkelt-record holdes ude
             continue
 
     by_metric: dict[str, dict[str, Any]] = {}
@@ -868,7 +957,8 @@ def score_predictions(min_age_hours: float = 24.0, *, persist: bool = True) -> d
     return {
         "headline_metric": _HEADLINE_METRIC,
         "scored": newly_scored,
-        "persisted": persist,
+        "persisted": persist and not save_failed,
+        "save_failed": save_failed,
         "accuracy": head["accuracy"],
         "n": head["n"],
         "brier": head["brier"],
@@ -884,35 +974,80 @@ def score_predictions(min_age_hours: float = 24.0, *, persist: bool = True) -> d
     }
 
 
+def _unlearned() -> dict[str, list[str]]:
+    """Gemte scoringer uden modtaget læring, pr. metric (identificeret ved ``made_at``)."""
+    out: dict[str, list[str]] = {}
+    for p in _load_predictions():
+        if isinstance(p, dict) and p.get("learned") is False and not p.get("void"):
+            out.setdefault(str(p.get("metric") or ""), []).append(str(p.get("made_at")))
+    return out
+
+
+def _mark_learned(metric: str, made_ats: list[str]) -> bool:
+    with _store_lock():
+        preds = _load_predictions()
+        for p in preds:
+            if (isinstance(p, dict) and p.get("learned") is False
+                    and str(p.get("metric") or "") == metric and str(p.get("made_at")) in made_ats):
+                p["learned"] = True
+        return _save_predictions(preds)
+
+
+def _learn_metric(metric: str, made_ats: list[str], stats: dict[str, Any]) -> bool:
+    """Aflevér ÉN metrics nye udfald. Tallene er den metrics egne, aldrig en andens."""
+    suffix = "" if metric == _HEADLINE_METRIC else f":{metric}"
+    digest = hashlib.sha256("|".join([metric, *sorted(made_ats)]).encode()).hexdigest()[:24]
+    delivered = _absorb(
+        "self",
+        f"prediction_accuracy{suffix}",
+        {
+            "metric": metric,
+            "accuracy": stats.get("accuracy"),
+            "n": stats.get("n"),
+            "brier": stats.get("brier"),
+            "interpretable": stats.get("interpretable"),
+            "newly_scored": len(made_ats),
+        },
+        learn_key=f"self:prediction_accuracy{suffix}",
+        learn_id=digest,
+        flag_if=lambda v: (v.get("n") or 0) >= 5 and (
+            (v.get("accuracy") is not None and v["accuracy"] < 0.4)
+            or (v.get("brier") is not None and v["brier"] > 0.28)
+        ),
+        flag_reason="lav forudsigelses-præcision",
+    )
+    return bool(delivered) and _mark_learned(metric, made_ats)
+
+
 def run_prediction_cycle(**_: Any) -> dict[str, object]:
     """Den ENE kontrollerede skrivevej: registrér → scor → gem → lær.
 
-    Kører fra cadence-laget. Læringseventet udsendes kun når der faktisk er
-    kommet nye scoringer — gentagne kørsler skaber ingen nye læringshændelser.
+    Kører fra cadence-laget. Læring sker pr. metric og kun for scoringer der er
+    verificeret gemt. En læring der ikke blev modtaget, prøves igen næste gang;
+    en modtaget gentages ikke. Fejlet skrivning eller levering melder ``error``.
     """
     model = build_predictive_self_model(days=14)
-    _maybe_record_from_model(model)
+    recorded = _maybe_record_from_model(model)
     result = score_predictions(persist=True)
-    newly = int(result.get("scored") or 0)
-    if newly:
-        _absorb(
-            "self",
-            "prediction_accuracy",
-            {
-                "accuracy": result.get("accuracy"),
-                "n": result.get("n"),
-                "brier": result.get("brier"),
-                "interpretable": result.get("interpretable"),
-                "newly_scored": newly,
-            },
-            learn_key="self:prediction_accuracy",
-            flag_if=lambda v: (v.get("n") or 0) >= 5 and (
-                (v.get("accuracy") is not None and v["accuracy"] < 0.4)
-                or (v.get("brier") is not None and v["brier"] > 0.28)
-            ),
-            flag_reason="lav forudsigelses-præcision",
-        )
-    return {"status": "ok", "newly_scored": newly}
+    if result.get("save_failed"):
+        return {"status": "error", "error": "scoringer blev ikke gemt", "newly_scored": 0}
+    by_metric = result.get("by_metric") or {}
+    failed: list[str] = []
+    for metric, made_ats in _unlearned().items():
+        if not _learn_metric(metric, made_ats, by_metric.get(metric) or {}):
+            failed.append(metric)
+    out: dict[str, object] = {
+        "status": "ok",
+        "newly_scored": int(result.get("scored") or 0),
+        "newly_by_metric": {
+            m: v["newly_scored"] for m, v in by_metric.items() if v.get("newly_scored")
+        },
+    }
+    if failed:
+        out.update(status="error", error=f"læring ikke kvitteret: {', '.join(sorted(failed))}")
+    elif not recorded:
+        out.update(status="error", error="ny prediktion blev ikke gemt")
+    return out
 
 
 def register_self_model_prediction_producer() -> None:

@@ -116,6 +116,11 @@
       "beskrivelse": "Ugentlig digest over kandidat-review-køen — så køen ikke hober op i tavshed.",
       "registreret": "2026-10-02"
     },
+    "central_learning_intake": {
+      "ejer": "core/services/central_learning.py",
+      "beskrivelse": "Modtagne læringer fra central_absorb (ejer-only 0600, højst 20 pr. nøgle, uden om eventbussen).",
+      "registreret": "2026-12-29"
+    },
     "chat_conversation_rules": {
       "ejer": "core/services/chat_conversation_rules.py",
       "beskrivelse": "Live killswitch for samtale-reglerne i chat mode — {\"enabled\": bool} laeses ved hver prompt-build, saa reglerne kan slaaes fra uden genstart.",

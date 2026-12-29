@@ -9,12 +9,18 @@ preemptiv isolering via central_switches/breaker) er Phase 2 — kræver tillid 
 Bygger på den PERSISTENTE incident-historik → akkumulerer automatisk (fx overnight). Ingen
 hot-path-cost; beregnes on-demand + på kadence. Read-only/observe — handler ALDRIG selv endnu.
 Self-safe.
+
+Modtager desuden ``central_absorb``s lærings-kroge (``receive_learning``): lokalt og
+ejer-only, uden om eventbussen, så egress-membranen (§24.4) forbliver lukket.
 """
 from __future__ import annotations
 
+import logging
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 # Degradering: recent-rate skal overstige baseline-rate med denne faktor OG have nok samples.
 _DEGRADE_FACTOR = 2.0
@@ -236,6 +242,48 @@ def propose_adjustments(*, incidents: list | None = None) -> list[dict[str, Any]
     return proposals
 
 
+_INTAKE_KEY = "central_learning_intake"
+_INTAKE_PER_KEY = 20      # pr. nøgle, så en hyppig producent ikke skubber de andre ud
+
+
+def receive_learning(key: str, value: Any, *, cluster: str, nerve: str,
+                     learn_id: str | None = None) -> None:
+    """Gem én læring varigt (0600). KASTER hvis den ikke er gemt — kalderen skal vide det.
+
+    ``learn_id`` gør levering idempotent: samme id gemmes kun én gang.
+    """
+    from core.runtime import state_store
+
+    with state_store.med_laas(_INTAKE_KEY):
+        intake = state_store.load_json_private(_INTAKE_KEY, {})
+        if not isinstance(intake, dict):
+            intake = {}
+        entries = list(intake.get(key) or [])
+        if learn_id and any(e.get("learn_id") == learn_id for e in entries):
+            return
+        entries.append({
+            "key": key, "cluster": cluster, "nerve": nerve, "value": value,
+            "learn_id": learn_id, "received_at": datetime.now(UTC).isoformat(),
+        })
+        intake[key] = entries[-_INTAKE_PER_KEY:]
+        state_store.save_json_private(_INTAKE_KEY, intake)
+
+
+def received_learning(key: str | None = None) -> list[dict[str, Any]]:
+    """Modtagne læringer (ældste først), evt. kun for én nøgle. Read-only, self-safe."""
+    try:
+        from core.runtime.state_store import load_json_private
+        return _entries(load_json_private(_INTAKE_KEY, {}), key)
+    except Exception as exc:  # et ulæseligt lager må ikke vælte oversigten
+        logger.warning("central_learning: modtagne læringer kunne ikke læses: %s", exc)
+        return []
+
+
+def _entries(intake: dict[str, Any], key: str | None) -> list[dict[str, Any]]:
+    keys = [key] if key else sorted(intake)
+    return [e for k in keys for e in intake.get(k) or []]
+
+
 def learning_summary() -> dict[str, Any]:
     inc = _load()
     return {
@@ -244,6 +292,7 @@ def learning_summary() -> dict[str, Any]:
         "root_causes": root_causes(incidents=inc),
         "proposals": propose_adjustments(incidents=inc),
         "autonomy": assess_autonomy(incidents=inc),
+        "received": received_learning(),
     }
 
 

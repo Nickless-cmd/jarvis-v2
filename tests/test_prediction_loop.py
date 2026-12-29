@@ -40,6 +40,7 @@ def _fake_state(monkeypatch, initial: dict | None = None) -> dict:
 
     monkeypatch.setattr("core.runtime.state_store.load_json", _load)
     monkeypatch.setattr("core.runtime.state_store.save_json", _save)
+    monkeypatch.setattr("core.runtime.state_store.save_json_strict", _save)
     return store
 
 

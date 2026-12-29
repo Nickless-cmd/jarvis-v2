@@ -57,20 +57,25 @@ def test_absorb_no_flag_if_never_flags(monkeypatch):
     assert not any(k.endswith(".flag") for k, _ in seen["pub"])
 
 
-def test_absorb_learn_key_publishes_learn(monkeypatch):
+def test_absorb_learn_key_naar_intern_modtager_uden_eventbus(monkeypatch):
     import core.services.central_absorb as a
-    seen = {"obs": [], "pub": []}
+    got: list = []
+    published: list = []
     monkeypatch.setattr(
         "core.services.central_core.central",
-        lambda: type("C", (), {"observe": lambda self, e: seen["obs"].append(e)})(),
+        lambda: type("C", (), {"observe": lambda self, e: None})(),
     )
     monkeypatch.setattr(
         "core.eventbus.bus.event_bus.publish",
-        lambda k, p=None, **kw: seen["pub"].append((k, p)),
+        lambda k, p=None, **kw: published.append(k),
     )
-    a.absorb("cost", "daily", {"usd": 25.4}, learn_key="cost.daily")
-    learn = [(k, p) for k, p in seen["pub"] if k == "central.learn"]
-    assert learn and learn[0][1]["key"] == "cost.daily"
+    monkeypatch.setattr(
+        "core.services.central_learning.receive_learning",
+        lambda key, value, **kw: got.append((key, value)),
+    )
+    assert a.absorb("cost", "daily", {"usd": 25.4}, learn_key="cost.daily") is True
+    assert got == [("cost.daily", {"usd": 25.4})]
+    assert published == []
 
 
 def test_absorb_never_raises_when_central_throws(monkeypatch):
@@ -85,6 +90,10 @@ def test_absorb_never_raises_when_central_throws(monkeypatch):
         "core.eventbus.bus.event_bus.publish",
         lambda k, p=None, **kw: (_ for _ in ()).throw(RuntimeError("bus down")),
     )
-    # Must NOT raise; returns None.
+    monkeypatch.setattr(
+        "core.services.central_learning.receive_learning",
+        lambda *a, **k: (_ for _ in ()).throw(OSError("disk")),
+    )
+    # Must NOT raise; False = læringen blev ikke gemt.
     assert a.absorb("cost", "daily", {"usd": 25.4}, flag_if=lambda v: True,
-                    flag_reason="x", learn_key="k") is None
+                    flag_reason="x", learn_key="k") is False

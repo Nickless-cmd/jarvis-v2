@@ -299,7 +299,8 @@ _central_absorb — den fælles "fuld behandling"-absorption._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_compact` | `(value, *, limit=…)` | Kompakt, egress-venlig repræsentation af en værdi til flag-payloads. | [src](../../../core/services/central_absorb.py#L27) |
-| function | `absorb` | `(cluster, nerve, value, *, flag_if=…, flag_reason=…, learn_key=…)` | Absorbér en producent-værdi som en levende central-nerve. Kaster ALDRIG. | [src](../../../core/services/central_absorb.py#L55) |
+| function | `absorb` | `(cluster, nerve, value, *, flag_if=…, flag_reason=…, learn_key=…, learn_id=…)` | Absorbér en producent-værdi som en levende central-nerve. Kaster ALDRIG. | [src](../../../core/services/central_absorb.py#L55) |
+| function | `_deliver_learning` | `(key, value, cluster, nerve, learn_id)` | — | [src](../../../core/services/central_absorb.py#L133) |
 
 ## `core/services/central_adaptation.py`
 _core/services/central_adaptation.py_

@@ -1,6 +1,6 @@
+import { microphonePermission } from '../lib/microphonePermission'
 import { useEffect, useRef, useState } from 'react'
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
-import { requestRecordingPermissionsAsync } from 'expo-audio'
 import { AndroidAudioTypePresets, AudioSession } from '@livekit/react-native'
 import { Room, RoomEvent, type Participant } from 'livekit-client'
 import { apiFetch } from '../lib/apiClient'
@@ -64,7 +64,7 @@ export function LiveSamtale({ config, sessionId, aaben, onLuk }: {
       try {
         setTilstand('forbinder')
         setFejl('')
-        const tilladelse = await requestRecordingPermissionsAsync()
+        const tilladelse = await microphonePermission()
         if (!tilladelse.granted) throw new Error('Mikrofon-tilladelse mangler')
         const billet = await apiFetch<{ url: string; token: string }>(config, '/voice/samtale', {
           method: 'POST',

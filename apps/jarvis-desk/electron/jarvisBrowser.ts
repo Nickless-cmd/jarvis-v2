@@ -1,3 +1,4 @@
+import type { LoadRequest } from './browserControl'
 import { paintPoint } from './browserActivity'
 /**
  * Jarvis' egen browser — en rigtig webvisning INDE i desk.
@@ -333,13 +334,16 @@ export function frem(id = aktivId): void {
   if (h.kanFrem) h.frem()
 }
 
-/** Genindlæs — eller afbryd, hvis siden stadig henter. Samme knap, som i en
- *  rigtig browser: der er ingen grund til to. */
-export function genindlaes(id = aktivId): void {
-  const f = faner.find((x) => x.id === id)
-  if (!f) return
-  if (f.view.webContents.isLoading()) f.view.webContents.stop()
-  else f.view.webContents.reload()
+/** Et sent Stop må aldrig genindlæse en færdig side eller ramme en ny fane.
+ *  Ved et forældet klik læser panelet blot fanerne igen. */
+export function genindlaes(request: LoadRequest): boolean {
+  if (!request || request.id !== aktivId) return false
+  const page = faner.find(f => f.id === aktivId)?.view.webContents
+  if (!page || page.isDestroyed() || page.getURL() !== request.url ||
+      page.isLoading() !== request.henter) return false
+  if (request.henter) page.stop()
+  else page.reload()
+  return true
 }
 
 export async function laes(id = aktivId, maxTegn = 24_000): Promise<string> {

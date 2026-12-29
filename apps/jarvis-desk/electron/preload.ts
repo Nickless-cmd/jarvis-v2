@@ -1,6 +1,6 @@
 import type { Activity } from './browserActivity'
 import type { Area } from './areaPicker'
-import type { ControlAction, ControlState } from './browserControl'
+import type { ControlAction, ControlState, LoadRequest } from './browserControl'
 /**
  * Preload — eneste bro mellem renderer og main process.
  *
@@ -47,7 +47,7 @@ export interface JarvisDeskBridge {
     naviger: (url: string) => Promise<boolean>
     tilbage: () => Promise<boolean>
     frem: () => Promise<boolean>
-    genindlaes: () => Promise<boolean>
+    genindlaes: (request: LoadRequest) => Promise<boolean>
   }
   /** Dev-server-liste læst fra `<repo-rod>/.claude/launch.json` i main-processen. */
   launch: {
@@ -222,7 +222,7 @@ const bridge: JarvisDeskBridge = {
     naviger: (url) => ipcRenderer.invoke('browser:naviger', browserVersion, url),
     tilbage: () => ipcRenderer.invoke('browser:tilbage', browserVersion),
     frem: () => ipcRenderer.invoke('browser:frem', browserVersion),
-    genindlaes: () => ipcRenderer.invoke('browser:genindlaes', browserVersion),
+    genindlaes: request => ipcRenderer.invoke('browser:genindlaes', browserVersion, request),
   },
   launch: {
     laes: () => ipcRenderer.invoke('launch:laes'),

@@ -1,3 +1,4 @@
+import type { LoadRequest } from '../../../electron/browserControl'
 import { BrowserKeyboard } from './BrowserKeyboard'
 import { useBrowserTouch } from './useBrowserTouch'
 import type { Activity } from '../../../electron/browserActivity'
@@ -23,6 +24,7 @@ interface Fane {
   kanTilbage: boolean
   kanFrem: boolean
   henter: boolean
+  tabsVersion?: number
 }
 
 interface Bro extends AreaBridge {
@@ -38,7 +40,7 @@ interface Bro extends AreaBridge {
   naviger: (url: string) => Promise<boolean>
   tilbage: () => Promise<boolean>
   frem: () => Promise<boolean>
-  genindlaes: () => Promise<boolean>
+  genindlaes: (request: LoadRequest) => Promise<boolean>
 }
 
 const elektronBro = (): Bro | undefined =>
@@ -199,11 +201,13 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
     }
   }, [])
 
+  // Use the list that produced this render, even if a newer poll is in flight.
+  const tabsVersion = faner[0]?.tabsVersion
   const bro = useCallback((): Bro | undefined => {
     const e = elektronBro()
     if (e) return e
     if (!cfg) return undefined
-    const send = (m: StreamInput) => strom.current?.send(m)
+    const send = (m: Extract<StreamInput, { t: 'tab' | 'nav' }>) => strom.current?.send({ ...m, tabsVersion })
     const ok = async () => true
     const web: Bro = {
       saetRect: async (r) => { sidsteRect.current = r; sendStorrelse(); return true },
@@ -215,10 +219,14 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
       naviger: async (url) => { send({ t: 'nav', action: 'goto', url }); return true },
       tilbage: async () => { send({ t: 'nav', action: 'back' }); return true },
       frem: async () => { send({ t: 'nav', action: 'forward' }); return true },
-      genindlaes: async () => { send({ t: 'nav', action: 'reload' }); return true },
+      genindlaes: async ({ henter }) => {
+        if (henter) return false
+        send({ t: 'nav', action: 'reload' })
+        return true
+      },
     }
     return web
-  }, [cfg, sendStorrelse])
+  }, [cfg, sendStorrelse, tabsVersion])
 
   useEffect(() => {
     if (!aaben || !webTilstand || !cfg) return
@@ -529,7 +537,11 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
                   aria-label={aktiv?.henter ? 'Stop' : 'Genindlæs'}
                   title={aktiv?.henter ? 'Stop' : 'Genindlæs'}
                   disabled={!aktiv}
-                  onClick={() => handling(() => b.genindlaes(), 'genindlæse')}>
+                  onClick={() => {
+                    if (!aktiv) return
+                    const { id, url, henter } = aktiv
+                    handling(() => b.genindlaes({ id, url, henter }), henter ? 'stoppe indlæsningen' : 'genindlæse')
+                  }}>
             {aktiv?.henter ? <X size={14} /> : <RotateCw size={14} />}
           </button>
           <div className="jbrowser-adresse-boks">

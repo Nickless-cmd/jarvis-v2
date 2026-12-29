@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 
 export type ControlState = { mode: 'agent' | 'user' | 'stopped'; version: string; canStop?: boolean }
 export type ControlAction = 'take' | 'release' | 'stop'
+export type LoadRequest = { id: number; url: string; henter: boolean }
 
 export function browserAccess(tool: string) {
   return tool.startsWith('jarvis_browser_') ||

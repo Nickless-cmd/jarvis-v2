@@ -18,6 +18,7 @@ export interface StreamFane {
   kanTilbage: boolean
   kanFrem: boolean
   henter: boolean
+  tabsVersion?: number
 }
 
 export type StreamInput =
@@ -25,8 +26,8 @@ export type StreamInput =
   | { t: 'key'; kind: 'down' | 'up'; key: string }
   | { t: 'text'; text: string }
   | { t: 'resize'; w: number; h: number }
-  | { t: 'nav'; action: 'back' | 'forward' | 'reload' | 'goto'; url?: string }
-  | { t: 'tab'; action: 'new' | 'switch' | 'close'; index?: number; url?: string }
+  | { t: 'nav'; tabsVersion?: number; action: 'back' | 'forward' | 'reload' | 'goto'; url?: string }
+  | { t: 'tab'; tabsVersion?: number; action: 'new' | 'switch' | 'close'; index?: number; url?: string }
 
 export type BrowserControl = { mode: 'agent' | 'user' | 'stopped'; version: string; canStop?: boolean; fieldInput?: boolean }
 export type ControlAction = 'take' | 'release' | 'stop'

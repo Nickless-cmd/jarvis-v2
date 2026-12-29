@@ -136,7 +136,17 @@ describe('JarvisBrowserPanel', () => {
     fireEvent.click(screen.getByLabelText('Tilbage'))
     fireEvent.click(screen.getByLabelText('Genindlæs'))
     await waitFor(() => expect(tilbage).toHaveBeenCalled())
-    expect(genindlaes).toHaveBeenCalled()
+    expect(genindlaes).toHaveBeenCalledWith({ id: 1, url: 'https://eksempel.dk/a', henter: false })
+  })
+
+  it('sender Stop for præcis den fane og adresse, der var vist ved klik', async () => {
+    broPaa()
+    const active = (await faner())[0]!
+    faner.mockResolvedValueOnce([{ ...active, henter: true }])
+    render(<JarvisBrowserPanel aaben />)
+    fireEvent.click(await screen.findByLabelText('Stop'))
+    expect(genindlaes).toHaveBeenCalledWith({ id: 1, url: active.url, henter: true })
+    await screen.findByLabelText('Genindlæs')
   })
 
   /**

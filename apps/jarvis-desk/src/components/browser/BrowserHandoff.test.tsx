@@ -345,3 +345,22 @@ it('does not send the same text twice on timeout and ignores late replies', () =
     vi.useRealTimers()
   }
 })
+
+it('binds PWA navigation and tab actions to the tab list shown when clicking', () => {
+  vi.stubGlobal('WebSocket', Socket)
+  render(<JarvisBrowserPanel aaben config={{ apiBaseUrl: 'https://test.invalid', authToken: null }} />)
+  const socket = Socket.latest
+  socket.state('user', 'held')
+  const tabs = (tabsVersion?: number) => act(() => socket.onmessage({ data: JSON.stringify({
+    type: 'tabs', tabs: [{ id: 0, aktiv: true, url: 'https://test.invalid', titel: 'Fane', henter: false, tabsVersion }],
+  }) }))
+  tabs(1)
+  fireEvent.click(screen.getByLabelText('Genindlæs'))
+  expect(JSON.parse(socket.send.mock.lastCall![0])).toEqual({ t: 'nav', action: 'reload', version: 'held', tabsVersion: 1 })
+  tabs(2)
+  fireEvent.click(screen.getByLabelText('Luk Fane'))
+  expect(JSON.parse(socket.send.mock.lastCall![0])).toEqual({ t: 'tab', action: 'close', index: 0, version: 'held', tabsVersion: 2 })
+  tabs()
+  fireEvent.click(screen.getByLabelText('Genindlæs'))
+  expect(JSON.parse(socket.send.mock.lastCall![0])).toEqual({ t: 'nav', action: 'reload', version: 'held' })
+})

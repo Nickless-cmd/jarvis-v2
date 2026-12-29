@@ -1,6 +1,6 @@
 import { cancelBrowserArea } from './browserArea'
 import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
-import { browserControl, type ControlAction } from './browserControl'
+import { browserControl, type ControlAction, type LoadRequest } from './browserControl'
 import * as jb from './jarvisBrowser'
 
 /** Only the shell's top frame may operate the native panel. Never a viewed site. */
@@ -49,5 +49,5 @@ export function registerBrowserIpc(host: () => BrowserWindow | null) {
   input('naviger', url => jb.naviger(String(url)))
   input('tilbage', () => jb.tilbage())
   input('frem', () => jb.frem())
-  input('genindlaes', () => jb.genindlaes())
+  input<LoadRequest>('genindlaes', request => jb.genindlaes(request))
 }

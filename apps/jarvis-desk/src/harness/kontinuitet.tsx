@@ -7,7 +7,7 @@
  *
  * Intet her simulerer en ønsket løsning. Vejen er den samme som i `CodeView`:
  *
- *   rigtige v2-SSE-events → `streamReducer` → `liveBlokke` → `MessageRow presentation={VIEW}`
+ *   rigtige v2-SSE-events → `streamReducer` → `liveBlokke` / `liveChatBlokke` → `MessageRow presentation={VIEW}`
  *
  * Eventrækkefølgen er serverens (`visible_capability_round.py`): working_step →
  * tool_result → `round_complete` → (modelkald) → syntese-deltas → næste tool_use.
@@ -28,7 +28,7 @@
  * Kør via `kontinuitet.kor.mjs`; analysér med `kontinuitet.analyse.mjs` / `kontinuitet.rytme.mjs`.
  * Begrænsninger står i `docs/audits/2026-12-01-code-kontinuitet-baseline.md`.
  */
-import { useEffect, useReducer, useRef } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '../styles/tokens.css'
 import '../styles/app.css'
@@ -39,7 +39,11 @@ import '../styles/transcript-ydelse.css'
 import { MessageRow } from '../components/rich/MessageRow'
 import { SettingsProvider } from '../contexts/SettingsContext'
 import { PACE_MODE_KEY } from '../lib/streamPacing'
-import { initialStreamState, liveBlokke, streamReducer } from '../lib/streamReducer'
+import { initialStreamState, liveBlokke, liveChatBlokke, streamReducer } from '../lib/streamReducer'
+import { deriveChatFlow } from '../lib/chatFlowModel'
+import { withoutPauseAsk } from '../lib/pauseAsk'
+import { erLevendeTransport, svarPacingGate } from '../lib/svarPacing'
+import { normaliseretTekst } from '../lib/transcriptFilter'
 import type { StreamEvent } from '../lib/sseProtocol'
 
 const q = new URLSearchParams(location.search)
@@ -152,6 +156,21 @@ w.__dump = () => ({ view: VIEW, pace: VARIANT, t0: w.__t0, log: w.__log, paceFra
 // ───────────────────────── Produktions-række ─────────────────────────
 function Harness() {
   const [stream, dispatch] = useReducer(streamReducer, undefined, initialStreamState)
+  // ChatView vælger selv slutpacingen. MessageRow har kun et automatisk
+  // fallback for Code, så Chat ville ellers løbe ud på målingens tidsgrænse.
+  const [pacedAnswerRunId, setPacedAnswerRunId] = useState<string | null>(null)
+  const blocks = VIEW === 'chat' ? liveChatBlokke(stream) : liveBlokke(stream)
+  const chatPacing = VIEW === 'chat' ? svarPacingGate({
+    status: stream.status,
+    activeRunId: stream.activeRunId,
+    pacedAnswerRunId,
+    finalAnswerStarted: stream.finalAnswerStarted,
+    levendeTekst: normaliseretTekst(blocks),
+    harSlutblok: deriveChatFlow({
+      blocks, status: stream.status, workingStep: stream.workingStep, rundeEtiketter: stream.rundeEtiketter,
+      tankeResumeer: stream.tankeResumeer, finalAnswerStarted: stream.finalAnswerStarted,
+    }).finalBlocks.some((b) => b.type === 'text' && b.text.length > 0),
+  }).afslutterSvarPacing : undefined
   const [elapsed, setElapsed] = useReducer((_: number, v: number) => v, 0)
   const startedAt = useRef(0)
   // Samme 500 ms-ur som `StreamContext` — det styrer hvor ofte rækken re-renderes.
@@ -181,12 +200,16 @@ function Harness() {
         <div id="scroll" className="transcript" style={{ height: Number(q.get('h') ?? 720), width: 760, overflowY: 'auto', display: 'flex', flexDirection: 'column', padding: 16 }}>
           <div data-historik style={{ flex: 'none', height: Number(q.get('hist') ?? 0) }} />
           {stream.status !== 'idle' && (
-            <MessageRow presentation={VIEW} role="assistant" blocks={liveBlokke(stream)} density="compact"
-              streaming={stream.status === 'working'} finalAnswerStarted={stream.finalAnswerStarted || stream.svarLaast}
+            <MessageRow presentation={VIEW} role="assistant" blocks={VIEW === 'chat' ? withoutPauseAsk(blocks) : blocks} density="compact"
+              status={VIEW === 'chat' ? stream.status : undefined} paceFinalAnswer={chatPacing}
+              streaming={VIEW === 'chat' ? erLevendeTransport(stream.status) : stream.status === 'working'} finalAnswerStarted={stream.finalAnswerStarted || stream.svarLaast}
               arbejdeEfterSvar={stream.arbejdeEfterSvar} rundeEtiketter={stream.rundeEtiketter} tankeResumeer={stream.tankeResumeer}
               config={{ apiBaseUrl: '', authToken: null } as any}
               runId={stream.activeRunId} turId={stream.turId} workingStep={stream.workingStep} workingStepRunde={stream.workingStepRunde}
-              onAnswerPaced={() => log('mark', { mark: 'onAnswerPaced' })}
+              onAnswerPaced={() => {
+                if (VIEW === 'chat') setPacedAnswerRunId(stream.activeRunId)
+                log('mark', { mark: 'onAnswerPaced' })
+              }}
               elapsedMs={elapsed} tokens={stream.usage.output} />
           )}
           <div className="bund-anker" aria-hidden="true" />

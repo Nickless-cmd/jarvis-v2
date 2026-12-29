@@ -5,6 +5,7 @@
  *   node src/harness/kontinuitet.kor.mjs <roeg|kort|lang> <code|chat> <ud.json>
  *
  * Miljø (alle valgfri):
+ *   KONT_VIEW  præsentation chat|code (standard code uanset pacing)
  *   KONT_URL   harnessens url            (standard http://localhost:5391/src/harness/kontinuitet.html)
  *   KONT_H     scroll-containerens højde (standard 420 — lavt, så indholdet scroller)
  *   KONT_HIST  historik-afstandsholder   (standard 1200 — Chromiums scroll-anker virker ikke ved scrollTop 0)
@@ -59,7 +60,12 @@ if (!SCENARIER[scenarie] || !['code', 'chat', 'h80'].includes(pace) || !ud) {
   process.exit(2)
 }
 
-const url = process.env.KONT_URL ?? 'http://localhost:5391/src/harness/kontinuitet.html'
+const url = new URL(process.env.KONT_URL ?? 'http://localhost:5391/src/harness/kontinuitet.html')
+const view = process.env.KONT_VIEW ?? url.searchParams.get('view') ?? 'code'
+if (!['chat', 'code'].includes(view)) {
+  console.error('KONT_VIEW skal være chat eller code')
+  process.exit(2)
+}
 const H = process.env.KONT_H ?? 420
 const HIST = process.env.KONT_HIST ?? 1200
 const git = (a) => { try { return execSync(`git ${a}`, { encoding: 'utf-8', cwd: dirname(fileURLToPath(import.meta.url)) }).trim() } catch { return null } }
@@ -70,12 +76,13 @@ const p = await b.newPage({ viewport: { width: 900, height: 800 } })
 const fejl = []
 p.on('pageerror', (e) => fejl.push(String(e).slice(0, 300)))
 p.on('console', (m) => { if (m.type() === 'error') fejl.push('console: ' + m.text().slice(0, 200)) })
-await p.goto(`${url}?pace=${pace}&h=${H}&hist=${HIST}`, { waitUntil: 'networkidle' })
+for (const [k, v] of Object.entries({ view, pace, h: H, hist: HIST })) url.searchParams.set(k, String(v))
+await p.goto(url.href, { waitUntil: 'networkidle' })
 await p.waitForSelector('#scroll')
 await p.evaluate((s) => window.__run(s), SCENARIER[scenarie])
 const dump = await p.evaluate(() => window.__dump())
 const meta = {
-  scenarie, pace, maalt: new Date().toISOString(),
+  scenarie, view, pace, maalt: new Date().toISOString(),
   commit: git('rev-parse HEAD'), commitDirty: !!git('status --porcelain -- ../'),
   klientVersion: pkg.version, viewport: { h: Number(H), hist: Number(HIST) },
   browser: b.version(),

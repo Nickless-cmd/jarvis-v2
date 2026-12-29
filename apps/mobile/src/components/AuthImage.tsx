@@ -3,6 +3,8 @@ import {
   Animated,
   Easing,
   Image,
+  Pressable,
+  Text,
   StyleSheet,
   View,
   type ImageResizeMode,
@@ -31,10 +33,8 @@ import { useTheme } from '../theme/ThemeContext'
  * Det er ikke en ny fejl. `MessageAttachments` har haft præcis samme mønster,
  * så billeder i tråden har været tomme felter på samme måde.
  *
- * Her hentes filen i stedet med `FileSystem`, som beviseligt bærer sin
- * Authorization igennem (samme vej som `installApk` og `aabnUdgivetFil`), og
- * `Image` peges på den lokale kopi. Cache-mappen, ikke dokument-mappen:
- * systemet må gerne rydde den.
+ * Android henter via den aktive kontos native kø. React Native modtager kun
+ * en midlertidig lokal adresse. Et nyt forsøg gentager aldrig uploaden.
  */
 export function AuthImage({
   config, url, navn, style, resizeMode = 'cover', testID,
@@ -47,10 +47,17 @@ export function AuthImage({
   resizeMode?: ImageResizeMode
   testID?: string
 }) {
-  const { local: lokal } = useProtectedMedia(config, url, navn, hentTilCache)
+  const { local: lokal, failed, retry, onDecodeError } = useProtectedMedia(config, url, navn, hentTilCache)
 
+  if (failed) return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel="Hent billedet igen"
+      onPress={e => { e?.stopPropagation?.(); retry() }}
+      style={[style as StyleProp<ViewStyle>, {backgroundColor:'#172122', alignItems:'center', justifyContent:'center', overflow:'hidden'}]}>
+      <Text style={{color:'#84ecd0',fontSize:14,textAlign:'center'}} numberOfLines={2}>Prøv igen</Text>
+    </Pressable>
+  )
   if (!lokal) return <BilledePlads stil={style} testID={testID} />
-  return <Image source={{ uri: lokal }} style={style} resizeMode={resizeMode} testID={testID} />
+  return <Image key={lokal} onError={onDecodeError} source={{ uri: lokal }} style={style} resizeMode={resizeMode} testID={testID} />
 }
 
 /**
@@ -145,12 +152,6 @@ const stilPlads = StyleSheet.create({
   plads: { overflow: 'hidden' },
 })
 
-/**
- * Hent én gang, genbrug bagefter.
- *
- * Findes filen allerede, hentes den ikke igen — et galleri man ruller frem og
- * tilbage i, må ikke hente det samme billede ti gange over mobilnettet.
- */
 export async function hentTilCache(
   config: ApiConfig, url: string, navn: string, praefiks = 'img-',
 ): Promise<string> {

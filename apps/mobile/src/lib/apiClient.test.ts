@@ -249,11 +249,14 @@ it('styrer og afbryder aktive runs via run-id endpoints', async () => {
   ;(global.fetch as jest.Mock).mockResolvedValue({
     ok: true,
     status: 200,
-    json: async () => ({ ok: true })
+    json: async () => ({ ok: true, run_id: 'run/1', queued: true })
   })
 
   await steerRun(config, 'run/1', 'brug den lille løsning')
   await cancelRunById(config, 'run/1')
+  await steerRun(config, 'run/1', 'ja', 'ask:abc')
+  expect(global.fetch).toHaveBeenNthCalledWith(3, expect.stringContaining('/steer'),
+    expect.objectContaining({ body: JSON.stringify({ content: 'ja', idempotency_key: 'ask:abc' }) }))
 
   expect(global.fetch).toHaveBeenNthCalledWith(
     1,
@@ -445,4 +448,11 @@ describe('kortModelNavn', () => {
     // praefiks at skaere, og saa staar det — hellere et langt navn end et tomt.
     expect(kortModelNavn('deepseek', 'deepseek')).toBe('deepseek')
   })
+})
+
+it('afviser kvitteringer for en anden aktiv tur eller en besked uden køplads', async () => {
+  for (const receipt of [{ ok: true, queued: true, run_id: 'other' }, { ok: true, run_id: 'current' }]) {
+    ;(global.fetch as jest.Mock).mockResolvedValueOnce({ ok: true, status: 200, json: async () => receipt })
+    await expect(steerRun(config, 'current', 'valg', 'ask:one')).rejects.toThrow('kvittering')
+  }
 })

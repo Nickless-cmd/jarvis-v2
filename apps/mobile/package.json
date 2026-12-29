@@ -1,6 +1,6 @@
 {
   "name": "jarvis-mobile",
-  "version": "0.2.226",
+  "version": "0.2.238",
   "private": true,
   "main": "index.js",
   "scripts": {
@@ -16,6 +16,7 @@
     "@react-native-community/netinfo": "12.0.1",
     "@react-native-firebase/app": "^24.1.1",
     "@react-native-firebase/messaging": "^24.1.1",
+    "base64-js": "1.5.1",
     "expo": "^56.0.12",
     "expo-application": "~56.0.3",
     "expo-audio": "~56.0.12",

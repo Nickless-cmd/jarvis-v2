@@ -336,11 +336,14 @@ export async function cancelRunById(config: ApiConfig, runId: string): Promise<v
   await cancelRun(config, runId)
 }
 
-export async function steerRun(config: ApiConfig, runId: string, content: string): Promise<void> {
-  await apiFetch(config, `/chat/runs/${encodeURIComponent(runId)}/steer`, {
+export async function steerRun(config: ApiConfig, runId: string, content: string, key?: string): Promise<void> {
+  const receipt = await apiFetch<{ ok: boolean; queued: boolean; run_id: string }>(config, `/chat/runs/${encodeURIComponent(runId)}/steer`, {
     method: 'POST',
-    body: { content }
+    body: { content, idempotency_key: key }
   })
+  if (receipt?.ok !== true || receipt.queued !== true || receipt.run_id !== runId) {
+    throw new Error('Der mangler en kvittering fra den aktive tur.')
+  }
 }
 
 /** Sessioner med et aktivt run lige nu (server-side). Bruges til at vise

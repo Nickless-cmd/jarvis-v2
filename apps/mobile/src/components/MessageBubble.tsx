@@ -11,7 +11,7 @@ import * as Clipboard from 'expo-clipboard'
 import { readAloud as readAloudText, stopReading } from '../lib/readAloud'
 import { useAuthOptional } from '../state/AuthContext'
 import { sendMessageFeedback } from '../lib/apiClient'
-import { Animated, Linking, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Animated, Linking, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native'
 import { CodeBlock } from './CodeBlock'
 import { MermaidBlock } from './MermaidBlock'
 import { FladeAckContext, FladeFriskContext, FladeStreamingContext, NativeRichBlock } from './NativeRichBlock'
@@ -146,7 +146,7 @@ export function sourceDomains(text: string): string[] {
 }
 
 export const MessageBubble = memo(function MessageBubble({
-  message,
+  message, gutter,
   ack,
   sessionId,
   kildeBlokke,
@@ -165,6 +165,7 @@ export const MessageBubble = memo(function MessageBubble({
   runId,
 }: {
   message: ChatMessage
+  gutter?: number
   /** Render-ack: strømblokkene boblens tekst stammer fra (kun live-turen). */
   ack?: AckSource
   sessionId?: string | null
@@ -219,6 +220,7 @@ export const MessageBubble = memo(function MessageBubble({
 }) {
   const tokens = useTheme()
   const styles = useStyles(makestyles)
+  const { width } = useWindowDimensions()
   const markdownStyles = useStyles(makemarkdownStyles)
   const streaming = message.id.startsWith('stream-')
   // Blokke frem for én stor markdown: under streaming parses kun den sidste
@@ -376,6 +378,8 @@ export const MessageBubble = memo(function MessageBubble({
       style={[
         styles.root,
         isUser ? styles.userRod : styles.assistant,
+        gutter != null && { marginLeft: gutter, marginRight: gutter },
+        gutter != null && isUser && { marginTop: 12, marginBottom: 21, maxWidth: Math.max(0, width - gutter * 2) * 0.88 },
         { opacity: enter, transform: [{ scale: enterScale }] }
       ]}
     >
@@ -792,23 +796,24 @@ const makestyles = (tokens: Theme) => StyleSheet.create({
     paddingVertical: 0
   },
   assistant: {
-    // Ingen flade, ingen ramme, ingen radius — kun tekst.
+    marginVertical: 4,
     marginRight: 0,
     backgroundColor: 'transparent'
   },
   // Yderste beholder til brugerens besked: ingen flade, så handlingsrækken kan ligge UDEN FOR boblen.
   userRod: {
     alignSelf: 'flex-end',
-    maxWidth: '82%'
+    maxWidth: '88%'
   },
   user: {
     alignSelf: 'flex-end',
-    backgroundColor: tokens.color.userBubble,
-    paddingHorizontal: tokens.spacing.lg,
-    paddingVertical: tokens.spacing.md,
-    borderRadius: 26
+    backgroundColor: '#14483e',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 21,
+    borderBottomRightRadius: 5
   },
-  userText: { color: tokens.color.fg1, fontSize: 16.5, lineHeight: 24 },
+  userText: { color: '#f2f6f5', fontSize: 16, lineHeight: 24 },
   actions: {
     flexDirection: 'row',
     gap: 26,
@@ -865,8 +870,8 @@ const makemarkdownStyles = (tokens: Theme) => StyleSheet.create({
   // `body` bliver en View i react-native-markdown-display og kan ikke give
   // linjehøjde videre til Text. Det er textgroup, der faktisk ombryder prosa.
   body: {},
-  textgroup: { color: tokens.color.fg1, fontSize: 16, lineHeight: 22, includeFontPadding: false },
-  paragraph: { marginTop: 0, marginBottom: 10 },
+  textgroup: { color: tokens.color.fg1, fontSize: 16, lineHeight: 25, includeFontPadding: false },
+  paragraph: { marginTop: 0, marginBottom: 6 },
   text: { color: tokens.color.fg1 },
   strong: { color: tokens.color.fg1, fontWeight: '700' },
   em: { fontStyle: 'italic' },

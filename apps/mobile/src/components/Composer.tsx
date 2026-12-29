@@ -1,3 +1,4 @@
+import { CompanionFooter, type Connection } from '../companion/CompanionFooter'
 import { useNativePastes } from '../lib/useNativePastes'
 import { nativePasteInsertion } from '../lib/nativePasteInsertion'
 import { largePaste } from '../lib/nativePasteStore'
@@ -12,7 +13,7 @@ import {
   type Valg,
 } from '../lib/forslag'
 import type { ApiConfig } from '../lib/types'
-import { Animated, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Animated, Image, useWindowDimensions, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { haptik } from '../lib/haptics'
 import { ArrowUp, ChevronDown, FileText, Mic, Plus, ShieldCheck, Square } from 'lucide-react-native'
 import { PulsIkon } from './PulsIkon'
@@ -39,6 +40,7 @@ import { UploadRing, samletUploadAndel } from './UploadRing'
  * ChatGPT skifter ikke farve for at kunne stoppe.
  */
 export function Composer({
+  companion,
   config,
   sessionId,
   pasteWorkspace = 'chat',
@@ -68,6 +70,8 @@ export function Composer({
   onStopDictation,
   onCancelDictation,
 }: {
+  companion?: { home?: boolean; code: boolean; begin: () => void; access: () => void; status: string; online: boolean; network?: Connection }
+
   /** API-adgang til forslag. Udeladt = ingen forslag, alt andet virker. */
   config?: ApiConfig | null
   /** Sessionen forslaget bygges på. Udeladt = ingen forslag. */
@@ -108,6 +112,7 @@ export function Composer({
   onStopDictation?: () => void
   onCancelDictation?: () => void
 }) {
+  const { height: viewportHeight } = useWindowDimensions()
   const tokens = useTheme()
   const styles = useStyles(makestyles)
   const tanke = thinkingMode ? TANKE_KORT[thinkingMode] : undefined
@@ -116,7 +121,7 @@ export function Composer({
   useEffect(() => { if (pastes.document !== null) setText(pastes.document) }, [pastes.document])
   const captureLock = useRef(false)
   const pasteGeneration = useRef(0)
-  useEffect(() => { pasteGeneration.current++; setText(''); return () => { pasteGeneration.current++ } }, [config?.authToken, config?.apiBaseUrl, sessionId, pasteWorkspace])
+  useEffect(() => { pasteGeneration.current++; setText(''); setSubmitting(false); return () => { pasteGeneration.current++ } }, [config?.authToken, config?.apiBaseUrl, config?.localUserId, sessionId, pasteWorkspace])
   const sidsteIndsaet = useRef(0)
 
   // ── Forslag i komponisten ────────────────────────────────────────────────
@@ -299,17 +304,18 @@ export function Composer({
     // Sender han sin EGEN besked mens et forslag stod der, er forslaget
     // vraget. Kun ét bit: at det ikke blev brugt. Hans tekst følger aldrig med.
     meldEget.current()
+    const generation = pasteGeneration.current
     setSubmitting(true)
     // Kvitteringen kommer FØR kaldet: den skal mærkes i det øjeblik man
     // trykker, ikke når serveren svarer.
     void haptik('send')
     try {
       await pastes.send(value, message => pastes.rows.length > 0 ? onSend(message, true) : onSend(message))
-      setText('')
+      if (generation === pasteGeneration.current) setText('')
     } catch {
       // Behold kladden hvis send fejler.
     } finally {
-      setSubmitting(false)
+      if (generation === pasteGeneration.current) setSubmitting(false)
     }
   }
 
@@ -322,7 +328,7 @@ export function Composer({
   //
   // Feltet er en attrap her. Den ægte TextInput lever kun i arbejdsformen, så
   // de to former ikke skal dele én komponent med modstridende krav.
-  if (resting) {
+  if (resting && !companion) {
     return (
       <View style={[styles.outer, styles.outerResting]}>
         <Pressable
@@ -364,8 +370,8 @@ export function Composer({
 
   // ── ARBEJDSFORM ──────────────────────────────────────────────────────
   return (
-    <View style={styles.outer}>
-      <View style={styles.card}>
+    <View style={companion ? companionStyles.outer : styles.outer}>
+      <View style={companion ? [companionStyles.card, focused && {borderColor:"#4c877c"}] : styles.card}>
         {att.length ? (
           <ScrollView
             horizontal
@@ -414,7 +420,7 @@ export function Composer({
         ))}
         {pastes.busy ? <Text style={styles.attachName}>Gemmer eller synkroniserer indsat tekst…</Text> : null}
         {pastes.rows.length > 0 && !pasteSendReady ? <Text style={styles.attachName}>Indsat tekst er gemt. Send når forbindelsen og samtalen er klar.</Text> : null}
-        {pastes.error ? <Text accessibilityRole="alert" style={styles.attachName}>{pastes.error}</Text> : null}
+        {pastes.error ? <Text accessibilityRole="alert" numberOfLines={3} style={styles.attachName}>{pastes.error}</Text> : null}
         {pastes.error && largePaste(text) && !pastes.busy ? <Pressable accessibilityRole="button" accessibilityLabel="Gem indsat tekst igen" onPress={() => { const original = text; void pastes.capture(original, { prefix: '', suffix: '' }) }}><Text style={styles.attachName}>Gem indsat tekst igen</Text></Pressable> : null}
         {pastes.uncertain && !pastes.busy ? <View>
           <Text style={styles.attachName}>Afsendelsen er uafklaret. Kontrollér samtalen før et nyt forsøg.</Text>
@@ -429,7 +435,7 @@ export function Composer({
           onStop={() => onStopDictation?.()}
           onCancel={() => onCancelDictation?.()}
         />
-        {forslag.tekst ? (
+        {!companion?.home && forslag.tekst ? (
           <Pressable
             testID="composer-forslag"
             accessibilityRole="button"
@@ -440,14 +446,43 @@ export function Composer({
               setForslag(INTET_FORSLAG)
               inputRef.current?.focus()
             }}
-            style={styles.forslag}
+            style={companion ? companionStyles.chip : styles.forslag}
           >
-            <Text numberOfLines={1} style={styles.forslagTekst}>
+            <Text numberOfLines={1} style={companion ? companionStyles.chipText : styles.forslagTekst}>
               {forslag.tekst}
-              <Text style={styles.forslagHint}>{'  mellemrum'}</Text>
+              {!companion && <Text style={styles.forslagHint}>{'  mellemrum'}</Text>}
             </Text>
           </Pressable>
         ) : null}
+        {companion ? <View style={companionStyles.row}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Tilføj" onPress={onAttach}
+            style={companionStyles.add} testID="companion-add">
+            <Plus size={21} color="#c3cecc" strokeWidth={1.8}/>
+          </Pressable>
+          <TextInput ref={inputRef} testID="composer-input" value={text}
+            onChangeText={value => { if (value) companion.begin(); skriv(value) }}
+            onFocus={()=>setFocused(true)} onBlur={()=>{setFocused(false);setWantFocus(false)}}
+            multiline editable={!disabled && !submitting && !pastes.busy && !pastes.uncertain}
+            placeholder={companion.code?'Skriv en kodeopgave':'Skriv til Jarvis'}
+            placeholderTextColor="#9aa3a3" selectionColor="#7ee9cc" style={companionStyles.input}/>
+          {showJumpToBottom && <Pressable accessibilityRole="button" accessibilityLabel="Rul til nyeste" onPress={onJumpToBottom} style={styles.iconBtn}>
+            <ChevronDown size={20} color="#84ecd0"/>
+          </Pressable>}
+          <Pressable accessibilityRole="button" testID="composer-button"
+            disabled={(disabled&&!stopper)||submitting||pastes.busy||pastes.uncertain||(pastes.rows.length>0&&!pasteSendReady)}
+            accessibilityLabel={stopper?'Stop svar':koeer?'Læg i kø':text.trim()||att.length||pastes.rows.length?'Send':'Dikter'}
+            onPress={()=>{
+              if (stopper) {void haptik('stop');onStop();return}
+              if (text.trim()||att.length||pastes.rows.length) {companion.begin();void submit();return}
+              onDictate?.()
+            }}
+            style={({pressed})=>[companionStyles.send, pressed && styles.pressed]}>
+            {uploadAndel!==null ? <UploadRing andel={uploadAndel} size={38}/> :
+              stopper ? <Square size={15} color="#102521" fill="#102521"/> :
+              text.trim()||att.length||pastes.rows.length ? <ArrowUp size={21} color="#102521"/> :
+              <Mic size={21} color="#102521" strokeWidth={1.8}/>}
+          </Pressable>
+        </View> : <>
         <TextInput
           ref={inputRef}
           testID="composer-input"
@@ -519,7 +554,9 @@ export function Composer({
             </Pressable>
           </View>
         </View>
+        </>}
       </View>
+      {companion && <CompanionFooter {...companion} compact={viewportHeight <= 540} />}
     </View>
   )
 }
@@ -717,3 +754,15 @@ function ModelPille({ navn, tanke, onPress }: { navn: string; tanke?: string; on
     </Pressable>
   )
 }
+
+const companionStyles=StyleSheet.create({
+ chip:{alignSelf:'flex-start',backgroundColor:'#152a28',borderColor:'#2a4842',borderWidth:1,borderRadius:20,paddingVertical:8,paddingHorizontal:14,marginBottom:6},
+ chipText:{color:'#b2e8d9',fontSize:14,lineHeight:21},
+ outer:{paddingHorizontal:14,paddingTop:10,paddingBottom:11,backgroundColor:'#0b1011'},
+ card:{backgroundColor:'#1b2122',borderColor:'#343c3d',borderWidth:1,borderRadius:29,padding:7},
+ row:{flexDirection:'row',alignItems:'flex-end',gap:5},
+ add:{width:40,height:42,alignItems:'center',justifyContent:'center'},
+ input:{flex:1,minHeight:42,maxHeight:120,paddingHorizontal:2,paddingVertical:10,color:'#f2f6f5',fontSize:16,lineHeight:22,includeFontPadding:false},
+ send:{width:42,height:42,borderRadius:21,backgroundColor:'#81e7c7',alignItems:'center',justifyContent:'center'},
+
+})

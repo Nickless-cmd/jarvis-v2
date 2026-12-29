@@ -72,3 +72,38 @@ it('skjuler andre samtalers kø og sender aldrig deres beskeder i den aktive sam
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
   expect(send.mock.calls[0][0].sessionId).toBe('a')
 })
+
+it('sender aldrig et igangværende Send nu igen ved dobbelttryk eller når turen slutter', async () => {
+  let finish!: () => void
+  const steer = jest.fn(() => new Promise<void>(resolve => { finish = resolve }))
+  const send = jest.fn()
+  const h = await renderHook((busy: boolean) => useFollowupQueue({
+    sessionId: 's', busy, online: true, send, steer,
+  }), { initialProps: true })
+  await act(async () => { h.result.current.enqueue('nyt spor') })
+  const id = h.result.current.items[0]!.id
+  await act(async () => { void h.result.current.sendNow(id); void h.result.current.sendNow(id) })
+  await h.rerender(false)
+  expect(send).not.toHaveBeenCalled()
+  expect(steer).toHaveBeenCalledTimes(1)
+  await act(async () => { finish() })
+  expect(h.result.current.items).toHaveLength(0)
+})
+
+it('bevarer nøglen ved ukendt udfald og lader ikke en ny besked gensende den gamle', async () => {
+  const send = jest.fn()
+  const steer = jest.fn().mockRejectedValueOnce(new Error('timeout')).mockResolvedValue(undefined)
+  const h = await renderHook((busy: boolean) => useFollowupQueue({
+    sessionId: 's', busy, online: true, send, steer,
+  }), { initialProps: true })
+  await act(async () => { h.result.current.enqueue('rettelse') })
+  const id = h.result.current.items[0]!.id
+  await act(async () => { await h.result.current.sendNow(id) })
+  await act(async () => { h.result.current.enqueue('næste') })
+  await h.rerender(false)
+  expect(send).not.toHaveBeenCalled()
+  await h.rerender(true)
+  await act(async () => { await h.result.current.sendNow(id) })
+  expect(steer.mock.calls[0][0].steerKey).toMatch(/^send:.+/)
+  expect(steer.mock.calls[1][0].steerKey).toBe(steer.mock.calls[0][0].steerKey)
+})

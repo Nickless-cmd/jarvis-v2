@@ -1,5 +1,5 @@
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native'
-import { ArrowLeft, CornerLeftUp, MoreVertical } from 'lucide-react-native'
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
+import { ArrowLeft, RefreshCw, CornerLeftUp, MoreVertical } from 'lucide-react-native'
 import { SegmentedControl } from './SegmentedControl'
 import { ContextRing } from './ContextRing'
 import { CodeTitle } from './CodeTitle'
@@ -71,6 +71,26 @@ export function TopBar({
   const { t } = useI18n()
   const sticky = useStickyPrompt()
   const opm = useOpmaerksomhed()
+  if (mode === 'arbejde') {
+    const button = { backgroundColor: tokens.color.bgFloat, borderRadius: 24, padding: 12 }
+    return (
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 9,
+        gap: 10, backgroundColor: tokens.color.bg0 }}>
+        <Pressable style={button} accessibilityRole="button" accessibilityLabel="Tilbage" onPress={() => onModeChange('snak')} onLongPress={onMenu}>
+          <ArrowLeft size={20} color={tokens.color.fg1} />
+        </Pressable>
+        <Text accessibilityRole="header" numberOfLines={1} style={{ flex: 1, color: tokens.color.fg1, fontWeight: '600', fontSize: 19 }}>
+          {t('app.work')}{pendingWork ? ' ·' : ''}
+        </Text>
+        <Pressable style={button} accessibilityRole="button" accessibilityLabel="Opdatér" onPress={onSync} disabled={syncing}>
+          {syncing ? <ActivityIndicator size={20} color={tokens.color.accent} /> : <RefreshCw size={20} color={tokens.color.fg1} />}
+        </Pressable>
+        <Pressable style={button} accessibilityRole="button" accessibilityLabel="Mere" onPress={onMereMenu ?? onSync}>
+          <MoreVertical size={20} color={tokens.color.fg1} />
+        </Pressable>
+      </View>
+    )
+  }
   return (
     <View style={styles.bar} testID="topbar-baerer">
       {/* Tråden toner IND under bjælken i stedet for at begynde ved en streg.

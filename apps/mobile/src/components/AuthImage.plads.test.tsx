@@ -1,5 +1,5 @@
 import { NativeModules, Platform } from 'react-native'
-import { act, render, waitFor } from '@testing-library/react-native'
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
 import { AuthImage } from './AuthImage'
 import type { ApiConfig } from '../lib/types'
 
@@ -73,7 +73,20 @@ it('skjuler et vist billede efter 403 selv når en gammel cachefil findes', asyn
   const s = await render(vis())
   await waitFor(() => expect(s.queryByLabelText('Henter billede')).toBeNull())
   await act(async () => { jest.advanceTimersByTime(5000); await Promise.resolve() })
-  await waitFor(() => expect(s.getByLabelText('Henter billede')).toBeTruthy())
+  await waitFor(() => expect(s.getByLabelText('Hent billedet igen')).toBeTruthy())
+  expect(s.queryByLabelText('Henter billede')).toBeNull()
   expect(requests).toBe(2)
   jest.useRealTimers()
+})
+
+it('retries the image GET after failure and native decode errors', async () => {
+  fsMock.createDownloadResumable.mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce('file:///cache/corrupt').mockResolvedValueOnce('file:///cache/good')
+  const s = await render(vis())
+  await fireEvent.press(await s.findByLabelText('Hent billedet igen'))
+  await waitFor(() => expect(s.getByTestId('billede').props.source.uri).toBe('file:///cache/corrupt'))
+  await fireEvent(s.getByTestId('billede'), 'error', {nativeEvent:{error:'decode'}})
+  await fireEvent.press(await s.findByLabelText('Hent billedet igen'))
+  await waitFor(() => expect(s.getByTestId('billede').props.source.uri).toBe('file:///cache/good'))
+  expect(fsMock.createDownloadResumable).toHaveBeenCalledTimes(3)
 })

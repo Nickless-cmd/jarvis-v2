@@ -1,3 +1,4 @@
+import { ConversationContext } from '../companion/Conversation'
 import { act, fireEvent, render, within } from '@testing-library/react-native'
 import { StyleSheet } from 'react-native'
 import { laasAktivRundeNederst, MessageList } from './MessageList'
@@ -174,6 +175,27 @@ it('viser turn header fra turen starter, før første blok kommer', async () => 
   const s = await render(<MessageList messages={[]} blocks={[]} working />)
   expect(s.getByTestId('turn-header')).toBeTruthy()
   expect(s.getByText('Arbejder')).toBeTruthy()
+})
+
+it.each(['chat', 'code'] as const)('%s fjerner ventehovedet ved et direkte slutsvar før streamen stopper', async (presentation) => {
+  jest.useFakeTimers()
+  try {
+    const svar = 'Her er dit svar.'
+    const view = await render(<MessageList presentation={presentation} messages={[]} blocks={[]} working />)
+    expect(view.getByTestId('turn-header')).toBeTruthy()
+    expect(view.getByText(presentation === 'chat' ? 'Tænker' : 'Arbejder')).toBeTruthy()
+
+    await view.rerender(<MessageList presentation={presentation} messages={[]} working finalAnswerStarted
+      blocks={[{ type: 'text', phase: 'final_answer', text: svar }]} />)
+    await act(async () => { jest.advanceTimersByTime(1500) })
+    expect(view.getByText(svar)).toBeTruthy()
+    expect(view.queryByTestId('turn-header')).toBeNull()
+
+    await view.rerender(<MessageList presentation={presentation} working={false} blocks={[]}
+      messages={[msg({ role: 'assistant', content: svar })]} />)
+    expect(view.getByText(svar)).toBeTruthy()
+    expect(view.queryByTestId('turn-header')).toBeNull()
+  } finally { jest.useRealTimers() }
 })
 
 it('chat mode viser Desk-flowets ene levende rundelinje og gemmer Code-detaljerne bag pilen', async () => {
@@ -804,4 +826,86 @@ describe('korte tråde starter øverst og vokser nedad (22/12-2026)', () => {
     expect(stil.justifyContent).toBe('flex-end')
     expect(s.getByTestId('traad').props.inverted).toBe(true)
   })
+})
+
+it('viser samtalens lokale starttid én gang og udelader ugyldig tid', async () => {
+  const now = new Date()
+  now.setHours(10, 2, 0, 0)
+  const first = msg({created_at: now.toISOString()})
+  const v = await render(<MessageList messages={[first, msg({id:'m2'})]} blocks={[]} />)
+  expect(v.getByText('I dag · 10.02')).toBeTruthy()
+  await v.rerender(<MessageList messages={[msg({created_at:''})]} blocks={[]} />)
+  expect(v.queryByTestId('conversation-time')).toBeNull()
+})
+
+it('viser korte Companion-kommandoer direkte i kortet og bevarer hvert svar', async () => {
+  const commands = ['npm run lint','npm test'].map((command, i) => ({
+    type: 'tool_use', name: 'bash', id: String(i), input: {command}, status: 'done', result: 'ok',
+  }))
+  const messages = [msg({id:'u'}), msg({id:'a',created_at:'2026-09-12T12:00:08Z',role:'assistant',content:'Færdig.', content_json:
+    JSON.stringify([...commands,{type:'text',text:'Færdig.'}]) })]
+  const v = await render(<ConversationContext.Provider value={{code:true,busy:false,choose:jest.fn(),chat:jest.fn()}}>
+    <MessageList messages={messages} blocks={[]} working={false} presentation="code"/>
+  </ConversationContext.Provider>)
+  await fireEvent.press(v.getByTestId('turn-header'))
+  expect(v.queryByText('Kørte 2 kommandoer')).toBeNull()
+  expect(v.getByText(/^Jarvis · Code · /)).toBeTruthy()
+  const card = within(v.getByTestId('turn-header-entre'))
+  expect(card.getByText('✓ npm run lint')).toBeTruthy()
+  await fireEvent.press(card.getByText('✓ npm test'))
+  expect(card.getByTestId('svar-1')).toBeTruthy()
+  await fireEvent.press(v.getByTestId('turn-header'))
+  expect(v.queryByTestId('tool-group-details')).toBeNull()
+  expect(v.getByText('Færdig.')).toBeTruthy()
+})
+
+it.each(['error', 'running'])('bevarer den normale arbejdslinje ved kommando med status %s', async (status) => {
+  const commands = ['npm run lint','npm test'].map((command, i) => ({
+    type: 'tool_use', name: 'bash', id: String(i), input: {command}, status: i ? status : 'done', result: i ? 'afbrudt' : 'ok',
+  }))
+  const messages = [msg({id:'u'}), msg({id:'a', created_at:'2026-09-12T12:00:08Z', role:'assistant',
+    content:'Kontrollér resultatet.', content_json: JSON.stringify([...commands,{type:'text',text:'Kontrollér resultatet.'}]) })]
+  const v = await render(<ConversationContext.Provider value={{code:true,busy:false,choose:jest.fn(),chat:jest.fn()}}>
+    <MessageList messages={messages} blocks={[]} working={false} presentation="code"/>
+  </ConversationContext.Provider>)
+  await fireEvent.press(v.getByTestId('turn-header'))
+  expect(v.getByText('Kørte 2 kommandoer')).toBeTruthy()
+  expect(v.queryByText('✓ npm test')).toBeNull()
+})
+
+it.each(['chat', 'code'] as const)('Companion %s viser ventepulsen frem til første blok', async presentation => {
+  const view = (blocks: ContentBlock[]) => (
+    <ConversationContext.Provider value={{ code: presentation === 'code', busy: true, choose: jest.fn(), chat: jest.fn() }}>
+      <MessageList messages={[msg({})]} blocks={blocks} working presentation={presentation} />
+    </ConversationContext.Provider>
+  )
+  const screen = await render(view([]))
+  expect(screen.getByText('Et øjeblik …')).toBeTruthy()
+  expect(screen.queryByTestId('turn-header')).toBeNull()
+  await screen.rerender(view([{ type: 'text', text: 'Svar' }]))
+  expect(screen.queryByText('Et øjeblik …')).toBeNull()
+})
+
+it.each(['code','chat'] as const)('shows observed Bash subcalls after reload in %s', async presentation => {
+  const saved = [{type:'tool_use',id:'p',name:'run_code',round_key:'r1',input:{},status:'done'},
+    {type:'tool_result',tool_use_id:'p',round_key:'r1',status:'ok',ptc_children:[1,3,1].map(seq=>({
+      seq,tool_use_id:'c'+seq,tool:'bash',detail:'Bash',status:seq===3?'error':'done',duration_ms:8,
+    }))},{type:'text',text:'Færdig.'}]
+  const messages = [msg({id:'u'}), msg({id:'a',created_at:'2026-09-12T12:00:08Z',role:'assistant',
+    content:'Færdig.',content_json:JSON.stringify(saved)})]
+  const v = await render(<ConversationContext.Provider value={{code:presentation==='code',busy:false,choose:jest.fn(),chat:jest.fn()}}>
+    <MessageList messages={messages} blocks={[]} working={false} presentation={presentation}/>
+  </ConversationContext.Provider>)
+  expect(v.getByTestId('turn-ptc')).toHaveTextContent('· 2 underkald · 1 fejl')
+  await fireEvent.press(v.getByTestId('turn-header'))
+  if (!v.queryByTestId('subcall-c1')) await fireEvent.press(v.getByTestId('tool-group'))
+  expect(v.getByText('1. Bash')).toBeTruthy()
+  expect(within(v.getByTestId('subcall-c3')).getByText('fejl · 8 ms')).toBeTruthy()
+})
+
+it.each(['chat','code'] as const)('shows a live count outside the paced title in %s', async presentation => {
+  const view = await render(<MessageList messages={[]} working presentation={presentation} arbejdslinje="Læser projektet"
+    blocks={[{type:'tool_use',id:'p',name:'run_code',status:'running',input:{},partialJson:'',roundKey:'r1',
+      ptcChildren:[{id:'a',seq:1,tool:'bash',detail:'Bash',status:'running'}]}]}/>)
+  expect(view.getByTestId('active-ptc')).toHaveTextContent('1 underkald')
 })

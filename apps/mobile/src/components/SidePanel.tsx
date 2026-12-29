@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Animated, Dimensions, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useMemo, useState } from 'react'
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Sheet } from '../companion/Sheet'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
-import { Activity, Boxes, Code2, Eye, Image as ImageIcon, MessageCircle, MessageSquare, MessagesSquare, MoreVertical, Pin, Search, SlidersHorizontal, SquarePen, Terminal } from 'lucide-react-native'
+import { X, Activity, Boxes, Code2, Eye, Image as ImageIcon, MessageCircle, MessageSquare, MessagesSquare, MoreVertical, Pin, Search, SlidersHorizontal, SquarePen, Terminal } from 'lucide-react-native'
 import { formatRelativeDate } from '../lib/relativeDate'
 import { AnimeretPuls } from './AnimeretPuls'
 import { PulsIkon } from './PulsIkon'
@@ -14,7 +14,7 @@ import { SessionMenu } from './SessionMenu'
 import { TeamsPanel } from './TeamsPanel'
 import { useI18n } from '../i18n/I18nContext'
 
-const PANEL_WIDTH = Math.min(360, Math.round(Dimensions.get('window').width * 0.86))
+
 
 /**
  * Slide-in panel (åbnes via presence-ringen). Sessioner med søg + datoer,
@@ -84,7 +84,7 @@ function Felt({
  * rækkens EGEN baggrund giver samme virkning: teksten glider ud i fladen
  * frem for at blive klippet med en hård kant.
  *
- * `farve` er derfor BAGGRUNDEN, ikke tekstfarven. Rækken skifter mellem bg0
+ * `farve` er derfor BAGGRUNDEN, ikke tekstfarven. Rækken skifter mellem bg1
  * og bg3 (aktiv), og et overlay i den forkerte af dem ville ses som en plet.
  */
 function FadeKant({ farve, bredde = 28 }: { farve: string; bredde?: number }) {
@@ -181,9 +181,6 @@ export function SidePanel({
   const tokens = useTheme()
   const styles = useStyles(makestyles)
   const { t } = useI18n()
-  const insets = useSafeAreaInsets()
-  const translateX = useRef(new Animated.Value(-PANEL_WIDTH)).current
-  const [mounted, setMounted] = useState(open)
   const [query, setQuery] = useState('')
   // Soegefeltet er foldet sammen som standard: det blev brugt sjaeldent og
   // fyldte en linje hele tiden. Ikonet i toppen folder det ud.
@@ -201,17 +198,6 @@ export function SidePanel({
     [displayName]
   )
 
-  useEffect(() => {
-    if (open) setMounted(true)
-    Animated.timing(translateX, {
-      toValue: open ? 0 : -PANEL_WIDTH,
-      duration: 220,
-      useNativeDriver: true
-    }).start(({ finished }) => {
-      if (finished && !open) setMounted(false)
-    })
-  }, [open, translateX])
-
   const now = new Date()
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -219,17 +205,11 @@ export function SidePanel({
     return sessions.filter((s) => (s.title || '').toLowerCase().includes(q))
   }, [sessions, query])
 
-  if (!mounted) return null
+  if (!open) return null
 
   return (
-    <Modal transparent visible={mounted} animationType="none" onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <Animated.View
-          style={[
-            styles.panel,
-            { width: PANEL_WIDTH, paddingTop: insets.top + tokens.spacing.md, transform: [{ translateX }] }
-          ]}
-        >
+    <Sheet title="Samtaler" close={onClose} ownScroll>
+      <View style={{flex:1, backgroundColor:tokens.color.bg1}}>
           <View style={styles.headerRow}>
             <Pressable
               accessibilityRole="button"
@@ -270,6 +250,9 @@ export function SidePanel({
             >
               <Search size={18} color={soegAaben ? tokens.color.accent : tokens.color.fg2} strokeWidth={1.8} />
             </Pressable>
+            <Pressable style={styles.gear} accessibilityRole="button" accessibilityLabel="Luk" onPress={onClose}>
+              <X size={20} color={tokens.color.fg1} />
+            </Pressable>
           </View>
 
           {soegAaben ? (
@@ -291,6 +274,7 @@ export function SidePanel({
               ud af det. Et felt baerer sit eget navn. */}
           {/* Tilstands-hjernen (19/9-2026): hvad kræver dig — tavs når intet gør. */}
           <OpmaerksomhedsLinje onAabn={onSelectSession} />
+          <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <View style={styles.felter}>
             {bubbleSupported && activeId ? (
               <Felt ikon={<MessageCircle size={17} color={tokens.color.fg2} strokeWidth={1.8} />}
@@ -344,7 +328,6 @@ export function SidePanel({
             ) : null}
           </View>
 
-          <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
             {filtered.length === 0 ? (
               <Text style={styles.empty}>{query ? t('side.noMatches') : t('side.noConversations')}</Text>
             ) : (
@@ -382,7 +365,7 @@ export function SidePanel({
                         <Text style={styles.sessionTitle} numberOfLines={1}>
                           {session.title || t('side.newConversation')}
                         </Text>
-                        <FadeKant farve={aktiv ? tokens.color.bg3 : tokens.color.bg0} />
+                        <FadeKant farve={aktiv ? tokens.color.bg3 : tokens.color.bg1} />
                       </View>
                       {/* 3. Pulsen, ikke prikken — og paa sin EGEN plads FOER
                           menuen. Foer laa prikken absolut OVEN over de tre
@@ -422,10 +405,7 @@ export function SidePanel({
             <TeamsPanel config={config} onSelectSession={onSelectSession} />
           </ScrollView>
 
-          {/* Bundlaget, målt på R4: en lilla pille med blyant + label i
-              venstre side, og brugerens initial-cirkel til højre. Den flyder
-              OVER listen frem for at ligge i den — så «ny samtale» altid er
-              inden for rækkevidde, uanset hvor langt man har rullet. */}
+          {/* Knapperne bliver under listen, også ved lang historik. */}
           <View style={styles.dock} pointerEvents="box-none">
             <Pressable
               accessibilityRole="button"
@@ -446,8 +426,7 @@ export function SidePanel({
               <Text style={styles.avatarText}>{initials}</Text>
             </Pressable>
           </View>
-        </Animated.View>
-
+      </View>
         <SessionMenu
           session={menuFor}
           open={Boolean(menuFor)}
@@ -457,51 +436,36 @@ export function SidePanel({
           onSetFlags={(id, flags) => onSessionAction?.({ slags: 'flags', id, flags })}
         />
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('common.closePanel')}
-          style={styles.scrim}
-          onPress={onClose}
-        />
-      </View>
-    </Modal>
+    </Sheet>
   )
 }
 
 const makestyles = (tokens: Theme) => StyleSheet.create({
-  overlay: { flex: 1, flexDirection: 'row' },
-  // Målt i ChatGPT-appen (R4 + live 2026-09-02): panelet er SORT som resten af
-  // appen, ikke en lysere flade, og der er hverken kant mod chatten eller
-  // streg under overskriften. Dybden kommer alene af at chatten bag den
-  // dæmpes. Det er dét der gør menuen rolig frem for kasse-agtig.
-  scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
-  panel: {
-    backgroundColor: tokens.color.bg0
-  },
   headerRow: {
+    gap: 10, paddingTop: 6,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: tokens.spacing.lg,
     paddingBottom: tokens.spacing.lg
   },
-  identity: { flexDirection: 'row', alignItems: 'center', gap: tokens.spacing.sm, flexShrink: 1 },
-  name: { color: tokens.color.fg1, fontSize: 24, fontWeight: '700', flexShrink: 1 },
+  identity: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: tokens.spacing.sm, flexShrink: 1 },
+  name: { color: tokens.color.fg1, fontSize: 22, fontWeight: '700', flexShrink: 1 },
   gear: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: tokens.color.bg2 },
   prikker: { paddingLeft: 2, paddingVertical: 2 },
   felter: { paddingHorizontal: tokens.spacing.sm, paddingBottom: tokens.spacing.xs },
   felt: {
     flexDirection: 'row', alignItems: 'center', gap: tokens.spacing.sm,
-    paddingVertical: 10, paddingHorizontal: tokens.spacing.sm, borderRadius: 10,
+    paddingVertical: 7, paddingHorizontal: tokens.spacing.xs, borderRadius: 10,
   },
-  feltTekst: { color: tokens.color.fg1, fontSize: 14, flexShrink: 1 },
+  feltTekst: { color: tokens.color.fg1, fontSize: 16, fontWeight: '600', flexShrink: 1 },
   // Samme vaerdier som ActivityCenterScreen's egen `styles.badge` — tallet
   // maa ikke se anderledes ud fordi det staar paa knappen i stedet for i
   // skaermen den fører til.
   badge: { color: tokens.color.accentText, fontSize: 12, fontWeight: '800' },
   // `position: relative` alene for at give `feltFejl` noget at vaere
   // absolut i forhold til — ikonet selv fylder ikke mere end foer.
-  feltIkon: { position: 'relative' },
+  feltIkon: { position: 'relative', width: 40, height: 40, borderRadius: 20, alignItems:'center', justifyContent:'center', backgroundColor: tokens.color.accentGhost },
   // Samme rødt som DictationBar's `liveDot` (tokens.color.error) — 8px,
   // oeverst til hoejre paa ikonet. Uafhaengig af `badge`-tallet, som
   // Klokke.tsx's `.klokke-fejl` i desk.
@@ -522,13 +486,13 @@ const makestyles = (tokens: Theme) => StyleSheet.create({
     backgroundColor: tokens.color.bg2
   },
   search: { flex: 1, color: tokens.color.fg1, fontSize: 15, padding: 0 },
-  body: { padding: tokens.spacing.md, paddingBottom: tokens.spacing.xl },
+  body: { paddingHorizontal: tokens.spacing.sm, paddingBottom: tokens.spacing.xl },
   dock: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: tokens.spacing.lg,
-    paddingBottom: tokens.spacing.lg,
+    paddingBottom: 0,
     paddingTop: tokens.spacing.sm,
     gap: tokens.spacing.md
   },

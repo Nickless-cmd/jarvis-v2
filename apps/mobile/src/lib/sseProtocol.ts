@@ -16,7 +16,7 @@ export interface ContentBlockStartEvent {
   content_block:
     | { type: 'text'; text: string; phase?: AssistantTextPhase }
     | { type: 'thinking'; thinking: string }
-    | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown>; effect_class?: string }
+    | { type: 'tool_use'; round_key?: string; id: string; name: string; input: Record<string, unknown>; effect_class?: string }
     // Billede UNDER kørslen (27/9-2026). Samme konvolut som tool_result —
     // ingen ny event-type. Bærer `src` når den kan, ellers `attachment_id`.
     | {
@@ -64,6 +64,7 @@ export interface ContentBlockStartEvent {
     // (status/result) i reduceren — den fylder ALDRIG sit eget index (undgår hul).
     | {
         type: 'tool_result'
+        round_key?: string
         tool_use_id: string
         status?: string
         content?: string
@@ -230,6 +231,9 @@ export type ContentBlock =
       result?: string
       /** Server-projiceret kort: kun den signerede kort-event sætter denne. */
       registeredPresentation?: true
+      roundKey?: string
+      roundComplete?: boolean
+      ptcChildren?: PtcChild[]
       /** Server-ejet korttitel fra registret. Rendereren må ikke kende værktøjsnavne. */
       presentationLabel?: string
       /**
@@ -291,3 +295,12 @@ export type ContentBlock =
       kilde?: string
       tool_use_id?: string
     }
+
+export interface PtcChild {
+  id: string
+  seq: number
+  tool: string
+  detail: string
+  status: 'running' | 'done' | 'error' | 'unknown'
+  durationMs?: number
+}

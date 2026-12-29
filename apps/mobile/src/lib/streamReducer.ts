@@ -1,3 +1,4 @@
+import { closePtc, observePtc, ptcRound } from './observedPtc'
 import { erKendtKatalogVersion } from './uiKatalog'
 import type { ContentBlock, StreamEvent } from './sseProtocol'
 
@@ -23,6 +24,7 @@ export type SnapshotResync = { kilde: 'relay_gap' | 'projection_omitted'; taelle
 
 export interface StreamState {
   status: StreamStatus
+  aktuelRunde?: string | null
   activeRunId: string | null
   model: string
   provider: string
@@ -245,6 +247,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       return {
         ...state,
         status: 'working',
+        aktuelRunde: _sammeRun ? state.aktuelRunde : null,
         activeRunId: _indkommende || state.activeRunId,
         // Et reelt run-id rydder skip-markøren (en forsinket skip-stream
         // kan ikke overtage en tur et reelt run allerede har åbnet); et
@@ -293,9 +296,13 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         }
       }
       else if (cb.type === 'tool_use') {
+        const previous = blocks[event.index]
+        if (cb.name === 'run_code' && cb.round_key && previous?.type === 'tool_use'
+          && previous.id === cb.id && previous.name === cb.name && previous.roundKey === cb.round_key) return state
         blocks[event.index] = {
           type: 'tool_use',
           id: cb.id,
+          ...(cb.round_key ? {roundKey: cb.round_key} : {}),
           name: cb.name,
           input: cb.input,
           partialJson: '',
@@ -355,12 +362,12 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         // tool_result-index'et stå tomt KUN hvis der aldrig kommer en højere blok;
         // og alle konsumenter densificerer nu via denseBlocks. b && : arrayet KAN
         // allerede være sparsomt.
-        const idx = blocks.findIndex((b) => b && b.type === 'tool_use' && b.id === cb.tool_use_id)
+        const idx = blocks.findIndex((b) => b && b.type === 'tool_use' && b.id === cb.tool_use_id && (!cb.round_key || !b.roundKey || cb.round_key === b.roundKey))
         if (idx >= 0) {
           const b = blocks[idx]
           if (b && b.type === 'tool_use') {
             blocks[idx] = {
-              ...b,
+              ...closePtc(b),
               status: cb.is_error || cb.status === 'error' ? 'error' : 'done',
               result: cb.content ?? b.result
             }
@@ -404,6 +411,9 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
     }
 
     case 'system_event':
+      if (event.kind === 'ptc_subcall') return observePtc(state, event.payload)
+      if (event.kind === 'round_start' || event.kind === 'round_complete')
+        return ptcRound(state, event.payload, event.kind === 'round_start')
       if (event.kind === 'relay_gap' || event.kind === 'projection_omitted') {
         return { ...state, snapshotResync: { kilde: event.kind, taeller: (state.snapshotResync?.taeller ?? 0) + 1 } }
       }
@@ -435,7 +445,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         const nytRun = state.activeRunId && state.activeRunId !== runId
         return {
           ...state, status: 'working', activeRunId: runId,
-          blocks: nytRun ? [] : state.blocks,
+          aktuelRunde: nytRun ? null : state.aktuelRunde, blocks: nytRun ? [] : state.blocks,
           provisionalText: (nytRun ? '' : state.provisionalText) + delta,
           provisionalBlockIndex: nytRun ? null : state.provisionalBlockIndex,
           provisionalMissingBlockIndex: nytRun ? null : state.provisionalMissingBlockIndex,
@@ -569,7 +579,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       }
       if (event.kind === 'run') {
         const runId = typeof event.payload.run_id === 'string' ? event.payload.run_id : ''
-        return runId ? { ...state, activeRunId: runId } : state
+        return runId ? { ...state, activeRunId: runId, aktuelRunde: runId === state.activeRunId ? state.aktuelRunde : null } : state
       }
       if (event.kind === 'tool_result') {
         // SERVERENS EGEN FALDBACK, som klienten aldrig læste.
@@ -597,7 +607,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
           if (!rammer) continue
           if (b.foreloebig) { delete blokke[i]; rørt = true; continue }
           blokke[i] = {
-            ...b,
+            ...closePtc(b),
             status: fejl === 'error' || fejl === 'failed' || fejl === 'denied' ? 'error' : 'done',
             result: typeof event.payload.result === 'string' ? event.payload.result : b.result,
           }
@@ -711,7 +721,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         // Samme kontrakt som Desk (`message_stop`): svaret er slut, så intet
         // kører mere. Et kald — også et mediekald — hvis resultat aldrig kom,
         // lukkes i stedet for at snurre under et færdigt svar.
-        if (b && b.type === 'tool_use' && (b.status ?? 'running') === 'running') uden[i] = { ...b, status: 'done' }
+        if (b && b.type === 'tool_use' && (b.status ?? 'running') === 'running') uden[i] = { ...closePtc(b), status: 'done' }
       }
       return { ...state, status: 'done', blocks: uden, provisionalText: '', provisionalBlockIndex: null, provisionalMissingBlockIndex: null, skipTur: false }
     }

@@ -22,7 +22,21 @@ export function useNativePastes(config: ApiConfig | null | undefined, draftKey: 
     edits.current++
     setReady(!config?.localUserId)
     setRows([]); setError(''); setUncertain(false); setBusy(false); setDocument(null); setCaptureFailed(false); locked.current = false
-    if (config?.localUserId) void nativePasteStore(config).then(async s => ({ rows: await s.draft(draftKey), uncertain: await s.uncertain(draftKey), document: await s.text(draftKey) })).then(r => { if (epoch.current === generation) { setRows(r.rows); setUncertain(r.uncertain); setDocument(r.document ?? '') } }).catch(e => { if (epoch.current === generation) setError(e instanceof Error ? e.message : 'Det lokale paste-lager kunne ikke læses') }).finally(() => { if (epoch.current === generation) setReady(true) })
+    if (config?.localUserId) {
+      void nativePasteStore(config).then(async s => ({
+        rows: await s.draft(draftKey),
+        uncertain: await s.uncertain(draftKey),
+        document: await s.text(draftKey),
+      })).then(r => {
+        if (epoch.current !== generation) return
+        setRows(r.rows)
+        setUncertain(r.uncertain)
+        setDocument(r.document ?? '')
+      }).catch(() => {
+        // Native errors may contain the entire input and a JS stack.
+        if (epoch.current === generation) setError('Kladden kunne ikke åbnes. Prøv at åbne samtalen igen.')
+      }).finally(() => { if (epoch.current === generation) setReady(true) })
+    }
     return () => { epoch.current++; void flushDraft() }
   }, [config?.apiBaseUrl, config?.authToken, config?.localUserId, draftKey])
   async function flushDraft() {
@@ -52,7 +66,13 @@ export function useNativePastes(config: ApiConfig | null | undefined, draftKey: 
       const next = await store.draft(draftKey), nextDocument = await store.text(draftKey)
       if (epoch.current !== generation) return false
       setRows(next); setDocument(nextDocument); setCaptureFailed(false); setError(''); return true
-    } catch (e) { if (epoch.current === generation) { setCaptureFailed(true); setError(e instanceof Error ? e.message : 'Indsat tekst er kun i skrivefeltet: sikker lagring mislykkedes. Prøv igen før send.'); } return false }
+    } catch {
+      if (epoch.current === generation) {
+        setCaptureFailed(true)
+        setError('Teksten er kun i skrivefeltet. Prøv at gemme den igen før afsendelse.')
+      }
+      return false
+    }
     finally { if (epoch.current === generation) { locked.current = false; setBusy(false) } }
   }
   async function remove(index: number) {
@@ -110,7 +130,7 @@ export function useNativePastes(config: ApiConfig | null | undefined, draftKey: 
       await onSend(result.message)
       await store.acknowledge(draftKey, result.ids)
       if (generation === epoch.current) { setRows([]); setDocument(''); setError(''); setUncertain(false) }
-    } catch (e) { if (generation === epoch.current) setError(e instanceof Error ? e.message : 'Indsat tekst kunne ikke sendes'); throw e }
+    } catch (e) { if (generation === epoch.current) setError('Afsendelsen kunne ikke bekræftes. Kontrollér samtalen først.'); throw e }
     finally { if (generation === epoch.current) { locked.current = false; setBusy(false) } }
   }
   async function review(delivered: boolean) {

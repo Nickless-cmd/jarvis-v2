@@ -1,3 +1,4 @@
+import { ptcSummary } from '../lib/observedPtc'
 import { Fragment, memo, useEffect, useRef, useState } from 'react'
 import { Animated, Easing, LayoutAnimation, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { ChevronDown, Code2 } from 'lucide-react-native'
@@ -11,6 +12,11 @@ import { DiffArk } from './DiffArk'
 import { Krop } from './Krop'
 import { ThinkingSummary } from './ThinkingSummary'
 import { kropForResult, kanTegneKrop } from '../lib/krop'
+
+const subcallNames = new Map([
+  ['bash', 'Bash'], ['bash_read', 'Bash'], ['search', 'Søgning'],
+  ['find_files', 'Filsøgning'], ['read_file', 'Fillæsning'], ['inbox', 'Indbakke'],
+])
 
 /** Tænke-linje der hører til runden — tegnes inde i folden, på sin plads. */
 export interface TankeRaekke {
@@ -30,6 +36,7 @@ export interface TankeRaekke {
 }
 
 interface Props {
+  detailsOnly?: boolean
   items: ToolItem[]
   /**
    * Rundens sætning — «Rettede fejl i login». ERSTATTER den mekaniske tekst
@@ -129,7 +136,7 @@ export const SVAR_KLIP = 4000
  *   der selv scroller.
  */
 export const InlineToolGroup = memo(function InlineToolGroup({
-  items, etiket, aabenFraStart, tanker, streaming = false, sidste = false, svarBegyndt = false,
+  items, detailsOnly = false, etiket, aabenFraStart, tanker, streaming = false, sidste = false, svarBegyndt = false,
   arbejdslinje = null, turStart = null, pacingSkjult = false,
 }: Props) {
   const tokens = useTheme()
@@ -210,7 +217,8 @@ export const InlineToolGroup = memo(function InlineToolGroup({
   const tekst = etiket ? etiket : summary.replace(/…$/, '')
   // Ét kald har ingen detalje at folde ud — så er caret'en et tomt løfte.
   // MEN bærer runden en tanke, er der noget at folde ud alligevel: tanken.
-  const expandable = items.length > 1 || harTanker
+  const ptc = ptcSummary(items)
+  const expandable = items.length > 1 || harTanker || !!ptc
   // ÉT felt med to tilstande: kommandoen mens kaldet kører, rundens sætning når
   // forklaringen lander. `summarizeRound` skriver allerede DATID når intet
   // kører («Redigerede 3 filer»), så skiftet er netop `running` — der skal
@@ -226,15 +234,15 @@ export const InlineToolGroup = memo(function InlineToolGroup({
 
   return (
     <Animated.View
-      style={[styles.wrap, { opacity: Animated.multiply(entre, pacingSynlighed), transform: [{ translateY: entreGlid }] }]}
+      style={[!detailsOnly && styles.wrap, { opacity: Animated.multiply(entre, pacingSynlighed), transform: [{ translateY: entreGlid }] }]}
       pointerEvents={pacingSkjult ? 'none' : 'auto'}
       accessibilityElementsHidden={pacingSkjult}
       importantForAccessibility={pacingSkjult ? 'no-hide-descendants' : 'auto'}
       testID={streaming && sidste ? 'active-work-line' : undefined}
     >
-      <Pressable
+      {!detailsOnly && <Pressable
         accessibilityRole={expandable ? 'button' : 'text'}
-        accessibilityLabel={tekst}
+        accessibilityLabel={ptc ? hoved + ', ' + ptc : tekst}
         accessibilityState={expandable ? { expanded: open } : undefined}
         onPress={toggle}
         testID="tool-group"
@@ -256,6 +264,7 @@ export const InlineToolGroup = memo(function InlineToolGroup({
               : <Code2 size={16} color={tokens.color.fg2} strokeWidth={1.8} />}
           </View>
           <LabelSkift tekst={hoved} arbejder={arbejder} style={styles.summary} farve={tokens.color.fg2} fastIkon />
+          {ptc ? <Text style={styles.detail} testID="active-ptc">{ptc}</Text> : null}
           {/* Summen i selve linjen — foldet som standard ville tallene ellers
               kun ses af den der folder ud. Et nul vises ikke. */}
           {sum ? (
@@ -282,11 +291,11 @@ export const InlineToolGroup = memo(function InlineToolGroup({
             </View>
           ) : null}
         </View>
-      </Pressable>
+      </Pressable>}
 
-      {open ? (
-        <View style={styles.ramme} testID="tool-group-details">
-          <ScrollView nestedScrollEnabled style={styles.rammeScroll} contentContainerStyle={styles.details}>
+      {open || detailsOnly ? (
+        <View style={detailsOnly ? undefined : styles.ramme} testID="tool-group-details">
+          <ScrollView nestedScrollEnabled style={styles.rammeScroll} contentContainerStyle={detailsOnly ? { gap: 12 } : styles.details}>
             {/* Rundens elementer i den rækkefølge de skete: tanken står MELLEM
                 de kald den hørte til — ikke samlet øverst. Desk tegner dem
                 sådan (`RaekkeTranskript`), og `foerKald` bærer positionen.
@@ -333,7 +342,7 @@ export const InlineToolGroup = memo(function InlineToolGroup({
                         : harSvar ? `${item.label} — vis svaret` : item.label}
                       testID={item.aendring ? `aendring-${i}` : undefined}
                     >
-                      {harSvar ? (
+                      {harSvar && !detailsOnly ? (
                         <ChevronDown
                           size={13}
                           color={tokens.color.fg3}
@@ -341,7 +350,10 @@ export const InlineToolGroup = memo(function InlineToolGroup({
                           style={{ transform: [{ rotate: aaben ? '0deg' : '-90deg' }] }}
                         />
                       ) : null}
-                      <Text style={[styles.detail, item.aendring ? styles.detailLink : null]} numberOfLines={1}>{item.label}</Text>
+                      <Text style={[styles.detail, item.aendring ? styles.detailLink : null,
+                        detailsOnly && { fontSize: 16, lineHeight: 24, color: tokens.color.fg1 }]} numberOfLines={detailsOnly ? 2 : 1}>
+                        {detailsOnly && svar === 'ok' ? '✓ ' + item.label.replace(/^Kørte /, '') : item.label}
+                      </Text>
                       {item.diff ? (
                         // Grøn/rød pr. kald: `ok` og `error`, ikke accent.
                         <View style={styles.tal}>
@@ -384,6 +396,16 @@ export const InlineToolGroup = memo(function InlineToolGroup({
                   </>
                 )
               })()}
+              {item.ptcChildren?.map(child => {
+                const tool = subcallNames.get(child.tool) ?? child.tool
+                const status = {running:'kører', done:'færdig', error:'fejl', unknown:'ukendt'}[child.status]
+                return <View key={child.id} style={styles.subcall} testID={'subcall-' + child.id}>
+                  <Text style={[styles.detail, {color:tokens.color.fg2}]}>{child.seq}. {tool}</Text>
+                  <Text style={[styles.detail, child.status === 'error' && styles.minus]}>
+                    {status}{child.durationMs != null ? ' · ' + child.durationMs + ' ms' : ''}
+                  </Text>
+                </View>
+              })}
               </Fragment>
             ))}
             {/* Tanker der kom efter det SIDSTE kald i runden. */}
@@ -416,6 +438,7 @@ const makestyles = (tokens: Theme) => StyleSheet.create({
     minWidth: 0
   },
   spark: { width: 20, height: 20, marginRight: 2, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  subcall: { flexDirection:'row', justifyContent:'space-between', paddingLeft:18, gap:8, paddingVertical:3 },
   summary: { color: tokens.color.fg2, fontSize: 15 },
   // Alt undtagen etiketten staar FAST. Det er dem der viser at der er mere at
   // se — +/- og chevronen (Bjørn 30/9-2026) — og de maa ikke skubbes ud af

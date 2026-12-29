@@ -280,20 +280,34 @@ async function postToken(config: ApiConfig, token: string) {
 }
 
 /** Registrér token efter login + lyt på rotation. */
-export async function registerForPush(config: ApiConfig): Promise<void> {
-  try {
-    // notifee.requestPermission() udløser Android 13+'s POST_NOTIFICATIONS-dialog
-    // (messaging().requestPermission() gør det IKKE pålideligt på Android).
-    await notifee.requestPermission()
-    await messaging().requestPermission()
-    const token = await messaging().getToken()
-    await postToken(config, token)
-    messaging().onTokenRefresh((t: string) => {
-      void postToken(config, t)
-    })
-  } catch {
-    /* graceful: ingen push, in-app virker stadig */
+export function watchPushRegistration(config: ApiConfig) {
+  let live = true
+  let unsubscribe: (() => void) | undefined
+  let registered = false
+  const refresh = async () => {
+    try {
+      // Only a deliberate choice in Adgange may trigger the system prompt.
+      const granted = Number((await notifee.getNotificationSettings())?.authorizationStatus ?? 0) > 0
+      if (!live) return
+      if (!granted) {
+        unsubscribe?.()
+        unsubscribe = undefined
+        registered = false
+        return
+      }
+      if (registered) return
+      registered = true
+      const token = await messaging().getToken()
+      if (!live || !registered) return
+      await postToken(config, token)
+      if (!live || !registered) return
+      unsubscribe = messaging().onTokenRefresh((t: string) => {
+        if (live) void postToken(config, t)
+      })
+    } catch { registered = false }
   }
+  void refresh()
+  return { refresh, stop: () => { live = false; unsubscribe?.() } }
 }
 
 /** Kald i forgrunden (app åben). Returnerer unsubscribe. */

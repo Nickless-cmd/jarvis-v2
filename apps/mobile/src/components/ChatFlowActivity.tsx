@@ -12,10 +12,11 @@ import { AnimeretPuls } from './AnimeretPuls'
  * (målt på telefonen mod desk billede for billede).
  */
 export const ChatFlowActivity = memo(function ChatFlowActivity({
-  synthesis, round, turStart, expandable, onExpand,
+  synthesis, round, ptc, turStart, expandable, onExpand,
 }: {
   synthesis?: string
   round: string
+  ptc?: string
   /** Turens starttidspunkt (ms). Uret er HELE turens tid, som i desk. Udeladt = intet ur. */
   turStart?: number | null
   expandable?: boolean
@@ -36,6 +37,7 @@ export const ChatFlowActivity = memo(function ChatFlowActivity({
       <View style={styles.round}>
         <AnimeretPuls size={15} farve={theme.color.accent} testID="chat-flow-puls" />
         <View style={styles.label}><GlidendeTekst text={round} aktiv style={styles.roundText} numberOfLines={1} /></View>
+        {ptc ? <Text style={styles.roundText} testID="active-ptc">{ptc}</Text> : null}
         {sek != null ? <RullendeUr sek={sek} farve={theme.color.fg2} tegnFarve={theme.color.fg3} /> : null}
         {expandable ? (
           <Pressable

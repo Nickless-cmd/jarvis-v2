@@ -77,6 +77,7 @@ function effektVerb(effectClass: string | undefined, running: boolean): string |
 }
 
 const NO_SUBJECT: Record<string, [string, string]> = {
+  run_code: ['Kører script', 'Kørte script'],
   Task: ['Sender en agent efter', 'Sendte en agent efter'],
   wait_agents: ['Venter på agenter', 'Ventede på agenter'],
   list_agents: ['Lister agenter', 'Listede agenter'],
@@ -114,6 +115,10 @@ export function kommandoEmne(cmd: string): string {
     }
     if (!ord.length) continue
     const hoved = ord[0]!.split('/').pop() || ord[0]!
+    // "npm run" alene skjuler hvilket script der kørte. Bevar kun
+    // scriptnavnet, aldrig eventuelle flag eller efterfølgende argumenter.
+    if (['npm', 'pnpm', 'yarn', 'bun'].includes(hoved) && ord[1] === 'run' &&
+        ord[2] && /^[a-z0-9][a-z0-9_.:-]{0,31}$/i.test(ord[2])) return (hoved + ' run ' + ord[2]).slice(0, 40)
     const arg = ord.slice(1).find((o) => !o.startsWith('-') && !OPERATOR.test(o))
     const genstand = arg ? (arg.replace(/^["'`]|["'`]$/g, '').split('/').filter(Boolean).pop() ?? '') : ''
     return (genstand ? `${hoved} ${genstand}` : hoved).slice(0, 40)

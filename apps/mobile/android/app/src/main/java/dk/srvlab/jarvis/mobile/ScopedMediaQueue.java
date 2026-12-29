@@ -131,10 +131,16 @@ public final class ScopedMediaQueue implements AutoCloseable {
         if (!response.isSuccessful()) throw new IllegalStateException();
         ResponseBody body = response.body();
         if (body == null || body.contentLength() > limit) throw new IllegalStateException();
-        if (!directory.exists() && !directory.mkdirs() && !directory.isDirectory()) throw new IllegalStateException();
-        file = File.createTempFile("protected-", suffix, directory);
+        FileOutputStream stream;
+        // Creation and revocation must be ordered even while the response arrives.
+        synchronized (lock) {
+          if (scopeGeneration != generation || call.isCanceled() || closed) throw new IllegalStateException();
+          if (!directory.exists() && !directory.mkdirs() && !directory.isDirectory()) throw new IllegalStateException();
+          file = File.createTempFile("protected-", suffix, directory);
+          stream = new FileOutputStream(file);
+        }
         MessageDigest digest = expectedSha256 == null ? null : MessageDigest.getInstance("SHA-256");
-        try (InputStream input = body.byteStream(); FileOutputStream output = new FileOutputStream(file)) {
+        try (FileOutputStream output = stream; InputStream input = body.byteStream()) {
           byte[] bytes = new byte[16384]; long total = 0; int n;
           while ((n = input.read(bytes)) != -1) {
             total += n;

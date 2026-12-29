@@ -27,7 +27,7 @@ export interface Accent {
 }
 
 export const ACCENTS: Accent[] = [
-  { name: 'gron',  label: 'Grøn',  color: '#6EE7A8', bubbleDark: '#14402F', bubbleLight: '#CFF3E0', rgb: '110, 231, 168' },
+  { name: 'gron',  label: 'Grøn',  color: '#84ECD0', bubbleDark: '#14483E', bubbleLight: '#CFF3E0', rgb: '132, 236, 208' },
   { name: 'teal',  label: 'Teal',  color: '#3FC7B4', bubbleDark: '#10403A', bubbleLight: '#C8EFEA', rgb: '63, 199, 180' },
   { name: 'lilla', label: 'Lilla', color: '#A07FEB', bubbleDark: '#382462', bubbleLight: '#E2D8FA', rgb: '160, 127, 235' },
   { name: 'rav',   label: 'Rav',   color: '#E8A33D', bubbleDark: '#4A3316', bubbleLight: '#F8E4C4', rgb: '232, 163, 61' },
@@ -41,28 +41,28 @@ export function accentByName(name: string | null | undefined): Accent {
 
 /** Farver der IKKE afhænger af accenten. */
 const DARK_BASE = {
-  bg0: '#000000',
-  bg1: '#121212',
-  bg2: '#212121',
+  bg0: '#0B1011',
+  bg1: '#171E1F',
+  bg2: '#1B2122',
   // Fladen for noget der SVÆVER over indholdet — headerens knapper, komposeren.
   // I mørkt tema løftes den ved at være LYSERE end grunden; en skygge ville
   // være usynlig på næsten-sort.
-  bgFloat: '#212121',
-  bg3: '#303030',
-  line: '#2A2A2A',
-  fg1: '#FFFFFF',
-  fg2: '#B0B0B0',
-  fg3: '#7A7A7A',
-  codeBg: '#303030',
-  segmentTrack: '#414141',
-  segmentActive: '#212121',
+  bgFloat: '#1B2122',
+  bg3: '#273333',
+  line: '#343C3D',
+  fg1: '#F2F6F5',
+  fg2: '#B1BFBE',
+  fg3: '#90A29F',
+  codeBg: '#101819',
+  segmentTrack: '#172122',
+  segmentActive: '#2A3536',
   ok: '#4CAF50',
   error: '#ff8080',
   warn: '#FFB347',
-  depth0: '#000000',
-  depth1: '#121212',
-  depth2: '#1D1D1D',
-  depth3: '#212121',
+  depth0: '#0B1011',
+  depth1: '#171E1F',
+  depth2: '#1B2122',
+  depth3: '#273333',
   glassFill: 'rgba(255, 255, 255, 0.07)',
   glassLine: 'rgba(255, 255, 255, 0.10)'
 }
@@ -72,7 +72,7 @@ const DARK_BASE = {
  *
  * bg0 er ikke rent hvidt: en helt hvid flade under sort tekst blænder i en
  * mørk stue, og det er dér telefonen oftest bruges om aftenen. #FAFAFA giver
- * samme afstand op til kortene (#FFFFFF) som den mørke palet giver ned.
+ * samme afstand op til kortene (#F2F6F5) som den mørke palet giver ned.
  *
  * fg2/fg3 er MØRKERE end deres mørke modstykker er lyse — sort tekst på hvidt
  * skal bruge mindre kontrast for at være lige læselig som hvid på sort.
@@ -137,7 +137,7 @@ export function paletteFor(scheme: Scheme, accent: Accent) {
     // bagved, så den skal dæmpe uden at dække — derfor gennemsigtig og ikke
     // en fast farve. I lyst tema er den hvid: en sort skygge under en lys
     // header ville se ud som en fejl, ikke som dybde.
-    scrim: scheme === 'light' ? 'rgba(250, 250, 250, 0.82)' : 'rgba(0, 0, 0, 0.72)',
+    scrim: scheme === 'light' ? 'rgba(250, 250, 250, 0.82)' : 'rgba(11, 16, 17, 0.82)',
     userBubble: scheme === 'light' ? accent.bubbleLight : accent.bubbleDark,
     accentDim: `rgba(${accent.rgb}, 0.55)`,
     accentGhost: `rgba(${accent.rgb}, ${scheme === 'light' ? '0.16' : '0.12'})`

@@ -64,3 +64,11 @@ describe('takeSpeakable', () => {
     expect(hasOpenFence('```bash\nls\n```')).toBe(false)
   })
 })
+
+it('holder hele kodeblokken samlet med sine hegn, også ved linjeskift og hårdt ombrud', () => {
+  const source = '~~~bash\n' + 'ikke til oplæsning.\n'.repeat(26) + '~~~\nTilbage i samtalen.'
+  const pieces = takeSpeakable(source, 0, true)
+  expect(pieces.chunks).toHaveLength(2)
+  expect(pieces.chunks[0]).toMatch(/^~~~bash[\s\S]+~~~$/)
+  expect(pieces.chunks[1]).toBe('Tilbage i samtalen.')
+})

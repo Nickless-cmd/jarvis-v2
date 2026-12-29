@@ -16,12 +16,14 @@
  *  er DET spænd der skal fylde skalaen — ikke hele registret, hvor almindelig
  *  tale ville se ud som næsten ingenting. */
 export function levelFromDb(db: number): number {
+  if (!Number.isFinite(db)) return 0
   return Math.max(0, Math.min(1, (db + 48) / 38))
 }
 
 export interface SpeechWatch {
   /** Har der overhovedet været tale endnu? */
   sawSpeech: boolean
+  onset?: number
   /** Tidspunkt hvor stilheden begyndte. null = ikke stille.
    *  Sentinel'en er null og ikke 0, fordi 0 også er et gyldigt tidspunkt — en
    *  test der begyndte ved tiden 0 opførte sig som om intet var begyndt. */
@@ -33,6 +35,8 @@ export const freshWatch = (): SpeechWatch => ({ sawSpeech: false, quietSince: nu
 export interface UtteranceOpts {
   /** Over dette regnes lyden som tale. */
   speechDb: number
+  /** Kræv sammenhængende tale før et enkelt klik kan udløse et svar. */
+  onsetMs?: number
   /** Så lang en pause afslutter ytringen. */
   silenceMs: number
 }
@@ -45,8 +49,14 @@ export interface UtteranceOpts {
 export function utteranceStep(
   w: SpeechWatch, db: number, now: number, o: UtteranceOpts,
 ): { watch: SpeechWatch; ended: boolean } {
-  if (db > o.speechDb) return { watch: { sawSpeech: true, quietSince: null }, ended: false }
-  if (!w.sawSpeech) return { watch: w, ended: false }
+  if (Number.isFinite(db) && db > o.speechDb) {
+    const onset = w.onset ?? now
+    if (!w.sawSpeech && now - onset < (o.onsetMs ?? 0)) {
+      return { watch: { ...w, onset }, ended: false }
+    }
+    return { watch: { sawSpeech: true, quietSince: null }, ended: false }
+  }
+  if (!w.sawSpeech) return { watch: w.onset === undefined ? w : freshWatch(), ended: false }
   const since = w.quietSince ?? now
   return { watch: { sawSpeech: true, quietSince: since }, ended: now - since >= o.silenceMs }
 }
@@ -70,7 +80,7 @@ export interface BargeOpts {
 export function bargeStep(
   w: LoudWatch, db: number, now: number, o: BargeOpts,
 ): { watch: LoudWatch; hit: boolean } {
-  if (db < o.bargeDb) return { watch: { loudSince: null }, hit: false }
+  if (!Number.isFinite(db) || db < o.bargeDb) return { watch: { loudSince: null }, hit: false }
   const since = w.loudSince ?? now
   return { watch: { loudSince: since }, hit: now - since >= o.holdMs }
 }

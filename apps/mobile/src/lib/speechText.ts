@@ -18,7 +18,7 @@ export function stripForSpeech(markdown: string): string {
   let s = String(markdown ?? '')
 
   // Kodeblokke → en kort omtale. Sproget følger blokkens eget sprog-mærke.
-  s = s.replace(/```(\w+)?\n?([\s\S]*?)```/g, (_m, lang) =>
+  s = s.replace(/(```|~~~)([\w+#-]+)?[\s\S]*?(?:\1|$)/g, (_m, _fence, lang) =>
     lang ? ` (${lang}-kode) ` : ' (kodeblok) ')
 
   s = s
@@ -34,6 +34,7 @@ export function stripForSpeech(markdown: string): string {
     .replace(/(^|\W)\*([^*\n]+)\*(?=\W|$)/g, '$1$2')  // kursiv
     .replace(/(^|\W)_([^_\n]+)_(?=\W|$)/g, '$1$2')    // kursiv med underscore
     .replace(/~~([^~]+)~~/g, '$1')          // gennemstreget
+    .replace(/^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*$/gm, '') // tabeloverskrift
     .replace(/\|/g, ' ')                    // tabel-streger
     .replace(/[ \t]+/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
@@ -56,4 +57,29 @@ export function clampForSpeech(text: string, limit = 4800): string {
   const cut = s.slice(0, limit)
   const stop = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '))
   return (stop > 0 ? cut.slice(0, stop + 1) : cut).trim()
+}
+
+/** Kort første klip for hurtig start. Større stykker bagefter mindsker
+ * ventetid mellem sætninger uden at afkorte en lang besked. */
+export function speechParts(markdown: string): string[] {
+  const text = stripForSpeech(markdown)
+  const parts: string[] = []
+  let start = 0
+  while (start < text.length) {
+    const limit = parts.length ? 650 : 260
+    let end = Math.min(start + limit, text.length)
+    if (end < text.length) {
+      const fragment = text.slice(start, end)
+      const sentence = Math.max(fragment.lastIndexOf('. '), fragment.lastIndexOf('? '),
+        fragment.lastIndexOf('! '), fragment.lastIndexOf('\n'))
+      const space = fragment.lastIndexOf(' ')
+      if (sentence >= 32) end = start + sentence + 1
+      else if (space >= 20) end = start + space + 1
+      else if (/[\uD800-\uDBFF]/.test(text[end - 1]!)) end--
+    }
+    const part = text.slice(start, end).trim()
+    if (part) parts.push(part)
+    start = end
+  }
+  return parts
 }

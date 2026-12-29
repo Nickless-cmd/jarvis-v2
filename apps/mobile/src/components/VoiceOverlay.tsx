@@ -3,6 +3,7 @@ import { Camera, X } from 'lucide-react-native'
 import type { VoiceState } from '../lib/useVoiceConversation'
 import { ApprovalCard, type ApprovalViewModel } from './ApprovalCard'
 import { VoiceOrb } from './VoiceOrb'
+import { providerTitle } from '../lib/voicePreferences'
 import { voiceStatusCopy } from '../lib/voiceUiState'
 import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
 import { useI18n } from '../i18n/I18nContext'
@@ -24,6 +25,8 @@ export interface VoiceOverlayProps {
    *  fejl; med den ser man at der arbejdes. */
   workingStep?: string | null
   lastProvider: string
+  lastTranscriber?: string
+  code?: boolean
   startListening: () => void
   stopListening: () => void
   interrupt: () => void
@@ -64,6 +67,7 @@ export function VoiceOverlay(p: VoiceOverlayProps) {
     <Modal visible={p.active} transparent={false} animationType="fade" onRequestClose={p.exit}>
       <View style={s.screen}>
         <View style={s.top}>
+          <Text style={s.context}>{p.code ? 'Jarvis · Code' : 'Jarvis · Chat'}</Text>
           <Pressable onPress={p.exit} hitSlop={16} accessibilityRole="button" accessibilityLabel={t('voice.close')}>
             <X size={24} color={tokens.color.fg2} strokeWidth={2} />
           </Pressable>
@@ -73,7 +77,7 @@ export function VoiceOverlay(p: VoiceOverlayProps) {
             noget at hvile øjnene på mens man taler. */}
         <View style={s.middle}>
           <Pressable
-            onPress={tap}
+            onPress={tap} disabled={busy || asking}
             accessibilityRole="button"
             accessibilityLabel={p.state === 'speaking' ? t('voice.interruptJarvis') : t('voice.talk')}
           >
@@ -107,6 +111,7 @@ export function VoiceOverlay(p: VoiceOverlayProps) {
               <Text style={s.cameraText}>{t('voice.camera')}</Text>
             </Pressable>
           ) : null}
+          {p.lastTranscriber ? <Text style={s.hint}>Talegenkendelse · {providerTitle(p.lastTranscriber)}</Text> : null}
           <Text style={s.hint}>{copy.hint}{providerLabel ? `  ·  ${providerLabel}` : ''}</Text>
         </View>
       </View>
@@ -116,7 +121,8 @@ export function VoiceOverlay(p: VoiceOverlayProps) {
 
 const makes = (tokens: Theme) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: tokens.color.bg0, paddingTop: 52, paddingBottom: 34 },
-  top: { alignItems: 'flex-end', paddingHorizontal: 22 },
+  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 22 },
+  context: { fontWeight: '600', fontSize: 15, color: tokens.color.fg1 },
   middle: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 26 },
   state: { color: tokens.color.fg2, fontSize: 15, minHeight: 20 },
   step: {

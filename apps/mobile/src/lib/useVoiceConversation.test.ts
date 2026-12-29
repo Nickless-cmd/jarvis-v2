@@ -379,3 +379,79 @@ describe('luk samtalen uden at sende', () => {
     expect(result.current.state).toBe('idle')
   })
 })
+
+it('kasserer en mislykket Android-optagelse selv om native stadig har en uri', async () => {
+  const rec = slowRecorder(0)
+  ;(rec.stop as jest.Mock).mockResolvedValueOnce({ isRecording: false, durationMillis: 0 })
+  const { result } = await renderHook(() => useVoiceConversation(config, deps))
+  await act(async () => { await result.current.startListening() })
+  await act(async () => { await result.current.stopListening() })
+  expect(result.current.problem).toMatch(/optagelse/)
+  expect(jest.requireMock('./voiceApi').transcribeAudio).not.toHaveBeenCalled()
+  expect(jest.requireMock('expo-file-system/legacy').deleteAsync).toHaveBeenCalledWith(rec.uri, {idempotent:true})
+})
+
+it('lukker ved skift fra chat til kode uden at sende lyd i den nye samtale', async () => {
+  const rec = slowRecorder(0)
+  let scope = 'chat'
+  const { result, rerender } = await renderHook(() => useVoiceConversation(config, {...deps, scope}))
+  await act(async () => { result.current.enter(); await result.current.startListening() })
+  scope = 'code'
+  await rerender({})
+  expect(rec.stop).toHaveBeenCalledTimes(1)
+  expect(result.current.active).toBe(false)
+  expect(jest.requireMock('./voiceApi').transcribeAudio).not.toHaveBeenCalled()
+})
+
+it('genåbner ikke mikrofonen før den tidligere optager er helt frigivet', async () => {
+  const rec = slowRecorder(0)
+  let release!: () => void
+  ;(rec.stop as jest.Mock).mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve }))
+  const { result } = await renderHook(() => useVoiceConversation(config, deps))
+  await act(async () => { await result.current.startListening() })
+  let restart!: Promise<void>
+  await act(async () => {
+    result.current.exit()
+    restart = result.current.startListening()
+  })
+  expect(rec.prepareToRecordAsync).toHaveBeenCalledTimes(1)
+  await act(async () => { release(); await restart })
+  expect(rec.record).toHaveBeenCalledTimes(2)
+})
+
+it('viser valgt transskription og afslutter en ventetid uden stream', async () => {
+  const rec = slowRecorder(0)
+  rec.prepareToRecordAsync.mockResolvedValue(undefined)
+  jest.requireMock('./voiceApi').transcribeAudio.mockResolvedValueOnce({status:'ok',text:'hej',provider:'openai'})
+  const { result } = await renderHook(() => useVoiceConversation(config, deps))
+  jest.useFakeTimers()
+  try {
+    await act(async () => { await result.current.startListening() })
+    await act(async () => { await result.current.stopListening() })
+    expect(result.current.lastTranscriber).toBe('openai')
+    await act(async () => { jest.advanceTimersByTime(16000) })
+    expect(result.current.state).toBe('idle')
+    expect(result.current.problem).toMatch(/ikke startet/)
+    expect(deps.sendMessage).toHaveBeenCalledTimes(1)
+  } finally { jest.useRealTimers() }
+})
+
+it('lukker efter 30 sekunders stilhed uden at sende lyd eller tænde igen', async () => {
+  const recorder = {
+    uri:'file:///cache/stille.m4a', record:jest.fn(),
+    prepareToRecordAsync:jest.fn(), stop:jest.fn(async () => undefined),
+    getStatus: () => ({isRecording:true, metering:-70}),
+  }
+  ;(audio.useAudioRecorder as jest.Mock).mockReturnValue(recorder)
+  const { result } = await renderHook(() => useVoiceConversation(config, deps))
+  jest.useFakeTimers()
+  try {
+    await act(async () => { result.current.enter(); await result.current.startListening() })
+    await act(async () => { jest.advanceTimersByTime(31000) })
+    expect(result.current.state).toBe('idle')
+    expect(result.current.problem).toMatch(/hørte ikke noget/)
+    expect(recorder.stop).toHaveBeenCalledTimes(1)
+    expect(recorder.record).toHaveBeenCalledTimes(1)
+    expect(jest.requireMock('./voiceApi').transcribeAudio).not.toHaveBeenCalled()
+  } finally { jest.useRealTimers() }
+})

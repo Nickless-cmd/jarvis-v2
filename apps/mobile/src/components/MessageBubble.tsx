@@ -8,6 +8,7 @@ import { linkifyRefsRule, parseRefHref } from '../lib/linkifyRefs'
 import { emitRefAabn } from '../lib/refAabn'
 import { delIBlokke } from '../lib/markdownBlokke'
 import * as Clipboard from 'expo-clipboard'
+import { providerTitle } from '../lib/voicePreferences'
 import { readAloud as readAloudText, stopReading } from '../lib/readAloud'
 import { useAuthOptional } from '../state/AuthContext'
 import { sendMessageFeedback } from '../lib/apiClient'
@@ -287,6 +288,7 @@ export const MessageBubble = memo(function MessageBubble({
   )
   const { config } = useAuthOptional()
   const [speaking, setSpeaking] = useState(false)
+  const [audioSource, setAudioSource] = useState('')
   const [copied, setCopied] = useState(false)
   // Tommelen SENDER nu. Kanalen findes (`/chat/messages/{id}/feedback`), og
   // stemmerne bliver til noget: én gang om måneden vågner Jarvis op til dem og
@@ -373,10 +375,11 @@ export const MessageBubble = memo(function MessageBubble({
       setSpeaking(false)
       return
     }
+    setAudioSource('')
     setSpeaking(true)
     // Jarvis' egen stemme, og på RENSET tekst — ikke rå markdown. Se
     // lib/readAloud.ts for hvorfor telefonens stemme kun er rede.
-    void readAloudText(config, message.content, () => setSpeaking(false))
+    void readAloudText(config, message.content, () => setSpeaking(false), setAudioSource)
   }
 
   return (
@@ -591,6 +594,11 @@ export const MessageBubble = memo(function MessageBubble({
           (kopiér, tommel op/ned, oplæsning, del, menu) uden tidsstempel.
           Tidsstemplet er fjernet bevidst: i referencen står der ingenting
           dér, og hver linje man IKKE skriver, er en linje mindre støj. */}
+      {speaking && <Pressable onPress={readAloud} accessibilityRole="button" accessibilityLabel="Afbryd lyd">
+        <Text style={{ color: tokens.color.accentText, fontSize: 13, paddingVertical: 8 }} accessibilityLiveRegion="polite">
+          {audioSource ? providerTitle(audioSource) + ' · Stop oplæsning' : 'Henter stemmen…'}
+        </Text>
+      </Pressable>}
       {!streaming && !isUser && !hideActions && visHandlinger ? (
         <View style={styles.actions}>
           {/* Kopiér og tommelfingrene bor under «...» nu. Bjørn bad om det, og

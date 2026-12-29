@@ -74,3 +74,15 @@ describe('levelFromDb', () => {
     expect(levelFromDb(-10)).toBe(1)
   })
 })
+
+it('sorterer klik fra uden at ignorere sammenhængende lav tale', () => {
+  const options = { ...O, onsetMs: 80, speechDb: -40 }
+  let watch = utteranceStep(freshWatch(), -10, 0, options).watch
+  watch = utteranceStep(watch, -65, 120, options).watch
+  expect(utteranceStep(watch, -65, 2000, options).ended).toBe(false)
+  watch = utteranceStep(watch, -39, 2200, options).watch
+  watch = utteranceStep(watch, -37, 2320, options).watch
+  watch = utteranceStep(watch, -60, 2440, options).watch
+  expect(utteranceStep(watch, -60, 3800, options).ended).toBe(true)
+  expect(levelFromDb(NaN)).toBe(0)
+})

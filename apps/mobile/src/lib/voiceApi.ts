@@ -2,9 +2,9 @@ import * as FileSystem from 'expo-file-system/legacy'
 import { File, UploadType } from 'expo-file-system'
 import type { ApiConfig } from './types'
 
-/** Voice-api til samtale-mode (Trin 3). STT via /transcribe (whisper), TTS via
- *  /api/tts/synthesize (ElevenLabs primær). Alt best-effort — kaster ved fejl så
- *  hook'en kan falde tilbage (device-native). */
+import { audioChoices, type Transcriber, type VoiceProvider } from './voicePreferences'
+
+export type Transcript = { status: string; text: string; error?: string; provider?: string }
 
 /** Send optaget lyd (fil-uri fra optageren) → /transcribe → tekst.
  *
@@ -28,59 +28,73 @@ export async function transcribeAudio(
   config: ApiConfig,
   fileUri: string,
   controller = new AbortController(),
-): Promise<{ status: string; text: string; error?: string }> {
+  selected?: Transcriber,
+): Promise<Transcript> {
+  const provider = selected ?? (await audioChoices(config)).input
+  if (controller.signal.aborted) throw new Error('Afbrudt')
   const url = new URL('/transcribe', config.apiBaseUrl).toString()
-  const timer = setTimeout(() => controller.abort(), 90000)
-  const res = await new File(fileUri).upload(url, {
-    signal: controller.signal,
-    uploadType: UploadType.MULTIPART,
-    fieldName: 'file',
-    mimeType: 'audio/m4a',
-    parameters: { language: 'da' },
-    headers: { Authorization: `Bearer ${config.authToken}` },
-  }).finally(() => clearTimeout(timer))
-  if (res.status < 200 || res.status >= 300) throw new Error(`transcribe HTTP ${res.status}`)
+  const timer = setTimeout(() => controller.abort(), provider === 'auto' ? 110000 : provider === 'local' ? 90000 : 45000)
   try {
-    return JSON.parse(res.body) as { status: string; text: string; error?: string }
-  } catch {
-    throw new Error('transcribe: uventet svar fra serveren')
-  }
+    const res = await new File(fileUri).upload(url, {
+      signal: controller.signal,
+      uploadType: UploadType.MULTIPART,
+      fieldName: 'file',
+      mimeType: /\.mp3$/i.test(fileUri) ? 'audio/mpeg' : 'audio/m4a',
+      parameters: provider === 'local' ? { language: 'da' } : { language: 'da', provider },
+      headers: { Authorization: `Bearer ${config.authToken}` },
+    })
+    if (controller.signal.aborted) throw new Error('Afbrudt')
+    if (res.status < 200 || res.status >= 300) throw new Error(`transcribe HTTP ${res.status}`)
+    try {
+      const result = JSON.parse(res.body)
+      if (!result || typeof result.status !== 'string' || typeof result.text !== 'string') throw Error()
+      return result as Transcript
+    } catch {
+      throw new Error('transcribe: uventet svar fra serveren')
+    }
+  } finally { clearTimeout(timer) }
 }
 
-function _b64(bytes: Uint8Array): string {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-  let out = ''
-  for (let i = 0; i < bytes.length; i += 3) {
-    const a = bytes[i] ?? 0, b = bytes[i + 1] ?? 0, c = bytes[i + 2] ?? 0
-    out += chars[a >> 2]
-    out += chars[((a & 3) << 4) | (b >> 4)]
-    out += i + 1 < bytes.length ? chars[((b & 15) << 2) | (c >> 6)] : '='
-    out += i + 2 < bytes.length ? chars[c & 63] : '='
-  }
-  return out
-}
+let sequence = 0
 
-/** Syntetisér tekst → MP3, skriv til cache-fil, returnér {uri, provider}.
- *  expo-av afspiller fra fil-uri (RN kan ikke afspille en Blob direkte). */
+/** Only Jarvis has the provider keys. Write MP3 bytes without constructing
+ * a large base64 string on the same thread that handles taps and speech. */
 export async function synthesizeTtsToFile(
   config: ApiConfig,
   text: string,
+  signal?: AbortSignal,
+  selected?: VoiceProvider,
 ): Promise<{ uri: string; provider: string }> {
+  const voice = selected ?? (await audioChoices(config)).voice
   const url = new URL('/api/tts/synthesize', config.apiBaseUrl).toString()
+  if (signal?.aborted) throw new Error('Afbrudt')
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 15000)
-  const res = await fetch(url, {
-    signal: controller.signal,
-    method: 'POST',
-    headers: { Authorization: `Bearer ${config.authToken}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, provider: 'auto', openai_fallback: true }),
-  }).finally(() => clearTimeout(timer))
-  if (!res.ok) throw new Error(`tts HTTP ${res.status}`)
-  const provider = res.headers.get('X-TTS-Provider') || 'unknown'
-  const buf = new Uint8Array(await res.arrayBuffer())
-  if (!buf.length) throw new Error('Tom lydfil')
-  const dir = FileSystem.cacheDirectory || FileSystem.documentDirectory || ''
-  const uri = `${dir}jarvis_tts_${Date.now()}.mp3`
-  await FileSystem.writeAsStringAsync(uri, _b64(buf), { encoding: 'base64' })
-  return { uri, provider }
+  const stop = () => controller.abort()
+  signal?.addEventListener('abort', stop)
+  const timer = setTimeout(stop, 20000)
+  try {
+    const res = await fetch(url, {
+      signal: controller.signal,
+      method: 'POST',
+      headers: { Authorization: `Bearer ${config.authToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, provider: voice, openai_fallback: voice === 'auto' }),
+    })
+    if (!res.ok) throw new Error(`tts HTTP ${res.status}`)
+    const provider = res.headers.get('X-TTS-Provider') || 'unknown'
+    if (voice !== 'auto' && provider !== voice) throw new Error('Den valgte stemme er ikke tilgængelig')
+    const buf = new Uint8Array(await res.arrayBuffer())
+    if (controller.signal.aborted) throw new Error('Afbrudt')
+    if (!buf.length) throw new Error('Tom lydfil')
+    if (!FileSystem.cacheDirectory) throw new Error('Mangler lydlager')
+    const uri = `${FileSystem.cacheDirectory}jarvis_tts_${Date.now()}_${++sequence}.mp3`
+    const file = new File(uri)
+    try { file.write(buf) } catch (error) {
+      try { file.delete() } catch { /* No partial file. */ }
+      throw error
+    }
+    return { uri, provider }
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', stop)
+  }
 }

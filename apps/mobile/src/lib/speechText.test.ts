@@ -54,3 +54,9 @@ describe('clampForSpeech', () => {
     expect(clampForSpeech('a'.repeat(200), 50)).toHaveLength(50)
   })
 })
+
+it('omtaler også en afbrudt kodeblok uden at citere dens indhold', () => {
+  const spoken = stripForSpeech('Her er eksemplet.\n~~~python\nprivate_code()')
+  expect(spoken).toContain('python-kode')
+  expect(spoken).not.toContain('private_code')
+})

@@ -35,6 +35,7 @@ import type { Tilladelse } from '../lib/onboarding'
 import { alleredeGivneTilladelser } from '../lib/permissionRequests'
 import { CompanionStage, ActionRow, Header } from './CompanionStage'
 import { Sheet, Choice, Access, useSheetStyles } from './Sheet'
+import { AudioSettings } from './AudioSettings'
 import { ImportantMail } from './ImportantMail'
 import { useHomeWeather } from './useHomeWeather'
 import { degrees, latestWeather, weatherIntro, type Forecast } from './weather'
@@ -56,6 +57,7 @@ export type Navigation = {
 type Panel =
   | 'options'
   | 'profile'
+  | 'audio'
   | 'call'
   | 'plus'
   | 'news'
@@ -156,7 +158,7 @@ export function useCompanion(config: ApiConfig | null, enabled: boolean, active 
     action()
   }
   return {
-    home,
+    config, home,
     begin,
     back,
     show,
@@ -179,6 +181,7 @@ export function useCompanion(config: ApiConfig | null, enabled: boolean, active 
 
 interface Props {
   context?: ContextUsage | null
+  audioBusy?: boolean
   nav?: Navigation
   state: ReturnType<typeof useCompanion>
   name: string
@@ -308,6 +311,9 @@ function Tools({ p, forecast }: { p: Props; forecast: Forecast | null }) {
     void access(k, run(k))
   }
   switch (panel) {
+    case 'audio':
+      return p.state.config ? <AudioSettings config={p.state.config} code={p.code} close={close}
+        back={() => show('profile')} busy={p.busy || !!p.loading || !!p.audioBusy} /> : null
     case 'news':
       return (
         <News
@@ -386,6 +392,7 @@ function Tools({ p, forecast }: { p: Props; forecast: Forecast | null }) {
         <Sheet title={p.name && p.name !== 'Jarvis' ? 'Hej, ' + p.name.split(' ')[0] : 'Profil'} close={close}>
           <ActionRow icon={MessagesSquare} title="Samtaler" detail={p.subject || ''} action={run('menu')} />
           <ActionRow divider icon={SlidersHorizontal} title="Samtaleværktøjer" detail={p.code ? p.nav.remoteOnly ? 'Delt fra Desk · søgning og kontekst' : 'Model, arbejdsområde og godkendelser' : 'Søgning, model og visning'} action={() => show('options')} />
+          {p.state.config && <ActionRow divider icon={Headphones} title="Tale og lyd" detail="Stemme, diktering og lydprøve" action={() => show('audio')} />}
           <ActionRow divider icon={Briefcase} title="Arbejde" detail="Opgaver, godkendelser og ændringer" action={() => { close(); p.nav?.work() }} />
           {p.nav.browser && <ActionRow divider icon={Globe} title="Delt browser" detail="" action={() => { close(); p.nav?.browser?.() }} />}
           <ActionRow divider icon={Bell} title="Aktivitet" detail="" action={run('activity')} />

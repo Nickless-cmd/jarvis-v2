@@ -61,15 +61,47 @@ describe('transcribeAudio', () => {
 })
 
 it('lader serveren vælge stemme og oplyser den faktiske leverandør', async () => {
+  const write = jest.fn()
+  ;(File as unknown as jest.Mock).mockImplementationOnce(() => ({write}))
   const request = jest.spyOn(global, 'fetch').mockResolvedValueOnce({
     ok: true, headers: { get: (name:string) => name === 'X-TTS-Provider' ? 'openai' : '' },
     arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
   } as Response)
   try {
     const file = await synthesizeTtsToFile(config, 'Hej')
+    expect(write).toHaveBeenCalledWith(new Uint8Array([1, 2, 3]))
     expect(file.provider).toBe('openai')
     expect(request).toHaveBeenCalledWith('https://api.example.test/api/tts/synthesize', expect.objectContaining({
       body: JSON.stringify({text:'Hej',provider:'auto',openai_fallback:true}),
+    }))
+  } finally { request.mockRestore() }
+})
+
+it('sender kun fravalgt lokal genkendelse ved et aktivt valg og bevarer lydformatet', async () => {
+  const upload = mockUpload({ status: 200, body: '{"status":"ok","text":"hej","provider":"openai"}' })
+  const out = await transcribeAudio(config, 'file:///cache/test.mp3', undefined, 'auto')
+  expect(upload).toHaveBeenCalledWith('https://api.example.test/transcribe', expect.objectContaining({
+    parameters: {language: 'da', provider: 'auto'}, mimeType: 'audio/mpeg',
+  }))
+  expect(out.provider).toBe('openai')
+})
+
+it('sender aldrig et afbrudt klip', async () => {
+  const upload = mockUpload({status: 200, body: '{}'})
+  const control = new AbortController()
+  control.abort()
+  await expect(transcribeAudio(config, 'file:///cache/a.m4a', control, 'auto')).rejects.toThrow('Afbrudt')
+  expect(upload).not.toHaveBeenCalled()
+})
+
+it('afviser en forkert stemme ved direkte valg', async () => {
+  const request = jest.spyOn(global, 'fetch').mockResolvedValueOnce({
+    ok: true, headers: { get: () => 'edge' },
+  } as unknown as Response)
+  try {
+    await expect(synthesizeTtsToFile(config, 'Hej', undefined, 'openai')).rejects.toThrow('valgte stemme')
+    expect(request).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      body: JSON.stringify({text:'Hej',provider:'openai',openai_fallback:false}),
     }))
   } finally { request.mockRestore() }
 })

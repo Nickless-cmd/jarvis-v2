@@ -1,8 +1,17 @@
-import { createAudioPlayer } from 'expo-audio'
+import { createAudioPlayer, setAudioModeAsync } from 'expo-audio'
 import * as FileSystem from 'expo-file-system/legacy'
+import * as Speech from 'expo-speech'
 
 export function forgetSpeech(uri: string) {
   void FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined)
+}
+
+// Behold headset/Bluetooth på systemets medierute. Lad samtalens mikrofon
+// være i fred, når den lytter efter en afbrydelse.
+export async function prepareSpeech() {
+  try {
+    await setAudioModeAsync({ playsInSilentMode: true, shouldRouteThroughEarpiece: false })
+  } catch { /* Enheden kan stadig afspille med sin eksisterende lydrute. */ }
 }
 
 /** En afspilning ejer sin fil og skal afsluttes præcis én gang, også ved
@@ -12,10 +21,12 @@ export function playSpeech(uri: string) {
   let settle: (played: boolean) => void
   const done = new Promise<boolean>(resolve => { settle = resolve })
   let ended = false
+  let position = 0
   const finish = (played: boolean) => {
     if (ended) return
     ended = true
     clearTimeout(timer)
+    try { player?.pause() } catch { /* frigivet */ }
     try { player?.remove() } catch { /* frigivet */ }
     forgetSpeech(uri)
     settle(played)
@@ -27,12 +38,46 @@ export function playSpeech(uri: string) {
       if (ended) return
       if (s.didJustFinish) finish(true)
       else if (s.error || s.playbackState === 'error') finish(false)
-      else if (s.playing) {
+      // En fastlåst dekoder kan blive ved at sende playing=true.
+      else if (s.playing && s.currentTime > position) {
+        position = s.currentTime
         clearTimeout(timer)
         timer = setTimeout(() => finish(false), 12000)
       }
     })
-    player.play()
+    if (!ended) player.play()
   } catch { finish(false) }
   return { done, cancel: () => finish(false) }
+}
+
+// Androids stop gælder hele den lokale TTS-motor. Vent på et tidligere
+// stop, så den gamle afbrydelse ikke rammer den nye replik.
+let stopping = Promise.resolve()
+export function speakDanish(text: string) {
+  let ended = false
+  let started = false
+  let settle!: () => void
+  const done = new Promise<void>(resolve => { settle = resolve })
+  const finish = () => {
+    if (ended) return
+    ended = true
+    clearTimeout(timer)
+    settle()
+  }
+  const cancel = () => {
+    if (ended) return
+    if (started) {
+      try { stopping = Speech.stop().catch(() => undefined) } catch { /* frigivet */ }
+    }
+    finish()
+  }
+  const timer = setTimeout(cancel, 12000 + text.length * 180)
+  void stopping.then(() => {
+    if (ended) return
+    started = true
+    try {
+      Speech.speak(text, { language: 'da-DK', onDone: finish, onStopped: finish, onError: finish })
+    } catch { finish() }
+  })
+  return { done, cancel }
 }

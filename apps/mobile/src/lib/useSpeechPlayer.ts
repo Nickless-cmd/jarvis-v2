@@ -1,131 +1,134 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { playSpeech, forgetSpeech } from './speechPlayback'
-import * as Speech from 'expo-speech'
-import { clampForSpeech, stripForSpeech } from './speechText'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { playSpeech, forgetSpeech, prepareSpeech, speakDanish } from './speechPlayback'
+import { speechParts } from './speechText'
 import { synthesizeTtsToFile } from './voiceApi'
 import type { ApiConfig } from './types'
 
-/**
- * En kø af replikker der siges i rækkefølge, mens svaret stadig skrives.
- *
- * Køen findes for at holde ÉN ting adskilt: hvad der bliver sagt hvornår.
- * Samtale-tilstandsmaskinen skal kunne aflevere en sætning og gå videre uden at
- * vide om der stadig spilles noget, og uden at risikere at to stykker spiller
- * oven i hinanden.
- *
- * Næste stykke bliver syntetiseret MENS det forrige spiller. Uden det ville der
- * være et hul ved hver sætningsgrænse på størrelse med en netværkstur, og en
- * oplæsning med huller i lyder værre end en der bare kommer sent.
- */
-
 export interface SpeechPlayer {
-  /** Læg en replik i køen. Tom tekst ignoreres. */
   enqueue: (text: string) => void
-  /** Der kommer ikke mere. Når køen er tom, meldes der færdig. */
   finish: () => void
-  /** Stop alt NU og smid resten væk — bruges når han bliver afbrudt. */
   stop: () => void
   speaking: boolean
   provider: string
 }
 
-export function useSpeechPlayer(
+type AudioFile = { uri: string; provider: string }
+type Entry = { text: string; file?: Promise<AudioFile | null> }
+let release: (() => void) | undefined
+
+/** Oplæsning fra en besked og en live-samtale deler én lydkanal.
+ * Hent højst én replik frem, også når teksten ankommer under afspilning. */
+export function createSpeechQueue(
   config: ApiConfig | null | undefined,
   onDone: () => void,
-): SpeechPlayer {
-  const [speaking, setSpeaking] = useState(false)
-  const [provider, setProvider] = useState('')
+  onProvider: (name: string) => void,
+  onSpeaking: (playing: boolean) => void,
+  onReplaced?: () => void,
+) {
+  const queue: Entry[] = []
+  let current: AbortController | undefined
+  let cancel: (() => void) | undefined
+  let deviceOnly = false
+  let finished = false
+  let notified = false
+  let route: Promise<void> | undefined
 
-  const queue = useRef<string[]>([])
-  const busy = useRef(false)
-  const noMore = useRef(false)
-  const cancel = useRef<(() => void) | null>(null)
-  // Stiger ved hver stop(). En syntese der var undervejs da han afbrød, må
-  // ikke nå at spille bagefter — den tjekker sit eget nummer før den spiller.
-  const epoch = useRef(0)
-  const doneRef = useRef(onDone)
-  useEffect(() => { doneRef.current = onDone }, [onDone])
-
-  const speakNative = useCallback(async (text: string) => {
-    setProvider('device')
-    await new Promise<void>((resolve) => {
-      cancel.current = resolve
-      try { Speech.speak(text, { language: 'da-DK', onDone: resolve, onStopped: resolve, onError: () => resolve() }) }
-      catch { resolve() }
-    })
-  }, [])
-
-  const pump = useCallback(async () => {
-    if (busy.current) return
-    busy.current = true
-    const mine = epoch.current
-    setSpeaking(true)
-
-    // Syntesen af NÆSTE stykke sættes i gang før det nuværende spilles.
-    let ahead: Promise<{ uri: string; provider: string } | null> | null = null
-    const synth = (text: string) => {
-      if (!config) return Promise.resolve(null)
-      return synthesizeTtsToFile(config, clampForSpeech(stripForSpeech(text)))
-        .catch(() => null)
+  const stop = () => {
+    if (release === replace) release = undefined
+    current?.abort()
+    current = undefined
+    cancel?.()
+    cancel = undefined
+    for (const entry of queue) {
+      void entry.file?.then(file => { if (file) forgetSpeech(file.uri) })
     }
-
-    while (queue.current.length && epoch.current === mine) {
-      const text = queue.current.shift() as string
-      const got = ahead ? await ahead : await synth(text)
-      if (epoch.current !== mine) {
-        if (got) forgetSpeech(got.uri)
-        return
-      }
-      ahead = queue.current.length ? synth(queue.current[0] as string) : null
-      let played = false
-      if (got) {
-        setProvider(got.provider)
-        const clip = playSpeech(got.uri)
-        cancel.current = clip.cancel
-        played = await clip.done
-      }
-      if (!played && epoch.current === mine) await speakNative(clampForSpeech(stripForSpeech(text)))
+    queue.length = 0
+    route = undefined
+    deviceOnly = false
+    finished = notified = false
+    onProvider('')
+    onSpeaking(false)
+  }
+  const replace = () => { stop(); onReplaced?.() }
+  const notify = () => {
+    if (finished && !notified && !current && !queue.length) {
+      notified = true
+      deviceOnly = false
+      route = undefined
+      if (release === replace) release = undefined
+      onDone()
     }
-
-    if (epoch.current !== mine) {
-      if (ahead) void ahead.then(file => { if (file) forgetSpeech(file.uri) })
+  }
+  const prepare = (entry: Entry, signal: AbortSignal) => {
+    entry.file ??= config?.authToken && !deviceOnly
+      ? synthesizeTtsToFile(config, entry.text, signal).catch(() => null)
+      : Promise.resolve(null)
+    return entry.file
+  }
+  const pump = async () => {
+    if (current) {
+      if (cancel && queue[0]) void prepare(queue[0], current.signal)
       return
     }
-    cancel.current = null
-    busy.current = false
-    setSpeaking(false)
-    if (noMore.current && !queue.current.length) doneRef.current()
-  }, [config, speakNative])
+    if (release !== replace) release?.()
+    release = replace
+    const controller = new AbortController()
+    const { signal } = controller
+    current = controller
+    route ??= prepareSpeech()
+    onSpeaking(true)
+    while (!signal.aborted && queue.length) {
+      const entry = queue.shift()!
+      const [file] = await Promise.all([prepare(entry, signal), route])
+      if (signal.aborted) {
+        if (file) forgetSpeech(file.uri)
+        return
+      }
+      // Ved udfald: vent ikke en hel netværkstimeout for hver sætning.
+      // Næste svar prøver igen med den valgte stemme.
+      if (!file) deviceOnly = true
+      if (queue[0]) void prepare(queue[0], signal)
+      let played = false
+      if (file) {
+        const clip = playSpeech(file.uri)
+        cancel = clip.cancel
+        onProvider(file.provider)
+        played = await clip.done
+      }
+      if (!played && !signal.aborted) {
+        const clip = speakDanish(entry.text)
+        cancel = clip.cancel
+        onProvider('device')
+        await clip.done
+      }
+      if (signal.aborted) return
+      cancel = undefined
+    }
+    if (signal.aborted) return
+    current = undefined
+    onSpeaking(false)
+    notify()
+  }
+  return {
+    enqueue(text: string) {
+      const parts = speechParts(text)
+      if (!parts.length) return
+      finished = notified = false
+      for (const part of parts) queue.push({ text: part })
+      void pump()
+    },
+    finish() { finished = true; notify() },
+    stop,
+  }
+}
 
-  const enqueue = useCallback((text: string) => {
-    const t = (text || '').trim()
-    if (!t) return
-    queue.current.push(t)
-    void pump()
-  }, [pump])
-
-  const finish = useCallback(() => {
-    noMore.current = true
-    // Kom svaret uden en eneste replik — fx kun en kodeblok — skal der stadig
-    // meldes færdig, ellers venter samtalen for evigt på en lyd der aldrig kom.
-    if (!busy.current && !queue.current.length) doneRef.current()
-  }, [])
-
-  const stop = useCallback(() => {
-    epoch.current += 1
-    queue.current = []
-    noMore.current = false
-    busy.current = false
-    cancel.current?.()
-    cancel.current = null
-    try { void Speech.stop().catch(() => undefined) } catch { /* ligegyldigt */ }
-    setSpeaking(false)
-  }, [])
-
-  useEffect(() => stop, [stop])
-
-  // En ny tur nulstilles gennem stop(), som samtalen kalder når den begynder
-  // at lytte igen. Derfor er der ingen selvstændig reset her.
-
-  return { enqueue, finish, stop, speaking, provider }
+export function useSpeechPlayer(config: ApiConfig | null | undefined, onDone: () => void): SpeechPlayer {
+  const [speaking, setSpeaking] = useState(false)
+  const [provider, setProvider] = useState('')
+  const doneRef = useRef(onDone)
+  doneRef.current = onDone
+  const queue = useMemo(() => createSpeechQueue(config, () => doneRef.current(), setProvider, setSpeaking),
+    [config?.apiBaseUrl, config?.authToken])
+  useEffect(() => queue.stop, [queue])
+  return useMemo(() => ({ ...queue, speaking, provider }), [queue, speaking, provider])
 }

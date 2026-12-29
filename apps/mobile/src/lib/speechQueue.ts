@@ -53,7 +53,12 @@ export interface SpeakableResult {
 
 /** Er der en kodeblok der er begyndt men ikke lukket endnu? */
 export function hasOpenFence(text: string): boolean {
-  return (text.match(/```/g) || []).length % 2 === 1
+  let fence = ''
+  for (const match of text.matchAll(/```|~~~/g)) {
+    if (!fence) fence = match[0]
+    else if (fence === match[0]) fence = ''
+  }
+  return !!fence
 }
 
 /**
@@ -74,9 +79,12 @@ export function takeSpeakable(full: string, taken: number, done = false): Speaka
   // KUN når noget er afleveret — det er dét der slår korte stumper sammen med
   // den næste sætning i stedet for at sige dem for sig.
   let start = 0
-  const re = new RegExp(BOUNDARY, 'g')
+  // Læs aldrig kode linje for linje. Behold rå indeks i tekststrømmen,
+  // så næstkommende chunk kan starte præcist efter den lukkede blok.
+  const re = new RegExp('(```|~~~)[\\s\\S]*?(?:\\1|$)|' + BOUNDARY, 'g')
   let m: RegExpExecArray | null
   while ((m = re.exec(pending)) !== null) {
+    if (m[1]) continue
     const end = m.index + m[0].length
     if (m[0] === '.' && isAbbreviation(pending, m.index)) continue
     const piece = pending.slice(start, end).trim()
@@ -87,7 +95,7 @@ export function takeSpeakable(full: string, taken: number, done = false): Speaka
   }
 
   let rest = pending.slice(start)
-  if (!done && rest.length > HARD_WRAP) {
+  if (!done && rest.length > HARD_WRAP && !/```|~~~/.test(rest)) {
     const cut = rest.lastIndexOf(' ', HARD_WRAP)
     if (cut > MIN_CHARS) {
       const head = rest.slice(0, cut).trim()

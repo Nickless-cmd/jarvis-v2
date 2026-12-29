@@ -80,3 +80,19 @@ it('ignorerer dobbelttryk og annullering mens tilladelsen afventes', async () =>
   expect(recorder.record).not.toHaveBeenCalled()
   expect(result.current.state).toBe('idle')
 })
+
+it('kasserer diktat ved skift fra Chat til Code og fjerner lydfilen', async () => {
+  const recorder = {
+    uri:'file:///cache/dictation.m4a', record:jest.fn(),
+    prepareToRecordAsync:jest.fn(), stop:jest.fn(async () => undefined),
+  }
+  ;(audio.useAudioRecorder as jest.Mock).mockReturnValue(recorder)
+  let scope = 'chat'
+  const { result, rerender } = await renderHook(() => useComposerDictation(config, scope))
+  await act(async () => { await result.current.start() })
+  scope = 'code'
+  await rerender({})
+  expect(result.current.state).toBe('idle')
+  expect(jest.requireMock('./voiceApi').transcribeAudio).not.toHaveBeenCalled()
+  expect(jest.requireMock('expo-file-system/legacy').deleteAsync).toHaveBeenCalledWith(recorder.uri, {idempotent:true})
+})

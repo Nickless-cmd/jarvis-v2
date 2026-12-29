@@ -28,6 +28,7 @@ import { visibleStreamBlocks } from '../lib/streamReducer'
 import { activePauseAsk, withoutPauseAsk } from '../lib/pauseAsk'
 import { medOprindeligtIndeks } from '../lib/renderAck'
 import { PauseAndAskCard } from '../components/PauseAndAskCard'
+import { stopReading } from '../lib/readAloud'
 import { useVoiceConversation } from '../lib/useVoiceConversation'
 import { useComposerDictation } from '../lib/useComposerDictation'
 import { VoiceOverlay } from '../components/VoiceOverlay'
@@ -684,8 +685,6 @@ export function ChatScreen({
   // Den gamle test kunne ikke se fejlen: dens stream-status var `error`, altså
   // ikke-busy. Virkelighedens tilstand er `working` — runnet venter.
   //
-  // Steer-vejen er den rigtige her: teksten skubbes ind i det ventende run i
-  // stedet for at vente på et run der venter på den.
   const answerPauseAsk = async (answer: string) => {
     if (!config) throw new Error('Forbindelsen er ikke klar')
     const busy = stream.state.status === 'working' || serverBusy
@@ -696,18 +695,19 @@ export function ChatScreen({
     await ensureSessionAndSend(answer)
   }
 
-  // Samtale-mode (Trin 3): voice-hook. sendMessage=ensureSessionAndSend, text fra text-blocks.
   const _voiceExtract = (blocks: ContentBlock[]) =>
     (blocks || []).filter((b) => (b as { type?: string }).type === 'text')
       .map((b) => String((b as { text?: string }).text || '')).join(' ').trim()
   const voice = useVoiceConversation(config, {
+    scope: art,
     status: stream.state.status,
     blocks: stream.state.blocks,
     sendMessage: (t: string) => ensureSessionAndSend(t),
     extractText: _voiceExtract,
     readAllResponses: chatCfg.stemme,
   })
-  const dictation = useComposerDictation(config)
+  const dictation = useComposerDictation(config, art)
+  useEffect(() => () => stopReading(), [art, sessions.activeId, config])
   const startConversation = async () => {
     if (kodeLaast) return Alert.alert('Åbn en delt samtale i Code først')
     if (changing || arbejder || serverBusy || sessions.loading) return Alert.alert('Vent til samtalen er klar')
@@ -735,7 +735,7 @@ export function ChatScreen({
     if (dictationSessionRef.current !== sessions.activeId) {
       if (dictationSessionRef.current) {
         setPendingAttachments([])
-        if (voice.active) voice.exit()
+        voice.exit()
       }
       dictationSessionRef.current = sessions.activeId
       void dictationCancelRef.current()
@@ -969,7 +969,7 @@ export function ChatScreen({
           onClose={() => setSoegAaben(false)}
         />
         </View>
-        <CompanionFrame
+        <CompanionFrame audioBusy={voice.state === 'speaking' || !['idle','error'].includes(dictation.state)}
           nav={companion && { ...companion, remoteOnly: remote.remoteOnly, browser: isOwner ? companion.browser : undefined }} context={kontekst} state={{...shell,back}} name={displayName} code={kodeTilstand}
           loading={changing || (sessions.loading && !sessions.activeId)}
           pending={kodeLaast || changing || sessions.loading || !!sessions.sessionLoadError || hasCard || stream.state.blocks.length > 0}
@@ -1475,7 +1475,7 @@ export function ChatScreen({
       <VoiceOverlay
         active={voice.active}
         state={voice.state}
-        lastProvider={voice.lastProvider}
+        lastProvider={voice.lastProvider} lastTranscriber={voice.lastTranscriber} code={kodeTilstand}
         level={voice.level}
         problem={voice.problem}
         interrupt={voice.interrupt}

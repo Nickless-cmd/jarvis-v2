@@ -1,0 +1,98 @@
+import { useEffect, useRef, useState } from 'react'
+import { AppState, Pressable, Text, View } from 'react-native'
+import { RecordingPresets, useAudioRecorder } from 'expo-audio'
+import { useTheme } from '../theme/ThemeContext'
+import { type ApiConfig } from '../lib/types'
+import { type AudioChoices, audioChoices, saveAudioChoices, providerTitle } from '../lib/voicePreferences'
+import { stopReading } from '../lib/readAloud'
+import { checkAudio } from '../lib/audioCheck'
+import { Choice, Sheet } from './Sheet'
+
+export function AudioSettings({ config, code, close, back, busy }: {
+  config: ApiConfig; code: boolean; close: () => void; back: () => void; busy: boolean
+}) {
+  const { color } = useTheme()
+  const [values, set] = useState<AudioChoices>()
+  const [note, status] = useState('')
+  const [testing, test] = useState(false)
+  const [saving, save] = useState(false)
+  const pending = useRef<AbortController | null>(null)
+  const recorder = useAudioRecorder({
+    ...RecordingPresets.HIGH_QUALITY,
+    android: { ...RecordingPresets.HIGH_QUALITY.android, audioSource: 'voice_recognition' },
+  })
+
+  const cancel = () => {
+    pending.current?.abort()
+    pending.current = null
+    status('')
+    test(false)
+  }
+  useEffect(() => {
+    let current = true
+    void audioChoices(config).then(v => { if (current) set(v) })
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'background') cancel()
+    })
+    return () => { current = false; pending.current?.abort(); sub.remove() }
+  }, [config])
+  useEffect(() => { if (busy) cancel() }, [busy])
+  const choose = async (value: AudioChoices) => {
+    if (saving || testing) return
+    save(true)
+    status('')
+    try { await saveAudioChoices(config, value); set(value) }
+    catch { status('Kunne ikke gemme valget på telefonen. Prøv igen.') }
+    finally { save(false) }
+  }
+  const run = async (mic: boolean) => {
+    if (!values || busy || saving || pending.current) return
+    stopReading()
+    const c = new AbortController()
+    pending.current = c
+    test(true)
+    const result = await checkAudio(config, values, code, mic ? recorder : null, c, text => {
+      if (pending.current === c) status(text)
+    })
+    if (pending.current === c) { pending.current = null; status(result); test(false) }
+  }
+
+  const title = { fontSize: 16, fontWeight: '600' as const, color: color.fg1, marginTop: 16, marginBottom: 8 }
+  const body = { fontSize: 14, lineHeight: 20, color: color.fg2, marginTop: 8 }
+  const options = (field: keyof AudioChoices, label: string) => (
+    <View>
+      <Text style={title}>{label}</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
+        {(['auto', 'elevenlabs', 'openai', 'local'] as const).map(name => {
+          if (field === 'voice' && name === 'local') return null
+          const selected = values?.[field] === name
+          const text = name === 'local' ? 'Lokalt' : providerTitle(name)
+          return <Pressable key={name} accessibilityRole="radio" accessibilityLabel={label + ' · ' + text}
+            accessibilityState={{ checked: selected }} disabled={!values || saving || testing}
+            onPress={() => values && void choose({ ...values, [field]: name })}
+            style={({ pressed }) => ({ borderRadius: 22, minHeight: 43, justifyContent: 'center', paddingHorizontal: 13,
+              backgroundColor: selected ? color.accent : color.bg3, opacity: pressed ? .7 : 1 })}>
+            <Text style={{ color: selected ? color.onAccent : color.fg1, fontWeight: '600', fontSize: 14 }}>{text}</Text>
+          </Pressable>
+        })}
+      </View>
+    </View>
+  )
+  return <Sheet title="Tale og lyd" eyebrow={code ? 'Jarvis · Code' : 'Jarvis · Chat'} close={close} back={back}>
+    {options('voice', 'Stemme')}
+    <Text style={body}>{values?.voice === 'auto' ? 'ElevenLabs med OpenAI som reserve.' :
+      'Jarvis sender teksten til ' + providerTitle(values?.voice ?? 'auto') + '.'} Telefonens stemme kan tage over ved fejl.</Text>
+    {options('input', 'Talegenkendelse')}
+    <Text style={body}>{values?.input === 'local' ? 'Lyden behandles kun på din Jarvis-server.' :
+      values?.input === 'auto' ? 'Jarvis sender lyd til OpenAI. Ved fejl prøver den ElevenLabs og derefter lokal genkendelse.' :
+      values ? 'Jarvis sender lyd til ' + providerTitle(values.input) + '.' : 'Henter valg…'}</Text>
+    <Text style={title}>Lydprøve</Text>
+    <Text style={body}>Hør en dansk sætning. Med mikrofonen optager Jarvis prøven og lyde i rummet i få sekunder. Intet sendes til samtalen.</Text>
+    {busy || note ? <Text accessibilityLiveRegion="polite" style={{ ...body, color: color.fg1 }}>
+      {busy ? 'Vent til samtalen er ledig.' : note}</Text> : null}
+    {testing ? <Choice title="Stop lydprøve" action={cancel} /> : <>
+      <Choice title="Test uden mikrofon" disabled={saving || !values || busy} action={() => void run(false)} />
+      <Choice secondary title="Test med mikrofon" disabled={saving || !values || busy} action={() => void run(true)} />
+    </>}
+  </Sheet>
+}

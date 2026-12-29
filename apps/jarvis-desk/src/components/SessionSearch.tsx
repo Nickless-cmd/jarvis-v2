@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { X } from 'lucide-react'
+import { grupperAf } from '../lib/sessionGroups'
+import { MessageSquare, X } from 'lucide-react'
 import { filtrerHandlinger } from '../lib/paletteActions'
 import type { ApiConfig } from '../lib/api'
 import { searchSessions, type SessionHit } from '../lib/sessionSearchApi'
@@ -93,7 +94,26 @@ function SearchDialog({ config, onSelect, onHit, onClose, onNavigate, erEjer = f
     inputRef.current?.focus()
   }
   const emptySessions = !!query && !pending && !results?.error && !hits.length && !handlinger.length
+  // The sidebar is pinned first. Sort a copy by activity within the current session scope.
+  const recent = !query && page === 'sessions' && config && indexes
+    ? (indexes.recent ?? []).flatMap(s => {
+        const group = grupperAf(s)
+        if (!indexes.sessionIds.has(s.id) || (group !== 'chat' && group !== 'kode')) return []
+        const hit: SessionHit = { session_id: s.id, title: s.title, snippet: '', kind: group === 'kode' ? 'code' : 'chat' }
+        return [{ hit, time: Date.parse(s.updated_at) || 0 }]
+      }).sort((a, b) => b.time - a.time).slice(0, 6)
+    : []
   const sessionRows = <>
+    {recent.length > 0 && <div className="search-gruppe">Seneste samtaler</div>}
+    {recent.map(({ hit }) => (
+      <button key={hit.session_id} type="button" className="search-hit" onClick={() => pick(hit)}>
+        <span className="search-task-heading">
+          <MessageSquare size={14} />
+          <span className="search-hit-title">{hit.title || '(uden titel)'}</span>
+          <span className="search-task-status">{hit.kind === 'code' ? 'Code' : 'Chat'}</span>
+        </span>
+      </button>
+    ))}
     {handlinger.length > 0 && <>
       <div className="search-gruppe">Gå til</div>
       {handlinger.map(h => <button key={h.id} type="button" className="search-hit" onClick={() => gaaTil(h.id)}>
@@ -136,6 +156,7 @@ function SearchDialog({ config, onSelect, onHit, onClose, onNavigate, erEjer = f
             if (page !== 'sessions' || emptySessions) {
               dialog.current?.querySelector<HTMLButtonElement>('.search-results:not([hidden]) .search-hit')?.click()
             } else if (hits[0]) pick(hits[0])
+            else if (recent[0]) pick(recent[0].hit)
             else if (!pending && handlinger[0]) gaaTil(handlinger[0].id)
           }}
         />

@@ -3,6 +3,7 @@ import { taskStatusLabels as labels } from '../lib/taskStatusLabels'
 import { SideOpgaveDetalje } from './code/SideOpgaveDetalje'
 import { LibrarySources } from './LibrarySources'
 import { ArrowLeft, ChevronRight, FileCode2, Images, ListChecks } from 'lucide-react'
+import type { ChatSession } from '../lib/apiTypes'
 import type { ApiConfig } from '../lib/api'
 import { hentArtefakter, laesKodeMappe, type Artefakt, type MappeValg } from '../lib/artefakter'
 import { getAlleSideTasks, type SideTask } from '../lib/sideTasksApi'
@@ -12,6 +13,7 @@ export interface IndexActions {
   artifact: (target: MappeValg & { path: string }) => void
   gallery: () => void
   session: (id: string) => void
+  recent?: readonly ChatSession[]
   sessionIds: Set<string>
 }
 

@@ -42,6 +42,32 @@ afterEach(() => {
 })
 
 describe('Søg og navigation', () => {
+  it('viser seneste aktive samtaler før genveje uden opslag og åbner den rigtige historik', () => {
+    const onHit = vi.fn()
+    const onClose = vi.fn()
+    const row = { title: 'Måling', updated_at: '2026-12-29T10:00:00Z' }
+    const recent = [
+      { ...row, id: 'old', title: 'Fastgjort', pinned: 1, updated_at: '2026-12-28T10:00:00Z' },
+      { ...row, id: 'archive', archived: 1 }, { ...row, id: 'proactivity-bridge' },
+      { ...row, id: 'other' }, { ...row, id: 'new', workspace_kind: 'workstation' },
+    ]
+    render(<SessionSearch open config={cfg} onSelect={vi.fn()} onHit={onHit} onClose={onClose}
+      onNavigate={vi.fn()} indexes={{ recent, sessionIds: new Set(['old', 'archive', 'proactivity-bridge', 'new']),
+        session: vi.fn(), gallery: vi.fn(), artifact: vi.fn() }} />)
+    const field = screen.getByRole('textbox')
+    expect(screen.getAllByText('Måling')).toHaveLength(1)
+    fireEvent.keyDown(field, { key: 'ArrowDown' })
+    expect(document.activeElement?.textContent).toContain('Måling')
+    fireEvent.change(field, { target: { value: 'historik' } })
+    expect(screen.queryByText('Seneste samtaler')).toBeNull()
+    fireEvent.change(field, { target: { value: ' ' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(onHit).toHaveBeenCalledWith(expect.objectContaining({ session_id: 'new', kind: 'code' }))
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(api.tasks).not.toHaveBeenCalled()
+    expect(api.sessions).not.toHaveBeenCalled()
+  })
+
   it('genskaber filen i Code uden at gøre en Chat-samtale til en Code-samtale', () => {
     const file = { root: 'repo', kind: 'container' as const, path: '/repo/b/a.ts', rel: 'b/a.ts', origin: 'first' }
     const { result } = renderHook(() => {
@@ -271,7 +297,7 @@ describe('Samtaler og opgaver i samme resultatliste', () => {
     api.tasks.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([task])
     search('havn')
     expect(await screen.findByText('Havnen i dag')).toBeVisible()
-    expect(screen.getByRole('alert')).toHaveTextContent('Opgaver kunne ikke hentes')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Opgaver kunne ikke hentes')
     fireEvent.click(screen.getByText('Prøv igen'))
     expect(await screen.findByText('Havnekort')).toBeVisible()
     expect(api.sessions).toHaveBeenCalledTimes(1)

@@ -391,6 +391,7 @@ function Shell({
           initial={search?.page}
           onHit={hit => history.openHit({ ...hit, kind: hit.kind ?? (sessions.find(s => s.id === hit.session_id)?.kind === 'code' ? 'code' : 'chat') })}
           indexes={{
+            recent: sessions,
             sessionIds: new Set(sessions.map(s => s.id)),
             session: id => { openSession(id); setSearch(undefined) },
             artifact: target => { history.openArtifact(target); setSearch(undefined) },

@@ -90,12 +90,6 @@ def list_chat_sessions(
                     s.workspace_root
                 FROM chat_sessions s
                 WHERE (
-                    EXISTS (
-                        SELECT 1 FROM chat_messages mu
-                        WHERE mu.session_id = s.session_id
-                          AND mu.role = 'user'
-                          AND mu.user_id IN ({alias_marks})
-                    )
                     -- Ejer-stemplet tæller OGSÅ (23/10-2026). Uden denne gren
                     -- faldt en samtale oprettet af et AUTONOMT run ud af
                     -- ejerens liste: runnet skriver ingen brugerbesked, så
@@ -107,7 +101,15 @@ def list_chat_sessions(
                     -- Reglen er den SAMME som gaten: stemplet først, og
                     -- `ejerstempel_tilhoerer_bruger` nedenfor afgør
                     -- arbejdsrums-aliaserne. Denne gren er kun kandidat-filter.
-                    OR COALESCE(s.owner_user_id, '') IN ({alias_marks})
+                    -- Tjek stemplet først, så egne samtaler kan springe
+                    -- opslaget i chat_messages over.
+                    COALESCE(s.owner_user_id, '') IN ({alias_marks})
+                    OR EXISTS (
+                        SELECT 1 FROM chat_messages mu
+                        WHERE mu.session_id = s.session_id
+                          AND mu.role = 'user'
+                          AND mu.user_id IN ({alias_marks})
+                    )
                 )
                   AND (? = 1 OR COALESCE(s.archived, 0) = 0)
                   AND (? = '' OR COALESCE(s.kind, 'chat') = ?)
@@ -126,14 +128,18 @@ def list_chat_sessions(
         # Keep this aligned with maa_tilgaa_session(), which uses the latest
         # stamped USER message and workspace aliases. Assistant/tool rows can
         # be written by another process identity and never transfer ownership.
-        # Owneren hentes i samme query, så en stor liste ikke giver ét
-        # databaseopslag pr. samtale.
         from core.identity.session_access import ejerstempel_tilhoerer_bruger
-        owned_rows = [
-            dict(row) for row in rows
-            if ejerstempel_tilhoerer_bruger(str(row["owner_user_id"] or ""), uid)
-        ]
-        summaries = [_facade._session_summary(row) for row in owned_rows]
+
+        # The workspace check can read users.json and resolve aliases in the
+        # database. Reuse its answer only for this viewer and this list call.
+        access_by_owner: dict[str, bool] = {}
+        summaries = []
+        for row in rows:
+            owner = str(row["owner_user_id"] or "")
+            if owner not in access_by_owner:
+                access_by_owner[owner] = ejerstempel_tilhoerer_bruger(owner, uid)
+            if access_by_owner[owner]:
+                summaries.append(_facade._session_summary(dict(row)))
         return _facade._without_migrated_autonomous_sessions(summaries)
     with _facade.connect() as conn:
         _facade._sikr_flag_kolonner(conn)

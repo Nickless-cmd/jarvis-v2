@@ -134,3 +134,46 @@ def test_ejer_stemplet_laekker_ikke_en_fremmed_samtale(isolated_runtime) -> None
     ids = {str(row["id"]) for row in list_chat_sessions(user_id=MICHELLE)}
 
     assert bjorns not in ids
+
+
+def test_ejeropslag_genbruges_kun_inden_for_en_liste(isolated_runtime, monkeypatch) -> None:
+    """Hver rå ejer afgøres én gang. En ny anmodning kan have en anden adgang."""
+    from collections import Counter
+
+    from core.identity import session_access
+    from core.runtime import db
+    from core.services import chat_sessions
+
+    stamps = ("account-a", "alias-a", "account-b")
+    with db.connect() as conn:
+        chat_sessions._sikr_flag_kolonner(conn)
+        conn.executemany(
+            "INSERT INTO chat_sessions(session_id, title, created_at, updated_at, owner_user_id) "
+            "VALUES (?, 'session', '2026', '2026', ?)",
+            [(f"{stamp}-{i}", stamp) for stamp in stamps for i in range(3)],
+        )
+
+    calls = Counter()
+    allowed = {"account-a", "alias-a"}
+
+    def check(stamp, uid):
+        calls[stamp, uid] += 1
+        return stamp in allowed
+
+    # SQL-kandidater kan have flere ejerstempler. Kun gaten afgør adgang.
+    monkeypatch.setattr(session_access, "identitetsaliaser_for_bruger", lambda uid: stamps)
+    monkeypatch.setattr(session_access, "ejerstempel_tilhoerer_bruger", check)
+    first = list_chat_sessions(user_id="account-a", kind="chat", kun_delte=True)
+    assert [row["id"] for row in first] == [
+        f"{stamp}-{i}" for stamp in ("alias-a", "account-a") for i in reversed(range(3))
+    ]
+    assert calls == Counter((stamp, "account-a") for stamp in stamps)
+
+    allowed.clear()
+    assert list_chat_sessions(user_id="account-a") == []
+    allowed.add("account-b")
+    assert [row["id"] for row in list_chat_sessions(user_id="account-b")] == [
+        "account-b-2", "account-b-1", "account-b-0",
+    ]
+    assert calls == Counter({(stamp, uid): n for stamp in stamps
+                             for uid, n in (("account-a", 2), ("account-b", 1))})

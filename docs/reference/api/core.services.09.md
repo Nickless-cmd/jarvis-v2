@@ -30,9 +30,9 @@ _Scoped chat-session listing and search._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `list_chat_sessions` | `(*, user_id=…, inkluder_arkiverede=…, kind=…, kun_delte=…)` | List chat sessions, optionally filtered to one user. | [src](../../../core/services/chat_session_listing.py#L5) |
-| function | `_without_migrated_autonomous_sessions` | `(sessions)` | Hide applied legacy cutover rows; never infer migration from a prefix. | [src](../../../core/services/chat_session_listing.py#L183) |
-| function | `_make_snippet` | `(content, query, width=…)` | Byg et kort uddrag centreret om første match (case-insensitive). | [src](../../../core/services/chat_session_listing.py#L199) |
-| function | `search_chat_sessions` | `(query, *, user_id=…, limit=…)` | Søg sessioner på titel ELLER besked-indhold (user/assistant). | [src](../../../core/services/chat_session_listing.py#L214) |
+| function | `_without_migrated_autonomous_sessions` | `(sessions)` | Hide applied legacy cutover rows; never infer migration from a prefix. | [src](../../../core/services/chat_session_listing.py#L189) |
+| function | `_make_snippet` | `(content, query, width=…)` | Byg et kort uddrag centreret om første match (case-insensitive). | [src](../../../core/services/chat_session_listing.py#L205) |
+| function | `search_chat_sessions` | `(query, *, user_id=…, limit=…)` | Søg sessioner på titel ELLER besked-indhold (user/assistant). | [src](../../../core/services/chat_session_listing.py#L220) |
 
 ## `core/services/chat_session_owner_migration.py`
 _Fail-closed owner-id-migration for chat_sessions (P1 i Intelligent UI v2)._

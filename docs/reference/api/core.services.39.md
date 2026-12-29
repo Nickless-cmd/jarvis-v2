@@ -497,6 +497,13 @@ _Autoritativ rundeidentitet, mintet ved rundens FØDSEL (1/12-2026)._
 |---|---|---|---|---|
 | function | `round_key` | `(run_id, index)` | — | [src](../../../core/services/visible_round_identity.py#L24) |
 | function | `begin_round` | `(run_id, turn, index)` | Fødsel af runde `index`. Returnerer SSE-framen, eller '' hvis runden allerede er født. | [src](../../../core/services/visible_round_identity.py#L28) |
+| class | `ToolRounds` | `` | Bind live observations to the round that announced each call. | [src](../../../core/services/visible_round_identity.py#L44) |
+| method | `ToolRounds.__init__` | `(self)` | — | [src](../../../core/services/visible_round_identity.py#L47) |
+| method | `ToolRounds.announce` | `(self, tool_id, key)` | A replay in the same round must not create another block. | [src](../../../core/services/visible_round_identity.py#L52) |
+| method | `ToolRounds.finish` | `(self, tool_id, payload, current)` | Resolve a late result or a result-only call and report whether it has a block. | [src](../../../core/services/visible_round_identity.py#L60) |
+| method | `ToolRounds.pending` | `(self, tool_id, key)` | Only a live, announced block can be closed by a denial. | [src](../../../core/services/visible_round_identity.py#L74) |
+| method | `ToolRounds.key` | `(self, tool_id, payload, fallback=…)` | Keep explicit round keys on late events. Legacy events follow the announcement. | [src](../../../core/services/visible_round_identity.py#L78) |
+| method | `ToolRounds.stamp` | `(self, tool_id, payload, fallback=…)` | Add round identity when known and keep legacy events otherwise unchanged. | [src](../../../core/services/visible_round_identity.py#L85) |
 
 ## `core/services/visible_run_abandonment.py`
 _Hvad der sker naar et run doer midt-flugt._

@@ -172,14 +172,13 @@ async def translate_to_v2(
     # den til arbejde, mens terminal done gør den til et bekræftet svar.
     _pending_text: list[str] = []
     _rounds_begun: set[str] = set()
-    #: tool_id -> rundens round_key da kaldet blev født. Et working_step bindes til DEN runde, ikke til «seneste».
-    _tool_runder: dict[str, str] = {}
+    from core.services.visible_round_identity import ToolRounds
+    _tools = ToolRounds()
 
     def _step_med_runde(payload: dict) -> dict:
-        """Stempl et working_step med rundens autoritative identitet: kaldets egen runde, eller den aktuelle for et step uden kald."""
         tid = str(payload.get("tool_id") or "")
-        rk = _tool_runder.get(tid) if tid else _state["round_key"]
-        return {**payload, "round_key": rk} if rk else payload
+        return _tools.stamp(tid, payload, None if tid else _state["round_key"])
+
     # Tekst kan komme FØR modellen afslører om runden kalder et værktøj. Den
     # må derfor ikke stemples final ved første token: det var præcis dét der
     # klappede Chat-hovedet sammen i PWA'en, når et tool fulgte bagefter.
@@ -216,10 +215,6 @@ async def translate_to_v2(
     _svar_taerskel = ANSWER_START_CHARS
     #: Under denne laengde er en bid token-stroem og skal ikke deles.
     _PACING_MIN_CHARS = 40
-
-    #: Kald hvis linje allerede er født af annonceringen (før kørslen). Uden
-    #: den ville resultat-eventet føde en linje MERE om samme kald.
-    _annonceret: set[str] = set()
 
     def _alloc_index() -> int:
         idx = int(_state["next_index"])
@@ -598,9 +593,11 @@ async def translate_to_v2(
         """
         tool_id = str(payload.get("tool_id") or "")
         name = str(payload.get("action") or "")
-        if not tool_id or not name or tool_id in _annonceret:
+        key = payload.get("round_key") or _state["round_key"]
+        if key is not None and (not isinstance(key, str) or key not in _rounds_begun):
             return
-        _annonceret.add(tool_id)
+        if not tool_id or not name or not _tools.announce(tool_id, key):
+            return
         for kind, value in answer_marker.flush():
             await _emit_model_text(value)
         answer_marker.line_start = True
@@ -627,11 +624,9 @@ async def translate_to_v2(
         idx = _alloc_index()
         if name not in _afsluttende_vaerktoejer:
             _state["last_real_tool_index"] = idx
-        if _state["round_key"]:
-            _tool_runder.setdefault(tool_id, _state["round_key"])
         await queue.put(ContentBlockStart(
             index=idx, block_type="tool_use", tool_id=tool_id, tool_name=name,
-            round_key=_state["round_key"],
+            round_key=key,
             effect_class=effektklasse(name, tool_input if isinstance(tool_input, dict) else None),
         ).to_sse_line())
         if isinstance(tool_input, dict) and tool_input:
@@ -676,18 +671,17 @@ async def translate_to_v2(
         # Blev linjen allerede født da kaldet startede, skal den ikke fødes
         # igen — så ville samme kald stå to gange i tråden. Resultatet foldes
         # på den eksisterende blok via `tool_use_id` nedenfor.
-        if tool_id not in _annonceret:
+        key, announced = _tools.finish(tool_id, payload, _state["round_key"])
+        if not announced:
             await _close_thinking_block_if_open()
             await _close_text_block_if_open()
             idx = _alloc_index()
             if name not in _afsluttende_vaerktoejer:
                 _state["last_real_tool_index"] = idx
-            if _state["round_key"]:
-                _tool_runder.setdefault(tool_id, _state["round_key"])
             await queue.put(ContentBlockStart(
                 index=idx, block_type="tool_use", tool_id=tool_id, tool_name=name,
-            round_key=_state["round_key"],
-            effect_class=effektklasse(name, tool_input if isinstance(tool_input, dict) else None),
+                round_key=key,
+                effect_class=effektklasse(name, tool_input if isinstance(tool_input, dict) else None),
             ).to_sse_line())
             if tool_input:
                 await queue.put(ContentBlockDelta(
@@ -703,7 +697,7 @@ async def translate_to_v2(
         await queue.put(SystemEvent(
             kind="tool_result",
             payload={"tool_use_id": tool_id, "tool": name, "status": status, "type": ptype,
-                     "result": _result_text},
+                     "result": _result_text, **({"round_key": key} if key else {})},
         ).to_sse_line())
         # Flag ON → ALSO emit et første-klasses tool_result content-block på nyt
         # index (kanonisk wire-form, jf. AnthropicSSEEmitter.tool_result_block).
@@ -725,7 +719,7 @@ async def translate_to_v2(
                         "status": status,
                         "content": _result_text,
                         "is_error": _is_error,
-                        **({"round_key": _state["round_key"]} if _state["round_key"] else {}),
+                        **({"round_key": key} if key else {}),
                     },
                 }))
                 await queue.put(_sse_format("content_block_stop", {
@@ -1013,8 +1007,10 @@ async def translate_to_v2(
                 elif (
                     event_name == "capability"
                     and str(payload.get("type") or "") in ("tool_denied", "gate_blocked")
-                    and payload.get("capability_id") in _annonceret
+                    and (denied_id := str(payload.get("capability_id") or ""))
+                    and _tools.pending(denied_id, denied_key := _tools.key(denied_id, payload))
                 ):
+                    _tools.finish(denied_id, payload, _state["round_key"])
                     # Et kald der blev afvist har ingen resultat-event. Før
                     # 17/9-2026 betød det bare at linjen aldrig blev født; nu
                     # fødes den ved annonceringen, så uden dette ville den stå
@@ -1023,7 +1019,8 @@ async def translate_to_v2(
                     await _emit_message_start_if_needed()
                     await queue.put(SystemEvent(
                         kind="tool_result",
-                        payload={"tool_use_id": str(payload.get("capability_id") or ""),
+                        payload={"tool_use_id": denied_id,
+                                 **({"round_key": denied_key} if denied_key else {}),
                                  "tool": str(payload.get("tool") or ""),
                                  "status": "denied",
                                  "type": str(payload.get("type") or ""),
@@ -1169,7 +1166,8 @@ async def translate_to_v2(
                 elif event_name == "tool_output_delta":
                     await _emit_message_start_if_needed()
                     await queue.put(SystemEvent(
-                        kind="tool_output_delta", payload=payload,
+                        kind="tool_output_delta",
+                        payload=_tools.stamp(str(payload.get("tool_use_id") or ""), payload),
                     ).to_sse_line())
 
                 elif event_name == "routine_pause_available":

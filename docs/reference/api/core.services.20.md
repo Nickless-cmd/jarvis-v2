@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/inbox_source_adapters.py`
+_Fixed server-owned source integrations; no caller-injected lifecycle code._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `adapter` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L22) |
+| function | `resolver` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L27) |
+| function | `source_event` | `(post, event)` | — | [src](../../../core/services/inbox_source_adapters.py#L32) |
+
 ## `core/services/inbox_state.py`
 _Proveniens og bogføring for indbakken._
 
@@ -750,13 +759,4 @@ _Privacy-gate for Jarvis Brain recall._
 | function | `_resolve_owner_id` | `()` | Hentet via owner_resolver. Wrapped så tests kan monkeypatche. | [src](../../../core/services/jarvis_brain_visibility.py#L18) |
 | function | `can_recall` | `(entry_visibility, ceiling)` | True if entry's visibility is permitted at the given ceiling. | [src](../../../core/services/jarvis_brain_visibility.py#L45) |
 | function | `session_visibility_ceiling` | `(session)` | Beregn visibility-ceiling for en session. | [src](../../../core/services/jarvis_brain_visibility.py#L50) |
-
-## `core/services/jarvis_ui_binding.py`
-_Binding of native surface references before validation._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_oversaet_bind_fejl` | `(fejl)` | Kontraktens fejlform → ``_bind_refs``' (nodePath=foraelder, property=navn). | [src](../../../core/services/jarvis_ui_binding.py#L19) |
-| function | `_bind_vedvarende` | `(data)` | Løs ``{ref:<id>@<rev>.<sti>}`` gennem den vedvarende kontrakt. | [src](../../../core/services/jarvis_ui_binding.py#L35) |
-| function | `_bind_refs` | `(tekst, *, tool_results, run_id)` | — | [src](../../../core/services/jarvis_ui_binding.py#L69) |
 

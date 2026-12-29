@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 23950 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 23975 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -9,9 +9,9 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23950 functions/
 - [`apps.api.jarvis_api`](apps.api.jarvis_api.md)
 - [`apps.api.jarvis_api.middleware`](apps.api.jarvis_api.middleware.md)
 - [`apps.api.jarvis_api.routes.01`](apps.api.jarvis_api.routes.01.md) — `__init__` … `chat_context_usage`
-- [`apps.api.jarvis_api.routes.02`](apps.api.jarvis_api.routes.02.md) — `chat_documents` … `jarvisx`
-- [`apps.api.jarvis_api.routes.03`](apps.api.jarvis_api.routes.03.md) — `jarvisx_authtokens` … `review`
-- [`apps.api.jarvis_api.routes.04`](apps.api.jarvis_api.routes.04.md) — `review_traeer` … `workbench`
+- [`apps.api.jarvis_api.routes.02`](apps.api.jarvis_api.routes.02.md) — `chat_documents` … `internal_runtime_surface`
+- [`apps.api.jarvis_api.routes.03`](apps.api.jarvis_api.routes.03.md) — `jarvisx` … `push`
+- [`apps.api.jarvis_api.routes.04`](apps.api.jarvis_api.routes.04.md) — `review` … `workbench`
 - [`apps.api.jarvis_api.routes.routines`](apps.api.jarvis_api.routes.routines.md) — `routines` … `routines`
 - [`apps.api.jarvis_api.schemas`](apps.api.jarvis_api.schemas.md)
 - [`apps.central_cli.central_cli`](apps.central_cli.central_cli.md)
@@ -49,33 +49,33 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 23950 functions/
 - [`core.services.12`](core.services.12.md) — `curiosity_budget` … `delegation_advisor`
 - [`core.services.13`](core.services.13.md) — `delete_policy` … `docs_drift_watchdog`
 - [`core.services.14`](core.services.14.md) — `document_conversion` … `emotion_repair_bridge_daemon`
-- [`core.services.15`](core.services.15.md) — `emotion_tagging` … `file_awareness_daemon`
-- [`core.services.16`](core.services.16.md) — `file_links` … `flade_sene_kvitteringer`
-- [`core.services.17`](core.services.17.md) — `flade_server_taeller` … `global_workspace`
-- [`core.services.18`](core.services.18.md) — `gmail_connector` … `heartbeat_runtime_providers`
-- [`core.services.19`](core.services.19.md) — `heartbeat_scheduler` … `inbox_source_adapters`
-- [`core.services.20`](core.services.20.md) — `inbox_state` … `jarvis_ui_binding`
-- [`core.services.21`](core.services.21.md) — `jarvis_ui_control` … `loop_runtime`
-- [`core.services.22`](core.services.22.md) — `loyalty_gradient_signal_tracking` … `message_feedback_inbox_adapter`
-- [`core.services.23`](core.services.23.md) — `meta_cognition_daemon` … `nexus_human_mandate`
-- [`core.services.24`](core.services.24.md) — `nexus_inbox` … `nexus_shared_security`
-- [`core.services.25`](core.services.25.md) — `nexus_shared_store` … `override_store`
-- [`core.services.26`](core.services.26.md) — `paid_lane_guard` … `private_state_snapshot_tracking`
-- [`core.services.27`](core.services.27.md) — `private_temporal_curiosity_state_tracking` … `prompt_feedback_tail`
-- [`core.services.28`](core.services.28.md) — `prompt_future_resolution` … `ptc_display`
-- [`core.services.29`](core.services.29.md) — `ptc_native_bash` … `registered_tool_cards`
-- [`core.services.30`](core.services.30.md) — `regret_engine` … `routine_action_prepare_v2`
-- [`core.services.31`](core.services.31.md) — `routine_attachment_authority` … `run_finding_accounting`
-- [`core.services.32`](core.services.32.md) — `run_follow` … `scout_inbox_delivery`
-- [`core.services.33`](core.services.33.md) — `search_quality` … `selvmodel_kobling`
-- [`core.services.34`](core.services.34.md) — `semantic_indexer` … `short_ttl_cache`
-- [`core.services.35`](core.services.35.md) — `shutdown_window_daemon` … `state_file_retention`
-- [`core.services.36`](core.services.36.md) — `state_flag_store` … `theory_of_mind`
-- [`core.services.37`](core.services.37.md) — `theory_of_mind_engine` … `totp_verifier`
-- [`core.services.38`](core.services.38.md) — `truth_gate_v2` … `visible_content_phases`
-- [`core.services.39`](core.services.39.md) — `visible_delivery` … `visible_run_interruption`
-- [`core.services.40`](core.services.40.md) — `visible_run_journal` … `visible_turn_blocks`
-- [`core.services.41`](core.services.41.md) — `visible_work_settlement` … `world_model_signal_tracking`
+- [`core.services.15`](core.services.15.md) — `emotion_tagging` … `felt_surface_store`
+- [`core.services.16`](core.services.16.md) — `file_awareness_daemon` … `flade_semantic_fallback`
+- [`core.services.17`](core.services.17.md) — `flade_sene_kvitteringer` … `github_connector`
+- [`core.services.18`](core.services.18.md) — `global_workspace` … `heartbeat_runtime_influence`
+- [`core.services.19`](core.services.19.md) — `heartbeat_runtime_providers` … `inbox_routines_view`
+- [`core.services.20`](core.services.20.md) — `inbox_source_adapters` … `jarvis_brain_visibility`
+- [`core.services.21`](core.services.21.md) — `jarvis_ui_binding` … `longing_signal_daemon`
+- [`core.services.22`](core.services.22.md) — `loop_runtime` … `message_feedback`
+- [`core.services.23`](core.services.23.md) — `message_feedback_inbox_adapter` … `nexus_exec_worker`
+- [`core.services.24`](core.services.24.md) — `nexus_human_mandate` … `nexus_shared_links`
+- [`core.services.25`](core.services.25.md) — `nexus_shared_security` … `override_command`
+- [`core.services.26`](core.services.26.md) — `override_store` … `private_signal_owner_reader`
+- [`core.services.27`](core.services.27.md) — `private_state_snapshot_tracking` … `prompt_evolution_runtime`
+- [`core.services.28`](core.services.28.md) — `prompt_feedback_tail` … `ptc_dispatch`
+- [`core.services.29`](core.services.29.md) — `ptc_display` … `reflective_critic_tracking`
+- [`core.services.30`](core.services.30.md) — `registered_tool_cards` … `routine_action_manifest_v2`
+- [`core.services.31`](core.services.31.md) — `routine_action_prepare_v2` … `run_event_log`
+- [`core.services.32`](core.services.32.md) — `run_finding_accounting` … `scoped_recall_policy`
+- [`core.services.33`](core.services.33.md) — `scout_inbox_delivery` … `selvmodel`
+- [`core.services.34`](core.services.34.md) — `selvmodel_kobling` … `shell_confinement_report`
+- [`core.services.35`](core.services.35.md) — `short_ttl_cache` … `standing_orders_registry`
+- [`core.services.36`](core.services.36.md) — `state_file_retention` … `theater_audit`
+- [`core.services.37`](core.services.37.md) — `theory_of_mind` … `tool_world_change`
+- [`core.services.38`](core.services.38.md) — `totp_verifier` … `visible_chat_quality`
+- [`core.services.39`](core.services.39.md) — `visible_content_phases` … `visible_run_guard_notices`
+- [`core.services.40`](core.services.40.md) — `visible_run_interruption` … `visible_turn_accumulator`
+- [`core.services.41`](core.services.41.md) — `visible_turn_blocks` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `support_signals_section`

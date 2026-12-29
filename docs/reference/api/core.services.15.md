@@ -666,6 +666,28 @@ _Fact-Gate — blocking output gate for unverifiable factual claims._
 | function | `fact_gate_enforce` | `(text, tool_names=…)` | Detekterende gate — kald FØR append_chat_message. | [src](../../../core/services/fact_gate.py#L104) |
 | function | `blocking_categories` | `()` | Returnér liste af aktive blokerbare kategorier. | [src](../../../core/services/fact_gate.py#L174) |
 
+## `core/services/family_sharing.py`
+_Fase 2 familie: privat, delt og gaest — een delings-post pr. ting._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `register_surface` | `(name, invalidate)` | — | [src](../../../core/services/family_sharing.py#L44) |
+| function | `_now` | `(now)` | — | [src](../../../core/services/family_sharing.py#L50) |
+| function | `_iso` | `(dt)` | — | [src](../../../core/services/family_sharing.py#L54) |
+| function | `_parse` | `(value)` | — | [src](../../../core/services/family_sharing.py#L58) |
+| function | `_ensure` | `(conn)` | — | [src](../../../core/services/family_sharing.py#L68) |
+| function | `_row_to_rec` | `(row)` | — | [src](../../../core/services/family_sharing.py#L84) |
+| function | `_find` | `(conn, owner, kind, item)` | — | [src](../../../core/services/family_sharing.py#L94) |
+| function | `_default_role` | `(user_id)` | — | [src](../../../core/services/family_sharing.py#L101) |
+| function | `create_share` | `(*, owner_user_id, item_kind, item_id, object_version, recipients, visibility=…, expires_days=…, eternal=…, now=…, role_resolver=…)` | Opret/erstat deling. recipients: [{user_id, expires_days?}] — rollen | [src](../../../core/services/family_sharing.py#L109) |
+| function | `_recipient_active` | `(recipient, rec, moment, resolve)` | — | [src](../../../core/services/family_sharing.py#L187) |
+| function | `_active_recipients` | `(rec, moment, role_resolver=…)` | — | [src](../../../core/services/family_sharing.py#L206) |
+| function | `who_can_see` | `(*, item_kind, item_id, owner_user_id, object_version=…, now=…, role_resolver=…)` | — | [src](../../../core/services/family_sharing.py#L216) |
+| function | `can_read` | `(*, user_id, item_kind, item_id, owner_user_id, object_version=…, now=…, role_resolver=…)` | — | [src](../../../core/services/family_sharing.py#L244) |
+| function | `record_access` | `(*, user_id, item_kind, item_id, owner_user_id, object_version=…, now=…, role_resolver=…)` | Adgangslog i laesevejen, samme transaktion som afgoerelsen laeses. | [src](../../../core/services/family_sharing.py#L260) |
+| function | `list_access_log` | `(*, owner_user_id, item_kind=…, item_id=…)` | — | [src](../../../core/services/family_sharing.py#L297) |
+| function | `revoke_share` | `(*, owner_user_id, item_kind, item_id, now=…)` | — | [src](../../../core/services/family_sharing.py#L317) |
+
 ## `core/services/fcm_gateway.py`
 _FCM HTTP v1 gateway — data-only push rendered once by the mobile app._
 
@@ -690,21 +712,4 @@ _Delt lager for de følte overflader — så de overlever en procesgrænse._
 | function | `load_surface` | `(name)` | Læs en gemt overflade. {} hvis der intet er, eller ved enhver fejl. | [src](../../../core/services/felt_surface_store.py#L85) |
 | function | `shared_surface` | `(name, local_builder)` | Overfladen som den skal se ud, uanset hvilken proces der spørger. | [src](../../../core/services/felt_surface_store.py#L96) |
 | function | `persist_local_surfaces` | `()` | Gem de følte overflader som DENNE proces kan se dem. | [src](../../../core/services/felt_surface_store.py#L128) |
-
-## `core/services/file_awareness_daemon.py`
-_File Awareness Daemon — proprioception: "I feel when my files change."_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `get_recent_events` | `(limit=…)` | Return the most recent file-change events (for prompt inclusion). | [src](../../../core/services/file_awareness_daemon.py#L74) |
-| function | `has_recent_events` | `(seconds=…)` | Are there events newer than `seconds` ago? | [src](../../../core/services/file_awareness_daemon.py#L80) |
-| function | `_should_track` | `(path)` | Decide if a file change is worth tracking. | [src](../../../core/services/file_awareness_daemon.py#L102) |
-| function | `_classify_change` | `(path)` | Classify a file change by importance. | [src](../../../core/services/file_awareness_daemon.py#L124) |
-| function | `_record_change` | `(event_type, src_path, is_directory=…)` | Record a file change event. | [src](../../../core/services/file_awareness_daemon.py#L144) |
-| function | `_on_governance_mutation` | `(event)` | Receive governance flag mutations from eventbus and store in buffer | [src](../../../core/services/file_awareness_daemon.py#L200) |
-| function | `_make_handler` | `()` | Create a watchdog event handler that routes to _record_change. | [src](../../../core/services/file_awareness_daemon.py#L219) |
-| function | `start_file_awareness` | `()` | Start the file awareness watcher. Returns True if started successfully. | [src](../../../core/services/file_awareness_daemon.py#L243) |
-| function | `stop_file_awareness` | `()` | Stop the file awareness watcher. | [src](../../../core/services/file_awareness_daemon.py#L293) |
-| function | `is_file_awareness_running` | `()` | Check if the file awareness watcher is running. | [src](../../../core/services/file_awareness_daemon.py#L309) |
-| function | `tick_file_awareness` | `()` | Heartbeat tick: ensure watcher is running, report status. | [src](../../../core/services/file_awareness_daemon.py#L318) |
 

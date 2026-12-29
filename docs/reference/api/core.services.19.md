@@ -2,6 +2,17 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/heartbeat_runtime_providers.py`
+_Concrete heartbeat provider-executor bodies extracted from ``heartbeat_runtime``._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_bogfoer_ollama_kald` | `(*, provider, model, input_tokens, output_tokens, cache_hit_tokens, cache_miss_tokens, lane=…)` | Heartbeat-lanens indgang til den fælles Ollama-bogføring. | [src](../../../core/services/heartbeat_runtime_providers.py#L26) |
+| function | `_execute_ollama_prompt` | `(*, prompt, target)` | — | [src](../../../core/services/heartbeat_runtime_providers.py#L60) |
+| function | `_execute_openai_prompt` | `(*, prompt, target)` | — | [src](../../../core/services/heartbeat_runtime_providers.py#L125) |
+| function | `_execute_openrouter_prompt` | `(*, prompt, target)` | — | [src](../../../core/services/heartbeat_runtime_providers.py#L151) |
+| function | `_execute_groq_prompt` | `(*, prompt, target)` | — | [src](../../../core/services/heartbeat_runtime_providers.py#L195) |
+
 ## `core/services/heartbeat_scheduler.py`
 _Hjerteslagets dæmon — tråden der spørger «er det tid?» hvert 30. sekund._
 
@@ -607,13 +618,4 @@ _Read-only projection of exact-home canonical routines into the unified inbox (M
 | function | `_read_owner_routine_rows_readonly` | `(owner_user_id, *, scope, principal)` | Single pure read-only SQLite scan + existing-key read on the same connection. | [src](../../../core/services/inbox_routines_view.py#L169) |
 | function | `_project_routine_row` | `(*, routine_id, name, status, version, trigger_kind, trigger_config, next_due, booking, scope, scope_dict, auth, created_at, updated_at, stopped_at)` | — | [src](../../../core/services/inbox_routines_view.py#L286) |
 | function | `read_scoped_routines` | `(scope)` | Canonical read-only M4 source collector for current-home booked routines. | [src](../../../core/services/inbox_routines_view.py#L366) |
-
-## `core/services/inbox_source_adapters.py`
-_Fixed server-owned source integrations; no caller-injected lifecycle code._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `adapter` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L22) |
-| function | `resolver` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L27) |
-| function | `source_event` | `(post, event)` | — | [src](../../../core/services/inbox_source_adapters.py#L32) |
 

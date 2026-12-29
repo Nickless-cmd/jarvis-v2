@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13252/23950 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13257/23975 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 13252/23950 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 68 | 85 | 80% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 841 | 1222 | 68% |
+| `apps.api.jarvis_api.routes` | 842 | 1228 | 68% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -28,7 +28,7 @@ Generated from source. 13252/23950 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9069 | 16470 | 55% |
+| `core.services` | 9073 | 16489 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 169 | 260 | 65% |
@@ -47,9 +47,9 @@ Generated from source. 13252/23950 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3297)
+## Undocumented public functions (3306)
 
-- `apps/api/jarvis_api/app.py` :: `create_app` (L241)
+- `apps/api/jarvis_api/app.py` :: `create_app` (L242)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_list_resource_templates` (L1139)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_list_resources` (L1132)
@@ -91,7 +91,7 @@ Generated from source. 13252/23950 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/central_profiles.py` :: `get_profiles` (L24)
 - `apps/api/jarvis_api/routes/chat_documents.py` :: `laes_dokument` (L124)
 - `apps/api/jarvis_api/routes/chat_documents.py` :: `list_dokumenter` (L104)
-- `apps/api/jarvis_api/routes/chat_documents.py` :: `opdater_dokument` (L130)
+- `apps/api/jarvis_api/routes/chat_documents.py` :: `opdater_dokument` (L150)
 - `apps/api/jarvis_api/routes/chat_documents.py` :: `opret_dokument` (L111)
 - `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `observations_post` (L112)
 - `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `onboarding_ack` (L104)
@@ -120,6 +120,10 @@ Generated from source. 13252/23950 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/connectors.py` :: `delete_connector` (L46)
 - `apps/api/jarvis_api/routes/connectors.py` :: `get_connectors` (L27)
 - `apps/api/jarvis_api/routes/connectors.py` :: `post_enabled` (L35)
+- `apps/api/jarvis_api/routes/family_sharing.py` :: `access_log_route` (L79)
+- `apps/api/jarvis_api/routes/family_sharing.py` :: `create_share_route` (L52)
+- `apps/api/jarvis_api/routes/family_sharing.py` :: `revoke_route` (L88)
+- `apps/api/jarvis_api/routes/family_sharing.py` :: `who_can_see_route` (L69)
 - `apps/api/jarvis_api/routes/flade_ack_stream.py` :: `with_private_offers` (L90)
 - `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_action_manifest` (L218)
 - `apps/api/jarvis_api/routes/flade_deferred_turn.py` :: `flade_deferred_tool_status` (L473)
@@ -1476,6 +1480,11 @@ Generated from source. 13252/23950 functions/methods documented (55%). The list 
 - `core/services/external_agent_pool.py` :: `principal_ceiling` (L114)
 - `core/services/fabricated_tool_result_gate.py` :: `FabricationVerdict.ok` (L67)
 - `core/services/fabricated_tool_result_gate.py` :: `FabricationVerdict.severity` (L71)
+- `core/services/family_sharing.py` :: `can_read` (L244)
+- `core/services/family_sharing.py` :: `list_access_log` (L297)
+- `core/services/family_sharing.py` :: `register_surface` (L44)
+- `core/services/family_sharing.py` :: `revoke_share` (L317)
+- `core/services/family_sharing.py` :: `who_can_see` (L216)
 - `core/services/fcm_gateway.py` :: `is_configured` (L34)
 - `core/services/file_watch_daemon.py` :: `build_file_watch_surface` (L226)
 - `core/services/file_watch_daemon.py` :: `recent_changes` (L221)
@@ -1494,7 +1503,7 @@ Generated from source. 13252/23950 functions/methods documented (55%). The list 
 - `core/services/flade_active_recovery.py` :: `active_render_notice` (L244)
 - `core/services/flade_adoption.py` :: `noter_widget` (L197)
 - `core/services/flade_deferred_turn.py` :: `DeferredTurnAddress.public` (L28)
-- `core/services/flade_html_authority.py` :: `contains_html_or_dynamic_type` (L35)
+- `core/services/flade_html_authority.py` :: `contains_html_or_dynamic_type` (L31)
 - `core/services/flade_late_tickets.py` :: `lookup_locked` (L247)
 - `core/services/flade_layout.py` :: `layout_error` (L2)
 - `core/services/flade_map.py` :: `route_data_error` (L5)
@@ -2800,10 +2809,10 @@ Generated from source. 13252/23950 functions/methods documented (55%). The list 
 - `core/services/visible_content_phases.py` :: `ContentPhaseStream.flush` (L109)
 - `core/services/visible_content_phases.py` :: `ContentPhaseStream.flush_events` (L105)
 - `core/services/visible_content_phases.py` :: `WorkContentProjection.add_text` (L249)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.add_thinking` (L299)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.announce_tool` (L264)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.settle_tools` (L305)
-- `core/services/visible_content_phases.py` :: `WorkContentProjection.snapshot` (L445)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.add_thinking` (L306)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.announce_tool` (L269)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.settle_tools` (L312)
+- `core/services/visible_content_phases.py` :: `WorkContentProjection.snapshot` (L456)
 - `core/services/visible_content_phases.py` :: `WorkContentProjection.start_round` (L253)
 - `core/services/visible_delivery.py` :: `DeliveryCommit.close_work` (L22)
 - `core/services/visible_first_pass_output.py` :: `FirstPassOutputFilter.feed` (L117)
@@ -2873,10 +2882,10 @@ Generated from source. 13252/23950 functions/methods documented (55%). The list 
 - `core/services/visible_terminal_policy.py` :: `recovery_notice` (L187)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.feed` (L40)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.flush` (L89)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L235)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L487)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L239)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L243)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L239)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L491)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L243)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L247)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_item` (L119)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_note` (L171)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_surface` (L88)

@@ -264,6 +264,7 @@ def udsend_runde_etiket(
     def _arbejd() -> None:
         try:
             from core.services.tool_round_label import tool_use_ids
+            from core.services.visible_round_identity import round_key
             tekst = _etiket(vaerktoejer, hensigt, egen)
             # Tænke-resuméet (visningstilstanden «Tænkning», 19/9-2026): kun
             # når kalderen gav tænkningen med — dvs. når klienten bad om det.
@@ -273,6 +274,8 @@ def udsend_runde_etiket(
             nyttelast = {
                 "run_id": run_id,
                 "round": round_num,
+                # Brug samme indeks som begin_round. Næste runde kan allerede være i gang.
+                "round_key": round_key(run_id, round_num),
                 "etiket": tekst,
                 "tool_use_ids": tool_use_ids(vaerktoejer),
             }

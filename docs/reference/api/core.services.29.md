@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/ptc_display.py`
+_Small, owner-visible PTC previews. Never serialize the argument or result envelope._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_clean` | `(value, limit)` | Mask before clipping. Ambiguous multiline or opaque values stay hidden. | [src](../../../core/services/ptc_display.py#L30) |
+| function | `start_preview` | `(ctx, run, name, args)` | — | [src](../../../core/services/ptc_display.py#L41) |
+| function | `result_preview` | `(name, result)` | — | [src](../../../core/services/ptc_display.py#L59) |
+
 ## `core/services/ptc_native_bash.py`
 _Owner Code only. The sandbox submits data to the existing visible Bash executor._
 
@@ -746,17 +755,4 @@ _Reflection → Plan — konvertér reflection/tanke til eksekverbar plan._
 | function | `_quote` | `(text)` | — | [src](../../../core/services/reflective_critic_tracking.py#L403) |
 | function | `_rank` | `(ranks, value)` | — | [src](../../../core/services/reflective_critic_tracking.py#L410) |
 | function | `_parse_dt` | `(value)` | — | [src](../../../core/services/reflective_critic_tracking.py#L414) |
-
-## `core/services/registered_tool_cards.py`
-_Owner-scoped native card evidence, bound to the session instance._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_scope` | `(session_id)` | — | [src](../../../core/services/registered_tool_cards.py#L25) |
-| function | `_encoded` | `(card, scope)` | — | [src](../../../core/services/registered_tool_cards.py#L48) |
-| function | `remember_native` | `(tool, raw)` | — | [src](../../../core/services/registered_tool_cards.py#L55) |
-| function | `lookup_native` | `(*, session_id, run_id, call_id)` | — | [src](../../../core/services/registered_tool_cards.py#L95) |
-| function | `verify_card` | `(card, *, session_id)` | — | [src](../../../core/services/registered_tool_cards.py#L105) |
-| function | `seal_delivery` | `(card, *, index, run_id)` | — | [src](../../../core/services/registered_tool_cards.py#L127) |
-| function | `verify_delivery` | `(value, *, session_id, run_id)` | — | [src](../../../core/services/registered_tool_cards.py#L146) |
 

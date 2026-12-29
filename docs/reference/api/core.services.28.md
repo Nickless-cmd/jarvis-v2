@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/prompt_feedback_tail.py`
+_Per-turn memory grouping and scoped reaction feedback, outside cached prefix._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `append_memory_group` | `(tail, memories, session_id, section_error)` | Keep memory provenance tied to the actual assembled memory group. | [src](../../../core/services/prompt_feedback_tail.py#L10) |
+| function | `append_reaction_feedback` | `(tail, session_id, derived_inputs, section_error)` | Resolve identity from runtime context; never accept a model-supplied UID. | [src](../../../core/services/prompt_feedback_tail.py#L22) |
+
 ## `core/services/prompt_future_resolution.py`
 _Bounded future resolution extracted from prompt_contract (same deadlines)._
 
@@ -565,13 +573,4 @@ _PT-005: ejeren af ``dispatch`` — subkald gennem den EKSISTERENDE gateway._
 | function | `bindings_for` | `(ctx)` | Bindingerne der eksponeres i programmet for netop denne kørsel. | [src](../../../core/services/ptc_dispatch.py#L637) |
 | function | `only_read_only` | `(names)` | Filtrér en navneliste til dem mutationsbarrieren vil slippe igennem. | [src](../../../core/services/ptc_dispatch.py#L654) |
 | function | `toolbox_visible` | `(names, *, role=…, scope=…, session_id=…, for_prompt=…)` | Bindinger et PTC-program må SE: de læsende OG de præsenterende. | [src](../../../core/services/ptc_dispatch.py#L667) |
-
-## `core/services/ptc_display.py`
-_Small, owner-visible PTC previews. Never serialize the argument or result envelope._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_clean` | `(value, limit)` | Mask before clipping. Ambiguous multiline or opaque values stay hidden. | [src](../../../core/services/ptc_display.py#L30) |
-| function | `start_preview` | `(ctx, run, name, args)` | — | [src](../../../core/services/ptc_display.py#L41) |
-| function | `result_preview` | `(name, result)` | — | [src](../../../core/services/ptc_display.py#L59) |
 

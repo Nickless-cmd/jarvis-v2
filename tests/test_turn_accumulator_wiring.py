@@ -72,7 +72,10 @@ def test_flat_tool_call_shape_flows_to_blocks():
     # den ikke handler om.
     assert any(b.get("type") == "text" and b.get("text") == "hej" for b in blocks)
     use = next(b for b in blocks if b["type"] == "tool_use")
-    assert use == {"type": "tool_use", "id": "c1", "name": "read_file", "input": {"path": "x"}}
+    assert use == {
+        "type": "tool_use", "id": "c1", "name": "read_file",
+        "input": {"path": "x"}, "effect_class": "read_only",
+    }
     res = next(b for b in blocks if b["type"] == "tool_result")
     assert res["tool_use_id"] == "c1"
     assert res["content"] == "file contents"

@@ -16,9 +16,9 @@ _Chat-artefakter: dokumenter med version og et delbart link._
 | function | `list_dokumenter` | `(session_id)` | — | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L104) |
 | function | `opret_dokument` | `(session_id, body)` | — | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L111) |
 | function | `laes_dokument` | `(document_id)` | — | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L124) |
-| function | `opdater_dokument` | `(document_id, body)` | — | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L130) |
-| function | `foreslaa_fortsaettelse` | `(document_id)` | Et tilbud på den næste sætning — ikke en afbrydelse. | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L150) |
-| function | `publicer_dokument` | `(document_id, body)` | Skriv dokumentet til kalderens filmappe og udsted et kortlivet link. | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L193) |
+| function | `opdater_dokument` | `(document_id, body)` | — | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L150) |
+| function | `foreslaa_fortsaettelse` | `(document_id)` | Et tilbud på den næste sætning — ikke en afbrydelse. | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L170) |
+| function | `publicer_dokument` | `(document_id, body)` | Skriv dokumentet til kalderens filmappe og udsted et kortlivet link. | [src](../../../apps/api/jarvis_api/routes/chat_documents.py#L213) |
 
 ## `apps/api/jarvis_api/routes/chat_feedback.py`
 _Authenticated message feedback routes; target identity comes from stored messages._
@@ -356,6 +356,20 @@ _(no top-level classes or functions)_
 | function | `_bruger_id` | `(krav, privilege)` | Hvem sessionen tilhører. Uden token (auth slået fra) er det ejeren. | [src](../../../apps/api/jarvis_api/routes/desktop_stream.py#L15) |
 | function | `desktop_stream` | `(ws)` | Jarvis' Linux-desktop som JPEG-frames (binære beskeder) + input tilbage. | [src](../../../apps/api/jarvis_api/routes/desktop_stream.py#L38) |
 
+## `apps/api/jarvis_api/routes/family_sharing.py`
+_Fase 2 familie over API. Kun chat_document er aktiveret._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Recipient` | `` | — | [src](../../../apps/api/jarvis_api/routes/family_sharing.py#L17) |
+| class | `CreateShare` | `` | — | [src](../../../apps/api/jarvis_api/routes/family_sharing.py#L22) |
+| function | `_uid` | `()` | — | [src](../../../apps/api/jarvis_api/routes/family_sharing.py#L30) |
+| function | `_document_source` | `(document_id, uid)` | (owner, version) fra kilden. 404 hvis ikke kalderens dokument. | [src](../../../apps/api/jarvis_api/routes/family_sharing.py#L38) |
+| function | `create_share_route` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/family_sharing.py#L52) |
+| function | `who_can_see_route` | `(item_id)` | — | [src](../../../apps/api/jarvis_api/routes/family_sharing.py#L69) |
+| function | `access_log_route` | `(item_id=…)` | — | [src](../../../apps/api/jarvis_api/routes/family_sharing.py#L79) |
+| function | `revoke_route` | `(item_id)` | — | [src](../../../apps/api/jarvis_api/routes/family_sharing.py#L88) |
+
 ## `apps/api/jarvis_api/routes/files.py`
 _Udgivne filer — per bruger._
 
@@ -577,9 +591,4 @@ _Internal runtime-surface endpoint — proxy-mål for Centralens self/mind-flade
 | function | `_gate_verdicts` | `()` | Persistent verdict-fordeling pr. governet gate (survives restart). DB-backed → | [src](../../../apps/api/jarvis_api/routes/internal_runtime_surface.py#L156) |
 | function | `_db_pool` | `()` | DB-forbindelses-poolen i DENNE proces — gjort læsbar i drift (15/10-2026). | [src](../../../apps/api/jarvis_api/routes/internal_runtime_surface.py#L164) |
 | function | `get_runtime_surface` | `(name, request)` | Return the named runtime-surface builder's output (raw). Loopback-only, self-safe. | [src](../../../apps/api/jarvis_api/routes/internal_runtime_surface.py#L202) |
-
-## `apps/api/jarvis_api/routes/jarvisx.py`
-_JarvisX-specific routes — small endpoints used by the desktop app._
-
-_(no top-level classes or functions)_
 

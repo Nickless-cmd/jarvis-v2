@@ -2,6 +2,21 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/nexus_review_store.py`
+_Authoritative review store for Nexus (table `nexus_reviews` in jarvis.db)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ReviewStoreError` | `` | Invalid input or illegal lifecycle transition. | [src](../../../core/services/nexus_review_store.py#L35) |
+| function | `_now` | `()` | — | [src](../../../core/services/nexus_review_store.py#L39) |
+| function | `_ensure` | `(conn)` | — | [src](../../../core/services/nexus_review_store.py#L43) |
+| function | `_row` | `(row)` | — | [src](../../../core/services/nexus_review_store.py#L62) |
+| function | `create_review` | `(*, principal_id, requested_by, target_kind, target_ref, base_commit=…)` | — | [src](../../../core/services/nexus_review_store.py#L66) |
+| function | `list_reviews` | `(principal_id, status=…, limit=…)` | — | [src](../../../core/services/nexus_review_store.py#L85) |
+| function | `get_review` | `(principal_id, review_id)` | — | [src](../../../core/services/nexus_review_store.py#L100) |
+| function | `claim_review` | `(principal_id, review_id)` | requested -> claimed. Unknown/foreign -> ReviewStoreError('not found'). | [src](../../../core/services/nexus_review_store.py#L111) |
+| function | `decide_review` | `(principal_id, review_id, decision, rationale)` | requested|claimed -> decided (a requested review is claimed implicitly). | [src](../../../core/services/nexus_review_store.py#L127) |
+
 ## `core/services/nexus_revision_binding.py`
 _Fælles revisions-binding for Nexus exec- og test-operationer._
 
@@ -703,15 +718,4 @@ _Outcome Learning — record observations, let old evidence decay._
 | function | `build_outcome_learning_surface` | `()` | — | [src](../../../core/services/outcome_learning.py#L213) |
 | function | `_summary_line` | `(count, total, top)` | — | [src](../../../core/services/outcome_learning.py#L237) |
 | function | `_emit_outcome_learning_event` | `(kind, payload=…)` | Emit a scoped event for cartographer observability. | [src](../../../core/services/outcome_learning.py#L249) |
-
-## `core/services/outcome_payload_trim.py`
-_Trim af fulde værktøjsresultater i `runtime_action_outcomes.result_json` — tilbagevendende._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_settings_extra` | `()` | — | [src](../../../core/services/outcome_payload_trim.py#L36) |
-| function | `_full_result_days` | `()` | — | [src](../../../core/services/outcome_payload_trim.py#L41) |
-| function | `_trim_value` | `(value)` | — | [src](../../../core/services/outcome_payload_trim.py#L53) |
-| function | `_trimmed_json` | `(raw)` | Den afkortede JSON, eller None når rækken skal blive som den er. | [src](../../../core/services/outcome_payload_trim.py#L65) |
-| function | `trim_old_outcome_payloads` | `(*, full_days=…, max_rows=…, batch=…)` | Afkort ``result_json`` i rækker ældre end ``full_days`` (standard 7). Returnerer | [src](../../../core/services/outcome_payload_trim.py#L81) |
 

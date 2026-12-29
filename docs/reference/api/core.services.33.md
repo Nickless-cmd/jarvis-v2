@@ -2,6 +2,36 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/scheduled_overview.py`
+_Udvendigt overblik på faste tider — morgen, eftermiddag, aften._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `OverviewItem` | `` | — | [src](../../../core/services/scheduled_overview.py#L110) |
+| class | `Snapshot` | `` | — | [src](../../../core/services/scheduled_overview.py#L121) |
+| function | `_tz` | `()` | — | [src](../../../core/services/scheduled_overview.py#L127) |
+| function | `to_local` | `(now)` | Et tidspunkt som Copenhagen-vægtid. Tz-bevidst konverteres; naivt | [src](../../../core/services/scheduled_overview.py#L133) |
+| function | `current_window` | `(now_local)` | — | [src](../../../core/services/scheduled_overview.py#L141) |
+| function | `_norm_ts` | `(value)` | Normalisér et tidsstempel til UTC ISO med Z. Naive læses som UTC — | [src](../../../core/services/scheduled_overview.py#L149) |
+| function | `_parse_ts` | `(value)` | — | [src](../../../core/services/scheduled_overview.py#L166) |
+| function | `_tier` | `(item, now_utc)` | — | [src](../../../core/services/scheduled_overview.py#L173) |
+| function | `prioritize` | `(items, *, now=…)` | Deterministisk prioritering — se politikken i modul-docstringen. | [src](../../../core/services/scheduled_overview.py#L188) |
+| function | `build_overview_text` | `(window, items, *, now=…)` | Visning: maks. fem prioriterede poster; resten tælles mod det | [src](../../../core/services/scheduled_overview.py#L204) |
+| function | `snapshot_hash` | `(items)` | Kanonisk hash af det fulde snapshot: JSON med sorterede nøgler over | [src](../../../core/services/scheduled_overview.py#L223) |
+| function | `_candidate_id` | `(window_key, digest, attempt)` | — | [src](../../../core/services/scheduled_overview.py#L245) |
+| function | `_flag_enabled` | `()` | — | [src](../../../core/services/scheduled_overview.py#L250) |
+| function | `_resolve_owner` | `()` | Én verificeret owner, eller ("", grund). De to autoritative | [src](../../../core/services/scheduled_overview.py#L260) |
+| function | `_load_snapshot` | `(owner, *, connect_factory=…)` | Ownerens fulde åbne tilstand. Hver kilde fejler for sig og gør | [src](../../../core/services/scheduled_overview.py#L291) |
+| function | `_ensure_state_table` | `(conn)` | — | [src](../../../core/services/scheduled_overview.py#L372) |
+| function | `_read_state` | `(conn, keys)` | Én læsning af alle relevante markører (ingen gentagne opslag). | [src](../../../core/services/scheduled_overview.py#L380) |
+| function | `_write_state` | `(conn, key, value, now_iso)` | — | [src](../../../core/services/scheduled_overview.py#L400) |
+| function | `_candidate_delivery_state` | `(conn, candidate_id)` | Kandidatens effektive leveringstilstand. Rå status, undtagen | [src](../../../core/services/scheduled_overview.py#L409) |
+| function | `_prune_markers` | `(conn, owner, today_iso)` | Slet denne owners vinduesmarkører ældre end retention. Datoen står | [src](../../../core/services/scheduled_overview.py#L431) |
+| function | `_default_connect` | `()` | — | [src](../../../core/services/scheduled_overview.py#L448) |
+| function | `_default_add_candidate` | `(conn, **kwargs)` | — | [src](../../../core/services/scheduled_overview.py#L454) |
+| function | `tick` | `(_seconds=…, *, now_local=…, loader=…, enabled=…, owner_id=…, connect_factory=…, add_candidate_fn=…)` | Ét overblik-pas. Selv-sikker: kaster aldrig ind i heartbeat. | [src](../../../core/services/scheduled_overview.py#L469) |
+| function | `build_scheduled_overview_surface` | `()` | Read-only Mission Control-projektion: sidste snapshot, dets | [src](../../../core/services/scheduled_overview.py#L626) |
+
 ## `core/services/scheduled_task_runner.py`
 _Scheduled reminder due-runner — canonical gateway registration or notify-only delivery._
 
@@ -718,38 +748,4 @@ _Kalibreret forventning til selv-overraskelse._
 | function | `_append_bounded_path` | `(paths, value, *, limit=…)` | — | [src](../../../core/services/self_system_code_awareness.py#L319) |
 | function | `_approval_required_mutation_classes` | `(capabilities)` | — | [src](../../../core/services/self_system_code_awareness.py#L326) |
 | function | `_emit_self_system_code_awareness_event` | `(kind, payload=…)` | Emit a scoped event for cartographer observability. | [src](../../../core/services/self_system_code_awareness.py#L341) |
-
-## `core/services/self_wakeup.py`
-_Self-wakeup — Jarvis' equivalent of Claude Code's ScheduleWakeup._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `_StateUnreadable` | `` | Lageret findes, men kan ikke laeses. Vi naegter at skrive over det. | [src](../../../core/services/self_wakeup.py#L42) |
-| function | `_sikker_skrivning` | `()` | Kast hvis lageret er korrupt — FOER nogen skriver en tom liste tilbage. | [src](../../../core/services/self_wakeup.py#L46) |
-| function | `_vaeknings_forbrug_sidste_doegn` | `(user_id)` | Kroner brugt på vækninger i denne samtale det sidste døgn. | [src](../../../core/services/self_wakeup.py#L120) |
-| function | `_load` | `()` | Laes lageret. Dette er den ENESTE laese-søm — ogsaa for skrive-stierne. | [src](../../../core/services/self_wakeup.py#L141) |
-| function | `_save` | `(records)` | — | [src](../../../core/services/self_wakeup.py#L157) |
-| function | `schedule_self_wakeup` | `(*, delay_seconds, prompt, reason=…, extra=…, channel=…, session_id=…, user_id=…, workspace_name=…, user_display_name=…, role=…, context_channel=…, task_id=…)` | Queue a self-wakeup bound to the current authenticated Chat/Code home. | [src](../../../core/services/self_wakeup.py#L161) |
-| function | `bookinger_seneste_doegn` | `(records, session_id, *, nu=…)` | Hvor mange vaekninger er booket fra DENNE samtale det seneste doegn. | [src](../../../core/services/self_wakeup.py#L438) |
-| function | `due_wakeups` | `(*, include_fired_unconsumed=…, scope=…)` | Return wakeups whose fire_at has passed and not yet consumed. | [src](../../../core/services/self_wakeup.py#L483) |
-| function | `ventende_efter_skip` | `()` | Fyrede vækninger som dispatcheren sprang over — klar til indbakken. | [src](../../../core/services/self_wakeup.py#L557) |
-| function | `direktiv_for` | `(record)` | Run-direktivet for ÉN fyret vækning — ÉN definition (13/10-2026). | [src](../../../core/services/self_wakeup.py#L575) |
-| function | `mark_wakeup_consumed` | `(wakeup_id)` | Clear a fired wakeup in the caller's exact authenticated scope. | [src](../../../core/services/self_wakeup.py#L629) |
-| function | `add_wakeup_extra` | `(wakeup_id, extra)` | Append an extra note to a wakeup in the caller's exact authenticated scope. | [src](../../../core/services/self_wakeup.py#L687) |
-| function | `cancel_wakeup` | `(wakeup_id)` | Cancel a pending wakeup in the caller's exact authenticated scope. | [src](../../../core/services/self_wakeup.py#L745) |
-| function | `marker_gateway_handoff` | `(wakeup_id, *, registered, status=…, reason=…, parked=…, begin_due_notify=…)` | Record canonical gateway registration/parking state under med_laas. | [src](../../../core/services/self_wakeup.py#L801) |
-| function | `record_due_notify_result` | `(wakeup_id, *, status, reason=…, target=…, park_unsupported=…)` | Persist truthful post-effect due-notification outcome under med_laas. | [src](../../../core/services/self_wakeup.py#L886) |
-| function | `marker_dispatch` | `(wakeup_id, *, dispatched, skip_reason=…)` | Legacy compatibility wrapper for skip markers; never marks M1 accepted. | [src](../../../core/services/self_wakeup.py#L932) |
-| function | `forfaldne_ider` | `()` | Id'erne dispatcheren skal tage nu: forfaldne `pending` og `fired` uden handoff. | [src](../../../core/services/self_wakeup.py#L971) |
-| function | `er_stadig_fyret` | `(wakeup_id)` | Står vækningen STADIG som `fired` (uden terminal afgørelse) i lageret? | [src](../../../core/services/self_wakeup.py#L1006) |
-| function | `list_wakeups` | `(*, status=…, limit=…)` | — | [src](../../../core/services/self_wakeup.py#L1020) |
-| function | `cleanup_old_wakeups` | `(*, consumed_age_hours=…, cancelled_age_hours=…, stale_fired_age_hours=…)` | Ryd op i gamle consumed/cancelled/stale-fired wakeups. | [src](../../../core/services/self_wakeup.py#L1035) |
-| function | `tick_wakeup_cleanup` | `()` | Daemon tick — ryd op i gamle wakeups. | [src](../../../core/services/self_wakeup.py#L1118) |
-| function | `_kun_denne_samtale` | `(records)` | Filter wakeups strictly to the current authenticated Chat/Code InboxScope. | [src](../../../core/services/self_wakeup.py#L1127) |
-| function | `self_wakeup_section` | `()` | Awareness section showing fired-but-not-consumed wakeups for current scope. | [src](../../../core/services/self_wakeup.py#L1150) |
-| function | `_exec_schedule_self_wakeup` | `(args)` | — | [src](../../../core/services/self_wakeup.py#L1206) |
-| function | `_exec_list_self_wakeups` | `(args)` | — | [src](../../../core/services/self_wakeup.py#L1235) |
-| function | `_exec_cancel_self_wakeup` | `(args)` | — | [src](../../../core/services/self_wakeup.py#L1258) |
-| function | `_exec_mark_wakeup_consumed` | `(args)` | — | [src](../../../core/services/self_wakeup.py#L1262) |
-| function | `_exec_add_wakeup_extra` | `(args)` | — | [src](../../../core/services/self_wakeup.py#L1266) |
 

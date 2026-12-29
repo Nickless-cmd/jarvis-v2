@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/visible_round_identity.py`
+_Autoritativ rundeidentitet, mintet ved rundens FØDSEL (1/12-2026)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `round_key` | `(run_id, index)` | — | [src](../../../core/services/visible_round_identity.py#L24) |
+| function | `begin_round` | `(run_id, turn, index)` | Fødsel af runde `index`. Returnerer SSE-framen, eller '' hvis runden allerede er født. | [src](../../../core/services/visible_round_identity.py#L28) |
+
 ## `core/services/visible_run_abandonment.py`
 _Hvad der sker naar et run doer midt-flugt._
 
@@ -476,13 +484,4 @@ _Hvor længe tænkte han? — målt ét sted, læst ét sted._
 | function | `mark_end` | `(run_id)` | Seneste tænke-blok lukkede. Sidste lukning vinder — se mark_start. | [src](../../../core/services/visible_thinking_trace.py#L54) |
 | function | `take_seconds` | `(run_id)` | Varigheden i sekunder, og RYD posten. None hvis der ikke blev tænkt. | [src](../../../core/services/visible_thinking_trace.py#L66) |
 | function | `peek_seconds` | `(run_id)` | Som take_seconds, men uden at rydde. Til observation/test. | [src](../../../core/services/visible_thinking_trace.py#L90) |
-
-## `core/services/visible_tool_context.py`
-_Visible batch context and presence._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_bruger_til_stede` | `(run)` | Er der et menneske i den anden ende af den her tur? | [src](../../../core/services/visible_tool_context.py#L5) |
-| function | `_etabler_kontekst` | `(run, tool_scope, *, local)` | Etablér identitet, scope, execution-world og load-bearing ContextVars. | [src](../../../core/services/visible_tool_context.py#L57) |
-| function | `_nulstil_kontekst` | `(tokens)` | Rul ContextVar-tokens tilbage i omvendt rækkefølge (sikker i async-gen). | [src](../../../core/services/visible_tool_context.py#L111) |
 

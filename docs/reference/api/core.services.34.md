@@ -2,6 +2,40 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/self_wakeup.py`
+_Self-wakeup — Jarvis' equivalent of Claude Code's ScheduleWakeup._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `_StateUnreadable` | `` | Lageret findes, men kan ikke laeses. Vi naegter at skrive over det. | [src](../../../core/services/self_wakeup.py#L42) |
+| function | `_sikker_skrivning` | `()` | Kast hvis lageret er korrupt — FOER nogen skriver en tom liste tilbage. | [src](../../../core/services/self_wakeup.py#L46) |
+| function | `_vaeknings_forbrug_sidste_doegn` | `(user_id)` | Kroner brugt på vækninger i denne samtale det sidste døgn. | [src](../../../core/services/self_wakeup.py#L120) |
+| function | `_load` | `()` | Laes lageret. Dette er den ENESTE laese-søm — ogsaa for skrive-stierne. | [src](../../../core/services/self_wakeup.py#L141) |
+| function | `_save` | `(records)` | — | [src](../../../core/services/self_wakeup.py#L157) |
+| function | `schedule_self_wakeup` | `(*, delay_seconds, prompt, reason=…, extra=…, channel=…, session_id=…, user_id=…, workspace_name=…, user_display_name=…, role=…, context_channel=…, task_id=…)` | Queue a self-wakeup bound to the current authenticated Chat/Code home. | [src](../../../core/services/self_wakeup.py#L161) |
+| function | `bookinger_seneste_doegn` | `(records, session_id, *, nu=…)` | Hvor mange vaekninger er booket fra DENNE samtale det seneste doegn. | [src](../../../core/services/self_wakeup.py#L438) |
+| function | `due_wakeups` | `(*, include_fired_unconsumed=…, scope=…)` | Return wakeups whose fire_at has passed and not yet consumed. | [src](../../../core/services/self_wakeup.py#L483) |
+| function | `ventende_efter_skip` | `()` | Fyrede vækninger som dispatcheren sprang over — klar til indbakken. | [src](../../../core/services/self_wakeup.py#L557) |
+| function | `direktiv_for` | `(record)` | Run-direktivet for ÉN fyret vækning — ÉN definition (13/10-2026). | [src](../../../core/services/self_wakeup.py#L575) |
+| function | `mark_wakeup_consumed` | `(wakeup_id)` | Clear a fired wakeup in the caller's exact authenticated scope. | [src](../../../core/services/self_wakeup.py#L629) |
+| function | `add_wakeup_extra` | `(wakeup_id, extra)` | Append an extra note to a wakeup in the caller's exact authenticated scope. | [src](../../../core/services/self_wakeup.py#L687) |
+| function | `cancel_wakeup` | `(wakeup_id)` | Cancel a pending wakeup in the caller's exact authenticated scope. | [src](../../../core/services/self_wakeup.py#L745) |
+| function | `marker_gateway_handoff` | `(wakeup_id, *, registered, status=…, reason=…, parked=…, begin_due_notify=…)` | Record canonical gateway registration/parking state under med_laas. | [src](../../../core/services/self_wakeup.py#L801) |
+| function | `record_due_notify_result` | `(wakeup_id, *, status, reason=…, target=…, park_unsupported=…)` | Persist truthful post-effect due-notification outcome under med_laas. | [src](../../../core/services/self_wakeup.py#L886) |
+| function | `marker_dispatch` | `(wakeup_id, *, dispatched, skip_reason=…)` | Legacy compatibility wrapper for skip markers; never marks M1 accepted. | [src](../../../core/services/self_wakeup.py#L932) |
+| function | `forfaldne_ider` | `()` | Id'erne dispatcheren skal tage nu: forfaldne `pending` og `fired` uden handoff. | [src](../../../core/services/self_wakeup.py#L971) |
+| function | `er_stadig_fyret` | `(wakeup_id)` | Står vækningen STADIG som `fired` (uden terminal afgørelse) i lageret? | [src](../../../core/services/self_wakeup.py#L1006) |
+| function | `list_wakeups` | `(*, status=…, limit=…)` | — | [src](../../../core/services/self_wakeup.py#L1020) |
+| function | `cleanup_old_wakeups` | `(*, consumed_age_hours=…, cancelled_age_hours=…, stale_fired_age_hours=…)` | Ryd op i gamle consumed/cancelled/stale-fired wakeups. | [src](../../../core/services/self_wakeup.py#L1035) |
+| function | `tick_wakeup_cleanup` | `()` | Daemon tick — ryd op i gamle wakeups. | [src](../../../core/services/self_wakeup.py#L1118) |
+| function | `_kun_denne_samtale` | `(records)` | Filter wakeups strictly to the current authenticated Chat/Code InboxScope. | [src](../../../core/services/self_wakeup.py#L1127) |
+| function | `self_wakeup_section` | `()` | Awareness section showing fired-but-not-consumed wakeups for current scope. | [src](../../../core/services/self_wakeup.py#L1150) |
+| function | `_exec_schedule_self_wakeup` | `(args)` | — | [src](../../../core/services/self_wakeup.py#L1206) |
+| function | `_exec_list_self_wakeups` | `(args)` | — | [src](../../../core/services/self_wakeup.py#L1235) |
+| function | `_exec_cancel_self_wakeup` | `(args)` | — | [src](../../../core/services/self_wakeup.py#L1258) |
+| function | `_exec_mark_wakeup_consumed` | `(args)` | — | [src](../../../core/services/self_wakeup.py#L1262) |
+| function | `_exec_add_wakeup_extra` | `(args)` | — | [src](../../../core/services/self_wakeup.py#L1266) |
+
 ## `core/services/self_wakeup_inbox_adapter.py`
 _M2 self-wakeup source adapter for the unified inbox architecture._
 
@@ -654,19 +688,4 @@ _Pending cross-user share-beslutninger — DB-backed kø (spec §4.4, Fase 6 #1)
 | function | `record_pending` | `(*, decision_id, session_id, current_user_id, mentioned_users, text_preview, created_at)` | Registrér en pending share-beslutning. Returnér recorden. | [src](../../../core/services/share_guard_store.py#L28) |
 | function | `list_pending` | `()` | Alle uafgjorte share-beslutninger (til Cowork-køen). | [src](../../../core/services/share_guard_store.py#L53) |
 | function | `resolve` | `(decision_id, *, shared)` | Afgør en beslutning: shared=True (okay at dele) / False (hold privat). | [src](../../../core/services/share_guard_store.py#L58) |
-
-## `core/services/shared_cache.py`
-_SQLite-backed shared cache for cross-process state._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_ensure_table` | `()` | Create the shared_cache table on first use. Idempotent. | [src](../../../core/services/shared_cache.py#L56) |
-| function | `get` | `(key)` | Return cached value, or None if missing/expired/invalid. | [src](../../../core/services/shared_cache.py#L88) |
-| function | `set` | `(key, value, *, ttl_seconds)` | Store ``value`` under ``key`` with TTL. Best-effort, never raises. | [src](../../../core/services/shared_cache.py#L127) |
-| function | `delete` | `(key)` | Remove a key from the cache. Best-effort, never raises. | [src](../../../core/services/shared_cache.py#L169) |
-| function | `invalidate_prefix` | `(prefix)` | Remove all keys starting with ``prefix``. Returns delete count. | [src](../../../core/services/shared_cache.py#L184) |
-| function | `cleanup_expired` | `()` | Purge rows whose expires_at has passed. Returns delete count. | [src](../../../core/services/shared_cache.py#L208) |
-| function | `stats` | `()` | Return basic cache stats for MC visibility. | [src](../../../core/services/shared_cache.py#L230) |
-| function | `build_shared_cache_surface` | `()` | MC surface — read-only meta-projection. | [src](../../../core/services/shared_cache.py#L259) |
-| function | `_emit_shared_cache_event` | `(kind, payload=…)` | Defensive scoped event emitter. | [src](../../../core/services/shared_cache.py#L274) |
 

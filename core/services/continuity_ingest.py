@@ -1,0 +1,210 @@
+"""Continuity-v1 inkrement 2: indtagelse, kilde-register og degraderet tilstand.
+
+En observation tages kun ind fra en TILMELDT kilde (spec §3.2: «Before enrollment, record each
+source's owner, allowed audiences…»), og dens scope udledes af registret — aldrig af hvad kilden
+selv hævder (spec §7: «Derive scope from the authenticated runtime»). Tekst fra en kilde er
+data, aldrig en instruktion: indtagelsen kalder hverken model, netværk eller nogen handling.
+
+Kan lageret ikke commit'e (disk fuld), går indtagelsen i degraderet tilstand (spec §3.1):
+observationen er ``unconfirmed`` og ligger i en AFGRÆNSET retry-kø. Løber køen over, tabes den
+ældste, og tabet registreres som et eksplicit tabt-dækning-interval frem for at forsvinde.
+Køen er kun i hukommelsen: eventbussen er den holdbare kilde, og ``catch_up`` genlæser derfra
+efter en genstart (idempotent via dedupe-nøglen).
+"""
+from __future__ import annotations
+
+import logging
+import sqlite3
+from collections import deque
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any
+
+from core.services.continuity_projector import MAX_FUTURE_SKEW_S
+from core.services.continuity_records import (
+    MAX_FIELDS,
+    MAX_VALUE_CHARS,
+    Observation,
+    parse_utc,
+    utc_iso,
+)
+from core.services.continuity_store import ContinuityStore
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_QUEUE_LIMIT = 500
+
+
+@dataclass(frozen=True, slots=True)
+class SourceSpec:
+    name: str
+    scope: str  # "shared" eller "owner:<id>:<mode>" — tildelt af registret, ikke af kilden
+    expected_interval_s: int | None = None
+
+
+class SourceRegistry:
+    def __init__(self) -> None:
+        self._sources: dict[str, SourceSpec] = {}
+
+    def register(self, spec: SourceSpec) -> None:
+        self._sources[spec.name] = spec
+
+    def get(self, name: Any) -> SourceSpec | None:
+        return self._sources.get(str(name or ""))
+
+
+# Eventbussens hændelser → (kilde, normaliseret kind). Kun servicehelbred og opgave-livscyklus:
+# sensorer tilmeldes først når de har bestået de offline- og privatlivstests (spec §3.2).
+_BUS_KINDS = {
+    "heartbeat.degraded": ("heartbeat", "heartbeat.degraded"),
+    "heartbeat.recovered": ("heartbeat", "heartbeat.recovered"),
+    "channel.bridge_offline": ("bridge", "bridge.offline"),
+    "channel.bridge_recovered": ("bridge", "bridge.recovered"),
+}
+
+
+def default_registry() -> SourceRegistry:
+    registry = SourceRegistry()
+    for source in sorted({source for source, _ in _BUS_KINDS.values()}):
+        registry.register(SourceSpec(name=source, scope="shared"))
+    return registry
+
+
+def bus_event_to_raw(event: dict[str, Any]) -> dict[str, Any] | None:
+    """Map en eventbus-hændelse til en rå observation, eller None for det vi ikke kender."""
+    mapped = _BUS_KINDS.get(str(event.get("kind") or ""))
+    if mapped is None or "id" not in event or not event.get("created_at"):
+        return None
+    source, kind = mapped
+    payload = event.get("payload") if isinstance(event.get("payload"), dict) else {}
+    subject = str(payload.get("subject") or payload.get("channel") or source)
+    try:
+        occurred_at = utc_iso(parse_utc(str(event["created_at"])))
+    except ValueError:  # ulæselig tidsstempel: en hændelse uden troværdig tid tages ikke ind
+        return None
+    return {
+        "source": source, "source_generation": 1, "seq": int(event["id"]),
+        "dedupe_key": f"bus:{int(event['id'])}", "subject": subject, "kind": kind,
+        "occurred_at": occurred_at,
+        "fields": {k: v for k, v in payload.items() if k in ("channel", "reason", "error")},
+    }
+
+
+class Ingestor:
+    def __init__(
+        self,
+        store: ContinuityStore,
+        registry: SourceRegistry,
+        *,
+        clock: Callable[[], datetime],
+        queue_limit: int = DEFAULT_QUEUE_LIMIT,
+    ) -> None:
+        self.store = store
+        self.registry = registry
+        self._clock = clock
+        self.queue_limit = queue_limit
+        self._pending: deque[Observation] = deque()
+        self._lost: dict[str, dict[str, Any]] = {}
+        self.degraded = False
+
+    @property
+    def pending_count(self) -> int:
+        return len(self._pending)
+
+    @property
+    def lost_count(self) -> int:
+        return sum(item["count"] for item in self._lost.values())
+
+    # ── bygning ──────────────────────────────────────────────────────────────
+    def _build(self, raw: dict[str, Any], spec: SourceSpec) -> Observation:
+        now = self._clock()
+        fields = {
+            str(k): str(v)[:MAX_VALUE_CHARS]
+            for k, v in list((raw.get("fields") or {}).items())[:MAX_FIELDS]
+        }
+        occurred_at = str(raw["occurred_at"])
+        uncertain = parse_utc(occurred_at) > now + timedelta(seconds=MAX_FUTURE_SKEW_S)
+        return Observation(
+            source=spec.name, source_generation=int(raw.get("source_generation") or 1),
+            seq=raw.get("seq"), dedupe_key=str(raw["dedupe_key"]), subject=str(raw["subject"]),
+            scope=spec.scope,  # fra registret, aldrig fra råt input
+            kind=str(raw["kind"]), occurred_at=occurred_at, ingested_at=utc_iso(now),
+            fields=fields, evidence_ref=str(raw.get("evidence_ref") or ""),
+            retention_class=str(raw.get("retention_class") or "normal"), time_uncertain=uncertain,
+        )
+
+    # ── indtagelse ───────────────────────────────────────────────────────────
+    def ingest(self, raw: dict[str, Any]) -> str:
+        spec = self.registry.get(raw.get("source"))
+        if spec is None:
+            return "rejected:unregistered_source"
+        try:
+            obs = self._build(raw, spec)
+        except (ValueError, KeyError, TypeError):  # afvist med en returneret grund, ikke tiet: kalderen ser den
+            return "rejected:invalid_observation"
+        if self._pending:
+            self.drain()
+        if self._pending:  # lageret er stadig nede: bevar rækkefølgen
+            self._enqueue(obs)
+            return "unconfirmed"
+        try:
+            result = self.store.add_observation(obs)
+        except (sqlite3.Error, OSError) as exc:
+            logger.warning("continuity: lageret kunne ikke commit'e (%s); degraderet tilstand", exc)
+            self.degraded = True
+            self._enqueue(obs)
+            return "unconfirmed"
+        self.degraded = False
+        return result
+
+    def _enqueue(self, obs: Observation) -> None:
+        self._pending.append(obs)
+        while len(self._pending) > self.queue_limit:
+            dropped = self._pending.popleft()
+            lost = self._lost.setdefault(
+                dropped.source, {"start": dropped.occurred_at, "end": dropped.occurred_at, "count": 0},
+            )
+            lost["start"] = min(lost["start"], dropped.occurred_at, key=parse_utc)
+            lost["end"] = max(lost["end"], dropped.occurred_at, key=parse_utc)
+            lost["count"] += 1
+
+    def drain(self) -> int:
+        """Tøm køen i rækkefølge, og skriv derefter de tabte intervaller. Returnerer antal bekræftede."""
+        confirmed = 0
+        try:
+            while self._pending:
+                self.store.add_observation(self._pending[0])
+                self._pending.popleft()
+                confirmed += 1
+            for source, lost in list(self._lost.items()):
+                spec = self.registry.get(source)
+                if spec is None:
+                    del self._lost[source]
+                    continue
+                self.store.add_observation(Observation(
+                    source=source, source_generation=1, seq=None,
+                    dedupe_key=f"lost:{source}:{lost['start']}:{lost['end']}", subject=source,
+                    scope=spec.scope, kind="source.coverage_lost", occurred_at=lost["end"],
+                    ingested_at=utc_iso(self._clock()),
+                    fields={"start": lost["start"], "end": lost["end"], "count": str(lost["count"])},
+                ))
+                del self._lost[source]
+        except (sqlite3.Error, OSError):
+            self.degraded = True
+            return confirmed
+        self.degraded = False
+        return confirmed
+
+    def catch_up(self, bus: Any, *, limit: int = 200) -> int:
+        """Genlæs eventbussen fra den sidst indtagne position. Idempotent via dedupe-nøglen."""
+        cursor = max(
+            (o.seq or 0 for _, o in self.store.observations(limit=100_000) if o.dedupe_key.startswith("bus:")),
+            default=0,
+        )
+        added = 0
+        for event in bus.recent_since_id(cursor, limit=limit):
+            raw = bus_event_to_raw(event)
+            if raw is not None and self.ingest(raw) == "added":
+                added += 1
+        return added

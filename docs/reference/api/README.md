@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 24015 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 24028 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -45,37 +45,37 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 24015 functions/
 - [`core.services.08`](core.services.08.md) — `central_runtime_proxy` … `chat_response_policy`
 - [`core.services.09`](core.services.09.md) — `chat_session_context` … `claim_scanner`
 - [`core.services.10`](core.services.10.md) — `clarification_classifier` … `content_blocks`
-- [`core.services.11`](core.services.11.md) — `context_proveniens` … `cross_agent_memory`
-- [`core.services.12`](core.services.12.md) — `cross_session_gate` … `deep_reflection_slot`
-- [`core.services.13`](core.services.13.md) — `deepseek_messages_adapter` … `dispatch_quota`
-- [`core.services.14`](core.services.14.md) — `dispatch_quota_agy` … `emitted_prefix`
-- [`core.services.15`](core.services.15.md) — `emotion_concepts` … `fabricated_tool_result_gate`
-- [`core.services.16`](core.services.16.md) — `fact_gate` … `flade_revision_authority`
-- [`core.services.17`](core.services.17.md) — `flade_revision_db` … `ghost_networks`
-- [`core.services.18`](core.services.18.md) — `git_actions` … `heartbeat_purpose`
-- [`core.services.19`](core.services.19.md) — `heartbeat_runtime` … `inbox_prompt_section`
-- [`core.services.20`](core.services.20.md) — `inbox_query` … `jarvis_brain_daemon`
-- [`core.services.21`](core.services.21.md) — `jarvis_brain_identity` … `local_tool_broker`
-- [`core.services.22`](core.services.22.md) — `long_arc_synthesizer` … `memory_write_policy`
-- [`core.services.23`](core.services.23.md) — `memory_write_queue` … `nexus_contract_revisions`
-- [`core.services.24`](core.services.24.md) — `nexus_delegated_authority` … `nexus_review_store`
-- [`core.services.25`](core.services.25.md) — `nexus_revision_binding` … `outcome_payload_trim`
-- [`core.services.26`](core.services.26.md) — `outcome_projector` … `private_initiative_tension_signal_tracking`
-- [`core.services.27`](core.services.27.md) — `private_inner_interplay_signal_tracking` … `prompt_dump`
-- [`core.services.28`](core.services.28.md) — `prompt_dynamic_tail_layout` … `provider_self_heal`
-- [`core.services.29`](core.services.29.md) — `ptc_bash_read` … `reflection_cycle_daemon`
-- [`core.services.30`](core.services.30.md) — `reflection_signal_tracking` … `round_advisory_notes`
-- [`core.services.31`](core.services.31.md) — `round_budget_notice` … `rule_engine`
-- [`core.services.32`](core.services.32.md) — `run_autonomy_context` … `scheduled_overview`
-- [`core.services.33`](core.services.33.md) — `scheduled_task_runner` … `self_wakeup`
-- [`core.services.34`](core.services.34.md) — `self_wakeup_inbox_adapter` … `shared_cache`
-- [`core.services.35`](core.services.35.md) — `shared_language` … `spatial_entity_ledger`
-- [`core.services.36`](core.services.36.md) — `spild` … `test_isolation`
-- [`core.services.37`](core.services.37.md) — `text_clip` … `tool_shell_hooks`
-- [`core.services.38`](core.services.38.md) — `tool_tagger` … `visible_agentic_toolbox`
-- [`core.services.39`](core.services.39.md) — `visible_autonomous_run` … `visible_round_identity`
-- [`core.services.40`](core.services.40.md) — `visible_run_abandonment` … `visible_tool_context`
-- [`core.services.41`](core.services.41.md) — `visible_tool_echo` … `world_model_signal_tracking`
+- [`core.services.11`](core.services.11.md) — `context_proveniens` … `crisis_marker_detector`
+- [`core.services.12`](core.services.12.md) — `cross_agent_memory` … `deep_analyzer`
+- [`core.services.13`](core.services.13.md) — `deep_reflection_slot` … `dispatch_guards`
+- [`core.services.14`](core.services.14.md) — `dispatch_quota` … `emergent_signal_tracking`
+- [`core.services.15`](core.services.15.md) — `emitted_prefix` … `external_agent_pool`
+- [`core.services.16`](core.services.16.md) — `fabricated_tool_result_gate` … `flade_revision`
+- [`core.services.17`](core.services.17.md) — `flade_revision_authority` … `gate_verdict_ledger`
+- [`core.services.18`](core.services.18.md) — `ghost_networks` … `heartbeat_provider_fallback`
+- [`core.services.19`](core.services.19.md) — `heartbeat_purpose` … `inbox_prompt_assembly`
+- [`core.services.20`](core.services.20.md) — `inbox_prompt_section` … `jarvis_brain`
+- [`core.services.21`](core.services.21.md) — `jarvis_brain_daemon` … `local_small_model`
+- [`core.services.22`](core.services.22.md) — `local_tool_broker` … `memory_tattoos`
+- [`core.services.23`](core.services.23.md) — `memory_write_policy` … `nexus_collaboration`
+- [`core.services.24`](core.services.24.md) — `nexus_contract_revisions` … `nexus_response_gate`
+- [`core.services.25`](core.services.25.md) — `nexus_review_store` … `outcome_learning`
+- [`core.services.26`](core.services.26.md) — `outcome_payload_trim` … `priors_feedback`
+- [`core.services.27`](core.services.27.md) — `private_initiative_tension_signal_tracking` … `prompt_curated_index`
+- [`core.services.28`](core.services.28.md) — `prompt_dump` … `provider_retry_policy`
+- [`core.services.29`](core.services.29.md) — `provider_self_heal` … `reference_contract`
+- [`core.services.30`](core.services.30.md) — `reflection_cycle_daemon` … `role_registry`
+- [`core.services.31`](core.services.31.md) — `round_advisory_notes` … `rule_definitions`
+- [`core.services.32`](core.services.32.md) — `rule_engine` … `scheduled_job_windows`
+- [`core.services.33`](core.services.33.md) — `scheduled_overview` … `self_system_code_awareness`
+- [`core.services.34`](core.services.34.md) — `self_wakeup` … `share_guard_store`
+- [`core.services.35`](core.services.35.md) — `shared_cache` … `spaced_repetition`
+- [`core.services.36`](core.services.36.md) — `spatial_entity_ledger` … `terminal_sanitize`
+- [`core.services.37`](core.services.37.md) — `test_isolation` … `tool_router_runtime`
+- [`core.services.38`](core.services.38.md) — `tool_shell_hooks` … `veto_gate`
+- [`core.services.39`](core.services.39.md) — `visible_agentic_toolbox` … `visible_ptc_progress`
+- [`core.services.40`](core.services.40.md) — `visible_round_identity` … `visible_thinking_trace`
+- [`core.services.41`](core.services.41.md) — `visible_tool_context` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tail_procedural`

@@ -207,6 +207,14 @@ def build_coverage(
             elif obs.kind.endswith(".enabled"):
                 if open_iv is not None and open_iv["state"] == "disabled":
                     _close(obs.occurred_at, obs.obs_id)
+            elif obs.kind.endswith(".coverage_lost"):
+                # Indtagelsen kunne ikke commit'e og tabte observationer: et EKSPLICIT hul, aldrig stilhed.
+                intervals.append(CoverageInterval(
+                    source=source, scope=scope,
+                    start=str(obs.fields.get("start") or obs.occurred_at),
+                    end=str(obs.fields.get("end") or obs.occurred_at),
+                    state="unknown", reason="coverage_lost", evidence_ids=(obs.obs_id,),
+                ))
             elif obs.kind.endswith(".backfill"):
                 intervals.append(CoverageInterval(
                     source=source, scope=scope,

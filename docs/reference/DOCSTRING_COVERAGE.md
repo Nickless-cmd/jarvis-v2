@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13261/23979 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13262/23980 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,7 +41,7 @@ Generated from source. 13261/23979 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 541 | 1117 | 48% |
+| `scripts` | 542 | 1118 | 48% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 7 | 18 | 38% |
 | `scripts.pipelines` | 64 | 83 | 77% |
@@ -1267,10 +1267,10 @@ Generated from source. 13261/23979 functions/methods documented (55%). The list 
 - `core/services/consolidation_target_signal_tracking.py` :: `build_runtime_consolidation_target_signal_surface` (L55)
 - `core/services/consolidation_target_signal_tracking.py` :: `refresh_runtime_consolidation_target_signal_statuses` (L51)
 - `core/services/consolidation_target_signal_tracking.py` :: `track_runtime_consolidation_target_signals_for_visible_turn` (L41)
-- `core/services/contextual_resolution.py` :: `Candidate.as_dict` (L145)
-- `core/services/contextual_resolution.py` :: `Resolution.as_dict` (L171)
-- `core/services/contextual_resolution.py` :: `contextual_resolution_enabled` (L183)
-- `core/services/contextual_resolution.py` :: `set_contextual_resolution_enabled` (L187)
+- `core/services/contextual_resolution.py` :: `Candidate.as_dict` (L157)
+- `core/services/contextual_resolution.py` :: `Resolution.as_dict` (L183)
+- `core/services/contextual_resolution.py` :: `contextual_resolution_enabled` (L195)
+- `core/services/contextual_resolution.py` :: `set_contextual_resolution_enabled` (L199)
 - `core/services/contextual_resolution_continuity.py` :: `ensure_tables` (L98)
 - `core/services/contract_evolution.py` :: `build_contract_evolution_surface` (L148)
 - `core/services/conversation_lookback.py` :: `should_look_back` (L419)
@@ -3078,7 +3078,7 @@ Generated from source. 13261/23979 functions/methods documented (55%). The list 
 - `scripts/e2e_indbakke.py` :: `Led.bestod` (L64)
 - `scripts/e2e_indbakke.py` :: `main` (L408)
 - `scripts/enforce_commit_hygiene.py` :: `main` (L114)
-- `scripts/eval_contextual_resolution.py` :: `main` (L483)
+- `scripts/eval_contextual_resolution.py` :: `main` (L508)
 - `scripts/eval_contextual_resolution.py` :: `production_db_path` (L67)
 - `scripts/eval_contextual_resolution.py` :: `resolve_db_path` (L71)
 - `scripts/eval_memory_selection.py` :: `koer` (L170)
@@ -3332,7 +3332,7 @@ Generated from source. 13261/23979 functions/methods documented (55%). The list 
 - `scripts/vaert_boot_vagt.py` :: `indlaes_state` (L169)
 - `scripts/vaert_boot_vagt.py` :: `main` (L219)
 - `scripts/vaert_boot_vagt.py` :: `rapport` (L190)
-- `scripts/validate_commit_attribution.py` :: `main` (L173)
+- `scripts/validate_commit_attribution.py` :: `main` (L196)
 - `scripts/verify_capability_reconciliation.py` :: `er_kontrakt` (L51)
 - `scripts/verify_capability_reconciliation.py` :: `main` (L92)
 - `scripts/verify_capability_reconciliation.py` :: `prompt_filer` (L67)

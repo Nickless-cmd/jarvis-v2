@@ -88,13 +88,32 @@ def _rev_list(repo: Path, revision: str) -> tuple[str, ...]:
     return tuple(line for line in result.stdout.splitlines() if line)
 
 
+def _published_on_default_branch(root: Path) -> set[str]:
+    """Commits already on the remote's default branch — not newly pushed."""
+    ref = _git(root, "symbolic-ref", "refs/remotes/origin/HEAD").stdout.strip()
+    if not ref:
+        for candidate in ("refs/remotes/origin/main", "refs/remotes/origin/master"):
+            if _git(root, "rev-parse", "--verify", candidate).returncode == 0:
+                ref = candidate
+                break
+    if not ref:
+        return set()
+    return set(_rev_list(root, ref))
+
+
 def commits_in_enforced_range(
     repo: Path,
     baseline: str,
     from_ref: str,
     to_ref: str,
 ) -> tuple[str, ...]:
-    """Return pushed commits that are also newer than the activation baseline."""
+    """Return pushed commits that are also newer than the activation baseline.
+
+    En merge af main trækker allerede publicerede main-commits ind i
+    ``from_ref..to_ref``. De er ikke nye for fjernen og valideres ikke igen —
+    ellers ville en feature-branch der fletter main fejle på historik der
+    allerede er accepteret på main.
+    """
 
     root = Path(repo).resolve()
     ancestor = _git(root, "merge-base", "--is-ancestor", baseline, to_ref)
@@ -103,10 +122,14 @@ def commits_in_enforced_range(
             f"commit attribution baseline {baseline[:12]} is not an ancestor of {to_ref}"
         )
     after_baseline = _rev_list(root, f"{baseline}..{to_ref}")
+    published = _published_on_default_branch(root)
     if not from_ref:
-        return after_baseline
+        return tuple(commit for commit in after_baseline if commit not in published)
     pushed = set(_rev_list(root, f"{from_ref}..{to_ref}"))
-    return tuple(commit for commit in after_baseline if commit in pushed)
+    return tuple(
+        commit for commit in after_baseline
+        if commit in pushed and commit not in published
+    )
 
 
 def validate_range(

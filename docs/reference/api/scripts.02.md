@@ -21,7 +21,7 @@ _Isoleret evaluering af Contextual Resolution mod det frosne corpus (P5, L4)._
 | function | `_is_obligation` | `(msg)` | Er beskeden et uindfriet paalaeg (en aaben loekke) — eller blot samtale? | [src](../../../scripts/eval_contextual_resolution.py#L360) |
 | function | `_earlier_turns` | `(messages)` | Afgræns historik på begge led, også hvis tidsstempler er ude af orden. | [src](../../../scripts/eval_contextual_resolution.py#L377) |
 | function | `evaluate` | `(corpus, *, session_id=…)` | Kør resolveren over corpus og sammenlign med expected. | [src](../../../scripts/eval_contextual_resolution.py#L394) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L483) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/eval_contextual_resolution.py#L508) |
 
 ## `scripts/eval_memory_selection.py`
 _Eval-harness for MEMORY.md-udvaelgelsen — maal FOER du retter._

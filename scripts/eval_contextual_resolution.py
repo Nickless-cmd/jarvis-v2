@@ -417,14 +417,39 @@ def evaluate(corpus: dict, *, session_id: str = EVAL_SESSION) -> dict:
     per_message: list[dict] = []
 
     owner_with_prior_target = owner_prior_hits = 0
+    # Kontinuitet: hver tur kan arve resolverens EGNE tidligere VALGTE
+    # runtime-traade — aldrig corpus' thread_refs eller expected (de er facit).
+    # Runtime sender prior (contextual_resolution_chat.py); uden den er
+    # kontinuitetsaksen doed i maalingen og de fire anafor-ture kan ikke maales.
+    prior_ids: tuple[str, ...] = ()
     for msg, now, turns in _earlier_turns(messages):
         total += 1
         content = str(msg.get("content") or "")
         expected = msg.get("expected") or {}
+        prior = (
+            cr.PriorResolution(injected_thread_ids=prior_ids, message_id="")
+            if prior_ids
+            else None
+        )
         res = cr.resolve_context(
             content, session_id=session_id, current_message_id=str(msg["id"]), now=now,
+            prior=prior,
+        )
+        # Samme kæde som runtime (contextual_resolution_chat.py): den aktuelle
+        # besked filtreres bort EFTER resolveren. Uden dette tæller et selvhit
+        # som træf — målt 29/12-2026: m13 vandt på sin egen tekst (sem 1.0).
+        res = cr.filtrer_dubletter(
+            res,
+            user_message=content,
+            session_id=session_id,
+            current_message_id=str(msg.get("id") or ""),
         )
         refs = _selected_refs(res)
+        prior_ids = tuple(
+            str(c.ref)
+            for c in (res.candidates or [])
+            if c.kind == "runtime-tråd" and str(c.ref).startswith("thr-")
+        )
         # En kilde kan være forbundet med flere spor samtidigt.
         labels = {str(m["id"]): set(m.get("thread_refs") or []) for m in turns}
         retrieved = set().union(*(labels.get(r, set()) for r in refs))

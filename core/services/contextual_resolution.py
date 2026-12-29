@@ -38,9 +38,21 @@ logger = logging.getLogger(__name__)
 # som en EKSTRA term; originalen beholdes, saa et uboejet ord stadig matcher.
 _DANSK_SUFFIXER = ("en", "et", "er", "e", "s")
 
+# Danske funktionsord som recall._STOP_TERMS ikke daekker. Maalt 29/12-2026:
+# «hvad er 2+2?» efterlod kun «er» som term, og «er» staar i naesten enhver
+# tekst — daekningen blev 1.0 mod en vilkaarlig milepael (holdout h27 scorede
+# 0.506 og abstainede ikke). Kun rene funktionsord; indholdsord som «god» og
+# «mener» er ikke fjernet.
+_FUNKTIONSORD = frozenset({
+    "er", "at", "en", "et", "ikke", "på", "af", "i", "kan", "skal", "vil",
+    "må", "nu", "lige", "så", "men", "eller", "når", "nå", "ja", "nej",
+    "os", "vi", "han", "hun", "de", "dem", "sig", "sin", "sit", "sine",
+    "være", "bliver", "har", "havde", "var",
+})
+
 
 def _dansk_terms(text: str) -> set[str]:
-    terms = set(_terms(text))
+    terms = set(_terms(text)) - _FUNKTIONSORD
     for t in list(terms):
         for suf in _DANSK_SUFFIXER:
             if t.endswith(suf) and len(t) - len(suf) >= 3:
@@ -281,6 +293,27 @@ def _milestone_candidates(query: str, session_id: str, *, before: str = "") -> l
         logger.debug("contextual_resolution: historik fejlede (%s)", exc)
         return []
 
+    # Har sessionen erklærede tråde, er tråden enheden: en løsrevet tidligere
+    # besked er da ikke et spor. Målt 29/12-2026 på holdout: tre
+    # abstention-fejl (h36/h43/h44) var alle en tidligere LØSREVET besked
+    # valgt på spørge-frase-ord («kan du anbefale», «hvad er klokken»).
+    # Uden erklærede tråde i sessionen står milepælene alene, som før.
+    traad_tekster: list[str] = []
+    try:
+        from core.services.cross_session_threads import list_threads
+
+        for t in list_threads(status="active") + list_threads(status="paused"):
+            # Kun tråde der er erklæret for DENNE session. Uden filteret kan en
+            # fremmed sessions tråd fjerne lokale milepæle eller gøre et løst
+            # spor relevant (målt 29/12-2026: tre syntetiske modprøver).
+            if str(t.get("opened_in_session") or "") != session_id:
+                continue
+            tekst = f"{t.get('topic') or ''} {t.get('synopsis') or ''}".strip()
+            if tekst:
+                traad_tekster.append(tekst)
+    except Exception as exc:  # trådkilden er valgfri evidens — ogsa her
+        logger.debug("contextual_resolution: tråde til milepæls-binding fejlede (%s)", exc)
+
     terms = _dansk_terms(query)
     denominator = max(1, min(len(terms), 5))
     n = max(1, len(ms) - 1)
@@ -353,6 +386,8 @@ def _milestone_candidates(query: str, session_id: str, *, before: str = "") -> l
             title = str(row.get("title") or "").strip()
             ref = str(row.get("anchor_id") or "").strip()
             if not title or not ref or (before and ref == before):
+                continue
+            if traad_tekster and not any(_coverage(title, tx) > 0.0 for tx in traad_tekster):
                 continue
             yield semantic_score(ref, title), i, ref, title
 

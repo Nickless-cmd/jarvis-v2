@@ -48,10 +48,16 @@ class BridgePresenceProbe:
         if not fresh:
             return None
         bridges = sum(len(s.get("bridges") or {}) for s in fresh)
+        # Observationens tid er snapshottenes EGEN tid, aldrig det øjeblik vi genlæste dem: ellers kan ét snapshot flytte
+        # last_good i op til 300 s og forlænge hul-tærsklen. Nøglen identificerer selve snapshottene (proces + tid), så
+        # en genlæsning er en dublet og kun en genudgivelse (ny tid) er en ny måling.
+        stamps = sorted((str(s.get("process") or "?"), int(s["ts"])) for s in fresh)
+        newest = max(ts for _, ts in stamps)
         return {
             "source": "bridge", "source_generation": 1,
-            "dedupe_key": f"sample:bridge:{now.strftime('%Y-%m-%dT%H:%M')}",
-            "subject": "bridge", "kind": "bridge.sample", "occurred_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "dedupe_key": "sample:bridge:" + ",".join(f"{proc}@{ts}" for proc, ts in stamps),
+            "subject": "bridge", "kind": "bridge.sample",
+            "occurred_at": datetime.fromtimestamp(newest, UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "fields": {"snapshots": str(len(fresh)), "bridges": str(bridges)},
         }
 

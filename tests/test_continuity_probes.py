@@ -82,11 +82,43 @@ def test_et_friskt_snapshot_giver_en_maaling_med_tal():
     clock = Clock()
     probe = BridgePresenceProbe(lambda: [_snap(T0.timestamp() - 30, bridges=2), _snap(T0.timestamp() - 10, 1, "runtime")],
                                 clock=clock)
+    # Observationens tid er snapshottenes EGEN tid (det nyeste, 11:59:50), ikke det øjeblik vi læste dem (12:00:00).
     assert probe.sample() == {
-        "source": "bridge", "source_generation": 1, "dedupe_key": "sample:bridge:2026-12-29T12:00",
-        "subject": "bridge", "kind": "bridge.sample", "occurred_at": "2026-12-29T12:00:00Z",
+        "source": "bridge", "source_generation": 1,
+        "dedupe_key": f"sample:bridge:api@{int(T0.timestamp()) - 30},runtime@{int(T0.timestamp()) - 10}",
+        "subject": "bridge", "kind": "bridge.sample", "occurred_at": "2026-12-29T11:59:50Z",
         "fields": {"snapshots": "2", "bridges": "3"},
     }
+
+
+def test_genlaesning_af_samme_snapshot_giver_samme_tid_og_noegle_ogsaa_naar_uret_er_gaaet():
+    """ChatGPTs fund: en genlæsning gav nyt occurred_at og ny minutnøgle, så ét snapshot kunne flytte last_good i
+    op til fem minutter og forlænge hul-tærsklen. Nu identificerer snapshottet selv målingen."""
+    clock = Clock()
+    snapshot = [_snap(T0.timestamp() - 20)]
+    probe = BridgePresenceProbe(lambda: snapshot, clock=clock)
+    first = probe.sample()
+    clock.now = T0 + timedelta(seconds=200)
+    again = probe.sample()
+    assert again == first and again["occurred_at"] == "2026-12-29T11:59:40Z"
+
+
+def test_noeglen_afhaenger_ikke_af_i_hvilken_raekkefoelge_snapshottene_blev_laest():
+    a, b = _snap(T0.timestamp() - 30), _snap(T0.timestamp() - 10, 1, "runtime")
+    forward = BridgePresenceProbe(lambda: [a, b], clock=Clock()).sample()
+    backward = BridgePresenceProbe(lambda: [b, a], clock=Clock()).sample()
+    assert forward["dedupe_key"] == backward["dedupe_key"]  # ellers bliver en genlæsning i ny orden en falsk ny måling
+
+
+def test_et_genudgivet_snapshot_med_ny_tid_er_en_ny_maaling():
+    clock = Clock()
+    snapshot = [_snap(T0.timestamp() - 20)]
+    probe = BridgePresenceProbe(lambda: snapshot, clock=clock)
+    first = probe.sample()
+    clock.now = T0 + timedelta(seconds=100)
+    snapshot[:] = [_snap(clock.now.timestamp() - 5)]
+    second = probe.sample()
+    assert second["dedupe_key"] != first["dedupe_key"] and second["occurred_at"] == "2026-12-29T12:01:35Z"
 
 
 @pytest.mark.parametrize("snapshots", [
@@ -180,7 +212,19 @@ def test_en_bridge_maaling_giver_last_good_og_ingen_episode(job):
     snaps.append(_snap(T0.timestamp() - 1, bridges=2))
     runtime.tick()
     view = _view(runtime)
-    assert view["last_good"]["bridge"]["at"] == "2026-12-29T12:00:00Z" and view["episodes"] == []
+    assert view["last_good"]["bridge"]["at"] == "2026-12-29T11:59:59Z" and view["episodes"] == []
+
+
+def test_genlaesning_af_samme_snapshot_flytter_ikke_last_good_og_giver_kun_en_observation(job):
+    """Gennem hele jobbet: samme snapshot læst i flere probe-intervaller må ikke se ud som ny levende evidens."""
+    runtime, clock, _, snaps = job
+    snaps.append(_snap(T0.timestamp() - 1))
+    runtime.tick()
+    for seconds in (61, 122, 183):
+        clock.now = T0 + timedelta(seconds=seconds)
+        runtime.tick()
+    assert _view(runtime)["last_good"]["bridge"]["at"] == "2026-12-29T11:59:59Z"
+    assert len([1 for _, o in runtime.store.observations() if o.kind == "bridge.sample"]) == 1
 
 
 def test_uden_snapshot_er_bridge_ikke_daekket_og_siges_ikke_at_vaere_det(job):

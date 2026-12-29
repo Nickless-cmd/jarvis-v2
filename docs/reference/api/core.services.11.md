@@ -268,7 +268,7 @@ _Continuity-v1 inkrement 5: periodiske målinger der ikke kommer som bus-events.
 | class | `BridgePresenceProbe` | `` | — | [src](../../../core/services/continuity_probes.py#L33) |
 | method | `BridgePresenceProbe.__init__` | `(self, reader=…, *, clock)` | — | [src](../../../core/services/continuity_probes.py#L34) |
 | method | `BridgePresenceProbe.sample` | `(self)` | En rå observation hvis der findes et frisk snapshot, ellers None. Kaster aldrig. | [src](../../../core/services/continuity_probes.py#L39) |
-| method | `BridgePresenceProbe._fresh` | `(snapshot, now)` | — | [src](../../../core/services/continuity_probes.py#L59) |
+| method | `BridgePresenceProbe._fresh` | `(snapshot, now)` | — | [src](../../../core/services/continuity_probes.py#L65) |
 
 ## `core/services/continuity_projector.py`
 _Continuity-v1 inkrement 2: deterministisk projektion af observationer til tilstand._

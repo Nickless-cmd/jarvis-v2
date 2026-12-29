@@ -61,20 +61,21 @@ _Contextual Resolution — relevansbaseret kontekst-resolver (P2)._
 | function | `_weighted` | `(axes)` | — | [src](../../../core/services/contextual_resolution.py#L193) |
 | function | `_recency_from_ts` | `(ts, now)` | — | [src](../../../core/services/contextual_resolution.py#L210) |
 | function | `_provenance` | `(ref)` | Strukturelt anker (server-skrevet id) — rå tekstmønstre tæller ikke. | [src](../../../core/services/contextual_resolution.py#L224) |
-| function | `_schedule_anchor` | `(label, turns)` | Kræv entydigt langt navn, tilsvarende kort formulering og en selvstændig overskrift. | [src](../../../core/services/contextual_resolution.py#L248) |
-| function | `_milestone_candidates` | `(query, session_id, *, before=…)` | Rangér originale ture før afgrænsning, med aktualitet fra hele tidslinjen. | [src](../../../core/services/contextual_resolution.py#L264) |
-| function | `_open_loop_candidates` | `(query, now)` | — | [src](../../../core/services/contextual_resolution.py#L360) |
-| function | `_thread_candidates` | `(query, now)` | — | [src](../../../core/services/contextual_resolution.py#L400) |
-| function | `_recall_candidates` | `(query, session_id, now)` | — | [src](../../../core/services/contextual_resolution.py#L442) |
-| function | `_timing_result` | `(res, timings, started)` | — | [src](../../../core/services/contextual_resolution.py#L481) |
-| function | `_er_aktuelt_besked` | `(c, aktuel_id, aktuel_tekst=…, *, tillad_tekst_fallback=…)` | Er kandidaten den AKTUELLE besked — af identitet, ikke af tekst? | [src](../../../core/services/contextual_resolution.py#L487) |
-| function | `resolve_context` | `(user_message, *, session_id=…, token_budget=…, now=…, current_message_id=…, prior=…)` | Resolvér relevant kontekst for én besked. Fail-closed: fejl → abstention. | [src](../../../core/services/contextual_resolution.py#L517) |
-| function | `select_candidates` | `(candidates, *, user_message=…, session_id=…, current_message_id=…, prior=…, budget=…, consulted=…, timings=…, prior_entydig=…)` | Valglogikken — ÉN implementering, delt af runtime og evaluering. | [src](../../../core/services/contextual_resolution.py#L587) |
-| function | `format_resolution` | `(res)` | Kompakt tekstblok for en Resolution — delt af P2 og chat-kontrakten (P3). | [src](../../../core/services/contextual_resolution.py#L750) |
-| function | `_norm_tekst` | `(text)` | — | [src](../../../core/services/contextual_resolution.py#L765) |
-| function | `_aktuelt_besked_id` | `(session_id)` | Den aktuelle brugerbeskeds autoritative identitet (message_id). | [src](../../../core/services/contextual_resolution.py#L769) |
-| function | `filtrer_dubletter` | `(res, *, user_message, session_id=…, current_message_id=…)` | Fjern poster hvis indhold prompten allerede bærer. | [src](../../../core/services/contextual_resolution.py#L794) |
-| function | `build_context_resolution_section` | `(user_message, session_id=…)` | Kompakt dynamisk-hale-sektion. Tom når flaget er fra eller resolveren abstenérer. | [src](../../../core/services/contextual_resolution.py#L846) |
+| function | `_task_letters` | `(text)` | — | [src](../../../core/services/contextual_resolution.py#L254) |
+| function | `_schedule_anchor` | `(label, turns)` | Kræv entydigt langt navn, tilsvarende kort formulering og en selvstændig overskrift. | [src](../../../core/services/contextual_resolution.py#L258) |
+| function | `_milestone_candidates` | `(query, session_id, *, before=…)` | Rangér originale ture før afgrænsning, med aktualitet fra hele tidslinjen. | [src](../../../core/services/contextual_resolution.py#L274) |
+| function | `_open_loop_candidates` | `(query, now)` | — | [src](../../../core/services/contextual_resolution.py#L390) |
+| function | `_thread_candidates` | `(query, now)` | — | [src](../../../core/services/contextual_resolution.py#L430) |
+| function | `_recall_candidates` | `(query, session_id, now)` | — | [src](../../../core/services/contextual_resolution.py#L472) |
+| function | `_timing_result` | `(res, timings, started)` | — | [src](../../../core/services/contextual_resolution.py#L511) |
+| function | `_er_aktuelt_besked` | `(c, aktuel_id, aktuel_tekst=…, *, tillad_tekst_fallback=…)` | Er kandidaten den AKTUELLE besked — af identitet, ikke af tekst? | [src](../../../core/services/contextual_resolution.py#L517) |
+| function | `resolve_context` | `(user_message, *, session_id=…, token_budget=…, now=…, current_message_id=…, prior=…)` | Resolvér relevant kontekst for én besked. Fail-closed: fejl → abstention. | [src](../../../core/services/contextual_resolution.py#L547) |
+| function | `select_candidates` | `(candidates, *, user_message=…, session_id=…, current_message_id=…, prior=…, budget=…, consulted=…, timings=…, prior_entydig=…)` | Valglogikken — ÉN implementering, delt af runtime og evaluering. | [src](../../../core/services/contextual_resolution.py#L617) |
+| function | `format_resolution` | `(res)` | Kompakt tekstblok for en Resolution — delt af P2 og chat-kontrakten (P3). | [src](../../../core/services/contextual_resolution.py#L780) |
+| function | `_norm_tekst` | `(text)` | — | [src](../../../core/services/contextual_resolution.py#L795) |
+| function | `_aktuelt_besked_id` | `(session_id)` | Den aktuelle brugerbeskeds autoritative identitet (message_id). | [src](../../../core/services/contextual_resolution.py#L799) |
+| function | `filtrer_dubletter` | `(res, *, user_message, session_id=…, current_message_id=…)` | Fjern poster hvis indhold prompten allerede bærer. | [src](../../../core/services/contextual_resolution.py#L824) |
+| function | `build_context_resolution_section` | `(user_message, session_id=…)` | Kompakt dynamisk-hale-sektion. Tom når flaget er fra eller resolveren abstenérer. | [src](../../../core/services/contextual_resolution.py#L876) |
 
 ## `core/services/contextual_resolution_chat.py`
 _Contextual Resolution — Chat Mode-kontrakten (P3, L2)._

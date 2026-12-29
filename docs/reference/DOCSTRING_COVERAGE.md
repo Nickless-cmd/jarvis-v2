@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13237/23930 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13239/23933 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13237/23930 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9056 | 16453 | 55% |
+| `core.services` | 9058 | 16456 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -2571,18 +2571,18 @@ Generated from source. 13237/23930 functions/methods documented (55%). The list 
 - `core/services/short_ttl_cache.py` :: `ShortTTLCache.get_or_compute` (L32)
 - `core/services/short_ttl_cache.py` :: `ShortTTLCache.invalidate` (L56)
 - `core/services/shutdown_window_daemon.py` :: `build_shutdown_window_surface` (L168)
-- `core/services/side_task_inbox_adapter.py` :: `authority_for` (L42)
-- `core/services/side_task_inbox_adapter.py` :: `authorization_evidence` (L19)
-- `core/services/side_task_inbox_adapter.py` :: `capture_origin` (L7)
-- `core/services/side_task_inbox_adapter.py` :: `occurrence` (L37)
-- `core/services/side_task_inbox_adapter.py` :: `resolve_authority` (L65)
-- `core/services/side_task_inbox_adapter.py` :: `source_event` (L97)
-- `core/services/side_task_inbox_adapter.py` :: `submit` (L83)
-- `core/services/side_task_inbox_adapter.py` :: `wake_gate` (L71)
+- `core/services/side_task_inbox_adapter.py` :: `authority_for` (L45)
+- `core/services/side_task_inbox_adapter.py` :: `authorization_evidence` (L22)
+- `core/services/side_task_inbox_adapter.py` :: `capture_origin` (L10)
+- `core/services/side_task_inbox_adapter.py` :: `occurrence` (L40)
+- `core/services/side_task_inbox_adapter.py` :: `resolve_authority` (L70)
+- `core/services/side_task_inbox_adapter.py` :: `source_event` (L102)
+- `core/services/side_task_inbox_adapter.py` :: `submit` (L88)
+- `core/services/side_task_inbox_adapter.py` :: `wake_gate` (L76)
 - `core/services/side_tasks.py` :: `content_hash` (L303)
-- `core/services/side_tasks.py` :: `get` (L901)
-- `core/services/side_tasks.py` :: `list_pending` (L601)
-- `core/services/side_tasks.py` :: `mark_autonomy_exhausted_reported` (L889)
+- `core/services/side_tasks.py` :: `get` (L903)
+- `core/services/side_tasks.py` :: `list_pending` (L603)
+- `core/services/side_tasks.py` :: `mark_autonomy_exhausted_reported` (L891)
 - `core/services/signal_decay_daemon.py` :: `build_signal_decay_surface` (L98)
 - `core/services/signal_decay_daemon.py` :: `get_signal_decay_stats` (L91)
 - `core/services/signal_noise_guard.py` :: `build_bounded_hypothesis_text` (L185)

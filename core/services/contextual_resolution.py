@@ -229,7 +229,7 @@ def _provenance(ref: str) -> float:
 # Funktionelle ord, modalverber og generiske opfordringer er ikke selvstændige
 # emner. Fjern også deres afledte former ("efter" → "eft", "ikke" → "ikk").
 _WEAK_HISTORY_TERMS = _dansk_terms(
-    "er nu ikke ingen inden efter før uden ved at skal må kan vil også igen husk kræver gælder"
+    "er nu ikke ingen inden efter før uden ved at skal må kan vil også igen husk kræver gælder vi"
 )
 
 
@@ -239,10 +239,20 @@ _QUALIFIED = re.compile(r"\b[A-ZÆØÅ]{2,}-(\w+)\b")
 _DEFINITION = re.compile(r"^\w+\s*=\s*(\w+)\b")
 _CURRENT_TIME = re.compile(r"\b(?:i dag|lige nu)\b", re.I)
 _PLANNING = re.compile(r"\bhvornår (?:er|bliver) (\w+) (?:bedst|billigst|dyrest|værst)\b", re.I)
+# _terms taber enkeltbogstaver. Skeln kun ved en udtrykkelig betegnelse
+# ("kør Q", "Q-målingen"), ikke fx et fritstående pronomen som "I".
+_TASK_LABEL = re.compile(
+    r"\b(?:(?i:kør)\s+([A-HJ-ZÆØÅ])\b(?:-[^\W\d_]{3,}\b)?|([A-HJ-ZÆØÅ])-[^\W\d_]{3,}\b)"
+)
+_TASK_FILLER = _WEAK_HISTORY_TERMS | _dansk_terms("status på")
 _SHORT_SCHEDULE = re.compile(
     r"([A-HJ-ZÆØÅ]) (?:før|efter) (?:[a-zæøå]{3,}(?:en|et)|(?:kl\. )?(?:[01]?\d|2[0-3]):[0-5]\d)"
     r"(?: [—–-] aftalt)?[.?!]?"
 )
+
+
+def _task_letters(text: str) -> set[str]:
+    return {match[1] or match[2] for match in _TASK_LABEL.finditer(text)}
 
 
 def _schedule_anchor(label: str, turns: list[dict[str, str]]) -> str:
@@ -276,6 +286,9 @@ def _milestone_candidates(query: str, session_id: str, *, before: str = "") -> l
     n = max(1, len(ms) - 1)
     source = _SOURCE_PREFIX.match(query)
     fields = set(_FIELD.findall(query)) if "_" in query else set()
+    raw_query = _terms(query)
+    labels = _task_letters(query)
+    other_terms = _dansk_terms(_TASK_LABEL.sub(" ", query)) - _TASK_FILLER if labels else set()
     schedule = _SHORT_SCHEDULE.fullmatch(query.strip())
     anchor = _schedule_anchor(schedule[1], ms) if schedule else ""
     explicit = re.compile(rf"\b{schedule[1]}\b") if schedule else None
@@ -294,6 +307,23 @@ def _milestone_candidates(query: str, session_id: str, *, before: str = "") -> l
         evidence = overlap - _WEAK_HISTORY_TERMS
         if not evidence:
             return 0.0
+        # Et selvstændigt emneord kan understøttes af et andet ord i et sammensat navn.
+        shared = _terms(title) - _WEAK_HISTORY_TERMS
+        support = any(
+            len(short) >= 4 and len(word) >= len(short) + 4 and word.endswith(short)
+            for short in shared - terms
+            for word in raw_query - overlap
+        )
+        score = min(1.0, (len(overlap) + int(support)) / denominator)
+        if labels:
+            previous_labels = _task_letters(title)
+            if previous_labels and labels.isdisjoint(previous_labels):
+                # Vurdér resten separat. En anden fælles sag må overleve,
+                # men konflikten må aldrig øge den oprindelige score.
+                evidence = other_terms & _dansk_terms(_TASK_LABEL.sub(" ", title))
+                if not evidence:
+                    return 0.0
+                score = min(score, len(evidence) / min(5, len(other_terms)))
         # Ét delt navn kan have forskellig betydning. Kræv et ekstra
         # holdepunkt, hvis det kun optræder i en anden afgrænsning.
         if definition and "-" in title and evidence <= _dansk_terms(definition[1]):
@@ -316,7 +346,7 @@ def _milestone_candidates(query: str, session_id: str, *, before: str = "") -> l
                     and evidence <= _dansk_terms(" ".join(previous))
                     and evidence.isdisjoint(_dansk_terms(_FIELD.sub("", title)))):
                 return 0.0
-        return min(1.0, len(overlap) / denominator)
+        return score
 
     def matches():
         for i, row in enumerate(ms):

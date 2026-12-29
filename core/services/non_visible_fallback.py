@@ -10,6 +10,7 @@ Synlige / bruger-tilstedeværende runs må ALDRIG bruge denne helper.
 
 from __future__ import annotations
 
+import re
 from typing import Any, Callable
 
 from core.runtime.db_core import get_runtime_state_bool
@@ -78,15 +79,44 @@ def run_non_visible_with_fallback(
         if not _fallback_enabled():
             raise
 
+        # A heartbeat in a system session has no human recipient. Its
+        # reserve providers get one plain text request, no tools or history.
+        from core.services.run_autonomy_context import current_origin, user_present
+
+        unattended = task_kind == "autonomous" and current_origin() == "heartbeat" and not user_present()
+        if unattended:
+            message = (
+                "Automatisk runtime-opgave fra heartbeat. Der er ingen bruger til stede. "
+                "Du har ingen værktøjer eller samtalehistorik her. Bed aldrig nogen om input. "
+                "Hvis opgaven kræver opslag, filer, handling eller manglende oplysninger, "
+                "svar kun BLOKERET. Ellers skriv RESULTAT alene på første linje, "
+                "derefter dit svar ud fra de medfølgende data.\n\nOpgave\n" + message
+            )
+
+        def finish(reply):
+            if not unattended:
+                return reply
+            raw = reply.get("text") if isinstance(reply, dict) else None
+            tag, _, body = raw.strip().partition("\n") if isinstance(raw, str) else ("", "", "")
+            body = body.strip()
+            # A request can end in a second sentence ("Send det gerne!").
+            # Allow question marks inside a quoted title and URL parameters.
+            unresolved = re.search(r"^BLOKERET\b|[?？](?=\s|$)", body, re.IGNORECASE)
+            if tag.strip() != "RESULTAT" or not body or unresolved:
+                _observe_central({"event": "heartbeat_fallback_unresolved", "lane": "autonomous"})
+                # The caller treats an exception as no usable fallback and
+                # records the primary failure instead of successful delivery.
+                raise RuntimeError("heartbeat_fallback_unresolved")
+            return {**reply, "text": body}
+
+        def floor(reason):
+            return finish(attempt_floor(message=message, lane="autonomous", reason=reason))
+
         # 3a) Hårdt globalt loft FORAN poolen. Uafhængigt af slot-health, så
         #     en runaway ikke kan forstærkes gennem multi-profile + fallback.
         if _rate_cap_enabled() and not non_visible_rate_cap.allow():
             _observe_central({"event": "rate_capped", "lane": "autonomous"})
-            return attempt_floor(
-                message=message,
-                lane="autonomous",
-                reason="rate-capped",
-            )
+            return floor("rate-capped")
 
         # 3b) Med flag: fald til den gratis pool. Håndtér BEGGE exit-shapes.
         _observe_central({"event": "non_visible_fallback_fired", "lane": "autonomous"})
@@ -98,20 +128,12 @@ def run_non_visible_with_fallback(
             )
         except Exception:
             # Pool rejste (RuntimeError m.fl.) — sidste udvej: floor.
-            return attempt_floor(
-                message=message,
-                lane="autonomous",
-                reason="pool-exhausted",
-            )
+            return floor("pool-exhausted")
 
         # 5) Betalt-deepseek-guard (defense in depth). Poolen ekskluderer
         #    allerede betalt, men vi asserter det her.
         if isinstance(result, dict) and result.get("provider") == "deepseek":
-            return attempt_floor(
-                message=message,
-                lane="autonomous",
-                reason="paid-blocked",
-            )
+            return floor("paid-blocked")
 
         # 6) Indholds-gate. Poolen validerer HTTP-status, ikke om svaret ER et
         #    svar. Målt 3/11-2026: en gratis coding-model uden værktøjsstøtte
@@ -135,16 +157,8 @@ def run_non_visible_with_fallback(
                     skip_providers=frozenset({daarlig}) if daarlig else frozenset(),
                 )
             except Exception:  # poolen kunne ikke svare uden den udbyder — bund er en gyldig udgang
-                return attempt_floor(
-                    message=message,
-                    lane="autonomous",
-                    reason="bad-content",
-                )
+                return floor("bad-content")
             if _ubrugeligt_svar(result):
-                return attempt_floor(
-                    message=message,
-                    lane="autonomous",
-                    reason="bad-content",
-                )
+                return floor("bad-content")
 
-        return result
+        return finish(result)

@@ -8,12 +8,9 @@ from __future__ import annotations
 
 import base64
 import json
-import logging
 import sqlite3
 from datetime import UTC, datetime, timedelta
 from typing import Any, Callable, Mapping
-
-logger = logging.getLogger(__name__)
 
 # db_routines re-exports these functions. Import it only inside the functions
 # that need it so either module can be the first import of a fresh process.
@@ -1111,13 +1108,13 @@ def parked_before_schedule(conn: sqlite3.Connection, old: sqlite3.Row, new: sqli
                 and datetime.fromisoformat(row["started_at"]) <= ended < due <= queued <= current):
             return False
         return kind == "schedule" or _confirmed_recurring_fire(
-            conn, authority.source_id, owner, due, queued, current,
+            conn, authority.source_id, owner, sid, due, queued, current,
         )
     except (TypeError, ValueError):  # Ugyldig eller ufuldstændig tidslinje kan ikke bevise at turene er adskilt.
         return False
 
 
-def _confirmed_recurring_fire(conn: sqlite3.Connection, routine_id: str, owner: str,
+def _confirmed_recurring_fire(conn: sqlite3.Connection, routine_id: str, owner: str, session_id: str,
                               due: datetime, queued: datetime, current: datetime) -> bool:
     """A migrated key contains the due time but no task ID. Reject ambiguous links."""
     from core.services.routine_trigger_adapters import cutover_allows
@@ -1130,9 +1127,9 @@ def _confirmed_recurring_fire(conn: sqlite3.Connection, routine_id: str, owner: 
         return False
     try:
         fire = conn.execute(
-            "SELECT last_fired_at,next_fire_at FROM recurring_tasks WHERE task_id=? "
-            "AND verified_owner_user_id=? AND user_id=? AND status='active' AND fire_count>0",
-            (links[0]["source_id"], owner, owner),
+            "SELECT last_fired_at,next_fire_at,user_id,session_id FROM recurring_tasks WHERE task_id=? "
+            "AND verified_owner_user_id=? AND status='active' AND fire_count>0",
+            (links[0]["source_id"], owner),
         ).fetchone()
     except sqlite3.OperationalError as exc:
         # Legacy tables can be absent on a fresh instance. No evidence, no exception to the fence.
@@ -1140,91 +1137,56 @@ def _confirmed_recurring_fire(conn: sqlite3.Connection, routine_id: str, owner: 
             return False
         raise
     return bool(fire and due <= datetime.fromisoformat(fire["last_fired_at"]) <= queued <= current
-                < datetime.fromisoformat(fire["next_fire_at"]))
+                < datetime.fromisoformat(fire["next_fire_at"])
+                and (fire["user_id"] == owner or (
+                    fire["session_id"] == session_id
+                    and _verified_recurring_alias(conn, owner, fire["user_id"])
+                )))
 
 
-def settle_terminal_needs_reconcile(*, now: str | None = None) -> list[dict[str, Any]]:
-    """Settle routine occurrences parked in needs_reconcile once their run is terminal.
+def _verified_recurring_alias(conn: sqlite3.Connection, owner: str, token: str) -> bool:
+    """Prove a legacy Discord requester in this reservation's existing transaction.
 
-    A parked occurrence fences its whole session until someone reconciles it by
-    hand. Once the admitted routine run has reached a terminal status the
-    outcome is durable, so the occurrence is closed with that same outcome
-    instead of blocking every later occurrence in the session.
+    Only used after exact verified owner, session and occurrence proofs. The general
+    migration resolver can open pooled connections and skip unreadable accounts.
+    Neither is safe for this decision under the writer lock.
     """
-    from core.runtime import db_inbox as db
-    from core.runtime import db_routines as _facade
+    from core.runtime.config import SETTINGS_FILE
+    from core.services.encryption import decrypt
+    from core.services.keyring_store import read_existing_headless_user_key
 
-    stamp = now or datetime.now(UTC).isoformat()
-    settled: list[dict[str, Any]] = []
-    wake_claims: list[tuple[dict[str, Any], str]] = []
-    with _writer_connection() as conn:
-        _facade._ensure_tables(conn)
-        conn.execute("BEGIN IMMEDIATE")
-        try:
-            rows = conn.execute(
-                "SELECT i.id, i.session_id, i.admitted_run_id, r.run_id AS run_id, "
-                "r.status AS run_status FROM inbox_items i JOIN routine_runs r "
-                "ON r.visible_run_id = i.admitted_run_id AND r.owner_user_id = i.bruger_id "
-                "AND r.session_id = i.session_id "
-                "WHERE i.origin = 'routine' AND i.admission_state = 'needs_reconcile' "
-                "AND i.admitted_run_id != '' AND i.source_accepted_ack = 1 "
-                "AND r.status IN ('succeeded', 'failed', 'cancelled')"
-            ).fetchall()
-            for row in rows:
-                grund = {"succeeded": "completed", "failed": "failed",
-                         "cancelled": "cancelled"}[row["run_status"]]
-                status = {"completed": db.STATUS_DONE, "failed": db.STATUS_FEJLET,
-                          "cancelled": db.STATUS_DROP}[grund]
-                cur = conn.execute(
-                    "UPDATE inbox_items SET admission_state='terminal', status=?, "
-                    "afgjort_at=?, afgjort_grund=?, source_terminal_ack=1, "
-                    "source_callback_error='', admission_reason='reconciled_terminal_run' "
-                    "WHERE id=? AND admission_state='needs_reconcile'",
-                    (status, stamp, grund, row["id"]),
-                )
-                if cur.rowcount == 1:
-                    settled.append({"inbox_id": row["id"], "run_id": row["run_id"],
-                                    "grund": grund})
-            wake_rows = conn.execute(
-                "SELECT i.id, i.bruger_id, i.kilde_id, i.claim_token, i.claim_epoch, "
-                "i.binding_version, i.admitted_run_id, v.status AS run_status "
-                "FROM inbox_items i JOIN visible_runs v ON v.run_id = i.admitted_run_id "
-                "AND v.user_id = i.bruger_id AND v.session_id = i.session_id "
-                "WHERE i.origin = 'self_wakeup' AND i.admission_state = 'needs_reconcile' "
-                "AND i.admitted_run_id != '' AND i.source_accepted_ack = 1 "
-                "AND i.source_terminal_ack = 0 AND i.permission_session = i.session_id "
-                "AND v.status IN ('interrupted', 'completed', 'failed', 'cancelled') "
-                "AND v.finished_at != ''"
-            ).fetchall()
-            for row in wake_rows:
-                grund = {"completed": "completed", "failed": "failed",
-                         "cancelled": "cancelled", "interrupted": "interrupted"}[row["run_status"]]
-                status = {"completed": db.STATUS_DONE, "failed": db.STATUS_FEJLET,
-                          "cancelled": db.STATUS_DROP, "interrupted": db.STATUS_DROP}[grund]
-                cur = conn.execute(
-                    "UPDATE inbox_items SET admission_state='terminal', status=?, "
-                    "afgjort_at=?, afgjort_grund=?, admission_reason='reconciled_terminal_run' "
-                    "WHERE id=? AND admission_state='needs_reconcile'",
-                    (status, stamp, grund, row["id"]),
-                )
-                if cur.rowcount == 1:
-                    wake_claims.append((
-                        {name: row[name] for name in
-                         ("bruger_id", "kilde_id", "claim_token", "claim_epoch", "binding_version")},
-                        str(row["admitted_run_id"]),
-                    ))
-                    settled.append({"inbox_id": row["id"], "run_id": row["admitted_run_id"],
-                                    "grund": grund})
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
-    for claim, run_id in wake_claims:
-        try:
-            from core.runtime.db_inbox_source_lifecycle import deliver
+    if not (isinstance(token, str) and 1 <= len(token) <= 20 and token.isascii() and token.isdecimal()):
+        return False
+    try:
+        # Never prompt the OS keyring or create missing keys. Bound even the
+        # rejected lookup to the small-account case used by routine_update_poll.
+        accounts = conn.execute("SELECT user_id,discord_id_enc,deleted_at FROM users LIMIT 129").fetchall()
+        if len(accounts) > 128:
+            return False
+        # A direct account ID takes precedence, even if its account is deleted.
+        if any(uid == token for uid, _, _ in accounts):
+            return False
+        matched = False
+        for uid, encrypted, deleted in sorted(accounts, key=lambda row: row[0] != owner):
+            if uid != owner and not matched:
+                return False
+            if deleted or encrypted in (None, b""):
+                continue
+            if not isinstance(encrypted, bytes) or len(encrypted) > 256:
+                return False
+            key = read_existing_headless_user_key(uid, conn=conn, settings_file=SETTINGS_FILE)
+            if not key:
+                return False
+            alias = decrypt(encrypted, key).decode("utf-8")
+            if alias == token:
+                if matched or uid != owner or deleted is not None:
+                    return False
+                matched = True
+        return matched
+    except Exception:  # Incomplete registry or unreadable account means uniqueness is unproven.
+        return False
 
-            deliver(claim, run_id=run_id, event="terminal")
-        except Exception:  # noqa: BLE001 — kvitteringen er replaybar; posten er allerede lukket
-            logger.warning("settle_terminal_needs_reconcile: wakeup-kvittering fejlede for %s",
-                           run_id, exc_info=True)
-    return settled
+
+from core.runtime.db_routine_terminal_recovery import (  # noqa: E402
+    settle_terminal_needs_reconcile as settle_terminal_needs_reconcile,
+)

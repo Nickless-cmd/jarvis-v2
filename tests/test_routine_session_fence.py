@@ -6,7 +6,7 @@ import pytest
 from tests.test_routine_fence_reconcile import park_world  # noqa: F401 - shared SQLite fixture
 
 
-def _pair(world, outcome="completed", *, migrated=False):
+def _pair(world, outcome="completed", *, migrated=False, requester=None):
     from core.runtime import db_core, db_inbox_admission as adm, db_routines, db_visible
     from core.runtime.db_routine_park import record_unledgered_effect_unknown
     from core.services import routine_dispatch, routine_runner, routine_scheduler
@@ -45,7 +45,7 @@ def _pair(world, outcome="completed", *, migrated=False):
         )
         with db_core.connect() as conn:
             conn.execute("UPDATE recurring_tasks SET verified_owner_user_id=?, user_id=? WHERE task_id='rec-test'",
-                         (uid, uid))
+                         (uid, uid if requester is None else requester))
             conn.execute("INSERT INTO routine_legacy_links VALUES "
                          "('link-test',?,NULL,'recurring','rec-test',x'00',?)", (view.id, ended))
         recurring_tasks._fire_due()
@@ -68,9 +68,13 @@ def _pair(world, outcome="completed", *, migrated=False):
 
 @pytest.mark.parametrize("outcome", ["completed", "failed", "cancelled", "interrupted"])
 def test_new_occurrence_can_start_exactly_once_without_settling_old_one(park_world, outcome):  # noqa: F811
+    _check_single_start(_pair(park_world, outcome), outcome)
+
+
+def _check_single_start(pair, outcome):
     from core.runtime import db_core, db_inbox_admission as adm, db_inbox_source_lifecycle as life, db_routines
 
-    rid, old, fresh = _pair(park_world, outcome)
+    rid, old, fresh = pair
     before = db_routines.get_run(rid)
     assert adm.claim_item(old)["status"] == "denied"
     result = adm.claim_item(fresh)
@@ -145,12 +149,17 @@ def test_unproven_or_live_predecessor_keeps_session_claimed(park_world, damage):
 
 
 def test_competing_claims_have_exactly_one_winner(park_world):  # noqa: F811
+    _check_competing_claims(_pair(park_world))
+
+
+def _check_competing_claims(pair):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
 
     from core.runtime import db_inbox_admission as adm, db_routines
 
-    _, old, fresh = _pair(park_world)
+    rid, old, fresh = pair
+    before = db_routines.get_run(rid)
     barrier = Barrier(2)
 
     def race(post):
@@ -159,15 +168,20 @@ def test_competing_claims_have_exactly_one_winner(park_world):  # noqa: F811
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sorted(pool.map(race, [fresh, fresh])) == ["denied", "ok"]
+    assert db_routines.get_run(rid) == before
     assert db_routines.find_inbox_post_readonly(old["bruger_id"], old["kilde_id"]) == old
 
 
 @pytest.mark.parametrize("outcome", ["completed", "interrupted"])
 def test_idle_poll_admits_once_and_keeps_old_receipt_unchanged(park_world, monkeypatch, outcome):  # noqa: F811
+    _check_idle_poll(_pair(park_world, outcome), monkeypatch)
+
+
+def _check_idle_poll(pair, monkeypatch):
     from core.runtime import db_routines
     from core.services import inbox_idle_waker as waker, visible_autonomous_run
 
-    rid, old, fresh = _pair(park_world, outcome)
+    rid, old, fresh = pair
     before = db_routines.get_run(rid)
     for _ in range(2):
         expired = db_routines.reconcile_expired_runs(now=datetime.now(UTC))

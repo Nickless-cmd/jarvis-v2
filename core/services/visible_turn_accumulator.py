@@ -24,6 +24,10 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from core.services.citation_markorer import Kilder
 
 
 def _markoer_flader(chunk: str, degradations) -> list[dict | None]:
@@ -513,32 +517,41 @@ class TurnAccumulator:
         hoestet igen ved turens slutning) — den gemmes én gang. Uden kald-ids
         kan den ikke haefte sig paa sin runde, og saa gemmes den slet ikke.
         """
-        try:
-            summary = str((etik or {}).get("etiket") or "").strip()
-            # Tænke-resuméet (visningstilstanden «Tænkning») rider med på samme
-            # blok — det hører til samme værktøjsgruppe. Kan stå alene, fx når
-            # Jarvis selv skrev linjen og der derfor ingen etiket blev lavet.
-            resume = str((etik or {}).get("tanke_resume") or "").strip()
-            ids = [str(i) for i in ((etik or {}).get("tool_use_ids") or []) if str(i).strip()]
-            if not ids or (not summary and not resume):
+        if not isinstance(etik, dict):
+            return
+        ids = etik.get("tool_use_ids")
+        if not isinstance(ids, list) or not ids or not all(
+            isinstance(i, str) and i.strip() and "\0" not in i for i in ids
+        ):
+            return
+        key = etik.get("round_key")
+        if key is not None and not isinstance(key, str):
+            return
+        summary = etik.get("etiket")
+        resume = etik.get("tanke_resume")
+        if any(value is not None and not isinstance(value, str) for value in (summary, resume)):
+            return
+        summary = (summary or "").strip()
+        resume = (resume or "").strip()
+        if not summary and not resume:
+            return
+
+        # Som i livevisningen kan etiketten og resuméet ankomme hver for sig.
+        # Et tomt felt må aldrig fjerne den anden halvdel ved genafspilning.
+        for block in self.round_labels:
+            if block.get("round_key") == (key or None) and block["preceding_tool_use_ids"] == ids:
+                if summary:
+                    block["summary"] = summary
+                if resume:
+                    block["thinking_summary"] = resume
                 return
-            key = etik.get("round_key") or None
-            if key is not None and not isinstance(key, str):
-                return
-            if any(b.get("round_key") == key and b["preceding_tool_use_ids"] == ids
-                   for b in self.round_labels):
-                return
-            blok = {
-                "type": "tool_use_summary",
-                **({"round_key": key} if key else {}),
-                "summary": summary,
-                "preceding_tool_use_ids": ids,
-            }
-            if resume:
-                blok["thinking_summary"] = resume
-            self.round_labels.append(blok)
-        except Exception:
-            pass
+        self.round_labels.append({
+            "type": "tool_use_summary",
+            **({"round_key": key} if key else {}),
+            "summary": summary,
+            "preceding_tool_use_ids": list(ids),
+            **({"thinking_summary": resume} if resume else {}),
+        })
 
     # ── udtag ────────────────────────────────────────────────────────────
     def build_blocks(self, text: str) -> list[dict]:

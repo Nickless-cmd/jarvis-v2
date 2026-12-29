@@ -1,0 +1,75 @@
+import { fireEvent, render } from '@testing-library/react'
+import { expect, it } from 'vitest'
+import type { ContentBlock, PtcChild } from '../../lib/sseProtocol'
+import { Arbejdsforloeb } from './Arbejdsforloeb'
+
+type Tool = Extract<ContentBlock, {type:'tool_use'}>
+const child = (seq:number, commandPreview:string, outputPreview=''): PtcChild => ({
+  id: 'tool-'+seq, seq, commandPreview, outputPreview, tool:'bash', detail:'Bash', status:'done', exitCode:0,
+})
+const batch = (id:string, ...ptcChildren:PtcChild[]):Tool => ({
+  type:'tool_use', name:'run_code', id, roundKey:'run:round:'+id, status:'done',
+  input:{description:'Tjekker mappen', code:'PRIVATE'}, ptcChildren, result:'ok',
+})
+const direct: Tool = {type:'tool_use', name:'operator_bash', id:'D', roundKey:'run:round:2',
+  input:{command:'ls -la ./work'}, status:'done', result:'ok'}
+function view(blocks: ContentBlock[], rundeEtiketter: Record<string,string> = {}) {
+  return <Arbejdsforloeb streaming={false} blocks={blocks} rundeEtiketter={rundeEtiketter}/>
+}
+
+it('covers every purpose across batches and direct commands even after a late, partial label', () => {
+  const blocks = [batch('1', child(1,'git status'), child(2,'pgrep -af job','NO_PROC')),
+    batch('2', child(1,'tail -6 pilot.log'),child(2,'tail -5 other.log')), direct]
+  const {container,rerender} = render(view(blocks))
+  const line = container.querySelector('.rv-arbejdsknap')!
+  const title = 'Tjekkede Git-status, proces, log og mappe'
+  expect(line).toHaveTextContent(title)
+  fireEvent.click(line)
+  rerender(view(blocks, {D:'Tjekkede mappen'}))
+  expect(container.querySelector('.rv-arbejdsknap')).toBe(line)
+  expect(line).toHaveTextContent(title)
+  expect(line).toHaveAttribute('aria-expanded','true')
+  expect(line).not.toHaveTextContent(/PRIVATE|NO_PROC|underkald|\d/)
+  const full = 'Undersøgte Git-status, proces, log og mappe'
+  rerender(view(blocks, {'1':full,'2':full,D:full}))
+  expect(line).toHaveTextContent(full)
+})
+
+it('makes no process guarantee from a start, arbitrary output, stale result or failed check', () => {
+  const a=child(1,'cd work && nohup python3 run.py & echo started $!', 'started 12')
+  const b=child(2,"sleep 3; pgrep -af 'pilot' || echo NO_PROC", '761612 python3 pilot.py')
+  const {container,rerender}=render(view([batch('1',a)]))
+  const line=container.querySelector('.rv-arbejdsknap')!
+  expect(line).toHaveTextContent('Forsøgte at starte en proces')
+  rerender(view([batch('1',a,b)]))
+  expect(line).toHaveTextContent('Forsøgte at starte en proces og fandt en kørende proces')
+  for (const change of [{exitCode:1},{previewTruncated:true},{outputPreview:'NO_PROC'},
+    {outputPreview:'started 12'},{commandPreview:'echo 123; pgrep -af pilot'},{status:'unknown' as const}]) {
+    rerender(view([batch('1',a,{...b,...change})],{'1':'Bekræftede, at processen kører'}))
+    expect(line).not.toHaveTextContent(/bekræftede|fandt en kørende/i)
+  }
+})
+
+it('preserves partial failure, rejection, cancellation and missing results without exposing commands', () => {
+  const a=child(1,'git status TOKEN=PRIVATE')
+  const b=child(2,'ls')
+  const {container,rerender}=render(view([batch('1',a,{...b,exitCode:1})]))
+  const line=container.querySelector('.rv-arbejdsknap')!
+  for(const [change,term] of [
+    [{exitCode:1},'fejl'],[{status:'error',failureReason:'denied'},'afvist'],
+    [{status:'error',failureReason:'cancelled'},'afbrudt'],[{status:'unknown'},'uafklaret'],
+  ] as const){
+    rerender(view([batch('1',a,{...b,...change})],{'1':'Tjekkede Git-status og mappe'}))
+    expect(line).toHaveTextContent('Git-status')
+    expect(line).toHaveTextContent(new RegExp(term,'i'))
+    expect(line).not.toHaveTextContent(/PRIVATE|underkald|\d/)
+  }
+})
+
+it('keeps script attempts opaque and includes a non-shell sibling and a failed parent', () => {
+  const b=batch('1',child(1,'echo PRIVATE && pgrep -af test','321 test'))
+  const {container}=render(view([{...b, status:'error'}, {...direct,name:'read_file'}]))
+  const line=container.querySelector('.rv-arbejdsknap')!
+  expect(line).toHaveTextContent(/filindhold.*kommando.*fejl ved program/i)
+  expect(line).not.toHaveTextContent(/PRIVATE|proces|321/)
+})

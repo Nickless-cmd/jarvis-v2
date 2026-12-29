@@ -1,0 +1,96 @@
+import type { ContentBlock, PtcChild } from '../../lib/sseProtocol'
+import { bashInput, kommandoUdfald, visKommando } from './KommandoDetalje'
+
+type Kald = Extract<ContentBlock, {type: 'tool_use'}>
+type Udfald = 'ok' | 'fejl' | 'afvist' | 'afbrudt' | 'uafklaret'
+type Trin = { emne: string; udfald: Udfald; fund?: boolean }
+
+const emner: Record<string, string> = {
+  read_file: 'filindhold', list_directory: 'mappe', web_fetch: 'webside',
+  web_search: 'websøgning', search_files: 'filsøgning', search_memory: 'hukommelse',
+  write_file: 'filskrivning', edit_file: 'filredigering',
+}
+
+// Et mønster beskriver højst ét observeret kald. Læs aldrig kildekode,
+// filnavne eller rå resultater ind i overskriften.
+function emne(tool: string, cmd: string) {
+  const name = tool.replace(/^operator_/, '')
+  if (name !== 'bash') return emner[name] ?? (name === 'run_code' ? 'program' : 'værktøj')
+  if (/^git\s+status\b/.test(cmd)) return 'Git-status'
+  if (/^git\s+log\b/.test(cmd)) return 'Git-historik'
+  if (/^(?:sleep \d+;\s*)?(?:pgrep|ps|pidof)\b/.test(cmd)) return 'proces'
+  if (/^(?:tail|head)\b/.test(cmd)) return /\.log\b/.test(cmd) ? 'log' : 'filudsnit'
+  if (/^(?:ls|find)\b/.test(cmd)) return 'mappe'
+  const action = cmd.replace(/^cd\s+[\w./-]+\s*&&\s*/, '')
+  if (/^nohup\s/.test(action)) return 'processtart'
+  if (/^python3?\s+[\w./-]+\s+--status(?:\s|$)/.test(action)) return 'status'
+  return 'kommando'
+}
+
+function underkald(c: PtcChild): Trin {
+  const cmd = visKommando(c.commandPreview ?? '').trim()
+  const udfald = c.failureReason === 'denied' ? 'afvist' : c.failureReason === 'cancelled' ? 'afbrudt'
+    : c.status === 'error' || (c.exitCode != null && c.exitCode !== 0) ? 'fejl'
+    : c.status === 'done' ? 'ok' : 'uafklaret'
+  // Et startforsøg og et observeret procesmatch er uafhængige beviser.
+  const fund = c.tool === 'bash' && udfald === 'ok' && c.exitCode === 0 && !c.previewTruncated
+    && /^(?:sleep \d+;\s*)?pgrep -af ('[\w./-]+'|[\w./-]+)(?: \|\| echo NO_PROC)?$/.test(cmd)
+    && /^[1-9]\d*\s+\S/.test(c.outputPreview?.trim() ?? '')
+  return { emne: emne(c.tool, cmd), udfald, fund }
+}
+
+function liste(values: string[]) {
+  return values.length < 2 ? values.join('') : values.slice(0, -1).join(', ') + ' og ' + values.at(-1)
+}
+
+export function samletTitel(kald: Kald[], labels: Record<string, string>): string | undefined {
+  // Bevar almindelige enkeltkald og ældre forløb uden konkrete kommandospor.
+  if (!kald.some(b => b.ptcChildren?.some(c => c.tool === 'bash' && c.commandPreview)
+      || (kald.length > 1 && b.result != null && /^(operator_)?bash$/.test(b.name) && bashInput(b).command))) return
+  const trin = new Map<string, Trin>()
+  for (const b of kald) {
+    if (b.ptcChildren?.length) {
+      for (const c of b.ptcChildren) trin.set(JSON.stringify([b.id,c.id]), underkald(c))
+      if (b.status === 'error' || b.anomali || b.status !== 'done') {
+        trin.set(JSON.stringify([b.id]), { emne: 'program', udfald: b.status === 'error' ? 'fejl' : 'uafklaret' })
+      }
+      continue
+    }
+    const shell = /^(operator_)?bash$/.test(b.name)
+    const udfald = b.status === 'error' || (shell && kommandoUdfald(b,false).failed) ? 'fejl'
+      : b.status !== 'done' || b.anomali || (shell && b.result == null) ? 'uafklaret' : 'ok'
+    trin.set(JSON.stringify([b.id]), {emne:emne(b.name, shell ? visKommando(bashInput(b).command).trim() : ''), udfald})
+  }
+  const alle = [...trin.values()]
+  const emneliste = (status: Udfald) => [...new Set(alle.filter(t => t.udfald === status).map(t => t.emne))]
+  const ok = emneliste('ok')
+  const label = labels[kald[0]!.id]
+  // En sen etiket skal dække hele gruppen. Godtag kun den neutrale
+  // sammenfatning, når samtlige emner og udfald kan efterprøves lokalt.
+  if (label && kald.every(b => labels[b.id] === label) && alle.every(t => t.udfald === 'ok')
+      && /^(Tjekkede|Undersøgte) /.test(label) && label.slice(label.indexOf(' ') + 1) === liste(ok)
+      && !ok.includes('processtart')) return label
+
+  const dele: string[] = []
+  const start = ok.includes('processtart')
+  const fund = alle.some(t => t.fund)
+  const other: Record<string, string> = {
+    kommando: 'Kørte en kommando', program: 'Kørte et program', værktøj: 'Brugte et værktøj',
+    filskrivning: 'Skrev til en fil', filredigering: 'Redigerede en fil', websøgning: 'Søgte på nettet',
+    filsøgning: 'Søgte efter filer',
+  }
+  const checks = ok.filter(x => !other[x] && x !== 'processtart' && !(fund && x === 'proces'))
+  if (checks.length) dele.push('Tjekkede ' + liste(checks))
+  for (const x of ok) if (other[x]) dele.push(other[x]!)
+  if (start) dele.push('Forsøgte at starte en proces')
+  if (fund) dele.push('Fandt en kørende proces')
+  const handling = liste(dele.map((s,i) => i ? s[0]!.toLowerCase() + s.slice(1) : s))
+  const noter: string[] = []
+  for (const status of ['fejl','afvist','afbrudt','uafklaret'] as const) {
+    const hvad = liste(emneliste(status))
+    if (hvad) noter.push(status === 'fejl' ? 'fejl ved ' + hvad
+      : status === 'uafklaret' ? 'uafklaret udfald for ' + hvad : hvad + ' blev ' + status)
+  }
+  const resultat = [handling,...noter].filter(Boolean).join(' · ')
+  return resultat && resultat[0]!.toUpperCase() + resultat.slice(1)
+}

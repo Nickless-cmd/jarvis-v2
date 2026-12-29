@@ -19,6 +19,7 @@ import { arbejdsTrin, trinMeta } from '../../lib/rundeTrin'
 import { isMeaningfulStatus } from '../../lib/chatFlowModel'
 import { diffFraResultat, diffStat } from '../../lib/diffStat'
 import { visKommando } from './KommandoDetalje'
+import { samletTitel } from './samletTitel'
 import { useBashTitel } from './useBashTitel'
 import { TerminalKald } from './KaldFold'
 import { postFor, kropFor } from './raekkeKroppe'
@@ -619,7 +620,7 @@ export function Arbejdsforloeb({ visBash, blocks, streaming, hale = streaming, c
       workingStep={erAktiv ? workingStep : undefined}
       paceRateRef={erAktiv ? paceRateRef : undefined}
       udenIndgang={erAktiv && afloeserVenter}
-      config={config} beskedId={beskedId} etiket={etiketFor(section.elementer, labels)} />
+      config={config} beskedId={beskedId} etiket={etiketFor(section.elementer, labels, !erAktiv || !streaming)} />
   })}
   {visVenter ? <Arbejdsrunde key="venter" elementer={VENTENDE_ELEMENTER} streaming={streaming} hale={hale} sidste
     turSekunder={turSekunder} paceRateRef={paceRateRef} config={config} beskedId={beskedId} /> : null}</>
@@ -642,7 +643,12 @@ function useStilleTekst(tekst: string, ms: number): boolean {
   return stille
 }
 
-function etiketFor(elementer: ArbejdsElement[], etiketter: Record<string, string>): string | undefined {
+function etiketFor(elementer: ArbejdsElement[], etiketter: Record<string, string>, afsluttet: boolean): string | undefined {
+  if (afsluttet) {
+    const samlet = samletTitel(elementer.flatMap(e =>
+      e.slags === 'blok' && e.blok.type === 'tool_use' ? [e.blok] : []), etiketter)
+    if (samlet) return samlet
+  }
   for (let i = elementer.length - 1; i >= 0; i--) {
     const e = elementer[i]
     if (e?.slags === 'blok' && e.blok.type === 'tool_use' && etiketter[e.blok.id]) return etiketter[e.blok.id]

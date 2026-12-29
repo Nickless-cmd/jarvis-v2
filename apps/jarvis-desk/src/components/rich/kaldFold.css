@@ -63,3 +63,10 @@
   font-size: 0.94em;
   white-space: pre;
 }
+
+.raekkevisning .rv-arbejdsrunde[data-round-state="settled"] .rv-arbejdsfortaelling,
+.raekkevisning .rv-arbejdsrunde[data-round-state="settled"] .rv-arbejdsfortaelling .rv-titelCrossfadeTekst {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}

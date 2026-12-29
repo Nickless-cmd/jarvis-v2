@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13335/24152 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13339/24159 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13335/24152 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9149 | 16664 | 54% |
+| `core.services` | 9153 | 16671 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 170 | 264 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 13335/24152 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3349)
+## Undocumented public functions (3350)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L241)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -1060,9 +1060,10 @@ Generated from source. 13335/24152 functions/methods documented (55%). The list 
 - `core/services/bounded_mutation_intent_runtime.py` :: `build_bounded_mutation_intent_surface` (L25)
 - `core/services/bounded_repo_tools_runtime.py` :: `build_bounded_repo_tool_execution_surface` (L14)
 - `core/services/bounded_workspace_write_runtime.py` :: `build_bounded_workspace_write_execution_surface` (L7)
-- `core/services/bridge_state_events.py` :: `publish_offline` (L42)
-- `core/services/bridge_state_events.py` :: `publish_recovered` (L48)
-- `core/services/bridge_state_events.py` :: `subject_for` (L37)
+- `core/services/bridge_state_events.py` :: `publish_offline` (L103)
+- `core/services/bridge_state_events.py` :: `publish_online` (L116)
+- `core/services/bridge_state_events.py` :: `publish_recovered` (L109)
+- `core/services/bridge_state_events.py` :: `subject_for` (L86)
 - `core/services/cache_maintenance_daemon.py` :: `build_cache_maintenance_surface` (L299)
 - `core/services/cache_maintenance_daemon.py` :: `get_cache_maintenance_stats` (L292)
 - `core/services/calm_anchor.py` :: `build_calm_anchor_surface` (L215)
@@ -1275,9 +1276,9 @@ Generated from source. 13335/24152 functions/methods documented (55%). The list 
 - `core/services/continuity_handoff.py` :: `classify_question` (L47)
 - `core/services/continuity_handoff.py` :: `estimate_tokens` (L51)
 - `core/services/continuity_handoff.py` :: `render_block` (L55)
-- `core/services/continuity_ingest.py` :: `Ingestor.ingest` (L196)
-- `core/services/continuity_ingest.py` :: `Ingestor.lost_count` (L174)
-- `core/services/continuity_ingest.py` :: `Ingestor.pending_count` (L170)
+- `core/services/continuity_ingest.py` :: `Ingestor.ingest` (L197)
+- `core/services/continuity_ingest.py` :: `Ingestor.lost_count` (L175)
+- `core/services/continuity_ingest.py` :: `Ingestor.pending_count` (L171)
 - `core/services/continuity_ingest.py` :: `SourceRegistry.get` (L76)
 - `core/services/continuity_ingest.py` :: `SourceRegistry.register` (L73)
 - `core/services/continuity_local.py` :: `LocalVoice.answer` (L54)
@@ -1698,9 +1699,9 @@ Generated from source. 13335/24152 functions/methods documented (55%). The list 
 - `core/services/jarvis_brain.py` :: `connect_index` (L400)
 - `core/services/jarvis_brain.py` :: `index_db_path` (L330)
 - `core/services/jarvis_brain_daemon.py` :: `is_theme_consolidation_paused` (L368)
-- `core/services/jarvisx_bridge.py` :: `BridgeConnection.deliver_output` (L317)
-- `core/services/jarvisx_bridge.py` :: `BridgeConnection.register_pending` (L304)
-- `core/services/jarvisx_bridge.py` :: `BridgeRegistry.register` (L471)
+- `core/services/jarvisx_bridge.py` :: `BridgeConnection.deliver_output` (L320)
+- `core/services/jarvisx_bridge.py` :: `BridgeConnection.register_pending` (L307)
+- `core/services/jarvisx_bridge.py` :: `BridgeRegistry.register` (L485)
 - `core/services/jobs_engine.py` :: `build_jobs_engine_surface` (L558)
 - `core/services/jobs_engine.py` :: `list_jobs` (L551)
 - `core/services/key_backend_provenance.py` :: `create_headless_key` (L73)

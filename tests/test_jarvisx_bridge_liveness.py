@@ -10,9 +10,28 @@ from __future__ import annotations
 
 import pytest
 
+from core.runtime import state_store
 from core.services import bridge_presence, bridge_state_events
 from core.services import jarvisx_bridge as jb
 from core.services.jarvisx_bridge import BridgeConnection, BridgeRegistry
+
+
+@pytest.fixture(autouse=True)
+def isolated_identity(tmp_path, monkeypatch):
+    """Registret henter en stabil identitet fra state; en test må aldrig røre den rigtige."""
+    monkeypatch.setattr(state_store, "_STATE_DIR", tmp_path)
+    monkeypatch.setattr(bridge_state_events, "_IDENTITY", None)
+
+
+SPAN = bridge_state_events.GENERATION_SPAN
+
+
+def _kinds(events):
+    return [k for k, _ in events]
+
+
+def _of(events, kind):
+    return [p for k, p in events if k == kind]
 
 
 class Clock:
@@ -46,7 +65,8 @@ def test_registreringen_er_selv_et_livstegn_og_baerer_generationen(world):
     conn = _conn()
     reg.register(conn)
     client = published[-1]["owner-1"]["clients"]["desk-A"]
-    assert client["alive_at"] == clock.t and client["generation"] == conn.reg_seq == 1
+    assert client["alive_at"] == clock.t and client["generation"] == conn.generation
+    assert conn.reg_seq == 1 and conn.generation % SPAN == 1 and conn.generation > SPAN
 
 
 def test_et_pong_flytter_alive_at_og_noget_andet_gor_ikke(world):
@@ -83,20 +103,23 @@ def test_en_genforbundet_klient_faar_ny_generation_og_nyt_livstegn(world):
     second = _conn()
     reg.register(second)
     client = published[-1]["owner-1"]["clients"]["desk-A"]
-    assert client["generation"] == second.reg_seq == 2 and client["alive_at"] == clock.t
+    assert client["generation"] == second.generation > first.generation and second.generation % SPAN == 2
+    assert client["alive_at"] == clock.t
 
 
 # ── tilstandsskift ──────────────────────────────────────────────────────────
 
-def test_foerste_forbindelse_er_ingen_recovered_og_en_lukning_giver_offline_med_generation(world):
+def test_foerste_forbindelse_er_set_forbundet_og_aldrig_en_opdigtet_recovered(world):
     reg, _, _, events = world
     conn = _conn()
     reg.register(conn)
-    assert events == []   # intet kendt tidligere: ingen opdigtet «recovered»
+    assert events == [("channel.bridge_online", {"subject": bridge_state_events.subject_for("owner-1", "desk-A"),
+                                                  "generation": conn.generation})]
+    events.clear()
     reg.unregister(conn)
-    assert [k for k, _ in events] == ["channel.bridge_offline"]
+    assert _kinds(events) == ["channel.bridge_offline"]
     payload = events[0][1]
-    assert payload["generation"] == 1 and payload["reason"] == "disconnected"
+    assert payload["generation"] == conn.generation and payload["reason"] == "disconnected"
     assert set(payload) == {"subject", "generation", "reason"}
 
 
@@ -107,16 +130,17 @@ def test_genforbindelse_efter_offline_giver_recovered_bundet_til_den_gamle_gener
     reg.unregister(first)
     second = _conn()
     reg.register(second)
-    assert [k for k, _ in events] == ["channel.bridge_offline", "channel.bridge_recovered"]
-    offline, recovered = events[0][1], events[1][1]
-    assert recovered["generation"] == second.reg_seq == 2 and recovered["previous_generation"] == 1
-    assert offline["subject"] == recovered["subject"]   # samme forbindelse: samme episode
+    assert _kinds(events) == ["channel.bridge_online", "channel.bridge_offline", "channel.bridge_recovered"]
+    online, offline, recovered = events[0][1], events[1][1], events[2][1]
+    assert recovered["generation"] == second.generation and recovered["previous_generation"] == first.generation
+    assert online["subject"] == offline["subject"] == recovered["subject"]   # samme forbindelse: samme episode
 
 
 def test_en_erstattet_forbindelse_er_hverken_offline_eller_recovered(world):
     reg, _, _, events = world
     old, new = _conn(), _conn()
     reg.register(old)
+    events.clear()
     reg.register(new)      # samme klient genforbinder mens den gamle endnu er registreret
     reg.unregister(old)    # den gamle sockets oprydning kommer FORSINKET fra en ældre generation
     assert events == [] and reg.klienter_for("owner-1")["desk-A"] is new
@@ -132,7 +156,7 @@ def test_clear_glemmer_ogsaa_hvad_der_var_offline(world):
     reg.clear()
     events.clear()
     reg.register(_conn())
-    assert events == []
+    assert _kinds(events) == ["channel.bridge_online"]   # historikken er glemt: «set forbundet», aldrig «recovered»
 
 
 def test_dobbelt_unregister_giver_kun_et_offline(world):
@@ -141,7 +165,7 @@ def test_dobbelt_unregister_giver_kun_et_offline(world):
     reg.register(conn)
     reg.unregister(conn)
     reg.unregister(conn)
-    assert [k for k, _ in events] == ["channel.bridge_offline"]
+    assert _kinds(events) == ["channel.bridge_online", "channel.bridge_offline"]
 
 
 def test_en_fjernet_zombie_giver_offline_med_aarsagen(world):
@@ -149,7 +173,7 @@ def test_en_fjernet_zombie_giver_offline_med_aarsagen(world):
     conn = _conn()
     reg.register(conn)
     reg._evict_if_current("owner-1", conn, reason="send_failed")
-    assert events[0][1]["reason"] == "evicted:send_failed"
+    assert _of(events, "channel.bridge_offline")[0]["reason"] == "evicted:send_failed"
 
 
 def test_to_adskilte_forbindelser_har_hver_deres_subject_og_episode(world):
@@ -159,7 +183,7 @@ def test_to_adskilte_forbindelser_har_hver_deres_subject_og_episode(world):
     reg.register(phone)
     reg.unregister(desk)
     reg.unregister(phone)
-    subjects = [p["subject"] for _, p in events]
+    subjects = [p["subject"] for p in _of(events, "channel.bridge_offline")]
     assert len(subjects) == 2 and subjects[0] != subjects[1]
 
 
@@ -170,7 +194,8 @@ def test_to_ejere_med_samme_klientnavn_deler_aldrig_subject(world):
     reg.register(b)
     reg.unregister(a)
     reg.unregister(b)
-    assert events[0][1]["subject"] != events[1][1]["subject"]
+    off = _of(events, "channel.bridge_offline")
+    assert off[0]["subject"] != off[1]["subject"]
 
 
 def test_subject_afsloerer_hverken_ejer_eller_klient_id(world):
@@ -193,7 +218,7 @@ def test_recovered_udsendes_kun_een_gang_og_ikke_ved_hver_senere_erstatning(worl
     reg.register(b)       # recovered (den eneste)
     c = _conn()
     reg.register(c)       # samme klient erstatter b: hverken offline eller recovered
-    assert [k for k, _ in events] == ["channel.bridge_offline", "channel.bridge_recovered"]
+    assert _kinds(events) == ["channel.bridge_online", "channel.bridge_offline", "channel.bridge_recovered"]
 
 
 def test_en_publiceringsfejl_vaelter_ikke_registret(world, monkeypatch):
@@ -276,7 +301,7 @@ def test_handleren_regner_klientens_ping_som_livstegn_og_genudgiver_presence(ws_
         conn = bridge_registry.klienter_for("u1")["desk-1"]
         assert conn.alive_at == registered_at + 50
         assert published[-1]["u1"]["clients"]["desk-1"]["alive_at"] == registered_at + 50
-    assert [k for k, _ in events] == ["channel.bridge_offline"]   # lukningen af socketen: verificeret offline
+    assert _kinds(events) == ["channel.bridge_online", "channel.bridge_offline"]   # forbundet, så socketen lukket
 
 
 # ── kapløb og blokering (Codex' review af 1b3e1ac16: «Stop før merge») ──────────────────────────────────────────
@@ -328,9 +353,9 @@ def test_kapløb_unregister_af_gammel_fjerner_aldrig_den_nye_forbindelse(world):
     old = GatedConn(user_id="owner-1", client="jarvisx-electron", client_id="desk-A", platform="linux", ws=object())
     new = _race(reg, old, lambda r, c: r.unregister(c))
     assert reg.klienter_for("owner-1").get("desk-A") is new          # den nye overlever
-    assert [k for k, _ in events] == ["channel.bridge_offline", "channel.bridge_recovered"]
-    assert events[0][1]["generation"] == old.reg_seq and events[1][1]["generation"] == new.reg_seq
-    assert events[1][1]["previous_generation"] == old.reg_seq
+    assert _kinds(events) == ["channel.bridge_online", "channel.bridge_offline", "channel.bridge_recovered"]
+    assert events[1][1]["generation"] == old.generation and events[2][1]["generation"] == new.generation
+    assert events[2][1]["previous_generation"] == old.generation
 
 
 def test_kapløb_evict_af_gammel_fjerner_aldrig_den_nye_forbindelse(world):
@@ -338,7 +363,7 @@ def test_kapløb_evict_af_gammel_fjerner_aldrig_den_nye_forbindelse(world):
     old = GatedConn(user_id="owner-1", client="jarvisx-electron", client_id="desk-A", platform="linux", ws=object())
     new = _race(reg, old, lambda r, c: r._evict_if_current("owner-1", c, reason="send_failed"))
     assert reg.klienter_for("owner-1").get("desk-A") is new
-    assert [k for k, _ in events] == ["channel.bridge_offline", "channel.bridge_recovered"]
+    assert _kinds(events) == ["channel.bridge_online", "channel.bridge_offline", "channel.bridge_recovered"]
 
 
 def test_samtidige_registreringer_og_afregistreringer_efterlader_et_konsistent_register(world):
@@ -359,7 +384,7 @@ def test_samtidige_registreringer_og_afregistreringer_efterlader_et_konsistent_r
     for t in threads:
         t.join(10)
     current = reg.klienter_for("owner-1").get("desk-A")
-    assert current is not None and current.reg_seq == max(c.reg_seq for c in conns)
+    assert current is not None and current.generation == max(c.generation for c in conns)
 
 
 def test_presence_snapshot_kan_tages_mens_andre_traade_aendrer_registret(world):
@@ -415,7 +440,7 @@ def test_en_langsom_bus_blokerer_hverken_register_eller_unregister(monkeypatch):
     assert time.monotonic() - started < 1.0        # intet af det ventede på bussen
     gate.set()
     assert bridge_state_events.flush(5)
-    assert [k for k, _ in seen] == ["channel.bridge_offline"] * 5
+    assert [k for k, _ in seen] == ["channel.bridge_online", "channel.bridge_offline"] * 5
 
 
 def test_hændelserne_udsendes_i_den_raekkefoelge_registret_afgjorde(monkeypatch):
@@ -428,7 +453,7 @@ def test_hændelserne_udsendes_i_den_raekkefoelge_registret_afgjorde(monkeypatch
     reg.unregister(a)
     reg.register(_conn())
     assert bridge_state_events.flush(5)
-    assert seen == ["channel.bridge_offline", "channel.bridge_recovered"]
+    assert seen == ["channel.bridge_online", "channel.bridge_offline", "channel.bridge_recovered"]
 
 
 def test_en_fuld_koe_taber_hændelser_men_kaster_og_blokerer_aldrig(monkeypatch):
@@ -543,3 +568,101 @@ def test_arbejdstraaden_overlever_en_udsendelse_der_fejler_og_naar_den_naeste(mo
     bridge_state_events.publish_offline(user_key="u", client_key="c", generation=1, reason="x")
     bridge_state_events.publish_offline(user_key="u", client_key="c", generation=2, reason="x")
     assert bridge_state_events.flush(5) and seen == ["channel.bridge_offline"]
+
+
+# ── stabil identitet: en genstart lukker den episode den gamle proces efterlod åben ─────────────────────────────
+
+def _to_observations(events):
+    """bus-event → observation, præcis som jobbet gør det (bus_event_to_raw), så kæden testes og ikke et mellemled."""
+    from datetime import UTC, datetime, timedelta
+
+    from core.services.continuity_ingest import bus_event_to_raw
+    from core.services.continuity_records import Observation
+
+    out = []
+    for i, (kind, payload) in enumerate(events):
+        at = (datetime(2026, 12, 29, 12, 0, tzinfo=UTC) + timedelta(minutes=i)).isoformat()
+        raw = bus_event_to_raw({"id": i + 1, "kind": kind, "payload": payload, "created_at": at})
+        assert raw is not None, kind
+        out.append(Observation(
+            source="bridge", source_generation=1, seq=raw["seq"], dedupe_key=raw["dedupe_key"], subject=raw["subject"],
+            scope="shared", kind=raw["kind"], occurred_at=raw["occurred_at"], ingested_at=raw["occurred_at"],
+            fields={k: str(v) for k, v in raw["fields"].items()}))
+    return out
+
+
+def _episodes(events):
+    from datetime import UTC, datetime
+
+    from core.services.continuity_projector import compute_values
+
+    return compute_values(_to_observations(events), now=datetime(2026, 12, 29, 13, 0, tzinfo=UTC))["episodes"]
+
+
+def test_efter_en_genstart_har_klienten_samme_emne_og_en_hoejere_generation(world, monkeypatch):
+    reg1, _, _, events = world
+    old = _conn()
+    reg1.register(old)
+    reg1.unregister(old)
+    events.clear()
+    monkeypatch.setattr(bridge_state_events, "_IDENTITY", None)   # processen genstarter: cachen er tom, filen består
+    reg2 = BridgeRegistry()                                       # ...og registret er nyt og tomt
+    new = _conn()
+    reg2.register(new)
+    assert _kinds(events) == ["channel.bridge_online"]
+    assert events[0][1]["subject"] == bridge_state_events.subject_for("owner-1", "desk-A")
+    assert new.reg_seq == 1 and new.generation > old.generation       # reg_seq startede forfra, generationen gjorde ikke
+
+
+def test_en_ny_proces_lukker_den_episode_den_gamle_efterlod_aaben(world, monkeypatch):
+    """Hele historien: offline i proces 1, genstart, klienten forbinder til proces 2: SAMME episode lukkes."""
+    reg1, _, _, events = world
+    old = _conn()
+    reg1.register(old)
+    reg1.unregister(old)                                          # online, offline — episoden står åben
+    assert [e["closed_at"] for e in _episodes(list(events))] == [None]
+    monkeypatch.setattr(bridge_state_events, "_IDENTITY", None)
+    BridgeRegistry().register(_conn())                            # proces 2: «set forbundet»
+    episodes = _episodes(list(events))
+    assert len(episodes) == 1 and episodes[0]["closed_at"] is not None
+
+
+def test_en_sen_offline_fra_den_gamle_proces_aabner_ikke_en_episode_efter_den_nye_er_forbundet(world, monkeypatch):
+    reg1, _, _, events = world
+    old = _conn()
+    reg1.register(old)
+    monkeypatch.setattr(bridge_state_events, "_IDENTITY", None)
+    BridgeRegistry().register(_conn())                            # proces 2 er forbundet
+    reg1.unregister(old)                                          # proces 1's forsinkede oprydning
+    assert _episodes(list(events)) == []   # den gamle proces' offline er ÆLDRE end proces 2's online og tæller ikke
+
+
+def test_en_genstart_uden_historik_giver_ingen_episode_naar_intet_var_aabent(world, monkeypatch):
+    reg, _, _, events = world
+    reg.register(_conn())
+    monkeypatch.setattr(bridge_state_events, "_IDENTITY", None)
+    BridgeRegistry().register(_conn(client_id="desk-B"))
+    assert _episodes(list(events)) == []                          # «online» opfinder aldrig en episode
+
+
+def test_bus_eventet_online_bliver_til_en_bridge_observation():
+    from core.services.continuity_ingest import bus_event_to_raw
+
+    raw = bus_event_to_raw({"id": 3, "kind": "channel.bridge_online", "created_at": "2026-12-29T12:00:00+00:00",
+                            "payload": {"subject": "bridge-x", "generation": 77, "hemmeligt": "x"}})
+    assert raw["source"] == "bridge" and raw["kind"] == "bridge.online" and raw["subject"] == "bridge-x"
+    assert raw["fields"] == {"generation": 77}
+
+
+def test_registret_overlever_at_identiteten_ikke_kan_hentes_og_bruger_et_urbaseret_grundtal(monkeypatch):
+    from core.services import jarvisx_bridge as jb
+
+    def boom():
+        raise RuntimeError("disk væk")
+
+    monkeypatch.setattr(bridge_state_events, "generation_base", boom)
+    monkeypatch.setattr(jb.time, "time", lambda: 1_800_000_000.0)
+    reg = BridgeRegistry()
+    conn = _conn()
+    reg.register(conn)
+    assert conn.generation == 1_800_000_000 * 1_000_000 + 1 and reg.klienter_for("owner-1")["desk-A"] is conn

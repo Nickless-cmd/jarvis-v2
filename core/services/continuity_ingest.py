@@ -88,6 +88,7 @@ _BUS_KINDS = {
     "heartbeat.recovered": ("heartbeat", "heartbeat.recovered"),
     "channel.bridge_offline": ("bridge", "bridge.offline"),
     "channel.bridge_recovered": ("bridge", "bridge.recovered"),
+    "channel.bridge_online": ("bridge", "bridge.online"),
 }
 
 

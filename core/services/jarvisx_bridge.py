@@ -185,6 +185,9 @@ class BridgeConnection:
     # Klientens SENESTE EGET livstegn (registrering, pong eller ping), vægurstid. At serveren kunne SENDE en ping
     # beviser kun at serveren lever; først klientens svar beviser at forbindelsen gør (Continuity-v1).
     alive_at: float = 0.0
+    # Forbindelsens generation, sat af registret: monoton på tværs af processer og genstarter (bridge_state_events), så en
+    # ny proces' første forbindelse aldrig ligner en ældre end en gammel proces' sidste.
+    generation: int = 0
     # Pending entries: correlation_id → (future, owning_loop). The
     # owning_loop is needed because dispatch() may run from a worker
     # thread with its own event loop, while deliver_result() runs on
@@ -468,9 +471,21 @@ class BridgeRegistry:
     def _client_key(conn: BridgeConnection) -> str:
         return str(conn.client_id or conn.client or "unknown")
 
+    @staticmethod
+    def _generation_base() -> int:
+        """Procesens generations-grundtal. HENTES UDEN FOR LÅSEN: første kald kan røre disken (identitetsfilen)."""
+        try:
+            from core.services import bridge_state_events
+
+            return bridge_state_events.generation_base()
+        except Exception:  # identiteten kan ikke hentes: urbaseret grundtal, aldrig et nedbrud i en registrering
+            logger.warning("jarvisx_bridge: generations-grundtallet kunne ikke hentes", exc_info=True)
+            return int(time.time()) * 1_000_000
+
     def register(self, conn: BridgeConnection) -> None:
         nøgle_k = self._k(conn.user_id)
         noegle = self._client_key(conn)
+        base = self._generation_base()
         # Identitet, ændring af registret, generation og offline-mærke afgøres ATOMISK under låsen (Codex' review af
         # 1b3e1ac16): ellers kan en anden tråd registrere samme klient mellem en gammel oprydnings identitetstjek og dens
         # sletning, og den gamle sletter så den nye. Annullering, logning og presence sker UDEN for låsen.
@@ -480,13 +495,19 @@ class BridgeRegistry:
             replaced = existing if existing is not None and existing is not conn else None
             self._seq += 1
             conn.reg_seq = self._seq
+            conn.generation = self._generation_for(base, conn.reg_seq)
             conn.note_alive()  # registreringen er selv en besked FRA klienten: et livstegn
             klienter[noegle] = conn
             gone = self._offline.pop((nøgle_k, noegle), None)
+            # I låsen, så rækkefølgen af offline/recovered/online er den registret afgjorde (køen holder den).
             if gone is not None:
-                # I låsen, så rækkefølgen af offline/recovered er den registret afgjorde (køen holder den).
                 self._emit_state(lambda ev: ev.publish_recovered(
-                    user_key=nøgle_k, client_key=noegle, generation=conn.reg_seq, previous_generation=gone))
+                    user_key=nøgle_k, client_key=noegle, generation=conn.generation, previous_generation=gone))
+            elif replaced is None:
+                # Ingen kendt historik og ingen forbindelse at erstatte: «set forbundet». Lukker en episode en TIDLIGERE
+                # proces efterlod åben (samme stabile emne); uden en åben episode gør den intet.
+                self._emit_state(lambda ev: ev.publish_online(
+                    user_key=nøgle_k, client_key=noegle, generation=conn.generation))
             andre = [k for k in klienter if k != noegle]
         if replaced is not None:
             # Samme klient der genforbinder: riv den gamle sockets ventende kald ned. En ANDEN klient røres ikke.
@@ -521,9 +542,9 @@ class BridgeRegistry:
             del klienter[noegle]
             if not klienter:
                 self._by_user.pop(nøgle_k, None)
-            self._offline[(nøgle_k, noegle)] = conn.reg_seq
+            self._offline[(nøgle_k, noegle)] = conn.generation
             self._emit_state(lambda ev: ev.publish_offline(
-                user_key=nøgle_k, client_key=noegle, generation=conn.reg_seq, reason=reason))
+                user_key=nøgle_k, client_key=noegle, generation=conn.generation, reason=reason))
             return True
 
     @staticmethod
@@ -559,6 +580,12 @@ class BridgeRegistry:
         v = str(version or "").strip()
         return "unknown" if v in ("", "0.0.0") else v
 
+    @staticmethod
+    def _generation_for(base: int, reg_seq: int) -> int:
+        from core.services import bridge_state_events
+
+        return bridge_state_events.generation_for(base, reg_seq)
+
     def _snapshot(self) -> dict[str, dict[str, BridgeConnection]]:
         """Et øjebliksbillede af registret taget under låsen: presence og diagnose må ikke iterere over en dict som en anden
         tråd samtidig ændrer («dictionary changed size during iteration»)."""
@@ -586,7 +613,7 @@ class BridgeRegistry:
                             "version": self._norm_version(c.version), "capabilities": list(c.capabilities),
                             # Livstegn og generation pr. forbindelse (Continuity-v1): læseren kan ikke tage en
                             # genlæst snapshot for et nyt livstegn, og en ældre generation kan ikke gøre sig gældende.
-                            "alive_at": c.alive_at, "generation": c.reg_seq,
+                            "alive_at": c.alive_at, "generation": c.generation,
                         }
                         for k, c in klienter.items()
                     },

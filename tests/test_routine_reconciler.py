@@ -106,3 +106,58 @@ def test_reconcile_once_runs_the_cleanup(isolated_runtime, monkeypatch):
 
     with db_core.connect() as conn:
         assert _post(conn)["admission_state"] == "terminal"
+
+
+def _seed_wake(conn, *, run_status: str = "interrupted") -> None:
+    from core.runtime import db_inbox
+
+    db_inbox._skema_klar = False
+    db_inbox._ensure_skema(conn)
+    stamp = "2026-12-29T10:00:00+00:00"
+    conn.execute(
+        "INSERT INTO visible_runs (run_id, lane, provider, model, status, started_at, "
+        "finished_at, user_id, session_id) "
+        "VALUES ('vis-w1','primary','deepseek','m',?,?,?,'u1','sess-1')",
+        (run_status, stamp, stamp if run_status != "running" else ""),
+    )
+    conn.execute(
+        "INSERT INTO inbox_items (bruger_id, kildetype, kilde_id, created_at, status, "
+        "origin, admission_state, admission_reason, admitted_run_id, source_accepted_ack, "
+        "source_terminal_ack, session_id, permission_session, claim_token, claim_epoch, "
+        "binding_version) VALUES ('u1','vaekning','kid-w1',?,'aaben','self_wakeup',"
+        "'needs_reconcile','visible_interrupted','vis-w1',1,0,'sess-1','sess-1','tok-1',1,1)",
+        (stamp,),
+    )
+
+
+def test_interrupted_self_wakeup_settles_when_run_is_terminal(isolated_runtime):
+    from core.runtime import db_core, db_routine_inbox
+
+    with db_core.connect() as conn:
+        _seed_wake(conn)
+        conn.commit()
+
+    settled = db_routine_inbox.settle_terminal_needs_reconcile()
+
+    assert [s["grund"] for s in settled] == ["interrupted"], settled
+    with db_core.connect() as conn:
+        row = conn.execute(
+            "SELECT admission_state, status, afgjort_grund FROM inbox_items "
+            "WHERE kilde_id='kid-w1'").fetchone()
+    assert row["admission_state"] == "terminal"
+    assert row["status"] == "drop"
+    assert row["afgjort_grund"] == "interrupted"
+
+
+def test_running_self_wakeup_stays_fenced(isolated_runtime):
+    from core.runtime import db_core, db_routine_inbox
+
+    with db_core.connect() as conn:
+        _seed_wake(conn, run_status="running")
+        conn.commit()
+
+    assert db_routine_inbox.settle_terminal_needs_reconcile() == []
+    with db_core.connect() as conn:
+        assert conn.execute(
+            "SELECT admission_state FROM inbox_items WHERE kilde_id='kid-w1'"
+        ).fetchone()["admission_state"] == "needs_reconcile"

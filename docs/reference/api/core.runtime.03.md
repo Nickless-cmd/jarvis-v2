@@ -25,35 +25,35 @@ _Atomic inbox admission & settlement repository helpers for Routines._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_writer_connection` | `()` | Dedicated writer connection separate from the thread-local reader pool. | [src](../../../core/runtime/db_routine_inbox.py#L21) |
-| function | `_run_values` | `(row, *, decrypt_for=…)` | — | [src](../../../core/runtime/db_routine_inbox.py#L28) |
-| function | `_open_json_readonly` | `(owner_user_id, blob, *, key)` | — | [src](../../../core/runtime/db_routine_inbox.py#L45) |
-| function | `_routine_values_readonly` | `(row, *, decrypt_for=…, conn=…, key=…)` | — | [src](../../../core/runtime/db_routine_inbox.py#L51) |
-| function | `_run_values_readonly` | `(row, *, decrypt_for=…, conn=…, key=…)` | — | [src](../../../core/runtime/db_routine_inbox.py#L81) |
-| function | `_routine_fp` | `(row)` | — | [src](../../../core/runtime/db_routine_inbox.py#L105) |
-| function | `_run_fp` | `(row)` | — | [src](../../../core/runtime/db_routine_inbox.py#L119) |
-| function | `_read_raw_pair` | `(routine_id, run_id)` | — | [src](../../../core/runtime/db_routine_inbox.py#L131) |
-| function | `read_routine_readonly` | `(routine_id, *, decrypt_for=…)` | Pure SELECT read of one routine; never runs DDL, creates keys, or writes. | [src](../../../core/runtime/db_routine_inbox.py#L152) |
-| function | `read_run_readonly` | `(run_id)` | Pure SELECT read of one routine_runs row; never runs DDL or writes. | [src](../../../core/runtime/db_routine_inbox.py#L172) |
-| function | `read_run_for_routine_readonly` | `(routine_id, run_id, owner_user_id)` | Pure SELECT read of one routine_runs row verified to belong to (routine_id, owner). | [src](../../../core/runtime/db_routine_inbox.py#L188) |
-| function | `run_exists_for_routine_readonly` | `(routine_id, run_id, owner_user_id)` | Pure SELECT check that a durable run belongs to (routine_id, owner). | [src](../../../core/runtime/db_routine_inbox.py#L207) |
-| function | `read_run_by_visible_run_id_readonly` | `(visible_run_id)` | Pure SELECT lookup of a routine_runs row strictly by exact visible_run_id. | [src](../../../core/runtime/db_routine_inbox.py#L212) |
-| function | `find_inbox_post_by_visible_run_id_readonly` | `(visible_run_id)` | Pure SELECT lookup of an inbox_items row strictly by exact admitted_run_id. | [src](../../../core/runtime/db_routine_inbox.py#L231) |
-| function | `has_failed_delivery_readonly` | `(run_id)` | Pure SELECT check for a durable failed delivery on routine_deliveries. | [src](../../../core/runtime/db_routine_inbox.py#L252) |
-| function | `bind_notify_inbox_item` | `(*, owner_user_id, kilde_id, authority, payload_text)` | Atomically attach verified notify-only SourceAuthority to one routine_event row. | [src](../../../core/runtime/db_routine_inbox.py#L269) |
-| function | `record_fenced_tool_effect_started` | `(*, run_id, routine_id, owner_user_id, session_id, visible_run_id, routine_version, call_id, tool_name, expected_generation, holder, claim_token, claim_epoch, binding_version, expected_binding, validate_live, now=…)` | Atomically validate live routine/version/mandate/claim and insert 'dispatching' effect. | [src](../../../core/runtime/db_routine_inbox.py#L326) |
-| function | `read_fenced_camera_times` | `(*, run_id, owner, generation, visible_run_id)` | Read only successful camera receipts belonging to this live routine lease. | [src](../../../core/runtime/db_routine_inbox.py#L415) |
-| function | `settle_fenced_tool_effect` | `(*, run_id, call_id, expected_generation, holder, visible_run_id, succeeded, capture=…, now=…)` | Atomically settle a dispatching tool effect on a dedicated writer connection. | [src](../../../core/runtime/db_routine_inbox.py#L444) |
-| function | `read_routine_and_run_readonly` | `(routine_id, run_id, *, decrypt_for=…)` | Pure SELECT read for resolvers; never runs DDL, creates keys, or writes. | [src](../../../core/runtime/db_routine_inbox.py#L512) |
-| function | `has_run_event_readonly` | `(run_id, event_id)` | Pure SELECT existence check on routine_run_events. | [src](../../../core/runtime/db_routine_inbox.py#L553) |
-| function | `find_inbox_post_readonly` | `(owner_user_id, kilde_id)` | Pure SELECT lookup on inbox_items without schema DDL or writer locks. | [src](../../../core/runtime/db_routine_inbox.py#L570) |
-| function | `_verify_canonical_inbox_row` | `(conn, *, owner_user_id, routine_id, run_id, session_id, visible_run_id, claim_token, claim_epoch, binding_version, expected_binding, allowed_states, require_open=…, require_accepted_ack=…, expected_grund=…)` | Verify the current canonical inbox_items row under the active writer TX. | [src](../../../core/runtime/db_routine_inbox.py#L589) |
-| function | `_write_accept_activation` | `(conn, run_id, now_str)` | — | [src](../../../core/runtime/db_routine_inbox.py#L647) |
-| function | `accept_inbox_run` | `(run_id, *, routine_id, owner_user_id, session_id, visible_run_id, holder, claim_token, claim_epoch, binding_version, expected_binding, receipt_event_id, receipt_payload, validate_snapshot, validate_live, lease_seconds=…, now=…)` | Atomically verify canonical inbox accepting state + bind lease/session/visible/event/activation. | [src](../../../core/runtime/db_routine_inbox.py#L663) |
-| function | `settle_inbox_run` | `(run_id, *, routine_id, owner_user_id, session_id, visible_run_id, holder, claim_token, claim_epoch, binding_version, expected_binding, expected_grund, outcome, diagnostic_code, booking_revision, receipt_event_id, delivery_id, now=…)` | Atomically settle an inbox-admitted routine run fenced by canonical inbox_items. | [src](../../../core/runtime/db_routine_inbox.py#L810) |
-| function | `parked_before_schedule` | `(conn, old, new, *, authority, now)` | Check under the claim writer lock whether only the old occurrence stays fenced. | [src](../../../core/runtime/db_routine_inbox.py#L1028) |
-| function | `_confirmed_recurring_fire` | `(conn, routine_id, owner, due, queued, current)` | A migrated key contains the due time but no task ID. Reject ambiguous links. | [src](../../../core/runtime/db_routine_inbox.py#L1117) |
-| function | `settle_terminal_needs_reconcile` | `(*, now=…)` | Settle routine occurrences parked in needs_reconcile once their run is terminal. | [src](../../../core/runtime/db_routine_inbox.py#L1143) |
+| function | `_writer_connection` | `()` | Dedicated writer connection separate from the thread-local reader pool. | [src](../../../core/runtime/db_routine_inbox.py#L24) |
+| function | `_run_values` | `(row, *, decrypt_for=…)` | — | [src](../../../core/runtime/db_routine_inbox.py#L31) |
+| function | `_open_json_readonly` | `(owner_user_id, blob, *, key)` | — | [src](../../../core/runtime/db_routine_inbox.py#L48) |
+| function | `_routine_values_readonly` | `(row, *, decrypt_for=…, conn=…, key=…)` | — | [src](../../../core/runtime/db_routine_inbox.py#L54) |
+| function | `_run_values_readonly` | `(row, *, decrypt_for=…, conn=…, key=…)` | — | [src](../../../core/runtime/db_routine_inbox.py#L84) |
+| function | `_routine_fp` | `(row)` | — | [src](../../../core/runtime/db_routine_inbox.py#L108) |
+| function | `_run_fp` | `(row)` | — | [src](../../../core/runtime/db_routine_inbox.py#L122) |
+| function | `_read_raw_pair` | `(routine_id, run_id)` | — | [src](../../../core/runtime/db_routine_inbox.py#L134) |
+| function | `read_routine_readonly` | `(routine_id, *, decrypt_for=…)` | Pure SELECT read of one routine; never runs DDL, creates keys, or writes. | [src](../../../core/runtime/db_routine_inbox.py#L155) |
+| function | `read_run_readonly` | `(run_id)` | Pure SELECT read of one routine_runs row; never runs DDL or writes. | [src](../../../core/runtime/db_routine_inbox.py#L175) |
+| function | `read_run_for_routine_readonly` | `(routine_id, run_id, owner_user_id)` | Pure SELECT read of one routine_runs row verified to belong to (routine_id, owner). | [src](../../../core/runtime/db_routine_inbox.py#L191) |
+| function | `run_exists_for_routine_readonly` | `(routine_id, run_id, owner_user_id)` | Pure SELECT check that a durable run belongs to (routine_id, owner). | [src](../../../core/runtime/db_routine_inbox.py#L210) |
+| function | `read_run_by_visible_run_id_readonly` | `(visible_run_id)` | Pure SELECT lookup of a routine_runs row strictly by exact visible_run_id. | [src](../../../core/runtime/db_routine_inbox.py#L215) |
+| function | `find_inbox_post_by_visible_run_id_readonly` | `(visible_run_id)` | Pure SELECT lookup of an inbox_items row strictly by exact admitted_run_id. | [src](../../../core/runtime/db_routine_inbox.py#L234) |
+| function | `has_failed_delivery_readonly` | `(run_id)` | Pure SELECT check for a durable failed delivery on routine_deliveries. | [src](../../../core/runtime/db_routine_inbox.py#L255) |
+| function | `bind_notify_inbox_item` | `(*, owner_user_id, kilde_id, authority, payload_text)` | Atomically attach verified notify-only SourceAuthority to one routine_event row. | [src](../../../core/runtime/db_routine_inbox.py#L272) |
+| function | `record_fenced_tool_effect_started` | `(*, run_id, routine_id, owner_user_id, session_id, visible_run_id, routine_version, call_id, tool_name, expected_generation, holder, claim_token, claim_epoch, binding_version, expected_binding, validate_live, now=…)` | Atomically validate live routine/version/mandate/claim and insert 'dispatching' effect. | [src](../../../core/runtime/db_routine_inbox.py#L329) |
+| function | `read_fenced_camera_times` | `(*, run_id, owner, generation, visible_run_id)` | Read only successful camera receipts belonging to this live routine lease. | [src](../../../core/runtime/db_routine_inbox.py#L418) |
+| function | `settle_fenced_tool_effect` | `(*, run_id, call_id, expected_generation, holder, visible_run_id, succeeded, capture=…, now=…)` | Atomically settle a dispatching tool effect on a dedicated writer connection. | [src](../../../core/runtime/db_routine_inbox.py#L447) |
+| function | `read_routine_and_run_readonly` | `(routine_id, run_id, *, decrypt_for=…)` | Pure SELECT read for resolvers; never runs DDL, creates keys, or writes. | [src](../../../core/runtime/db_routine_inbox.py#L515) |
+| function | `has_run_event_readonly` | `(run_id, event_id)` | Pure SELECT existence check on routine_run_events. | [src](../../../core/runtime/db_routine_inbox.py#L556) |
+| function | `find_inbox_post_readonly` | `(owner_user_id, kilde_id)` | Pure SELECT lookup on inbox_items without schema DDL or writer locks. | [src](../../../core/runtime/db_routine_inbox.py#L573) |
+| function | `_verify_canonical_inbox_row` | `(conn, *, owner_user_id, routine_id, run_id, session_id, visible_run_id, claim_token, claim_epoch, binding_version, expected_binding, allowed_states, require_open=…, require_accepted_ack=…, expected_grund=…)` | Verify the current canonical inbox_items row under the active writer TX. | [src](../../../core/runtime/db_routine_inbox.py#L592) |
+| function | `_write_accept_activation` | `(conn, run_id, now_str)` | — | [src](../../../core/runtime/db_routine_inbox.py#L650) |
+| function | `accept_inbox_run` | `(run_id, *, routine_id, owner_user_id, session_id, visible_run_id, holder, claim_token, claim_epoch, binding_version, expected_binding, receipt_event_id, receipt_payload, validate_snapshot, validate_live, lease_seconds=…, now=…)` | Atomically verify canonical inbox accepting state + bind lease/session/visible/event/activation. | [src](../../../core/runtime/db_routine_inbox.py#L666) |
+| function | `settle_inbox_run` | `(run_id, *, routine_id, owner_user_id, session_id, visible_run_id, holder, claim_token, claim_epoch, binding_version, expected_binding, expected_grund, outcome, diagnostic_code, booking_revision, receipt_event_id, delivery_id, now=…)` | Atomically settle an inbox-admitted routine run fenced by canonical inbox_items. | [src](../../../core/runtime/db_routine_inbox.py#L813) |
+| function | `parked_before_schedule` | `(conn, old, new, *, authority, now)` | Check under the claim writer lock whether only the old occurrence stays fenced. | [src](../../../core/runtime/db_routine_inbox.py#L1031) |
+| function | `_confirmed_recurring_fire` | `(conn, routine_id, owner, due, queued, current)` | A migrated key contains the due time but no task ID. Reject ambiguous links. | [src](../../../core/runtime/db_routine_inbox.py#L1120) |
+| function | `settle_terminal_needs_reconcile` | `(*, now=…)` | Settle routine occurrences parked in needs_reconcile once their run is terminal. | [src](../../../core/runtime/db_routine_inbox.py#L1146) |
 
 ## `core/runtime/db_routine_migration.py`
 _Private quarantine and migrated-source lookups._

@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import sqlite3
 from datetime import UTC, datetime, timedelta
 from typing import Any, Callable, Mapping
+
+logger = logging.getLogger(__name__)
 
 # db_routines re-exports these functions. Import it only inside the functions
 # that need it so either module can be the first import of a fresh process.
@@ -1153,6 +1156,7 @@ def settle_terminal_needs_reconcile(*, now: str | None = None) -> list[dict[str,
 
     stamp = now or datetime.now(UTC).isoformat()
     settled: list[dict[str, Any]] = []
+    wake_claims: list[tuple[dict[str, Any], str]] = []
     with _writer_connection() as conn:
         _facade._ensure_tables(conn)
         conn.execute("BEGIN IMMEDIATE")
@@ -1181,8 +1185,46 @@ def settle_terminal_needs_reconcile(*, now: str | None = None) -> list[dict[str,
                 if cur.rowcount == 1:
                     settled.append({"inbox_id": row["id"], "run_id": row["run_id"],
                                     "grund": grund})
+            wake_rows = conn.execute(
+                "SELECT i.id, i.bruger_id, i.kilde_id, i.claim_token, i.claim_epoch, "
+                "i.binding_version, i.admitted_run_id, v.status AS run_status "
+                "FROM inbox_items i JOIN visible_runs v ON v.run_id = i.admitted_run_id "
+                "AND v.user_id = i.bruger_id AND v.session_id = i.session_id "
+                "WHERE i.origin = 'self_wakeup' AND i.admission_state = 'needs_reconcile' "
+                "AND i.admitted_run_id != '' AND i.source_accepted_ack = 1 "
+                "AND i.source_terminal_ack = 0 AND i.permission_session = i.session_id "
+                "AND v.status IN ('interrupted', 'completed', 'failed', 'cancelled') "
+                "AND v.finished_at != ''"
+            ).fetchall()
+            for row in wake_rows:
+                grund = {"completed": "completed", "failed": "failed",
+                         "cancelled": "cancelled", "interrupted": "interrupted"}[row["run_status"]]
+                status = {"completed": db.STATUS_DONE, "failed": db.STATUS_FEJLET,
+                          "cancelled": db.STATUS_DROP, "interrupted": db.STATUS_DROP}[grund]
+                cur = conn.execute(
+                    "UPDATE inbox_items SET admission_state='terminal', status=?, "
+                    "afgjort_at=?, afgjort_grund=?, admission_reason='reconciled_terminal_run' "
+                    "WHERE id=? AND admission_state='needs_reconcile'",
+                    (status, stamp, grund, row["id"]),
+                )
+                if cur.rowcount == 1:
+                    wake_claims.append((
+                        {name: row[name] for name in
+                         ("bruger_id", "kilde_id", "claim_token", "claim_epoch", "binding_version")},
+                        str(row["admitted_run_id"]),
+                    ))
+                    settled.append({"inbox_id": row["id"], "run_id": row["admitted_run_id"],
+                                    "grund": grund})
             conn.commit()
         except Exception:
             conn.rollback()
             raise
+    for claim, run_id in wake_claims:
+        try:
+            from core.runtime.db_inbox_source_lifecycle import deliver
+
+            deliver(claim, run_id=run_id, event="terminal")
+        except Exception:  # noqa: BLE001 — kvitteringen er replaybar; posten er allerede lukket
+            logger.warning("settle_terminal_needs_reconcile: wakeup-kvittering fejlede for %s",
+                           run_id, exc_info=True)
     return settled

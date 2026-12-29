@@ -731,13 +731,13 @@ _M2 self-wakeup source adapter for the unified inbox architecture._
 | function | `_same_receipt` | `(saved, key)` | — | [src](../../../core/services/self_wakeup_inbox_adapter.py#L433) |
 | function | `_read_fresh_m1_claim` | `(post, event)` | Verify fresh durable matching M1 claim via pure SELECT (no DDL under lock). | [src](../../../core/services/self_wakeup_inbox_adapter.py#L439) |
 | function | `_extract_terminal_outcome` | `(post)` | Use only the canonical persisted M1 settlement, never caller hints. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L476) |
-| function | `source_event` | `(post, event)` | Explicit fixed M1 lifecycle callback (`accepted` and `terminal`). | [src](../../../core/services/self_wakeup_inbox_adapter.py#L483) |
-| function | `active_canonical_claim_reason` | `(record)` | Pure SELECT check for an active canonical M1 automatic/decision claim. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L671) |
-| function | `_read_fresh_decision_fence` | `(post, action)` | Verify fresh durable manual decision fence via pure SELECT (no DDL). | [src](../../../core/services/self_wakeup_inbox_adapter.py#L716) |
-| function | `source_decision` | `(post, action, *, reason=…, bevis=…)` | Canonical M1/M2 manual decision handler (`done` / `drop`) for `self_wakeup`. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L773) |
-| function | `build_execution_prompt` | `(post)` | Read-only runtime prompt builder re-reading live wakeup state (incl. extra). | [src](../../../core/services/self_wakeup_inbox_adapter.py#L1001) |
-| function | `register_self_wakeup_occurrence` | `(record)` | Register the single canonical inbox projection via `wake_gateway`. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L1049) |
-| function | `handle_operator_wakeup_fired` | `(payload, *, callback_authenticated=…, authenticated_owner_id=…, authenticated_workspace=…, authenticated_role=…)` | Verified API operator callback helper — gateway registration only. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L1093) |
+| function | `source_event` | `(post, event)` | Explicit fixed M1 lifecycle callback (`accepted` and `terminal`). | [src](../../../core/services/self_wakeup_inbox_adapter.py#L484) |
+| function | `active_canonical_claim_reason` | `(record)` | Pure SELECT check for an active canonical M1 automatic/decision claim. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L676) |
+| function | `_read_fresh_decision_fence` | `(post, action)` | Verify fresh durable manual decision fence via pure SELECT (no DDL). | [src](../../../core/services/self_wakeup_inbox_adapter.py#L721) |
+| function | `source_decision` | `(post, action, *, reason=…, bevis=…)` | Canonical M1/M2 manual decision handler (`done` / `drop`) for `self_wakeup`. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L778) |
+| function | `build_execution_prompt` | `(post)` | Read-only runtime prompt builder re-reading live wakeup state (incl. extra). | [src](../../../core/services/self_wakeup_inbox_adapter.py#L1006) |
+| function | `register_self_wakeup_occurrence` | `(record)` | Register the single canonical inbox projection via `wake_gateway`. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L1054) |
+| function | `handle_operator_wakeup_fired` | `(payload, *, callback_authenticated=…, authenticated_owner_id=…, authenticated_workspace=…, authenticated_role=…)` | Verified API operator callback helper — gateway registration only. | [src](../../../core/services/self_wakeup_inbox_adapter.py#L1098) |
 
 ## `core/services/selfhood_proposal_tracking.py`
 

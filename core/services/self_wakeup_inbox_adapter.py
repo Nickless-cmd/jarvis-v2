@@ -477,7 +477,8 @@ def _extract_terminal_outcome(post: dict[str, Any]) -> str:
     """Use only the canonical persisted M1 settlement, never caller hints."""
     pair = (post.get("status"), post.get("afgjort_grund"))
     return {("done", "completed"): "success", ("fejlet", "failed"): "failed",
-            ("drop", "cancelled"): "cancelled"}.get(pair, "unknown")
+            ("drop", "cancelled"): "cancelled",
+            ("drop", "interrupted"): "interrupted"}.get(pair, "unknown")
 
 
 def source_event(post: dict[str, Any], event: str) -> bool:
@@ -582,7 +583,7 @@ def source_event(post: dict[str, Any], event: str) -> bool:
                     return False
 
                 outcome = _extract_terminal_outcome(fresh_post)
-                if outcome not in {"success", "failed", "cancelled"}:
+                if outcome not in {"success", "failed", "cancelled", "interrupted"}:
                     return False
 
                 # Revalidate live durable principal/role and live home scope
@@ -635,6 +636,10 @@ def source_event(post: dict[str, Any], event: str) -> bool:
                             "self_wakeup.cancelled",
                             {"wakeup_id": fresh_auth.source_id, "run_id": key["run_id"]},
                         )
+                elif outcome == "interrupted":
+                    record["status"] = "interrupted"
+                    record["interrupted_at"] = record.get("interrupted_at") or now_iso
+                    record["terminal_outcome"] = "interrupted"
                 else:
                     record["status"] = "failed"
                     record["failed_at"] = now_iso

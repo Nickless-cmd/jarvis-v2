@@ -31,9 +31,11 @@ export type StreamInput =
 export type BrowserControl = { mode: 'agent' | 'user' | 'stopped'; version: string; canStop?: boolean }
 export type ControlAction = 'take' | 'release' | 'stop'
 
+export type TextTarget = Pick<StreamFane, 'id' | 'url'> & { version: string }
+
 export interface BrowserStream {
   control: (action: ControlAction, version: string) => boolean
-  send: (msg: StreamInput) => void
+  send: (msg: StreamInput, target?: TextTarget) => void
   close: () => void
 }
 
@@ -55,6 +57,7 @@ export function openBrowserStream(
   const token = (config.authToken || '').trim()
   const ws = token ? new WebSocket(url, [SUBPROTOKOL, token]) : new WebSocket(url)
   let state: BrowserControl | undefined
+  let active: StreamFane | undefined
   let closed = false
   ws.binaryType = 'blob'
   ws.onopen = () => handlers.onStatus('open')
@@ -75,7 +78,10 @@ export function openBrowserStream(
           handlers.onActivity?.(m)
           return
         }
-        if (m.type === 'tabs' && Array.isArray(m.tabs)) handlers.onTabs(m.tabs)
+        if (m.type === 'tabs' && Array.isArray(m.tabs)) {
+          active = m.tabs.find(tab => tab.aktiv)
+          handlers.onTabs(m.tabs)
+        }
       } catch { /* ignorér ukendt tekst */ }
     } else if (ev.data instanceof Blob) {
       handlers.onFrame(ev.data)
@@ -88,7 +94,9 @@ export function openBrowserStream(
       ws.send(JSON.stringify({ t: 'control', action, version }))
       return true
     },
-    send: (msg) => {
+    send: (msg, target) => {
+      // A newer WS event may already have arrived before React dismisses the keyboard.
+      if (target && (target.version !== state?.version || target.id !== active?.id || target.url !== active.url)) return
       if (!closed && state?.mode === 'user' && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ ...msg, version: state.version }))
       }

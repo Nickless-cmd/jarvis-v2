@@ -35,7 +35,7 @@ class Socket {
   static OPEN = 1
   static latest: Socket
   readyState = 1
-  onmessage!: (msg: { data: string }) => void
+  onmessage!: (msg: { data: string | Blob }) => void
   onclose!: () => void
   send = vi.fn()
   close = vi.fn()
@@ -174,4 +174,116 @@ it('drops queued movement before it can scroll another tab or a new handoff', as
   touch('up', 100)
   await act(async () => new Promise<void>(resolve => requestAnimationFrame(() => resolve())))
   expect(mouse()).toHaveLength(0)
+})
+
+function keyboardPanel() {
+  vi.stubGlobal('WebSocket', Socket)
+  render(<JarvisBrowserPanel aaben config={{ apiBaseUrl: 'https://test.invalid', authToken: null }} />)
+  const socket = Socket.latest
+  const tab = (id: number, url = 'https://test.invalid') => act(() => socket.onmessage({
+    data: JSON.stringify({ type: 'tabs', tabs: [{ id, aktiv: true, url, titel: 'Fane' }] }),
+  }))
+  const open = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Åbn tastatur' }))
+    const field = screen.getByLabelText('Tekst til det valgte felt')
+    fireEvent.change(field, { target: { value: 'Rødgrød 🍓' } })
+    return field
+  }
+  tab(1)
+  socket.state('agent', 'a')
+  expect(screen.queryByLabelText('Åbn tastatur')).toBeNull()
+  socket.state('user', 'b')
+  return { tab, socket, open }
+}
+
+it('inserts text once on explicit request, without submitting the remote page', () => {
+  const { open, socket } = keyboardPanel()
+  const field = open()
+  expect(field).toHaveFocus()
+  fireEvent.keyDown(field, { key: 'Enter', isComposing: true })
+  expect(socket.send).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByText('Indsæt'))
+  expect(socket.send.mock.calls.map(([s]) => JSON.parse(s))).toEqual([
+    { t: 'text', text: 'Rødgrød 🍓', version: 'b' },
+  ])
+  expect(screen.queryByLabelText('Tekst til det valgte felt')).toBeNull()
+})
+
+it('discards local typing on cancel, context changes and disconnect', () => {
+  const { tab, socket, open } = keyboardPanel()
+  const input = () => screen.queryByLabelText('Tekst til det valgte felt')
+  open()
+  fireEvent.click(screen.getByText('Annullér'))
+  expect(input()).toBeNull()
+  open()
+  tab(1)
+  expect(input()).toHaveValue('Rødgrød 🍓')
+  tab(2)
+  expect(input()).toBeNull()
+  open()
+  tab(2, 'https://another.invalid')
+  expect(input()).toBeNull()
+  open()
+  socket.state('user', 'c')
+  expect(input()).toBeNull()
+  open()
+  socket.state('agent', 'd')
+  expect(input()).toBeNull()
+  socket.state('user', 'e')
+  open()
+  act(() => socket.onclose())
+  expect(input()).toBeNull()
+  expect(socket.send).not.toHaveBeenCalled()
+})
+
+it('rejects a stale insertion before React has rendered a tab or ownership update', () => {
+  const { open, socket } = keyboardPanel()
+  open()
+  const insert = screen.getByText('Indsæt')
+  act(() => {
+    socket.onmessage({ data: JSON.stringify({ type: 'control', mode: 'user', version: 'new' }) })
+    insert.click()
+  })
+  expect(socket.send).not.toHaveBeenCalled()
+})
+
+
+it('rejects a tab change before React dismisses the keyboard and limits long input', () => {
+  const { open, socket } = keyboardPanel()
+  const field = open()
+  const insert = screen.getByText('Indsæt')
+  fireEvent.change(field, { target: { value: 'x'.repeat(2001) } })
+  expect(insert).toBeDisabled()
+  fireEvent.keyDown(field, { key: 'Enter' })
+  fireEvent.change(field, { target: { value: 'x'.repeat(2000) } })
+  expect(insert).toBeEnabled()
+  act(() => {
+    socket.onmessage({ data: JSON.stringify({ type: 'tabs', tabs: [{ id: 2, aktiv: true, url: 'https://test.invalid' }] }) })
+    insert.click()
+  })
+  expect(socket.send).not.toHaveBeenCalled()
+})
+
+it('never paints a delayed older frame over the page the user is editing', async () => {
+  const { socket } = keyboardPanel()
+  const canvas = screen.getByTestId('jbrowser-canvas')
+  const drawImage = vi.fn()
+  Object.assign(canvas, { getContext: () => ({ drawImage }) })
+  const decodes: Array<(bmp: object) => void> = []
+  vi.stubGlobal('createImageBitmap', () => new Promise(resolve => decodes.push(resolve)))
+  function frame() {
+    socket.onmessage({ data: new Blob() })
+    return { width: 360, height: 640, close: vi.fn() }
+  }
+  const old = frame()
+  const newer = frame()
+  const next = frame()
+  await act(async () => decodes[1]!(newer))
+  await act(async () => decodes[0]!(old))
+  expect(drawImage).toHaveBeenCalledTimes(1)
+  expect(drawImage).toHaveBeenCalledWith(newer, 0, 0)
+  expect(old.close).toHaveBeenCalledOnce()
+  expect(newer.close).toHaveBeenCalledOnce()
+  await act(async () => decodes[2]!(next))
+  expect(drawImage).toHaveBeenCalledTimes(2)
 })

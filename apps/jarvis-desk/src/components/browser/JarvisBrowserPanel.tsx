@@ -1,3 +1,4 @@
+import { BrowserKeyboard } from './BrowserKeyboard'
 import { useBrowserTouch } from './useBrowserTouch'
 import type { Activity } from '../../../electron/browserActivity'
 import { StopBrowser, WorkLabel, useBrowserWork } from './BrowserWork'
@@ -233,6 +234,10 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
     const timer = window.setTimeout(() => {
       if (live) { clear(); setUnavailable(true); s.close() }
     }, 20000)
+    // JPEG decoding may finish out of order. Show useful intermediate
+    // frames during a slow decode, but never move backwards.
+    let received = 0
+    let painted = 0
     const s = openBrowserStream(cfg, {
       onActivity: event => { if (live) report(event) },
       onControl: (state) => {
@@ -244,13 +249,18 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
       },
       onFrame: (blob) => {
         if (!live) return
+        const frame = ++received
         void createImageBitmap(blob).then((bmp) => {
-          const c = canvas.current
-          if (!live || !c) { bmp.close(); return }
-          if (c.width !== bmp.width || c.height !== bmp.height) { c.width = bmp.width; c.height = bmp.height }
-          rammeStr.current = { w: bmp.width, h: bmp.height }
-          c.getContext('2d')?.drawImage(bmp, 0, 0)
-          bmp.close()
+          try {
+            const c = canvas.current
+            if (!live || !c || frame <= painted) return
+            if (c.width !== bmp.width || c.height !== bmp.height) { c.width = bmp.width; c.height = bmp.height }
+            c.getContext('2d')?.drawImage(bmp, 0, 0)
+            rammeStr.current = { w: bmp.width, h: bmp.height }
+            painted = frame
+          } finally {
+            bmp.close()
+          }
         }).catch(() => { /* ødelagt frame — næste kommer */ })
       },
       onTabs: (f) => { if (live) { setFaner(f); setFejl(''); setHenter(false) } },
@@ -559,6 +569,10 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
           >
             <MousePointer2 size={14} />
           </button>
+          {webTilstand && !watching && !unavailable && control && aktiv && (
+            <BrowserKeyboard key={JSON.stringify([browserDraft?.key, control.version, aktiv.id, aktiv.url])}
+              stream={strom} target={{ version: control.version, id: aktiv.id, url: aktiv.url }} />
+          )}
         </div>
 
         {hasControl && (

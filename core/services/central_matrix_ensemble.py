@@ -901,7 +901,10 @@ def _trainman_stemme(surf: dict[str, Any]) -> str:
     return ""
 
 
-def _karakterer_med_behov() -> list[tuple[dict[str, Any], dict[str, Any], str]]:
+_Grundlag = list[tuple[dict[str, Any], dict[str, Any], str]]
+
+
+def _karakterer_med_behov() -> _Grundlag:
     """(ch, surf, behov) for hver karakter der lige nu har et uløst behov."""
     ud: list[tuple[dict[str, Any], dict[str, Any], str]] = []
     for ch in _CHARACTERS:
@@ -918,7 +921,7 @@ def _karakterer_med_behov() -> list[tuple[dict[str, Any], dict[str, Any], str]]:
     return ud
 
 
-def tick_matrix_lifecycle() -> dict[str, int]:
+def tick_matrix_lifecycle(*, grundlag: _Grundlag | None = None) -> dict[str, int]:
     """Æld behovet op — og lad karakteren trække sig når den har sagt sit.
 
     Kaldes ved prompt-build, UAFHÆNGIGT af om karakteren blev vist. Det er hele
@@ -937,7 +940,9 @@ def tick_matrix_lifecycle() -> dict[str, int]:
 
     til_stede: set[str] = set()
     trukket = 0
-    for ch, _surf, behov in _karakterer_med_behov():
+    if grundlag is None:
+        grundlag = _karakterer_med_behov()
+    for ch, _surf, behov in grundlag:
         cid = ch["id"]
         til_stede.add(cid)
         post = liv.get(cid) if isinstance(liv.get(cid), dict) else {}
@@ -963,7 +968,9 @@ def tick_matrix_lifecycle() -> dict[str, int]:
     return {"til_stede": len(til_stede), "trukket_sig": trukket, "sporede": len(til_stede)}
 
 
-def active_character_voices(*, limit: int = _MAX_VOICES) -> list[dict[str, Any]]:
+def active_character_voices(
+    *, limit: int = _MAX_VOICES, grundlag: _Grundlag | None = None,
+) -> list[dict[str, Any]]:
     """De karakterer der har noget at sige LIGE NU. Ren læsning; ingen side-effekter.
 
     Tilstedeværelse = der findes et uløst behov. Er behovet først sagt, TIER
@@ -971,12 +978,14 @@ def active_character_voices(*, limit: int = _MAX_VOICES) -> list[dict[str, Any]]
     Har den sagt det i ``_GIV_OP_SEEN`` ture uden at det blev løst, har den
     TRUKKET SIG og kommer ikke igen om det samme emne.
 
-    Rækkefølgen er `_CHARACTERS`-orden (Neo først, Smith nr. to) — de vigtigste
-    overlever `limit`. Self-safe: en karakter der kaster springes over.
+    Ubesvarede og oversete stemmer kommer først. Ved lighed bevares
+    karakterernes oprindelige rækkefølge.
     """
     liv = _load_lifecycle()
     kandidater: list[tuple[dict[str, Any], dict[str, Any], str, int]] = []
-    for ch, surf, behov in _karakterer_med_behov():
+    if grundlag is None:
+        grundlag = _karakterer_med_behov()
+    for ch, surf, behov in grundlag:
         cid = ch["id"]
         post = liv.get(cid) if isinstance(liv.get(cid), dict) else {}
         if str(post.get("behov") or "") == behov:
@@ -992,8 +1001,10 @@ def active_character_voices(*, limit: int = _MAX_VOICES) -> list[dict[str, Any]]
     # Neo og Smith altid vandt, og de fjorten nederst blev aldrig set — men
     # blev alligevel ældet. Nu kommer de mest oversete først: høj ubesvaret-
     # tælling, derefter dem der aldrig har talt, derefter længst ventende.
+    # Læs tællerne én gang, så rangering og formulering bruger samme tal.
+    ubesvaret = _load_unaddressed() if kandidater else {}
     kandidater.sort(key=lambda k: (
-        -get_unaddressed(k[0]["id"]),
+        -ubesvaret.get(k[0]["id"], 0),
         k[3],
         -int((liv.get(k[0]["id"]) or {}).get("set") or 0),
     ))
@@ -1004,7 +1015,7 @@ def active_character_voices(*, limit: int = _MAX_VOICES) -> list[dict[str, Any]]
             break
         cid = ch["id"]
         raw = _stemme(surf, ch)
-        unaddressed = get_unaddressed(cid)
+        unaddressed = ubesvaret.get(cid, 0)
         out.append({
             "cid": cid,
             "label": ch["label"],
@@ -1017,14 +1028,14 @@ def active_character_voices(*, limit: int = _MAX_VOICES) -> list[dict[str, Any]]
     return out
 
 
-def build_matrix_voices_section() -> str | None:
+def build_matrix_voices_section(*, grundlag: _Grundlag | None = None) -> str | None:
     """Awareness-sektion: de aktive karakterer, med deres egne ord.
 
     ``None`` når ingen har noget at sige — og dét er meningen. De skal komme og gå efter
     behov, ikke stå der hele tiden.
     """
     try:
-        voices = active_character_voices()
+        voices = active_character_voices(grundlag=grundlag)
     except Exception:
         return None
     if not voices:

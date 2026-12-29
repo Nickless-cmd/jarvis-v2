@@ -103,9 +103,9 @@ def test_batching_directive_keeps_the_sequential_guard() -> None:
     result cannot be known before that result exists. Dropping this half of the
     rule would trade latency for incorrect tool arguments.
     """
-    text = _get_capability_truth_instruction()
-    assert "depend on the" in text
-    assert "previous call's result" in text
+    for compact in (False, True):
+        text = _get_capability_truth_instruction(compact=compact)
+        assert "Wait for a result only when it determines the next action." in text
 
 
 def test_capability_summary_also_asks_for_batching() -> None:

@@ -260,6 +260,13 @@ _Loop-compliance self-check section._
 | function | `_r2_telemetry_signal` | `()` | Return (heed_rate, surfaced_total, heeded_total) over last 24h. | [src](../../../core/services/prompt_sections/loop_compliance.py#L54) |
 | function | `loop_compliance_section` | `()` | Render the compliance self-check when warnings are being ignored. | [src](../../../core/services/prompt_sections/loop_compliance.py#L80) |
 
+## `core/services/prompt_sections/matrix_voices.py`
+_Matrix-stemmernes livscyklus og visning i én synlig prompt._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `build_matrix_voices_section_for_prompt` | `()` | Opdatér behov før visning, også for stemmer uden plads i prompten. | [src](../../../core/services/prompt_sections/matrix_voices.py#L5) |
+
 ## `core/services/prompt_sections/memory_md_selection.py`
 _MEMORY.md selection by SECTION for the visible prompt (memory repair 2026-09-04, R2)._
 
@@ -429,11 +436,4 @@ _Support-signalernes indhold — forbeholdet hoistet, kroppen samlet._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `byg_support_indhold` | `(support_raw)` | Saml support-blokkene til ÉN sektion med forbeholdet øverst. | [src](../../../core/services/prompt_sections/support_signals_section.py#L33) |
-
-## `core/services/prompt_sections/tail_procedural.py`
-_Procedurelle sektioner i den dynamiske hale (udskilt fra ``prompt_contract.py`` 25/12-2026, Boy Scout-reglen)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `add_procedural_tail_sections` | `(tail_add, sec_err)` | — | [src](../../../core/services/prompt_sections/tail_procedural.py#L12) |
 

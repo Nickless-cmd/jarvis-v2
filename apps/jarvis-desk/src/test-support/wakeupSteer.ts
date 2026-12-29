@@ -7,6 +7,44 @@ import * as api from '../lib/api'
 // Real view, queue and HTTP serialization. Supply the two discovery shapes
 // and capture the POST locally. Nothing here proves backend consumption.
 export function wakeupSteer(mount: () => { unmount: () => void }) {
+  it.each(['stop', 'brud', 'afsluttet', 'fremmed'])('afgrænser Stop til den viste wakeup efter %s', async mode => {
+    const poll = vi.mocked(api.getActiveRunSessions)
+    const follow = vi.mocked(api.followRun)
+    poll.mockResolvedValue([{ session_id: 's1', run_id: '', status: 'working' }])
+    follow.mockClear()
+    vi.mocked(api.cancelActiveRun).mockClear()
+    vi.mocked(api.cancelRun).mockClear()
+    const view = mount()
+    try {
+      await waitFor(() => expect(follow).toHaveBeenCalled())
+      const [, , emit, done] = follow.mock.calls.at(-1)!
+      act(() => {
+        emit({ type: 'message_start', message: {
+          id: '', session_id: 's1', origin: 'wakeup', model: 'm', provider: 'p', lane: 'l',
+          usage: { input_tokens: 0, output_tokens: 0 },
+        } })
+        emit({ type: 'system_event', kind: 'run', payload: {
+          run_id: 'wake-42', session_id: mode === 'fremmed' ? 'other' : 's1',
+        } })
+      })
+      if (mode === 'brud') act(() => done('error'))
+      if (mode === 'afsluttet') act(() => { emit({ type: 'message_stop' }); done('terminal') })
+      const stop = await screen.findByRole('button', { name: 'Stop' })
+      fireEvent.click(stop)
+      expect(api.cancelActiveRun).not.toHaveBeenCalled()
+      if (mode === 'afsluttet' || mode === 'fremmed') {
+        expect(stop).toBeDisabled()
+        expect(api.cancelRun).not.toHaveBeenCalled()
+      } else {
+        expect(api.cancelRun).toHaveBeenCalledTimes(1)
+        expect(api.cancelRun).toHaveBeenCalledWith(expect.objectContaining({ apiBaseUrl: 'http://t' }), 'wake-42')
+      }
+    } finally {
+      view.unmount()
+      poll.mockResolvedValue([])
+    }
+  })
+
   it.each(['Desk', 'PWA'])('%s sender en wakeup-styring én gang efter sessionens message_start', async client => {
     const host = window as unknown as { jarvisDesk?: unknown }
     const before = host.jarvisDesk

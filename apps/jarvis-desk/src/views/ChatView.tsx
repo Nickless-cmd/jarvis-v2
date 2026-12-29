@@ -65,7 +65,7 @@ import '../styles/transcript-ydelse.css'
 import { useRaekkeFn, useSenesteFn } from '../lib/stabileHandlinger'
 import { StickyPrompt } from '../components/transcript/StickyPrompt'
 import { readModelPrefs, readThinkingMode } from '../lib/composerPrefs'
-import { getContextInfo, getContextUsage, compactNow, warmSession, steerRun, cancelRun, cancelActiveRun } from '../lib/api'
+import { getContextInfo, getContextUsage, compactNow, warmSession, steerRun } from '../lib/api'
 import { markInteraction } from '../lib/presenceSignal'
 import { PresenceDot } from '../components/shell/PresenceDot'
 import { DESK_CHROME } from '../lib/deskChrome'
@@ -161,7 +161,7 @@ export function ChatView({
   // Follow-stream: token-stream et autonomt wakeup-runs svar live (i stedet for
   // at "dumpe" det ind når det er færdigt). Egen reducer fodret af /follow-SSE'en.
   const [followState, followDispatch] = useRammeReducer(streamReducer, initialStreamState)
-  const { steerRunId, followAskId, beginFollow } = useSteerTarget(sessionId, bgActive, bgRunId, observedRunId, followState.activeRunId)
+  const { steerRunId, followAskId, beginFollow, stopFollow } = useSteerTarget(sessionId, bgActive, bgRunId, observedRunId, followState.activeRunId)
 
   // Debounced refresh (Bjørn 2026-06-29): vi havde FIRE stablede sessions.refresh()-
   // timere (700/2200ms efter eget done + 600/2000ms efter et fulgt run sluttede).
@@ -777,14 +777,8 @@ export function ChatView({
         onSend={handleSend}
         onVoice={voice.enter}
         voiceSupported={voice.supported}
-        onStop={() => {
-          // StreamContext annullerer selv sit run, også under genopkobling.
-          // En passiv visning må kun standse det run, den faktisk følger.
-          if (runLever) { void stream.abort(); return }
-          if (!bgActive || !apiConfig || !sessionId) return
-          if (bgRunId) void cancelRun(apiConfig, bgRunId)
-          else void cancelActiveRun(apiConfig, sessionId)
-        }}
+        onStop={runLever ? () => { void stream.abort() }
+          : stopFollow && apiConfig ? () => { void stopFollow(apiConfig) } : undefined}
         model="deepseek-flash"
         config={apiConfig}
         getSessionId={ensureSessionId}

@@ -63,8 +63,8 @@ export function usePassiveFollow(
         if (closed || disposed) return
         closed = true
         current = undefined
-        observe(null)
         const retry = reason === 'error' && !rejected && !stopped
+        observe(null, undefined, retry)
         const exhausted = retry && retries >= MAX_RESTARTS
         view.current.onEnd(rejected ? 'reconcile' : reason, exhausted)
         if (retry && !exhausted) {

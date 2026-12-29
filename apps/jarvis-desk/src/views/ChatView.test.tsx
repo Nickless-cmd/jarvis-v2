@@ -30,6 +30,7 @@ vi.mock('../lib/api', () => ({
   getSession: vi.fn().mockResolvedValue({ session: { id: 's1', title: 'T', updated_at: 'x' }, messages: [] }),
   createSession: vi.fn(),
   cancelRun: vi.fn(),
+  cancelActiveRun: vi.fn(),
   whoami: vi.fn().mockResolvedValue({ user_id: 'u', display_name: 'Bjørn', role: 'owner' }),
   pingServer: vi.fn().mockResolvedValue(20),
   getVisibleProviders: vi.fn().mockResolvedValue([]),

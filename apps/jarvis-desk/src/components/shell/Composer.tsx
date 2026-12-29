@@ -175,7 +175,7 @@ export function Composer({
 }: {
   streaming: boolean
   onSend: (text: string, opts: ComposerSendOpts) => void
-  onStop: () => void
+  onStop?: () => void
   model: string
   config?: ApiConfig
   getSessionId: () => Promise<string>
@@ -1093,9 +1093,10 @@ export function Composer({
             <button
               type="button"
               className="composer-send composer-stop"
+              disabled={!onStop}
               onClick={onStop}
               aria-label="Stop"
-              title="Stop J.A.R.V.I.S."
+              title={onStop ? "Stop J.A.R.V.I.S." : "Afventer bekræftelse af aktiv tur"}
             >
               <Square size={12} strokeWidth={2.5} />
             </button>

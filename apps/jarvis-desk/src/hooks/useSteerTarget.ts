@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { cancelActiveRun, cancelRun, type ApiConfig } from '../lib/api'
 import type { StreamEvent } from '../lib/sseProtocol'
 
 function validId(id: unknown): id is string {
@@ -10,7 +11,14 @@ function validId(id: unknown): id is string {
 export function useSteerTarget(session: string | null | undefined, bgActive: boolean,
   polled: string | null, localOrPolled: string | null, followed: string | null) {
   const scope = useMemo(() => ({ session, bgActive, polled }), [session, bgActive, polled])
-  const [observed, set] = useState<{ scope: typeof scope; run: string | null; askId?: string }>()
+  const [observed, set] = useState<{
+    scope: typeof scope
+    run: string | null
+    askId?: string
+    // A disconnected run can still be stopped by its verified id. Never
+    // fall back to cancelling an arbitrary successor after a closed stream.
+    stopOnly?: string | null
+  }>()
   const beginFollow = useCallback((resuming = false) => {
     // A passive reducer can retain old blocks through reconnects. Only a
     // question seen on this bound subscription may open the answer form.
@@ -19,14 +27,15 @@ export function useSteerTarget(session: string | null | undefined, bgActive: boo
     let conflicting = false
     let sessionMatched = false
     let started: string | null = null
-    return (ev: StreamEvent | null, header?: string | null) => {
+    return (ev: StreamEvent | null, header?: string | null, disconnected = false) => {
       if (ev?.type === 'content_block_start' && boundRun && header && header !== boundRun) {
         conflicting = true
       }
       if (!ev || ev.type === 'message_stop' || (conflicting && ev.type === 'content_block_start')) {
+        const stopOnly = disconnected && !conflicting ? boundRun : null
         boundRun = null
         askId = undefined
-        set({ scope, run: null })
+        set({ scope, run: null, stopOnly })
         return !conflicting
       }
       // A resumed stream can start mid-block with no new message_start.
@@ -62,7 +71,7 @@ export function useSteerTarget(session: string | null | undefined, bgActive: boo
       const next = !conflicting && bound && validId(run) ? run : null
       if (next !== boundRun) askId = undefined
       boundRun = next
-      set({ scope, run: boundRun, askId })
+      set({ scope, run: boundRun, askId, stopOnly: conflicting ? null : undefined })
       return !conflicting
     }
   }, [scope])
@@ -72,5 +81,12 @@ export function useSteerTarget(session: string | null | undefined, bgActive: boo
   const steerRunId = validId(target) ? target : null
   const followAskId = bgActive && steerRunId && steerRunId === followed && observed?.scope === scope
     ? observed.askId : undefined
-  return { steerRunId, followAskId, beginFollow }
+  const last = observed?.scope === scope ? observed : undefined
+  const stopId = last?.stopOnly === undefined ? steerRunId : last.stopOnly
+  const canUseSession = !polled && !followed && !last?.run && last?.stopOnly === undefined
+  const stopFollow = !bgActive || !session ? undefined
+    : validId(stopId) && (!followed || followed === stopId)
+      ? (config: ApiConfig) => cancelRun(config, stopId)
+      : canUseSession ? (config: ApiConfig) => cancelActiveRun(config, session) : undefined
+  return { steerRunId, followAskId, beginFollow, stopFollow }
 }

@@ -60,7 +60,7 @@ import { erKodeSamtale } from '../lib/sessionGroups'
 import { erDesk } from '../lib/vaert'
 import { onHighlight } from '../lib/fileTreeHighlight'
 import { useRefPanelLytting } from '../lib/refAabn'
-import { getWorkspaceTrust, setWorkspaceTrust, getContextInfo, getContextUsage, compactNow, warmSession, steerRun, cancelRun, cancelActiveRun } from '../lib/api'
+import { getWorkspaceTrust, setWorkspaceTrust, getContextInfo, getContextUsage, compactNow, warmSession, steerRun } from '../lib/api'
 import { streamReducer, initialStreamState, liveBlokke } from '../lib/streamReducer'
 import { useOnline } from '../hooks/useOnline'
 import { usePassiveFollow } from '../hooks/usePassiveFollow'
@@ -192,7 +192,7 @@ export function CodeView({
     settings, sessionId, stream, sessions.refreshMessages, mayPollRuns,
   )
   const [followState, followDispatch] = useRammeReducer(streamReducer, initialStreamState)
-  const { steerRunId, followAskId, beginFollow } = useSteerTarget(sessionId, bgActive, bgRunId, observedRunId, followState.activeRunId)
+  const { steerRunId, followAskId, beginFollow, stopFollow } = useSteerTarget(sessionId, bgActive, bgRunId, observedRunId, followState.activeRunId)
 
   // Hjælper: indlæs gemte session-stats fra localStorage.
   function _loadStats(sid: string | null): { tokens: number; toolCalls: number } {
@@ -848,14 +848,8 @@ export function CodeView({
       onSend={handleSend}
       onVoice={voice.enter}
       voiceSupported={voice.supported}
-      onStop={() => {
-        // StreamContext annullerer selv sit run, også under genopkobling.
-        // En passiv visning må kun standse det run, den faktisk følger.
-        if (runLever) { void stream.abort(); return }
-        if (!bgActive || !config || !sessionId) return
-        if (bgRunId) void cancelRun(config, bgRunId)
-        else void cancelActiveRun(config, sessionId)
-      }}
+      onStop={runLever ? () => { void stream.abort() }
+        : stopFollow && config ? () => { void stopFollow(config) } : undefined}
       model="deepseek-flash"
       config={config}
       getSessionId={async () => sessionId ?? sessions.activeId ?? (await sessions.create('Kode-session', 'code')).id}

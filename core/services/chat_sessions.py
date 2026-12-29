@@ -358,8 +358,11 @@ def session_version(session_id: str) -> str | None:
     if not normalized:
         return None
     with connect() as conn:
+        # Arkivering ændrer ikke updated_at. En genåbnet genvej må ikke få
+        # et 304-svar med de gamle flag.
+        _sikr_flag_kolonner(conn)
         row = conn.execute(
-            "SELECT updated_at FROM chat_sessions WHERE session_id = ?",
+            "SELECT updated_at, archived, pinned FROM chat_sessions WHERE session_id = ?",
             (normalized,),
         ).fetchone()
         if row is None:
@@ -373,7 +376,7 @@ def session_version(session_id: str) -> str | None:
             """,
             (normalized,),
         ).fetchone()
-    return f"{row[0]}-{agg[0]}-{agg[1]}-{agg[2]}-{agg[3]}"
+    return f"{row[0]}-{int(bool(row[1]))}-{int(bool(row[2]))}-{agg[0]}-{agg[1]}-{agg[2]}-{agg[3]}"
 
 
 def session_kind(session_id: str) -> str | None:
@@ -594,6 +597,18 @@ def get_chat_session(session_id: str) -> dict[str, object] | None:
     ægte bruge hele historikken — en fork, en eksport — er det stadig
     lovligt, men så skal det stå i grundlinjen som et bevidst valg.
     """
+    return _client_session(session_id, recent_code=False)
+
+
+RECENT_CODE_ROWS = 120
+
+
+def recent_code_session(session_id: str) -> dict[str, object] | None:
+    """Bounded view for clients opening an authorized Code conversation."""
+    return _client_session(session_id, recent_code=True)
+
+
+def _client_session(session_id: str, *, recent_code: bool) -> dict[str, object] | None:
     normalized = (session_id or "").strip()
     if not normalized:
         return None
@@ -604,7 +619,7 @@ def get_chat_session(session_id: str) -> dict[str, object] | None:
         session = conn.execute(
             """
             SELECT session_id, title, created_at, updated_at,
-                   workspace_kind, workspace_root,
+                   workspace_kind, workspace_root, archived, pinned,
                    COALESCE(kind, 'chat') AS kind
             FROM chat_sessions
             WHERE session_id = ?
@@ -613,15 +628,33 @@ def get_chat_session(session_id: str) -> dict[str, object] | None:
         ).fetchone()
         if session is None:
             return None
-        messages = conn.execute(
-            """
-            SELECT message_id, role, content, content_json, created_at, user_id
-            FROM chat_messages
-            WHERE session_id = ?
-            ORDER BY id ASC
-            """,
-            (normalized,),
-        ).fetchall()
+        if recent_code:
+            if session["kind"] != "code":
+                return None
+            # One snapshot. COUNT uses the (session_id, id) index. Only the
+            # newest rows carry message content into Python and decryption.
+            messages = conn.execute(
+                """
+                SELECT message_id, role, content, content_json, created_at, user_id,
+                       (SELECT COUNT(*) FROM chat_messages WHERE session_id = ?) AS total_count
+                FROM chat_messages WHERE session_id = ?
+                ORDER BY id DESC LIMIT ?
+                """,
+                (normalized, normalized, RECENT_CODE_ROWS),
+            ).fetchall()
+            messages.reverse()
+            total = int(messages[0]["total_count"]) if messages else 0
+        else:
+            messages = conn.execute(
+                """
+                SELECT message_id, role, content, content_json, created_at, user_id
+                FROM chat_messages
+                WHERE session_id = ?
+                ORDER BY id ASC
+                """,
+                (normalized,),
+            ).fetchall()
+            total = len(messages)
     messages = dekrypter_sessionsraekker([dict(row) for row in messages], normalized)
     message_items = []
     for row in messages:
@@ -694,7 +727,7 @@ def get_chat_session(session_id: str) -> dict[str, object] | None:
         {
             **dict(session),
             "last_message": message_items[-1]["content"] if message_items else "",
-            "message_count": len(message_items),
+            "message_count": total,
         }
     )
     return {
@@ -702,6 +735,7 @@ def get_chat_session(session_id: str) -> dict[str, object] | None:
         "workspace_kind": dict(session).get("workspace_kind"),
         "workspace_root": dict(session).get("workspace_root"),
         "messages": message_items,
+        **({"history_truncated": True} if total > len(message_items) else {}),
     }
 
 

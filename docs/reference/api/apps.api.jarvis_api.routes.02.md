@@ -81,8 +81,8 @@ _Owner-checked, cached HTTP session history presentation._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `render_session_history` | `(session_id, request, response, *, access_check, remote_check, get_version, get_session)` | Hent én chat-session ud fra id. 404 hvis den ikke findes; ellers {session: ...}. | [src](../../../apps/api/jarvis_api/routes/chat_history_response.py#L16) |
-| function | `_render_session_history` | `(session_id, request, response, *, access_check, remote_check, get_version, get_session)` | — | [src](../../../apps/api/jarvis_api/routes/chat_history_response.py#L46) |
+| function | `render_session_history` | `(session_id, request, response, *, access_check, remote_check, get_version, get_session, recent=…)` | Hent én chat-session ud fra id. 404 hvis den ikke findes; ellers {session: ...}. | [src](../../../apps/api/jarvis_api/routes/chat_history_response.py#L16) |
+| function | `_render_session_history` | `(session_id, request, response, *, access_check, remote_check, get_version, get_session, recent=…)` | — | [src](../../../apps/api/jarvis_api/routes/chat_history_response.py#L49) |
 
 ## `apps/api/jarvis_api/routes/chat_inbox.py`
 _Bjørns egen vej ind i indbakken — den fjerde skriver._
@@ -163,7 +163,7 @@ _Session endpoints; chat.py retains the router and monkeypatch facade._
 | class | `RemoteVisibleRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L179) |
 | function | `chat_get_remote_visible` | `(session_id, request)` | Er denne session synlig i andre klienter end Desk? | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L184) |
 | function | `chat_set_remote_visible` | `(session_id, request)` | Taend/sluk for synlighed uden for Desk. Standard er slukket. | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L197) |
-| function | `chat_session` | `(session_id, request, response)` | Return the authorized session history (route and import kept stable). | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L219) |
+| function | `chat_session` | `(session_id, request, response, history=…)` | Return authorized history. history=recent requests the latest 120 Code rows. | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L219) |
 | function | `chat_rename_session` | `(session_id, request)` | Omdøb en chat-session til request.title. 404 hvis sessionen ikke findes; | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L228) |
 | class | `ChatSessionFlagsRequest` | `` | Kun de felter man vil aendre. `None` betyder «roer ikke» — ikke «saet | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L238) |
 | function | `chat_set_session_flags` | `(session_id, request)` | Fastgoer eller arkivér en samtale. | [src](../../../apps/api/jarvis_api/routes/chat_session_routes.py#L247) |

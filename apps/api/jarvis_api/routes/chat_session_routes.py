@@ -216,12 +216,12 @@ def chat_set_remote_visible(session_id: str, request: RemoteVisibleRequest) -> d
 
 
 @late_router.get("/sessions/{session_id}")
-def chat_session(session_id: str, request: Request, response: Response):
-    """Return the authorized session history (route and import kept stable)."""
+def chat_session(session_id: str, request: Request, response: Response, history: str = ""):
+    """Return authorized history. history=recent requests the latest 120 Code rows."""
     from apps.api.jarvis_api.routes.chat_history_response import render_session_history
     return render_session_history(session_id, request, response, access_check=_chat._kraev_adgang,
                                   remote_check=_chat._kraev_remote_synlig, get_version=_chat.session_version,
-                                  get_session=_chat.get_chat_session)
+                                  get_session=_chat.get_chat_session, recent=history == "recent")
 
 
 @late_router.put("/sessions/{session_id}/rename")

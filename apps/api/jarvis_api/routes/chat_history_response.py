@@ -14,7 +14,7 @@ _history_locks = weakref.WeakValueDictionary()
 
 
 def render_session_history(session_id: str, request: Request, response: Response, *,
-                           access_check, remote_check, get_version, get_session):
+                           access_check, remote_check, get_version, get_session, recent=False):
     """Hent én chat-session ud fra id. 404 hvis den ikke findes; ellers {session: ...}.
 
     Desk poller dette hvert 6. sekund. Målt 21. aug: 23ms for at bygge svaret,
@@ -31,20 +31,23 @@ def render_session_history(session_id: str, request: Request, response: Response
     derfor ikke ændres; `fetch()` ser stadig et almindeligt 200-svar med data.
     (React Native har ikke den HTTP-cache, så mobil får kun server-gevinsten.)
     """
+    # A mobile window must not wait behind Desk serializing a full transcript.
+    # Both paths check access, visibility and projection after acquiring a lock.
+    lock_key = (session_id, recent)
     with _lock_guard:
-        lock = _history_locks.get(session_id)
+        lock = _history_locks.get(lock_key)
         if lock is None:
             lock = threading.Lock()
-            _history_locks[session_id] = lock
+            _history_locks[lock_key] = lock
     with lock:
         return _render_session_history(
             session_id, request, response, access_check=access_check, remote_check=remote_check,
-            get_version=get_version, get_session=get_session,
+            get_version=get_version, get_session=get_session, recent=recent,
         )
 
 
 def _render_session_history(session_id: str, request: Request, response: Response, *,
-                           access_check, remote_check, get_version, get_session):
+                           access_check, remote_check, get_version, get_session, recent=False):
     from core.services.tool_client_projection import project_historical_session
     from core.services.agentic_checkpoints import _unclassified_checkpoint_restricted
     projection = _unclassified_checkpoint_restricted()
@@ -89,6 +92,13 @@ def _render_session_history(session_id: str, request: Request, response: Respons
     from core.services.central_projection_cache import cached_by_version
     from core.services.versioneret_json_svar import versioneret_json_svar
     cache_version = version
+    # Projection needs all rows for its authority checks and fingerprint.
+    # Never authorize from a listing: it may omit shared archived sessions.
+    if recent and not projection:
+        from core.services.chat_sessions import RECENT_CODE_ROWS, recent_code_session, session_kind
+        if session_kind(session_id) == "code":
+            get_session = recent_code_session
+            cache_scope = f":recent-{RECENT_CODE_ROWS}"
     session = None
     if projection:
         # Authority may change independently of the session version (key,

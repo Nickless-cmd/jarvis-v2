@@ -118,6 +118,13 @@ export function followRun(
       }
       if (responseRunId) currentRunId = responseRunId
       if (resp.status === 204) { finish('idle'); return }
+      // Journalen kan registrere efterfølgeren lige før relæet binder
+      // dens id. Prøv kun det bekræftede, endnu ulæste id i et kort vindue.
+      if (ended?.size && offset === 0 && resp.status === 404 && attempt < 3) {
+        ctrl.abort()
+        if (!await pause(250 * 2 ** attempt++, myGeneration)) return
+        continue
+      }
       if (resp.status === 404 || resp.status === 410) { finish('reconcile'); return }
       if (resp.status === 401 || resp.status === 403) {
         if (resp.status === 401) reportUnauthorized()

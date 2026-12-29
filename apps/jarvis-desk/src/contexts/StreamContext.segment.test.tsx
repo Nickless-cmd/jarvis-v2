@@ -27,6 +27,7 @@ describe.each(['chat', 'code'] as const)('planlagt fortsættelse i %s', mode => 
   async function begin(probe: (index: number) => unknown, initial = 'recovering', next = 'end_turn') {
     const urls: string[] = []
     let n = 0
+    let nextAttempts = 0
     vi.stubGlobal('fetch', vi.fn(async (input: string, options?: RequestInit) => {
       const url = new URL(input)
       const path = url.pathname + url.search
@@ -37,6 +38,8 @@ describe.each(['chat', 'code'] as const)('planlagt fortsættelse i %s', mode => 
       if (path.includes('/original/subscribe')) return initial === 'drop'
         ? segment('original', 'end_turn', 3) : segment('original')
       if (path.includes('/next/subscribe')) {
+        if (next === 'lateRelay') return ++nextAttempts === 1
+          ? new Response(null, { status: 404 }) : segment('next', 'end_turn')
         if (next === 'drop') return url.searchParams.get('from_idx') === '0'
           ? segment('next', 'end_turn', 0, 3) : segment('next', 'end_turn', 3)
         if (next === 'stale') return segment('original')
@@ -129,6 +132,13 @@ describe.each(['chat', 'code'] as const)('planlagt fortsættelse i %s', mode => 
     await act(async () => result.current.abort())
     await tick(5000)
     expect(urls.filter(u => u.endsWith('/cancel'))).toEqual(['POST /chat/runs/next/cancel'])
+    expect(result.current.status).toBe('done')
+  })
+  it('venter kort hvis journalen bekræfter et nyt id før relæet kender det', async () => {
+    const { result, urls, follows } = await begin(() => ({ state: 'successor', run_id: 'next' }), 'recovering', 'lateRelay')
+    await tick(5000)
+    expect(follows()).toEqual(Array(2).fill('GET /chat/runs/next/subscribe?from_idx=0'))
+    expect(urls.filter(u => u.startsWith('POST'))).toHaveLength(1)
     expect(result.current.status).toBe('done')
   })
   it('genoptager et netbrud på første segment med den modtagne position', async () => {

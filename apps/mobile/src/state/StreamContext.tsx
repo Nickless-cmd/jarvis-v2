@@ -496,7 +496,15 @@ export function StreamProvider({ children }: { children: ReactNode }) {
           { ...handlers,
             ...(ack ? { onRenderOffer: (offer: unknown) => ack.offer(offer) } : {}),
             onReconnecting: (n: number) => { handlers.onReconnecting?.(n); ack?.reconnect() },
-            onComplete: () => { handlers.onComplete?.(); endRenderAckTurn(ack) },
+            onComplete: () => {
+              handlers.onComplete?.()
+              endRenderAckTurn(ack)
+              if (opts?.onVoiceAnswer && !acknowledged) opts.onRejected?.(new Error('Mangler kvittering fra Jarvis'))
+            },
+            onInterrupted: () => {
+              handlers.onInterrupted?.()
+              if (opts?.onVoiceAnswer && !acknowledged) opts.onRejected?.(new Error('Forbindelsen blev afbrudt'))
+            },
             onRunId: (id) => { handlers.onRunId?.(id); if (generation === sendGeneration.current && id && id !== 'skipped' && !acknowledged) { acknowledged = true; opts?.onAccepted?.(id) } },
             onError: (error) => { handlers.onError?.(error); endRenderAckTurn(ack); if (!acknowledged) opts?.onRejected?.(error) },
           }

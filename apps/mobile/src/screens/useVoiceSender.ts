@@ -81,7 +81,10 @@ export function useVoiceSender(options: Options) {
       const clear = () => { clearTimeout(timer); signal?.removeEventListener('abort', abort) }
       const fail = (error: Error) => { clear(); reject(error) }
       const abort = () => fail(new Error('Afbrudt'))
-      const timer = setTimeout(() => fail(new Error('Mangler kvittering fra Jarvis')), 15000)
+      // The live call owns an abort signal and a terminal callback on the
+      // exact SSE request. A slow acknowledgement must not detach the audio.
+      const timer = onVoiceAnswer && signal ? undefined :
+        setTimeout(() => fail(new Error('Mangler kvittering fra Jarvis')), 15000)
       signal?.addEventListener('abort', abort)
       try {
         stream.send(config, id, text, {

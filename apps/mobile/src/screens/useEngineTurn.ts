@@ -81,7 +81,8 @@ function engineTurns({ latest, sendMessage }: ReturnType<typeof useVoiceSender>)
       if ('draft' in receipt) return publish(turn, 'Din besked ligger i skrivefeltet.', true)
       turn.runId = receipt.runId
       turn.phase = 'accepted'
-      turn.timer = setTimeout(() => publish(turn, 'Følg svaret i samtalen.', true), 15000)
+      // A receipt can contain the outer id. Only the bound POST or a
+      // matching run can deliver its answer, even after long tool calls.
       update() // message_stop kan være set i samme frame som kvitteringen.
     }, () => publish(turn, 'Tjek i samtalen, om beskeden kom frem.', true))
   }
@@ -100,9 +101,13 @@ function engineTurns({ latest, sendMessage }: ReturnType<typeof useVoiceSender>)
       return
     }
     if (turn.phase === 'posting') return
-    if (ejerSession !== turn.session || state.activeRunId !== turn.runId) return
+    if (ejerSession !== turn.session) return
+    if (state.activeRunId !== turn.runId) {
+      if (state.status === 'error' || state.status === 'interrupted') publish(turn,'',true)
+      return
+    }
 
-    if (state.status === 'idle' && turn.phase === 'accepted') return
+    if (state.status === 'hung' || (state.status === 'idle' && turn.phase === 'accepted')) return
     clearTimeout(turn.timer)
     turn.phase = 'streaming'
     if (state.status !== 'working' && state.status !== 'done') return publish(turn, '', true)

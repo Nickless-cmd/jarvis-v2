@@ -246,3 +246,32 @@ it('bevarer det kvitterede svar når indre run-id afviger fra det ydre',async()=
   answer('Gammelt svar')
   expect(reply.mock.calls).toEqual([['Hej igen!',true]])
 })
+
+it.each(['chat','code'] as const)('venter i %s gennem langsom kvittering, id-skift og værktøjskald',async mode=>{
+  jest.useFakeTimers()
+  const opts=options(mode)
+  const hook=await open(opts)
+  hook.result.current.receive('Undersøg det',reply)
+  await act(async()=>{jest.advanceTimersByTime(18000)})
+  expect(reply).not.toHaveBeenCalled()
+  await accept()
+  await hook.rerender(working(opts,'','inner'))
+  await act(async()=>{jest.advanceTimersByTime(75000)})
+  expect(reply).not.toHaveBeenCalled()
+  const finish=send.mock.calls[0][3].onVoiceAnswer
+  finish('Jeg har fundet det.')
+  expect(reply.mock.calls).toEqual([['Jeg har fundet det.',true]])
+  expect(send).toHaveBeenCalledTimes(1)
+})
+
+it('et sent svar bliver tavst efter afbrydelse',async()=>{
+  jest.useFakeTimers()
+  const hook=await open(options())
+  hook.result.current.receive('Første',reply)
+  await accept()
+  const late=send.mock.calls[0][3].onVoiceAnswer
+  await act(async()=>{jest.advanceTimersByTime(24000)})
+  hook.result.current.reset()
+  late('Forsinket svar')
+  expect(reply).not.toHaveBeenCalled()
+})

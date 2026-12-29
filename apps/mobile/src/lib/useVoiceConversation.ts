@@ -1,8 +1,9 @@
+import { microphonePermission } from './microphonePermission'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Animated, AppState } from 'react-native'
 import {
   useAudioRecorder,
-  requestRecordingPermissionsAsync, RecordingPresets,
+  RecordingPresets,
 } from 'expo-audio'
 import {
   bargeStep, freshLoud, freshWatch, levelFromDb, utteranceStep,
@@ -364,7 +365,7 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
     sawWorkingRef.current = false
     setProblem('')
     try {
-      const perm = await requestRecordingPermissionsAsync()
+      const perm = await microphonePermission()
       if (id !== turn.current) return
       if (!perm.granted) {
         wantRef.current = false

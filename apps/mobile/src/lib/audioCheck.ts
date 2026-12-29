@@ -1,4 +1,5 @@
-import { requestRecordingPermissionsAsync, type useAudioRecorder } from 'expo-audio'
+import { microphonePermission } from './microphonePermission'
+import { type useAudioRecorder } from 'expo-audio'
 import { File } from 'expo-file-system'
 import type { ApiConfig } from './types'
 import { startCapture, stopCapture, forgetRecording } from './audioCapture'
@@ -32,7 +33,7 @@ export async function checkAudio(
   try {
     if (recorder) {
       stage = 'Giv Jarvis adgang til mikrofonen for at teste den.'
-      if (!(await requestRecordingPermissionsAsync()).granted || !live()) return stage
+      if (!(await microphonePermission()).granted || !live()) return stage
     }
     const phrase = code ? 'Jarvis tester lyden i Code. Solen skinner i dag.' :
       'Jarvis tester lyden i chatten. Solen skinner i dag.'

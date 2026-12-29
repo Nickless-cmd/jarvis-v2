@@ -1,8 +1,8 @@
+import { microphonePermission } from './microphonePermission'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Animated } from 'react-native'
 import {
   RecordingPresets,
-  requestRecordingPermissionsAsync,
   useAudioRecorder,
 } from 'expo-audio'
 import type { ApiConfig } from './types'
@@ -51,7 +51,7 @@ export function useComposerDictation(config: ApiConfig | null | undefined, scope
     setText('')
     setError('')
     try {
-      const permission = await requestRecordingPermissionsAsync()
+      const permission = await microphonePermission()
       if (turn !== generation.current) return
       if (!permission.granted) {
         setError('Giv Jarvis mikrofonadgang i telefonens indstillinger.')

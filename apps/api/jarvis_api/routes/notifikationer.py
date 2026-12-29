@@ -77,6 +77,31 @@ def _min_raekke(notif_id: str, user_id: str) -> dict | None:
     return None
 
 
+# FastAPI kører async-ruter på serverens event loop. Hver åben post kan
+# kræve sit eget synkrone DB-opslag. Vent kun én gang på samtidige, identiske
+# forespørgsler fra samme bruger. Ingen lagring af allerede leverede feeds.
+_feeds: dict[tuple[asyncio.AbstractEventLoop, str, bool, str], asyncio.Task] = {}
+
+
+async def _hent_feed(uid: str, er_owner: bool, aktiv: str) -> list[dict]:
+    key = (asyncio.get_running_loop(), uid, er_owner, aktiv)
+    task = _feeds.get(key)
+    if task is None or task.done():
+        task = asyncio.create_task(asyncio.to_thread(
+            _hyd.feed, uid, er_owner=er_owner, aktiv_session=aktiv or None,
+        ))
+        _feeds[key] = task
+
+        def done(finished: asyncio.Task) -> None:
+            if _feeds.get(key) is finished:
+                _feeds.pop(key, None)
+            if not finished.cancelled():
+                finished.exception()  # Også hvis alle klienter har afbrudt.
+
+        task.add_done_callback(done)
+    return await asyncio.shield(task)
+
+
 @router.get("")
 async def feed(aktiv: str = "") -> dict:
     """Feedet. `aktiv` = den samtale klienten SIDDER I lige nu.
@@ -91,7 +116,7 @@ async def feed(aktiv: str = "") -> dict:
     maalt 26/9-2026 stod 100 `run_done` aabne samtidig, og et enkelt tal
     gjorde klokken til en konstant «9+» uden at noget ventede.
     """
-    uid, er_owner = _nuvaerende_bruger()
+    uid, er_owner = await asyncio.to_thread(_nuvaerende_bruger)
     if not uid:
         # V6 (2026-09-22): svarede foer 200 OK med {"poster": [], "antal": 0}
         # — praecis samme form som en AEGTE tom feed. Klienterne viser saa
@@ -99,7 +124,7 @@ async def feed(aktiv: str = "") -> dict:
         # ud som «du er helt ajour». 401 lader klienten skelne "intet at
         # vise" fra "jeg kunne ikke spoerge".
         raise HTTPException(status_code=401, detail="Ikke logget ind.")
-    poster = _hyd.feed(uid, er_owner=er_owner, aktiv_session=aktiv or None)
+    poster = await _hent_feed(uid, er_owner, aktiv)
     return {"poster": poster, "antal": len(poster),
             "venter": sum(1 for p in poster if p["slags"] != "run_done")}
 
@@ -114,10 +139,10 @@ async def tidligere_feed() -> dict:
     funktioner i én krop — og den slags bliver til to fejl der skal rettes
     hver for sig.
     """
-    uid, er_owner = _nuvaerende_bruger()
+    uid, er_owner = await asyncio.to_thread(_nuvaerende_bruger)
     if not uid:
         raise HTTPException(status_code=401, detail="Ikke logget ind.")
-    poster = _hyd.tidligere(uid, er_owner=er_owner)
+    poster = await asyncio.to_thread(_hyd.tidligere, uid, er_owner=er_owner)
     return {"poster": poster, "antal": len(poster)}
 
 

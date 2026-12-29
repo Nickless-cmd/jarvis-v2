@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13303/24042 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13303/24043 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 13303/24042 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 70 | 88 | 79% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 845 | 1233 | 68% |
+| `apps.api.jarvis_api.routes` | 845 | 1234 | 68% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -173,8 +173,8 @@ Generated from source. 13303/24042 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/nexus_shared_files.py` :: `http_revoke_link` (L433)
 - `apps/api/jarvis_api/routes/nexus_shared_files.py` :: `http_revoke_public_policy` (L498)
 - `apps/api/jarvis_api/routes/nexus_shared_files.py` :: `http_set_public_policy` (L480)
-- `apps/api/jarvis_api/routes/notifikationer.py` :: `afgoer` (L125)
-- `apps/api/jarvis_api/routes/notifikationer.py` :: `set_` (L189)
+- `apps/api/jarvis_api/routes/notifikationer.py` :: `afgoer` (L150)
+- `apps/api/jarvis_api/routes/notifikationer.py` :: `set_` (L214)
 - `apps/api/jarvis_api/routes/notifikations_valg.py` :: `hent` (L24)
 - `apps/api/jarvis_api/routes/notifikations_valg.py` :: `saet` (L35)
 - `apps/api/jarvis_api/routes/openai_auth.py` :: `openai_oauth_callback` (L29)

@@ -363,3 +363,44 @@ def test_feed_springer_svar_fra_aktiv_session_over(klient, monkeypatch) -> None:
     med = klient.get("/notifikationer", params={"aktiv": "chat-her"}).json()
     assert med["antal"] == 1
     assert med["poster"][0]["titel"] == "Svar klar i «der»"
+
+
+def test_feed_holder_event_loop_frit_og_deler_kun_samtidige_ens_opslag(monkeypatch):
+    import asyncio
+    import threading
+    from apps.api.jarvis_api.routes import notifikationer as route
+
+    calls = []
+    ready = threading.Event()
+    release = threading.Event()
+    main_thread = threading.get_ident()
+
+    def slow(uid, *, er_owner, aktiv_session):
+        assert threading.get_ident() != main_thread
+        calls.append((uid, er_owner, aktiv_session))
+        ready.set()
+        assert release.wait(3)
+        return [{"slags": "reminder", "titel": uid}]
+
+    monkeypatch.setattr(route._hyd, "feed", slow)
+
+    async def verify():
+        first = asyncio.create_task(route._hent_feed("a", False, "x"))
+        assert await asyncio.to_thread(ready.wait, 1)
+        again = asyncio.create_task(route._hent_feed("a", False, "x"))
+        other = asyncio.create_task(route._hent_feed("b", False, "x"))
+        different = asyncio.create_task(route._hent_feed("a", False, "y"))
+        await asyncio.sleep(0)
+        first.cancel()
+        release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        a, b, _ = await asyncio.gather(again, other, different)
+        assert a[0]["titel"] == "a"
+        assert b[0]["titel"] == "b"
+        assert sorted(calls) == [("a", False, "x"), ("a", False, "y"), ("b", False, "x")]
+        assert not route._feeds
+        await route._hent_feed("a", False, "x")
+        assert len(calls) == 4
+
+    asyncio.run(verify())

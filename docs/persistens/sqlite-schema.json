@@ -318,7 +318,7 @@
       ]
     },
     "agent_approval_audit": {
-      "digest": "26:a3:45:ef:02:dc:6d:c4:ac:38:79:5b:51:ed:1d:ea:a5:d3:3a:78:8b:6a:fe:7d:81:60:9e:4b:4f:73:b0:e9",
+      "digest": "34:6b:30:88:f6:06:fb:06:78:2a:15:3d:d5:88:1e:04:aa:5f:8e:52:86:d7:a2:09:70:86:9a:0f:bd:24:34:d2",
       "schema": {
         "columns": [
           {
@@ -370,7 +370,32 @@
             "hidden": 0
           }
         ],
-        "indexes": []
+        "indexes": [
+          {
+            "name": "idx_approval_audit_by_approval",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "approval_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "event",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_approval_audit_by_approval ON agent_approval_audit(approval_id, event)"
+          }
+        ]
       },
       "created_at_formats": []
     },
@@ -18575,6 +18600,319 @@
       },
       "created_at_formats": []
     },
+    "contextual_resolution_pending_purges": {
+      "digest": "b6:c9:61:09:d5:93:ba:04:ba:7e:60:2e:14:04:8a:8d:57:76:a0:c9:05:e0:4f:44:19:1b:90:b1:78:90:ff:a1",
+      "schema": {
+        "columns": [
+          {
+            "name": "attempts",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "1",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "last_error",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "owner_user_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "requested_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "session_id",
+            "type": "TEXT",
+            "nullable": true,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          }
+        ],
+        "indexes": [
+          {
+            "name": "sqlite_autoindex_contextual_resolution_pending_purges_1",
+            "unique": true,
+            "origin": "pk",
+            "partial": false,
+            "parts": [
+              {
+                "column": "session_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": null
+          }
+        ]
+      },
+      "created_at_formats": []
+    },
+    "contextual_resolution_tombstones": {
+      "digest": "ad:9a:9f:76:4c:ba:2d:ae:a2:5d:76:00:94:15:75:56:5d:8e:ea:0e:4f:81:7d:5e:30:35:8d:e3:9e:1e:06:ae",
+      "schema": {
+        "columns": [
+          {
+            "name": "deleted_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "owner_user_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "session_id",
+            "type": "TEXT",
+            "nullable": true,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          }
+        ],
+        "indexes": [
+          {
+            "name": "idx_cr_tombstones_owner",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "owner_user_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_cr_tombstones_owner ON contextual_resolution_tombstones(owner_user_id)"
+          },
+          {
+            "name": "sqlite_autoindex_contextual_resolution_tombstones_1",
+            "unique": true,
+            "origin": "pk",
+            "partial": false,
+            "parts": [
+              {
+                "column": "session_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": null
+          }
+        ]
+      },
+      "created_at_formats": []
+    },
+    "contextual_resolution_turns": {
+      "digest": "84:df:c7:21:f3:b9:36:72:b8:22:86:60:56:0e:ab:6a:e2:dc:28:f6:77:21:31:b3:2a:25:e3:73:98:68:2c:47",
+      "schema": {
+        "columns": [
+          {
+            "name": "abstain",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "created_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "delivery",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'selected'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "injected_json",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'[]'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "message_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 2,
+            "hidden": 0
+          },
+          {
+            "name": "owner_user_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "revision",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "1",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "run_binding",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "run_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "run_started_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "selected_json",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'[]'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "session_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "updated_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "workspace_name",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          }
+        ],
+        "indexes": [
+          {
+            "name": "idx_cr_turns_session",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "session_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "updated_at",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_cr_turns_session ON contextual_resolution_turns(session_id, updated_at)"
+          },
+          {
+            "name": "sqlite_autoindex_contextual_resolution_turns_1",
+            "unique": true,
+            "origin": "pk",
+            "partial": false,
+            "parts": [
+              {
+                "column": "session_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "message_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": null
+          }
+        ]
+      },
+      "created_at_formats": [
+        "iso_utc_offset"
+      ]
+    },
     "conversation_topic_evidence": {
       "digest": "54:f0:ab:d1:4f:d2:04:2d:38:75:8f:0e:6c:5a:7e:28:89:d2:cd:72:55:86:f0:b4:0e:6b:f4:26:3e:70:e8:bc",
       "schema": {
@@ -24573,7 +24911,7 @@
       "created_at_formats": []
     },
     "inbox_items": {
-      "digest": "1a:46:8e:08:89:f7:f1:0c:07:69:26:e8:3d:56:04:83:72:84:a2:48:1a:f9:d4:fe:60:f8:33:78:f3:3c:8d:7a",
+      "digest": "27:91:ab:0d:9b:69:57:56:80:de:79:da:d0:1c:40:1a:d7:cb:58:b8:8d:81:74:42:43:da:76:c8:63:2c:dc:6a",
       "schema": {
         "columns": [
           {
@@ -24705,6 +25043,14 @@
             "hidden": 0
           },
           {
+            "name": "gate_frigivet_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
             "name": "id",
             "type": "INTEGER",
             "nullable": true,
@@ -24826,6 +25172,14 @@
           },
           {
             "name": "permission_session",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "result_ack_at",
             "type": "TEXT",
             "nullable": false,
             "default": "''",
@@ -26363,7 +26717,7 @@
       ]
     },
     "memory_edges": {
-      "digest": "f4:f4:80:37:66:ac:12:80:39:b6:2e:60:d8:1b:11:23:ab:69:76:ff:84:4a:56:30:28:15:21:5c:1e:be:b6:5f",
+      "digest": "6a:6e:7d:a4:fc:54:08:87:6a:b3:c5:f8:d4:cb:1d:69:0c:66:4a:c3:92:eb:ba:49:c2:a9:d3:7d:f3:86:af:4f",
       "schema": {
         "columns": [
           {
@@ -26396,6 +26750,14 @@
             "nullable": true,
             "default": null,
             "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "owner_user_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
             "hidden": 0
           },
           {
@@ -26442,6 +26804,25 @@
               }
             ],
             "sql": "CREATE INDEX idx_edges_dst ON memory_edges(dst_id)"
+          },
+          {
+            "name": "idx_edges_owner",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "owner_user_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_edges_owner ON memory_edges(owner_user_id)"
           },
           {
             "name": "idx_edges_src",
@@ -28048,6 +28429,510 @@
       },
       "created_at_formats": []
     },
+    "nexus_delegated_grants": {
+      "digest": "e3:f8:e7:ef:99:63:ff:da:cf:60:c1:6b:87:ed:6f:f0:0e:f8:27:36:73:f2:db:a7:92:bf:d9:05:55:48:2b:f2",
+      "schema": {
+        "columns": [
+          {
+            "name": "allowed_operations_json",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'[]'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "allowed_tools_json",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'[]'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "approval_ref",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "audience",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'jarvis'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "audit_ref",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "authority_kind",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "budget_tokens",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "can_delegate",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "depth",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "expires_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "grant_id",
+            "type": "TEXT",
+            "nullable": true,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "issued_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "issuer_principal",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "max_depth",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "max_fanout",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "max_side_effect",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "not_before",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "parent_grant_id",
+            "type": "TEXT",
+            "nullable": true,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "payload_hash",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "permitted_delegates_json",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'[]'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "policy_version",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'v1'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "revocation_epoch",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "1",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "revoked_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "revoked_by",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "revoked_reason",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "root_owner_grant_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "root_reservation_ref",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "subject_principal",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "tenant",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'default'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "version",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "1",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "workspace_roots_json",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'[]'",
+            "pk": 0,
+            "hidden": 0
+          }
+        ],
+        "indexes": [
+          {
+            "name": "idx_nexus_grants_parent",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "parent_grant_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_nexus_grants_parent ON nexus_delegated_grants(parent_grant_id)"
+          },
+          {
+            "name": "idx_nexus_grants_root",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "root_owner_grant_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_nexus_grants_root ON nexus_delegated_grants(root_owner_grant_id)"
+          },
+          {
+            "name": "idx_nexus_grants_subject",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "subject_principal",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_nexus_grants_subject ON nexus_delegated_grants(subject_principal)"
+          },
+          {
+            "name": "sqlite_autoindex_nexus_delegated_grants_1",
+            "unique": true,
+            "origin": "pk",
+            "partial": false,
+            "parts": [
+              {
+                "column": "grant_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": null
+          }
+        ]
+      },
+      "created_at_formats": []
+    },
+    "nexus_grant_reservations": {
+      "digest": "f7:5b:a4:b1:b9:02:fc:b7:31:f9:a5:84:8a:9e:bb:cd:7f:c0:47:7e:1e:8a:91:75:7e:f4:25:98:62:3c:d9:24",
+      "schema": {
+        "columns": [
+          {
+            "name": "created_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "effect_key",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "grant_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "operation",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "payload_hash",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "reservation_id",
+            "type": "TEXT",
+            "nullable": true,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "reserved_tokens",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "root_owner_grant_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "settled_tokens",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "status",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "subject_principal",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "updated_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          }
+        ],
+        "indexes": [
+          {
+            "name": "idx_nexus_grant_res_root",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "root_owner_grant_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "status",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_nexus_grant_res_root ON nexus_grant_reservations(root_owner_grant_id, status)"
+          },
+          {
+            "name": "sqlite_autoindex_nexus_grant_reservations_1",
+            "unique": true,
+            "origin": "pk",
+            "partial": false,
+            "parts": [
+              {
+                "column": "reservation_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": null
+          },
+          {
+            "name": "sqlite_autoindex_nexus_grant_reservations_2",
+            "unique": true,
+            "origin": "u",
+            "partial": false,
+            "parts": [
+              {
+                "column": "effect_key",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": null
+          }
+        ]
+      },
+      "created_at_formats": [
+        "unobserved"
+      ]
+    },
     "nexus_reviews": {
       "digest": "af:77:25:5a:91:80:96:44:db:33:81:d9:62:ad:de:34:87:5b:90:43:5d:98:75:af:03:35:b8:b2:e1:01:62:c6",
       "schema": {
@@ -29139,7 +30024,7 @@
       "created_at_formats": []
     },
     "private_brain_records": {
-      "digest": "a7:67:1e:66:03:8b:63:1a:c4:7c:45:33:5f:03:f8:bb:cb:b4:fb:c1:c9:72:11:c7:ac:c4:5e:d4:cf:d6:88:2a",
+      "digest": "90:aa:7b:f2:28:5f:5a:3d:ac:37:f1:2d:6f:4b:46:e7:ae:dd:0a:28:7a:55:5b:64:8e:f4:a9:48:12:e1:fa:dc",
       "schema": {
         "columns": [
           {
@@ -29303,6 +30188,30 @@
               }
             ],
             "sql": "CREATE INDEX idx_private_brain_records_active_created ON private_brain_records(created_at DESC, record_id) WHERE status NOT IN ('released','archived','superseded','deleted')"
+          },
+          {
+            "name": "idx_private_brain_records_run_owner",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "run_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "user_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_private_brain_records_run_owner ON private_brain_records(run_id, user_id)"
           },
           {
             "name": "idx_private_brain_records_session",
@@ -46349,7 +47258,7 @@
       ]
     },
     "runtime_self_review_outcomes": {
-      "digest": "aa:84:15:3f:cb:ac:84:38:b5:f6:4d:de:66:a4:51:0a:b5:38:20:54:ba:1e:e9:2d:18:55:d9:ea:75:e9:33:a9",
+      "digest": "14:9c:6d:40:34:5e:bd:dc:c5:65:4c:81:66:4d:8a:40:2a:6e:84:4d:e1:5c:c9:59:c2:98:b9:8f:34:ae:36:82",
       "schema": {
         "columns": [
           {
@@ -46530,6 +47439,30 @@
           }
         ],
         "indexes": [
+          {
+            "name": "idx_review_credit_by_decision",
+            "unique": false,
+            "origin": "c",
+            "partial": true,
+            "parts": [
+              {
+                "column": "decision_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "created_at",
+                "descending": true,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_review_credit_by_decision ON runtime_self_review_outcomes(decision_id, created_at DESC) WHERE credit_score IS NOT NULL"
+          },
           {
             "name": "idx_runtime_self_review_outcomes_canonical_key",
             "unique": false,
@@ -55549,7 +56482,7 @@
       ]
     },
     "visible_runs": {
-      "digest": "3b:b5:2e:95:97:b9:cf:b5:de:63:28:0c:e7:14:a1:97:05:9d:2b:5f:6a:ed:24:69:9c:85:5e:6d:87:30:1b:16",
+      "digest": "d4:e2:7f:53:25:6b:6b:6d:74:bd:6d:54:93:f7:13:87:3d:c0:45:e7:3a:c7:09:17:c6:81:e9:78:d1:71:e8:9e",
       "schema": {
         "columns": [
           {
@@ -55763,6 +56696,35 @@
         ],
         "indexes": [
           {
+            "name": "idx_visible_failed_session",
+            "unique": false,
+            "origin": "c",
+            "partial": true,
+            "parts": [
+              {
+                "column": "session_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "tool_scope",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "finished_at",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_visible_failed_session ON visible_runs(session_id,tool_scope,finished_at) WHERE status='failed'"
+          },
+          {
             "name": "idx_visible_runs_vindue",
             "unique": false,
             "origin": "c",
@@ -55785,6 +56747,35 @@
               }
             ],
             "sql": "CREATE INDEX idx_visible_runs_vindue ON visible_runs(started_at, finished_at)"
+          },
+          {
+            "name": "idx_visible_verified_recovery",
+            "unique": false,
+            "origin": "c",
+            "partial": true,
+            "parts": [
+              {
+                "column": "recovery_task_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "session_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "recovery_attempt",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_visible_verified_recovery ON visible_runs(recovery_task_id,session_id,recovery_attempt) WHERE status='completed' AND verified_delivery=1 AND recovery_task_id<>''"
           },
           {
             "name": "sqlite_autoindex_visible_runs_1",

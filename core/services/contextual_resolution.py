@@ -36,9 +36,21 @@ logger = logging.getLogger(__name__)
 # som en EKSTRA term; originalen beholdes, saa et uboejet ord stadig matcher.
 _DANSK_SUFFIXER = ("en", "et", "er", "e", "s")
 
+# Danske funktionsord som recall._STOP_TERMS ikke daekker. Maalt 29/12-2026:
+# «hvad er 2+2?» efterlod kun «er» som term, og «er» staar i naesten enhver
+# tekst — daekningen blev 1.0 mod en vilkaarlig milepael (holdout h27 scorede
+# 0.506 og abstainede ikke). Kun rene funktionsord; indholdsord som «god» og
+# «mener» er ikke fjernet.
+_FUNKTIONSORD = frozenset({
+    "er", "at", "en", "et", "ikke", "på", "af", "i", "kan", "skal", "vil",
+    "må", "nu", "lige", "så", "men", "eller", "når", "nå", "ja", "nej",
+    "os", "vi", "han", "hun", "de", "dem", "sig", "sin", "sit", "sine",
+    "være", "bliver", "har", "havde", "var",
+})
+
 
 def _dansk_terms(text: str) -> set[str]:
-    terms = set(_terms(text))
+    terms = set(_terms(text)) - _FUNKTIONSORD
     for t in list(terms):
         for suf in _DANSK_SUFFIXER:
             if t.endswith(suf) and len(t) - len(suf) >= 3:

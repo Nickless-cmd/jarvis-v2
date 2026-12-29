@@ -37,11 +37,27 @@ logger = logging.getLogger(__name__)
 
 RULE_VERSION = "continuity.rules.v1"
 
-OPEN_SUFFIXES = (".down", ".failed", ".opened", ".degraded", ".offline")
-CLOSE_SUFFIXES = (".up", ".recovered", ".closed", ".restored", ".online")
-#: Kinds der hører til andre regler selv om de ender som en episode-åbner/-lukker
-#: (``obligation.opened`` ender på ``.opened``).
-_RESERVED_PREFIXES = ("obligation.", "task.", "review.", "group.", "source.")
+#: Registrerede hændelsespar pr. FAMILIE (kind = ``<familie>.<overgang>``): hvilke overgange der åbner
+#: og hvilke der lukker en episode. En episode åbnes og lukkes kun inden for SIN familie; en genoprettelse
+#: fra en anden familie (``bridge.recovered`` for en ``heartbeat.degraded``) lukker intet. En familie der
+#: ikke er registreret er neutral og bliver aldrig en episode (ChatGPTs fund på b119c7413: suffiks alene
+#: lod ``window.opened`` blive en episode og lod to familier lukke hinanden).
+EPISODE_FAMILIES: dict[str, tuple[frozenset[str], frozenset[str]]] = {
+    "link": (frozenset({"down", "offline", "degraded"}), frozenset({"up", "online", "recovered", "restored"})),
+    "heartbeat": (frozenset({"degraded", "down", "failed"}), frozenset({"recovered", "restored", "up"})),
+    "bridge": (frozenset({"offline", "down", "degraded"}), frozenset({"recovered", "online", "restored", "up"})),
+    "incident": (frozenset({"opened"}), frozenset({"closed", "resolved"})),
+    "tool": (frozenset({"failed"}), frozenset({"recovered"})),
+}
+
+
+def register_episode_family(family: str, *, opens: tuple[str, ...], closes: tuple[str, ...]) -> None:
+    """Tilmeld en ny hændelsesfamilie. Kræver et navn, mindst én åbner og én lukker, uden overlap."""
+    if not family or "." in family or not opens or not closes:
+        raise ValueError("en familie kræver et navn uden punktum og mindst én åbner og én lukker")
+    if set(opens) & set(closes):
+        raise ValueError(f"overlap mellem åbnende og lukkende overgange for {family!r}")
+    EPISODE_FAMILIES[family] = (frozenset(opens), frozenset(closes))
 
 #: Så meget må en kildes tid ligge foran vores ur, før den regnes for usikker.
 MAX_FUTURE_SKEW_S = 300
@@ -78,13 +94,16 @@ def is_time_uncertain(obs: Observation, now: datetime) -> bool:
     )
 
 
-def _kind_role(kind: str) -> str | None:
-    if kind.startswith(_RESERVED_PREFIXES):
+def _episode_role(kind: str) -> tuple[str, str] | None:
+    """(familie, «open»/«close») for en REGISTRERET familie; ellers None (neutral)."""
+    family, _, transition = kind.rpartition(".")
+    pair = EPISODE_FAMILIES.get(family)
+    if pair is None:
         return None
-    if kind.endswith(OPEN_SUFFIXES):
-        return "open"
-    if kind.endswith(CLOSE_SUFFIXES):
-        return "close"
+    if transition in pair[0]:
+        return family, "open"
+    if transition in pair[1]:
+        return family, "close"
     return None
 
 
@@ -95,15 +114,16 @@ def _episode_id(subject: str, first_obs_id: str) -> str:
 # ── episoder ────────────────────────────────────────────────────────────────
 
 def build_episodes(ordered: list[Observation], now: datetime) -> list[Episode]:
-    """Episoder pr. (emne, scope) i forekomstrækkefølge."""
-    open_by_key: dict[tuple[str, str], dict[str, Any]] = {}
-    last_closed: dict[tuple[str, str], str] = {}
+    """Episoder pr. (familie, emne, scope) i forekomstrækkefølge."""
+    open_by_key: dict[tuple[str, str, str], dict[str, Any]] = {}
+    last_closed: dict[tuple[str, str, str], str] = {}
     episodes: list[dict[str, Any]] = []
     for obs in ordered:
-        role = _kind_role(obs.kind)
-        if role is None:
+        typed = _episode_role(obs.kind)
+        if typed is None:
             continue
-        key = (obs.subject, obs.scope)
+        family, role = typed
+        key = (family, obs.subject, obs.scope)
         current = open_by_key.get(key)
         uncertain = is_time_uncertain(obs, now)
         if role == "open":

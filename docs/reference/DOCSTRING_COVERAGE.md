@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13301/24088 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13303/24089 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13301/24088 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9118 | 16605 | 54% |
+| `core.services` | 9120 | 16606 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 170 | 264 | 64% |
@@ -1280,9 +1280,9 @@ Generated from source. 13301/24088 functions/methods documented (55%). The list 
 - `core/services/continuity_ingest.py` :: `default_registry` (L67)
 - `core/services/continuity_local.py` :: `LocalVoice.answer` (L52)
 - `core/services/continuity_notices.py` :: `Notices.set_enabled` (L72)
-- `core/services/continuity_projector.py` :: `Projector.now_iso` (L409)
-- `core/services/continuity_projector.py` :: `build_optional_groups` (L288)
-- `core/services/continuity_projector.py` :: `compute_values` (L345)
+- `core/services/continuity_projector.py` :: `Projector.now_iso` (L429)
+- `core/services/continuity_projector.py` :: `build_optional_groups` (L308)
+- `core/services/continuity_projector.py` :: `compute_values` (L365)
 - `core/services/continuity_records.py` :: `Observation.obs_id` (L97)
 - `core/services/continuity_records.py` :: `make_owner_scope` (L46)
 - `core/services/continuity_records.py` :: `utc_iso` (L42)

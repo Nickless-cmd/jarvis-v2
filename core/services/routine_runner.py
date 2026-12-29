@@ -241,9 +241,11 @@ _RUTINE_KERNE_TOOLS: frozenset[str] = frozenset({
 })
 
 
-def _rutine_tools_payload(context: RoutineExecutionContext) -> list[dict]:
-    """Værktøjsskemaet denne rutine må byde modellen. Tom = værktøjs-fri."""
-    if str(getattr(context, "capability_scope", "") or "") == "system":
+def rutine_tools_payload(
+    *, capability_scope: str, permission_policy: dict | None = None,
+) -> list[dict]:
+    """Værktøjsskemaet en rutine må byde modellen. Tom = værktøjs-fri."""
+    if str(capability_scope or "") == "system":
         # Systemrutiner (heartbeat/dream) er rammer, ikke opgaver: de skal ikke
         # kunne nå ud i verden. De beholder den værktøjs-fri adfærd.
         return []
@@ -255,7 +257,7 @@ def _rutine_tools_payload(context: RoutineExecutionContext) -> list[dict]:
         return []
     tilladte = allowed_tools_for_origin("routine")
 
-    politik = getattr(context, "permission_policy", None) or {}
+    politik = permission_policy or {}
     eget = politik.get("tools") if isinstance(politik, dict) else None
     if isinstance(eget, (list, tuple, set, frozenset)):
         ønsket = {str(n).strip() for n in eget if str(n).strip()}
@@ -269,6 +271,14 @@ def _rutine_tools_payload(context: RoutineExecutionContext) -> list[dict]:
         definition for definition in TOOL_DEFINITIONS
         if str((definition.get("function") or {}).get("name") or "") in valgte
     ]
+
+
+def _rutine_tools_payload(context: RoutineExecutionContext) -> list[dict]:
+    """Værktøjsskemaet denne rutine må byde modellen. Tom = værktøjs-fri."""
+    return rutine_tools_payload(
+        capability_scope=str(getattr(context, "capability_scope", "") or ""),
+        permission_policy=getattr(context, "permission_policy", None) or {},
+    )
 
 
 def _rutine_max_rounds(context: RoutineExecutionContext) -> int:

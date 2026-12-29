@@ -207,6 +207,26 @@ def _allowed_tools_from_policy(perm: Mapping[str, Any]) -> frozenset[str] | None
     return frozenset(n.strip() for n in names)
 
 
+def routine_tools_payload_for_fence(fence: RoutineVisibleFence) -> list[dict[str, Any]]:
+    """Rutinens eget værktøjsskema til session-vækningen.
+
+    Session-lanen bygger ellers sit katalog fra chat-routeren; en rutine der
+    kører som session-vækning ville dermed få chat-sættet i stedet for sit eget.
+    """
+    from core.services.routine_runner import rutine_tools_payload
+
+    _r, run_dec = db_routines.read_routine_and_run_readonly(
+        fence.routine_id, fence.run_id, decrypt_for=fence.owner_user_id,
+    )
+    if not run_dec:
+        return []
+    snapshot = dict(run_dec.get("definition_snapshot") or {})
+    return rutine_tools_payload(
+        capability_scope=str(snapshot.get("capability_scope") or ""),
+        permission_policy=dict(snapshot.get("permission_policy") or {}),
+    )
+
+
 def build_visible_routine_fence(
     *,
     routine_run_id: str,

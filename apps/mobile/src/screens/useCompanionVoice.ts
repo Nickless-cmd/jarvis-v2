@@ -12,6 +12,7 @@ type LiveState = Phase | 'failed' | null
 export function useCompanionVoice(opts: Options) {
   const { config, mode, sessions } = opts
   const [phase, setPhase] = useState<LiveState>(null)
+  const [caption, setCaption] = useState('')
   const [problem, setProblem] = useState('')
   const [muted, setMuted] = useState(false)
   const [full, setFull] = useState(false)
@@ -21,14 +22,18 @@ export function useCompanionVoice(opts: Options) {
   const call = useRef<ReturnType<typeof speechEngine> | null>(null)
   const latest = useRef(opts)
   const starting = useRef(false)
-  const turn = useEngineTurn({...opts, settings: full ? {...opts.settings,vaerktoejer:'fuldt'} :
-    restricted ? {...opts.settings,vaerktoejer:'samtale'} : opts.settings,
+  const turn = useEngineTurn({...opts, settings: {
+    ...opts.settings,
+    thinkingMode: mode === 'chat' && opts.settings.thinkingMode === 'think' ? 'fast' : opts.settings.thinkingMode,
+    vaerktoejer: full ? 'fuldt' : restricted ? 'samtale' : opts.settings.vaerktoejer,
+  },
     onDraft: () => exit() })
   function shutdown() {
     generation.current++
     starting.current = false
     call.current?.stop()
     call.current = null
+    setCaption('')
     turn.reset()
   }
   function exit() {
@@ -101,7 +106,12 @@ export function useCompanionVoice(opts: Options) {
             failed('Samtalen skiftede. Åbn den igen.')
             return
           }
-          turn.receive(text,reply)
+          setCaption('Du · ' + text.slice(0,200))
+          turn.receive(text,(piece,final) => {
+            if (!current()) return
+            if (piece.trim()) setCaption('Jarvis · ' + piece.trim().slice(0,200))
+            reply(piece,final)
+          })
         },
       })
     } catch { failed('Kunne ikke åbne liveopkaldet. Prøv igen.') }
@@ -114,7 +124,7 @@ export function useCompanionVoice(opts: Options) {
     if (call.current === active) setMuted(value)
   }
   const live = phase && {
-    phase, muted, restricted, full, toggle, retry:enter,
+    phase, caption, muted, restricted, full, toggle, retry:enter,
     classic: () => { exit(); classic.enter() },
   }
   if (!live) return { ...classic, enter, exit, live:undefined }

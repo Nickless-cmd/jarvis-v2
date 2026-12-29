@@ -68,8 +68,8 @@ export function speechEngine(config: ApiConfig, handlers: Handlers) {
       }
     }
     reminder = setTimeout(() => {
-      if (live() && current === id && !answered) reply('Et øjeblik. ', false)
-    }, 5500)
+      if (live() && current === id && !answered) reply('Jeg arbejder stadig på det. ', false)
+    }, 12000)
     handlers.receive(text, reply)
   }
   const ready = () => {

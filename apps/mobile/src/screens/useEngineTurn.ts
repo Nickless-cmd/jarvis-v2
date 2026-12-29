@@ -71,7 +71,12 @@ function engineTurns({ latest, sendMessage }: ReturnType<typeof useVoiceSender>)
   function post(turn: Turn) {
     clearTimeout(turn.timer)
     turn.phase = 'posting'
-    void sendMessage(turn.text, turn.abort.signal).then(receipt => {
+    void sendMessage(turn.text, turn.abort.signal, answer => {
+      const o = latest.current
+      if (turn !== current || o.config !== turn.config || o.mode !== turn.mode ||
+          o.sessions.activeId !== turn.session || turn.abort.signal.aborted) return
+      speak(turn,answer,true)
+    }).then(receipt => {
       if (turn !== current) return
       if ('draft' in receipt) return publish(turn, 'Din besked ligger i skrivefeltet.', true)
       turn.runId = receipt.runId
@@ -95,10 +100,7 @@ function engineTurns({ latest, sendMessage }: ReturnType<typeof useVoiceSender>)
       return
     }
     if (turn.phase === 'posting') return
-    if (ejerSession !== turn.session || state.activeRunId !== turn.runId) {
-      if (turn.phase === 'streaming') publish(turn, '', true)
-      return
-    }
+    if (ejerSession !== turn.session || state.activeRunId !== turn.runId) return
 
     if (state.status === 'idle' && turn.phase === 'accepted') return
     clearTimeout(turn.timer)
@@ -106,6 +108,10 @@ function engineTurns({ latest, sendMessage }: ReturnType<typeof useVoiceSender>)
     if (state.status !== 'working' && state.status !== 'done') return publish(turn, '', true)
     const final = state.status === 'done'
     const raw = final && completed && completed.runId === turn.runId ? completed.text : voiceText(state.blocks)
+    speak(turn,raw,final)
+  }
+
+  function speak(turn:Turn, raw:string, final:boolean) {
     const full = raw.replace(/<(think|thinking|reasoning)>[\s\S]*?(?:<\/\1>|$)/gi, '')
     // Et kortere genspil læses ikke op igen. En ny værktøjsrunde med et
     // andet svar skal derimod begynde forfra, selv ved samme run-id.

@@ -886,3 +886,25 @@ describe('oplæsning følger ét færdigt run', () => {
     expect(mockCancelRun).not.toHaveBeenCalled()
   })
 })
+
+it('giver kun den bekræftede afsender talesvaret før blokke ryddes',async()=>{
+  const answer=jest.fn()
+  function Probe() {
+    const {send} = useStream()
+    return <Text onPress={()=>send(config,'session-1','hej',{onVoiceAnswer:answer})}>test-live</Text>
+  }
+  const screen=await render(<StreamProvider><Probe/></StreamProvider>)
+  await act(async()=>{screen.getByText('test-live').props.onPress()})
+  const handlers=mockStartStream.mock.calls[0][1] as StreamHandlers
+  await act(async()=>{
+    handlers.onRunId?.('outer')
+    handlers.onEvent({type:'message_start',message:{id:'outer',usage:{input_tokens:1}}} as StreamEvent)
+    handlers.onRunId?.('inner')
+    handlers.onEvent({type:'system_event',kind:'run',payload:{run_id:'inner'}})
+    handlers.onEvent({type:'content_block_start',index:0,content_block:{type:'thinking',thinking:'privat'}})
+    handlers.onEvent({type:'content_block_start',index:1,content_block:{type:'text',text:'Hej igen!'}})
+    handlers.onEvent({type:'message_stop'})
+    handlers.onEvent({type:'message_stop'})
+  })
+  expect(answer.mock.calls).toEqual([['Hej igen!']])
+})

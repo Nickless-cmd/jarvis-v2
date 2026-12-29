@@ -99,6 +99,7 @@ export function VoiceOverlay(p: VoiceOverlayProps) {
           {!asking && p.workingStep && (p.state === 'thinking' || p.state === 'speaking') ? (
             <Text style={s.step} numberOfLines={2}>{p.workingStep}</Text>
           ) : null}
+          {!asking && live?.caption ? <Text style={s.step} numberOfLines={3}>{live.caption}</Text> : null}
           {p.problem ? <Text style={s.problem}>{p.problem}</Text> : null}
           {asking && p.approval ? (
             <View style={s.approval}>
@@ -140,7 +141,7 @@ export function VoiceOverlay(p: VoiceOverlayProps) {
           {p.lastTranscriber ? <Text style={s.hint}>Talegenkendelse · {providerTitle(p.lastTranscriber)}</Text> : null}
           {live ? <>
             <Text style={s.hint}>Jesper · ElevenLabs Speech Engine</Text>
-            {live.restricted && <Text style={s.hint}>Chatværktøjer · kontrollér adgangen i Desk</Text>}
+            {live.restricted && <Text style={s.hint}>Chatværktøjer · flere i delt Code fra Desk</Text>}
             {live.full && <Text style={s.hint}>Alle tilladte værktøjer</Text>}
             {!opening && !failed && <Text style={s.hint}>{live.muted ? 'Du er på lydløs' : 'Tal ind over mig for at afbryde'}</Text>}
           </> : <Text style={s.hint}>{hint}{providerLabel ? `  ·  ${providerLabel}` : ''}</Text>}

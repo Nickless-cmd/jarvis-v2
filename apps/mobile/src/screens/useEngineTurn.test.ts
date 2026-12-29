@@ -233,3 +233,16 @@ it('deler store svar op og afslutter inden broens grænse', async () => {
   expect(reply.mock.calls.filter(([,final]) => final)).toHaveLength(1)
   expect(reply).toHaveBeenLastCalledWith(expect.stringContaining('Resten kan du læse i samtalen.'), true)
 })
+
+it('bevarer det kvitterede svar når indre run-id afviger fra det ydre',async()=>{
+  const opts=options()
+  const hook=await open(opts)
+  hook.result.current.receive('Hej',reply)
+  await accept()
+  await hook.rerender(working(opts,'Hej','inner'))
+  const answer=send.mock.calls[0][3].onVoiceAnswer
+  answer('Hej igen!')
+  await hook.rerender(done(opts,'Hej igen!','inner'))
+  answer('Gammelt svar')
+  expect(reply.mock.calls).toEqual([['Hej igen!',true]])
+})

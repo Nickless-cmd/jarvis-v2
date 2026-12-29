@@ -36,6 +36,7 @@ interface StreamContextValue {
     message: string,
     opts?: {
       onAccepted?: (runId: string) => void
+      onVoiceAnswer?: (text:string) => void
       onRejected?: (error: Error) => void
       model?: string
       providerChoice?: string
@@ -297,7 +298,7 @@ export function StreamProvider({ children }: { children: ReactNode }) {
   /** Handlerne deles af send() og genoptagKoerende(): begge foder de SAMME
    *  frames ind i reduceren, saa et genoptaget run opfoerer sig praecis som
    *  et der aldrig blev afbrudt. */
-  const lavHandlers = (config?: ApiConfig, sessionId?: string): StreamHandlers => {
+  const lavHandlers = (config?: ApiConfig, sessionId?: string, voiceAnswer?: (text:string)=>void): StreamHandlers => {
     const generation = ++sendGeneration.current
     const current = () => generation === sendGeneration.current
     // Render-ACK: koordinatoren oprettes ved foerste tilbud (config+session
@@ -347,7 +348,12 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         if (event.type === 'message_stop') {
           ack?.finish()
           sendGeneration.current++
+          // Bind final speech to this POST. The outer message id and the inner
+          // run id can differ, and persistence clears blocks before React renders.
+          const snapshot = stateRef.current
+          const text = voiceAnswer && !snapshot.skipTur ? voiceText(snapshot.blocks) : ''
           persistAssistantSnapshot('done')
+          if (text) voiceAnswer?.(text)
         }
       },
       onInterrupted: () => { if (current()) persistAssistantSnapshot('interrupted') },
@@ -468,7 +474,8 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         setReconnecting(false)
         updateState(initialStreamState())
         saetEjer(sessionId)
-        const handlers = lavHandlers(config, sessionId)
+        const handlers = lavHandlers(config, sessionId, opts?.onVoiceAnswer ?
+          text => { if (acknowledged) opts.onVoiceAnswer?.(text) } : undefined)
         const generation = sendGeneration.current
         // Render-ack: ét koordinator-liv pr. tur. Tilbuddet går uden om reduceren (privat, forbindelsesbundet).
         const ack = beginRenderAckTurn(config, sessionId)

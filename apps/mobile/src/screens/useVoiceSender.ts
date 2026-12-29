@@ -46,7 +46,7 @@ export function useVoiceSender(options: Options) {
   const latest = useRef(options)
   useLayoutEffect(() => { latest.current = options })
   const sendMessage = useCallback(async (
-    text: string, signal?: AbortSignal,
+    text: string, signal?: AbortSignal, onVoiceAnswer?: (text:string)=>void,
   ): Promise<Receipt> => {
     const options = latest.current
     const { config, sessions, stream, settings, mode } = options
@@ -86,6 +86,7 @@ export function useVoiceSender(options: Options) {
       try {
         stream.send(config, id, text, {
           ...tilStreamFelter(settings, mode === 'code'),
+          ...(onVoiceAnswer ? {onVoiceAnswer} : {}),
           onAccepted: runId => { clear(); resolve({ runId }) },
           onRejected: fail,
         })

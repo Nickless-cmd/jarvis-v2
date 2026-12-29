@@ -7,7 +7,7 @@
  *
  * Intet her simulerer en ønsket løsning. Vejen er den samme som i `CodeView`:
  *
- *   rigtige v2-SSE-events → `streamReducer` → `liveBlokke` → `MessageRow presentation="code"`
+ *   rigtige v2-SSE-events → `streamReducer` → `liveBlokke` → `MessageRow presentation={VIEW}`
  *
  * Eventrækkefølgen er serverens (`visible_capability_round.py`): working_step →
  * tool_result → `round_complete` → (modelkald) → syntese-deltas → næste tool_use.
@@ -20,6 +20,7 @@
  * `paceFrames` er tom på main: pacer-telemetri (`CodePaceObserver`) findes kun på
  * Soft-branchen. Pacerens adfærd aflæses derfor af DOM'en (tegn pr. frame).
  *
+ * `?view=chat|code` vælger selve præsentationen. Standard er fortsat code.
  * `?pace=code|chat` vælger pacing-laget (`PACE_MODE_KEY`; «Jævn tekststrøm» = chat).
  * `?h=` er scroll-containerens højde, `?hist=` en historik-afstandsholder over turen —
  * Chromiums scroll-anker er slået fra ved scrollTop 0, så uden historik måles ingen scroll.
@@ -42,6 +43,7 @@ import { initialStreamState, liveBlokke, streamReducer } from '../lib/streamRedu
 import type { StreamEvent } from '../lib/sseProtocol'
 
 const q = new URLSearchParams(location.search)
+const VIEW = q.get('view') === 'chat' ? 'chat' : 'code'
 const PACE = q.get('pace') === 'chat' ? 'chat' : 'code'
 // `?pace=h80` er Code Mode med H 80 %-uret — kun under `vite.proeve.config.ts` (se pacer-isolation/usePacedBlocksProeve.ts).
 const VARIANT = q.get('pace') === 'h80' ? 'h80' : q.get('pace') === 'ingen' ? 'ingen' : PACE
@@ -109,8 +111,9 @@ function snap() {
     })
   })
   const head = document.querySelector('.rv-tur') as HTMLElement | null
-  const gr = document.querySelector('.rv-gruppe-ydre') as HTMLElement | null
-  const svar = document.querySelector('.rv-svar') as HTMLElement | null
+  const gr = document.querySelector('.chat-flow-gruppe-ydre, .rv-gruppe-ydre') as HTMLElement | null
+  const expanded = gr?.getAttribute('data-aaben') ?? head?.getAttribute('aria-expanded') ?? null
+  const svar = document.querySelector('.chat-flow-answer, .rv-svar') as HTMLElement | null
   // Dobbelteksponering: to synlige rækker hvis lodrette udstrækning overlapper uden at den ene
   // indeholder den anden. Kun rækker med reel opacity og højde tælles.
   const vis = items.filter((i) => i.o > 0.15 && i.vh > 4).map((i) => ({ ...i, y: i.vy, h: i.vh }))
@@ -123,6 +126,11 @@ function snap() {
   }
   return {
     t: performance.now(),
+    // Et skjult hoved kan være monteret under arbejdet. Manglende gruppe
+    // betyder ikke, at den er foldet. Mål de to signaler hver for sig.
+    headOpen: expanded === null ? null : expanded === 'true',
+    headVisible: !!head && !head.hidden && head.getBoundingClientRect().height > 0 && opac(head) > 0,
+    answerChars: document.querySelector('.chat-flow-answer-text, .rv-svar-tekst')?.textContent?.trim().length ?? 0,
     head: head ? { exp: head.getAttribute('aria-expanded'), o: opac(head), txt: (head.textContent ?? '').replace(/\s+/g, ' ').slice(0, 30), ...rel(head.getBoundingClientRect()) } : null,
     gruppe: gr ? { o: opac(gr), ...rel(gr.getBoundingClientRect()), inert: gr.hasAttribute('inert') } : null,
     svarH: svar ? r1(svar.getBoundingClientRect().height) : 0,
@@ -139,7 +147,7 @@ function sampler() {
 }
 w.__start = () => { samplerOn = true; w.__t0 = performance.now(); requestAnimationFrame(sampler) }
 w.__stop = () => { samplerOn = false }
-w.__dump = () => ({ pace: VARIANT, t0: w.__t0, log: w.__log, paceFrames: w.__pace, frames: w.__frames })
+w.__dump = () => ({ view: VIEW, pace: VARIANT, t0: w.__t0, log: w.__log, paceFrames: w.__pace, frames: w.__frames })
 
 // ───────────────────────── Produktions-række ─────────────────────────
 function Harness() {
@@ -157,7 +165,14 @@ function Harness() {
   useEffect(() => { const sc = document.getElementById('scroll')!; sc.scrollTop = sc.scrollHeight }, [])
   w.__send = (ev: StreamEvent, mark?: string) => {
     const kind = ev.type === 'system_event' ? `system:${ev.kind}` : ev.type
-    log('sse', { kind, mark: mark ?? null, ...(ev.type === 'content_block_start' ? { idx: ev.index, bt: ev.content_block.type } : {}) })
+    log('sse', {
+      kind, mark: mark ?? null,
+      ...(ev.type === 'message_start' ? { runId: ev.message.id } : {}),
+      ...(ev.type === 'content_block_start' ? {
+        idx: ev.index, bt: ev.content_block.type,
+        answerBoundary: ev.content_block.type === 'text' && ev.content_block.code_answer_start === true,
+      } : {}),
+    })
     dispatch(ev)
   }
   w.__mark = (name: string, extra?: Record<string, unknown>) => log('mark', { mark: name, ...extra })
@@ -166,7 +181,7 @@ function Harness() {
         <div id="scroll" className="transcript" style={{ height: Number(q.get('h') ?? 720), width: 760, overflowY: 'auto', display: 'flex', flexDirection: 'column', padding: 16 }}>
           <div data-historik style={{ flex: 'none', height: Number(q.get('hist') ?? 0) }} />
           {stream.status !== 'idle' && (
-            <MessageRow presentation="code" role="assistant" blocks={liveBlokke(stream)} density="compact"
+            <MessageRow presentation={VIEW} role="assistant" blocks={liveBlokke(stream)} density="compact"
               streaming={stream.status === 'working'} finalAnswerStarted={stream.finalAnswerStarted || stream.svarLaast}
               arbejdeEfterSvar={stream.arbejdeEfterSvar} rundeEtiketter={stream.rundeEtiketter} tankeResumeer={stream.tankeResumeer}
               config={{ apiBaseUrl: '', authToken: null } as any}

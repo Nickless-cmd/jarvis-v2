@@ -95,6 +95,13 @@ _Scope-aware capability truth for visible prompts._
 | function | `_visible_capability_truth_instruction` | `(*, compact)` | — | [src](../../../core/services/prompt_sections/visible_capability_truth.py#L49) |
 | function | `_visible_capability_id_summary` | `()` | — | [src](../../../core/services/prompt_sections/visible_capability_truth.py#L81) |
 
+## `core/services/prompt_sections/visible_prefix_budget.py`
+_Restore the stable prefix after selection, before publishing the visible trace._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `restore_prefix` | `(profile, sections, selected, trace)` | Keep the original V2/V3 prefix and account for its final character count. | [src](../../../core/services/prompt_sections/visible_prefix_budget.py#L8) |
+
 ## `core/services/prompt_sections/workspace_files.py`
 _Workspace file section helpers — udskilt fra prompt_contract.py (Boy Scout)._
 

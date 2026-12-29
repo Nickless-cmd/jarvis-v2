@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13316/24123 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13317/24127 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13316/24123 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9130 | 16635 | 54% |
+| `core.services` | 9131 | 16639 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 170 | 264 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 13316/24123 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3345)
+## Undocumented public functions (3346)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L241)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -1285,8 +1285,9 @@ Generated from source. 13316/24123 functions/methods documented (55%). The list 
 - `core/services/continuity_projector.py` :: `compute_values` (L365)
 - `core/services/continuity_records.py` :: `Observation.obs_id` (L111)
 - `core/services/continuity_records.py` :: `utc_iso` (L43)
-- `core/services/continuity_runtime.py` :: `ContinuityRuntime.tick` (L48)
-- `core/services/continuity_runtime.py` :: `stop_continuity_runtime` (L101)
+- `core/services/continuity_runtime.py` :: `stop_continuity_runtime` (L120)
+- `core/services/continuity_runtime_status.py` :: `RuntimeStatus.read` (L58)
+- `core/services/continuity_runtime_status.py` :: `RuntimeStatus.write` (L43)
 - `core/services/continuity_shadow.py` :: `shadow_compare` (L35)
 - `core/services/continuity_store.py` :: `ContinuityStore.add_observation` (L206)
 - `core/services/continuity_store.py` :: `ContinuityStore.bump_privacy_generation` (L525)

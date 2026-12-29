@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/research_prompt_context.py`
+_Request-scoped research instructions consumed by prompt assembly surfaces._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `_PromptResearch` | `` | — | [src](../../../core/services/research_prompt_context.py#L13) |
+| function | `research_context` | `(policy, *, skill_instructions=…, evidence=…, clarification=…)` | — | [src](../../../core/services/research_prompt_context.py#L24) |
+| function | `research_prompt_section` | `()` | — | [src](../../../core/services/research_prompt_context.py#L43) |
+
 ## `core/services/research_quality.py`
 _Deterministic, inspectable quality gates for research synthesis._
 
@@ -475,14 +484,4 @@ _Durable session authority epoch for the opt-in pause/source pilots._
 | function | `verify_shared` | `(conn)` | — | [src](../../../core/services/routine_pause_authority_epoch.py#L102) |
 | function | `verify` | `(conn)` | — | [src](../../../core/services/routine_pause_authority_epoch.py#L110) |
 | function | `current` | `(conn, session_id)` | — | [src](../../../core/services/routine_pause_authority_epoch.py#L117) |
-
-## `core/services/routine_pause_reconciliation.py`
-_Transactional, owner-scoped reconciliation of a pause outbox entry._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `reconcile` | `(approval_id, *, require_source=…)` | Project one committed event and its receipt in the same transaction. | [src](../../../core/services/routine_pause_reconciliation.py#L17) |
-| function | `_project_locked` | `(conn, intent, claims, routine, key, authority_valid)` | — | [src](../../../core/services/routine_pause_reconciliation.py#L35) |
-| function | `reconcile_committed` | `(approval_id)` | Recover a committed source-bound event using current database authority. | [src](../../../core/services/routine_pause_reconciliation.py#L90) |
-| function | `reconcile_batch` | `(after=…, *, limit=…, should_stop=…)` | Advance a bounded cursor even when individual events are invalid. | [src](../../../core/services/routine_pause_reconciliation.py#L126) |
 

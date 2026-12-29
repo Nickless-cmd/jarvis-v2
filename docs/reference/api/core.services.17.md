@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/flade_layout.py`
+_Optional box layout contract shared by the existing guard and native renderer._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `layout_error` | `(data)` | — | [src](../../../core/services/flade_layout.py#L2) |
+| function | `strict_descendants` | `(data, depth, diagnose)` | Explicit layouts must not hide rejected descendants inside legacy containers. | [src](../../../core/services/flade_layout.py#L21) |
+
 ## `core/services/flade_llm_probe.py`
 _Live LLM-probe for acceptscenarie 82 (adoption negative controls)._
 
@@ -525,11 +533,4 @@ _GateKernel — central orchestrator for alle gates (spec 2026-06-21)._
 | function | `_default_flag_reader` | `(flag_key)` | Returnér True/False hvis flag'et er EKSPLICIT sat i shared_cache, ellers None | [src](../../../core/services/gate_kernel.py#L223) |
 | function | `_default_emit` | `(kind, payload)` | — | [src](../../../core/services/gate_kernel.py#L238) |
 | function | `kernel` | `()` | — | [src](../../../core/services/gate_kernel.py#L250) |
-
-## `core/services/gate_loop.py`
-_Loop-cluster gate — agentisk loop-kontrol, GRADERET._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `loop_gate` | `(ctx)` | ctx: {round, max_rounds, consecutive_empty, max_empty, consecutive_tool_only, | [src](../../../core/services/gate_loop.py#L25) |
 

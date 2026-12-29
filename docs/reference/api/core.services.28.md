@@ -2,6 +2,22 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/projection_runtime.py`
+_Projektions-runtime — rene, versionerede folder over session-ledgeren._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Projection` | `` | — | [src](../../../core/services/projection_runtime.py#L53) |
+| function | `register` | `(navn, *, version, fold, start=…)` | Registrér en projektion. Samme navn to gange er en fejl, ikke en erstatning. | [src](../../../core/services/projection_runtime.py#L66) |
+| function | `registered` | `()` | — | [src](../../../core/services/projection_runtime.py#L82) |
+| function | `_unregister_all_for_tests` | `()` | — | [src](../../../core/services/projection_runtime.py#L86) |
+| function | `_ensure_checkpoint_table` | `(conn)` | — | [src](../../../core/services/projection_runtime.py#L92) |
+| function | `checkpoint` | `(session_id, navn)` | Hvor langt er denne projektion foldet for denne session? | [src](../../../core/services/projection_runtime.py#L118) |
+| function | `_gem_checkpoint` | `(session_id, navn, version, as_of_seq, *, expected_event=…, expected_scope=…, expected_checkpoint=…)` | — | [src](../../../core/services/projection_runtime.py#L142) |
+| function | `project` | `(session_id, navn, *, force_refold=…, require_known_scope=…)` | Fold sessionens hændelser gennem projektionen og ryk markøren frem. | [src](../../../core/services/projection_runtime.py#L192) |
+| function | `snapshot` | `(session_id, navne=…)` | Fold FLERE projektioner og giv dem ÉT fælles `as_of_seq`. | [src](../../../core/services/projection_runtime.py#L242) |
+| function | `run_for_session` | `(session_id, navne=…)` | Kør alle registrerede projektioner for én session. | [src](../../../core/services/projection_runtime.py#L262) |
+
 ## `core/services/projection_tool_router.py`
 _Projektion: `tool_router_decisions` foldet fra sessionens hændelser._
 
@@ -528,11 +544,4 @@ _Visible-agent workflow and narration instructions._
 |---|---|---|---|---|
 | function | `synthesis_limits` | `()` | Shared approximate writing target and lossless display safeguard. | [src](../../../core/services/prompt_workflow_contract.py#L25) |
 | function | `workflow_narration_contract` | `()` | Return the stable conduct contract shared by all agentic rounds. | [src](../../../core/services/prompt_workflow_contract.py#L33) |
-
-## `core/services/proposal_classifier.py`
-_Proposal classifier — detects action impulses in thought fragments and scores destructiveness._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `classify_fragment` | `(fragment)` | Classify a thought fragment for action impulses. | [src](../../../core/services/proposal_classifier.py#L59) |
 

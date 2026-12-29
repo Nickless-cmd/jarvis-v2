@@ -55,15 +55,25 @@ def render_continuity(data: dict) -> Panel:
         tbl.add_row(str(s.get("source")), str(s.get("last_good") or "ingen god opdatering"),
                     _fmt_age(s.get("age_s")) if s.get("last_good") else "—",
                     "ja" if s.get("enabled") else "NEJ")
-    deliv = ("umålt (ikke koblet til driften)" if delivery.get("measured") is False else
+    deliv = ("umålt (jobbet har intet hjerteslag)" if delivery.get("measured") is False else
              f"ventende {delivery.get('pending')}, tabt {delivery.get('lost')}, "
-             f"{'NEDSAT' if delivery.get('degraded') else 'ok'}")
+             f"{'NEDSAT' if delivery.get('degraded') else 'ok'}"
+             f"{' — FORÆLDET (jobbet står stille)' if delivery.get('stale') else ''}")
+    job = data.get("runtime") or {}
+    if job.get("measured") is False or not job:
+        job_line = "job: umålt (aldrig kørt, eller intet hjerteslag)"
+    else:
+        job_line = (f"job: {job.get('status')}, sidste tick for {_fmt_age(job.get('age_s'))} siden, "
+                    f"{job.get('ticks')} tick siden start"
+                    f"{', FEJL ' + str(job.get('error')) if job.get('error') else ''}"
+                    f"{' — STÅR STILLE' if job.get('stale') else ''}")
     time_info = data.get("time") or {}
     time_line = "umålt" if time_info.get("measured") is False else f"{time_info.get('n')} forsøg, størst: {time_info.get('largest')}"
     lines = [
         f"revision {data.get('revision')} · alder {_fmt_age(data.get('age_s'))}",
         f"huller: {cov.get('gaps')} (åbne {cov.get('open')}) · løfter: {len(data.get('obligations') or [])} · "
         f"udeladte grupper: {(data.get('omitted') or {}).get('optional_groups')}",
+        job_line,
         f"levering: {deliv}",
         f"handoff-blok: {'til' if handoff.get('on') else 'fra'}{'' if handoff.get('on') else ' (' + str(handoff.get('reason')) + ')'}"
         f" · lokalt svar: {'ja' if local.get('available') else 'nej (' + str(local.get('reason')) + ')'}",

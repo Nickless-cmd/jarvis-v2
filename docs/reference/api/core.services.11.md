@@ -256,7 +256,7 @@ _Continuity-v1 inkrement 5: Centralens oversigt som DATA (spec §9)._
 | function | `percentile` | `(values, p)` | Nearest-rank. Tom liste er umålt (None), ikke 0. | [src](../../../core/services/continuity_overview.py#L23) |
 | function | `summarize_spans` | `(reports)` | Hvad brugte tiden: pr. span p50/p95, den største, restandelen, og hvad der IKKE blev målt. | [src](../../../core/services/continuity_overview.py#L32) |
 | function | `_age_s` | `(now, stamp)` | — | [src](../../../core/services/continuity_overview.py#L58) |
-| function | `centralen_overview` | `(store, switches, audience, *, ingestor=…, now, partition=…, turn_reports=…)` | — | [src](../../../core/services/continuity_overview.py#L62) |
+| function | `centralen_overview` | `(store, switches, audience, *, ingestor=…, now, partition=…, turn_reports=…, runtime=…)` | — | [src](../../../core/services/continuity_overview.py#L62) |
 
 ## `core/services/continuity_projector.py`
 _Continuity-v1 inkrement 2: deterministisk projektion af observationer til tilstand._
@@ -309,13 +309,24 @@ _Continuity-v1 inkrement 5: Ingestor og Projector koblet på driften._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `ContinuityRuntime` | `` | — | [src](../../../core/services/continuity_runtime.py#L32) |
-| method | `ContinuityRuntime.__init__` | `(self, store, bus, *, clock, batch=…, refresh_every=…)` | — | [src](../../../core/services/continuity_runtime.py#L33) |
-| method | `ContinuityRuntime.tick` | `(self)` | — | [src](../../../core/services/continuity_runtime.py#L48) |
-| function | `_build` | `()` | — | [src](../../../core/services/continuity_runtime.py#L73) |
-| function | `_loop` | `(job, interval_s)` | — | [src](../../../core/services/continuity_runtime.py#L82) |
-| function | `start_continuity_runtime` | `(*, interval_s=…)` | Start jobbet. False hvis det allerede kører. | [src](../../../core/services/continuity_runtime.py#L88) |
-| function | `stop_continuity_runtime` | `()` | — | [src](../../../core/services/continuity_runtime.py#L101) |
+| class | `ContinuityRuntime` | `` | — | [src](../../../core/services/continuity_runtime.py#L33) |
+| method | `ContinuityRuntime.__init__` | `(self, store, bus, *, clock, batch=…, refresh_every=…, interval_s=…)` | — | [src](../../../core/services/continuity_runtime.py#L34) |
+| method | `ContinuityRuntime.tick` | `(self)` | Ét tick, og bagefter ét hjerteslag så Centralen kan se at jobbet lever (uanset udfaldet). | [src](../../../core/services/continuity_runtime.py#L52) |
+| method | `ContinuityRuntime._tick` | `(self)` | — | [src](../../../core/services/continuity_runtime.py#L66) |
+| function | `_build` | `()` | — | [src](../../../core/services/continuity_runtime.py#L91) |
+| function | `_loop` | `(job, interval_s)` | — | [src](../../../core/services/continuity_runtime.py#L100) |
+| function | `start_continuity_runtime` | `(*, interval_s=…)` | Start jobbet. False hvis det allerede kører. | [src](../../../core/services/continuity_runtime.py#L106) |
+| function | `stop_continuity_runtime` | `()` | — | [src](../../../core/services/continuity_runtime.py#L120) |
+
+## `core/services/continuity_runtime_status.py`
+_Continuity-v1 inkrement 5: delt statusflade for baggrundsjobbet._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `RuntimeStatus` | `` | — | [src](../../../core/services/continuity_runtime_status.py#L35) |
+| method | `RuntimeStatus.__init__` | `(self, store, *, clock, create=…)` | — | [src](../../../core/services/continuity_runtime_status.py#L36) |
+| method | `RuntimeStatus.write` | `(self, *, interval_s, status, added, error, ticks, pending, lost, degraded, last_bus_id)` | — | [src](../../../core/services/continuity_runtime_status.py#L43) |
+| method | `RuntimeStatus.read` | `(self)` | — | [src](../../../core/services/continuity_runtime_status.py#L58) |
 
 ## `core/services/continuity_shadow.py`
 _Continuity-v1 inkrement 4: skygge-sammenligning af det gamle og det nye udvalg (spec §11)._
@@ -656,16 +667,4 @@ _Counterfactual reflection orchestrator._
 | function | `narrativize_regret` | `(*, trigger_type, anchor, actual_outcome=…, time_cost=…)` | Turn a regret into a felt narrative, not just data. | [src](../../../core/services/counterfactual_engine.py#L810) |
 | function | `narrativize_aspiration` | `(*, trigger_type, anchor, actual_outcome=…, positive_effect=…)` | Turn a success/kept-decision into an aspiration narrative. | [src](../../../core/services/counterfactual_engine.py#L834) |
 | function | `build_counterfactual_surface` | `()` | — | [src](../../../core/services/counterfactual_engine.py#L867) |
-
-## `core/services/counterfactual_engine_runtime.py`
-_Daemon for periodic counterfactual reflection cycles._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_get_workspace_lock` | `(workspace_id)` | Lazy per-workspace lock. Same workspace_id always returns same Lock. | [src](../../../core/services/counterfactual_engine_runtime.py#L23) |
-| function | `_run_one_cycle` | `(workspace_id)` | Acquire workspace lock, run engine, release. Never raises. | [src](../../../core/services/counterfactual_engine_runtime.py#L33) |
-| function | `_list_active_workspaces` | `()` | Phase 1: only the default workspace. | [src](../../../core/services/counterfactual_engine_runtime.py#L62) |
-| function | `_loop` | `()` | — | [src](../../../core/services/counterfactual_engine_runtime.py#L70) |
-| function | `start_counterfactual_runtime` | `()` | Start the periodic-evaluation daemon. Idempotent — safe to call multiple times. | [src](../../../core/services/counterfactual_engine_runtime.py#L80) |
-| function | `stop_counterfactual_runtime` | `()` | Signal the loop to exit. | [src](../../../core/services/counterfactual_engine_runtime.py#L93) |
 

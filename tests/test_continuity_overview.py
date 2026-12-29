@@ -170,6 +170,36 @@ def test_uden_ingestor_er_levering_umaalt_og_ikke_nul(world):
     assert out["pending_delivery"] == {"measured": False}
 
 
+BEAT = {"last_tick_at": "2026-12-28T12:09:30Z", "age_s": 30, "interval_s": 30, "stale": False, "status": "ok",
+        "added": 2, "error": None, "ticks": 5, "pending": 3, "lost": 1, "degraded": True, "last_bus_id": 40}
+
+
+def test_uden_ingestor_men_med_et_hjerteslag_kommer_levering_fra_jobbet(world):
+    store, switches, _, _ = world
+    out = centralen_overview(store, switches, OWNER, ingestor=None, now=NOW, runtime=BEAT)
+    assert out["runtime"] == BEAT
+    assert out["pending_delivery"] == {"pending": 3, "lost": 1, "degraded": True, "stale": False}
+
+
+def test_et_forældet_hjerteslag_goer_levering_forældet_og_ikke_aktuel(world):
+    store, switches, _, _ = world
+    stale = {**BEAT, "stale": True, "age_s": 900}
+    out = centralen_overview(store, switches, OWNER, ingestor=None, now=NOW, runtime=stale)
+    assert out["runtime"]["stale"] is True and out["pending_delivery"]["stale"] is True
+
+
+def test_uden_hjerteslag_er_jobbet_umaalt(world):
+    store, switches, _, _ = world
+    out = centralen_overview(store, switches, OWNER, ingestor=None, now=NOW)
+    assert out["runtime"] == {"measured": False} and out["pending_delivery"] == {"measured": False}
+
+
+def test_en_ingestor_i_samme_proces_gaar_forud_for_hjerteslaget(world):
+    store, switches, ing, _ = world
+    out = centralen_overview(store, switches, OWNER, ingestor=ing, now=NOW, runtime=BEAT)
+    assert out["pending_delivery"] == {"pending": 0, "lost": 0, "degraded": False}
+
+
 def test_oversigten_er_skrivebeskyttet(world):
     store, switches, ing, _ = world
     with store.reader() as conn:

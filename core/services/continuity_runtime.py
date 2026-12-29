@@ -18,6 +18,7 @@ from typing import Any
 
 from core.services.continuity_ingest import Ingestor, default_registry
 from core.services.continuity_projector import Projector
+from core.services.continuity_runtime_status import RuntimeStatus
 from core.services.continuity_store import ContinuityStore
 from core.services.continuity_switches import Switches
 
@@ -32,20 +33,37 @@ MAX_BATCHES = 20  # øvre grænse pr. tick; resten tages næste gang
 class ContinuityRuntime:
     def __init__(
         self, store: ContinuityStore, bus: Any, *, clock: Callable[[], datetime],
-        batch: int = 200, refresh_every: int = 10,
+        batch: int = 200, refresh_every: int = 10, interval_s: float = DEFAULT_INTERVAL_S,
     ) -> None:
         self.store = store
         self.bus = bus
         self._clock = clock
         self._batch = batch
         self._refresh_every = max(1, refresh_every)
+        self.interval_s = interval_s
         self._ticks = 0
+        self._beats = 0
+        self.status = RuntimeStatus(store, clock=clock)
         self._cursor: int | None = None  # None = find positionen i lageret ved første tick
         self.switches = Switches(store, clock=clock)
         self.ingestor = Ingestor(store, default_registry(), clock=clock, switches=self.switches)
         self.projector = Projector(store, clock=clock, partition="shared")
 
     def tick(self) -> dict[str, Any]:
+        """Ét tick, og bagefter ét hjerteslag så Centralen kan se at jobbet lever (uanset udfaldet)."""
+        out = self._tick()
+        self._beats += 1
+        try:
+            self.status.write(
+                interval_s=self.interval_s, status=out["status"], added=out["added"], error=out["error"],
+                ticks=self._beats, pending=self.ingestor.pending_count, lost=self.ingestor.lost_count,
+                degraded=self.ingestor.degraded, last_bus_id=self.ingestor.last_bus_id,
+            )
+        except Exception as exc:  # målingen af et tick må ikke vælte det; manglende hjerteslag ses som «står stille»
+            logger.warning("continuity-runtime kunne ikke skrive hjerteslag: %s", exc)
+        return out
+
+    def _tick(self) -> dict[str, Any]:
         if not self.switches.is_on("ingest"):
             return {"status": "disabled", "added": 0, "refreshed": False, "error": None}
         added = 0
@@ -92,6 +110,7 @@ def start_continuity_runtime(*, interval_s: float = DEFAULT_INTERVAL_S) -> bool:
         return False
     _stop.clear()
     job = _build()
+    job.interval_s = interval_s  # hjerteslaget skal oplyse det interval jobbet FAKTISK kører med
     _thread = threading.Thread(target=_loop, args=(job, interval_s), daemon=True, name="continuity-runtime")
     _thread.start()
     logger.info("continuity-runtime: startet")

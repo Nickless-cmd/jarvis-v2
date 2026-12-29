@@ -62,6 +62,7 @@ def _age_s(now: datetime, stamp: str) -> int:
 def centralen_overview(
     store: ContinuityStore, switches: Switches, audience: Audience, *, ingestor: Any = None,
     now: datetime, partition: str = "shared", turn_reports: list[dict[str, Any]] | None = None,
+    runtime: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     view = authorized_view_current(store, partition, audience)
     current = view["status"] == "ok"
@@ -94,10 +95,14 @@ def centralen_overview(
             for ob in view["obligations"]
         ],
         "omitted": {"optional_groups": view["omitted_optional_groups"]},
-        # Uden en Ingestor er leveringen UMÅLT (ikke koblet til driften) og aldrig «0 ventende».
-        "pending_delivery": ({"measured": False} if ingestor is None else {
-            "pending": ingestor.pending_count, "lost": ingestor.lost_count, "degraded": bool(ingestor.degraded),
-        }),
+        # En Ingestor i samme proces er den friskeste kilde; ellers jobbets hjerteslag (delt via lageret).
+        # Hverken-eller er UMÅLT og aldrig «0 ventende». Et forældet hjerteslag mærkes forældet.
+        "pending_delivery": (
+            {"pending": ingestor.pending_count, "lost": ingestor.lost_count, "degraded": bool(ingestor.degraded)}
+            if ingestor is not None else
+            {"pending": runtime["pending"], "lost": runtime["lost"], "degraded": runtime["degraded"],
+             "stale": runtime["stale"]} if runtime is not None else {"measured": False}),
+        "runtime": runtime if runtime is not None else {"measured": False},
         "sections": {"handoff": {"on": handoff_on, "reason": "" if handoff_on else "flag_off"}},
         "local_response": local,
         "time": summarize_spans(turn_reports or []),

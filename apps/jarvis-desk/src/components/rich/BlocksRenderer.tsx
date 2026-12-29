@@ -1,3 +1,4 @@
+import { blockKeys } from './blockKeys'
 import { annotationFor, annotationKey, mergeAnnotations, validToolId } from '../../lib/roundAnnotations'
 import type { ContentBlock } from '../../lib/sseProtocol'
 import type { ApiConfig } from '../../lib/api'
@@ -217,16 +218,13 @@ export function BlocksRenderer({
   // sin identitet, så omordning flytter DOM-noden i stedet for at remounte den.
   // En forfattermarkør kan splitte én serverblok i flere tekststykker med
   // samme blokId. Første stykke skal beholde sin nøgle, når halen kommer til.
-  const forekomster = new Map<string, number>()
-  const noegleFor = (b: (typeof rendered)[number], i: number) => {
-    if (b.type === 'text' && b.blokId) {
-      const n = forekomster.get(b.blokId) ?? 0
-      forekomster.set(b.blokId, n + 1)
-      return n ? `id:${b.blokId}:part:${n}` : `id:${b.blokId}`
-    }
-    return b.type === 'image_gallery' && b.images[0]?.attachment_id ? `surface:${b.images[0].attachment_id}`
-      : (b.type === 'image' || b.type === 'file' || b.type === 'video') && (b.attachment_id || b.url) ? `surface:${b.attachment_id || b.url}`
-      : i
+  const key = blockKeys()
+  const noegleFor = (b: VisibleBlock, i: number) => {
+    if (b.type === 'text' && b.blokId) return key(b.type, b.blokId)
+    const media = b.type === 'image_gallery' ? b.images[0]
+      : b.type === 'image' || b.type === 'file' || b.type === 'video' ? b : undefined
+    const id = media?.attachment_id || media?.url
+    return id ? key(b.type, id, media?.tool_use_id) : i
   }
 
   return (

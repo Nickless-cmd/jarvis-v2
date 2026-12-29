@@ -1,3 +1,4 @@
+import { blockKeys } from './blockKeys'
 import { useEffect, useState } from 'react'
 import type { ContentBlock } from '../../lib/sseProtocol'
 import { fetchBlobWithAuth, type ApiConfig } from '../../lib/api'
@@ -247,10 +248,11 @@ export function GeneratedImageGallery({ images }: { images: ImageBlock[] }) {
     return <AttachmentBlock block={{ ...image, type: 'image' }} onImageSelect={onSelect}
       imageClassName={miniature ? 'generated-thumbnail' : 'generated-main'} />
   }
+  const key = blockKeys()
   return <div className="generated-gallery" data-blink-source={images[0]?.attachment_id} data-testid="generated-image-gallery">
     {render(active)}
     {images.length > 1 ? <div className="generated-choices" aria-label="Billedvalg">
-      {images.map((image, i) => <span key={image.attachment_id || image.src || i} className={i === selected ? 'selected' : ''}>
+      {images.map((image, i) => <span key={key('thumbnail', image.attachment_id || image.url || String(i))} className={i === selected ? 'selected' : ''}>
         {render(image, true, () => setSelected(i))}
       </span>)}
     </div> : null}

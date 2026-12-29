@@ -71,9 +71,19 @@ it.each(['chat', 'code'] as const)('bevarer en publiceret flade når en tidliger
   const { rerender } = render(<MessageRow {...props} blocks={live} streaming status="working" finalAnswerStarted />, { wrapper })
   expect(screen.queryByAltText('første.png')).not.toBeInTheDocument()
   expect(screen.queryByAltText('anden.png')).not.toBeInTheDocument()
-  rerender(<MessageRow {...props} blocks={saved} streaming={false} status="done" finalAnswerStarted />)
-  expect(screen.getAllByAltText('første.png')).toHaveLength(2)
-  expect(screen.getByAltText('anden.png')).toBeVisible()
+  const errors = vi.spyOn(console, 'error')
+  try {
+    rerender(<MessageRow {...props} blocks={saved} streaming={false} status="done" finalAnswerStarted />)
+    const copies = screen.getAllByAltText('første.png')
+    expect(copies).toHaveLength(2)
+    const other = screen.getByAltText('anden.png')
+    rerender(<MessageRow {...props} blocks={saved.slice(3)} streaming={false} status="done" finalAnswerStarted />)
+    expect(screen.getByAltText('første.png')).toBe(copies[1])
+    expect(screen.getByAltText('anden.png')).toBe(other)
+    expect(errors.mock.calls.filter(([msg]) => String(msg).includes('same key'))).toEqual([])
+  } finally {
+    errors.mockRestore()
+  }
 })
 
 it.each(['chat', 'code'] as const)('holder en video tilbage til foldning og bevarer noden ved gemt reference i %s', presentation => {

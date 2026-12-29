@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { BlocksRenderer } from './BlocksRenderer'
 import type { ContentBlock } from '../../lib/sseProtocol'
@@ -71,5 +71,34 @@ describe('BlocksRenderer progress', () => {
       { type: 'tool_use', id: 'c1', name: 'bash', input: {}, status: 'done' },
     ])
     expect(screen.queryByText(/Forløb/)).not.toBeInTheDocument()
+  })
+})
+
+describe('Gentagne flader', () => {
+  it('bevarer det andet kalds afspiller, når første kopi af samme video forsvinder', () => {
+    const video = (id: string): ContentBlock => ({ type: 'video', src: 'data:video/mp4;base64,AAAA',
+      filename: 'film.mp4', attachment_id: 'film-id', tool_use_id: id })
+    const view = (ids: string[]) => <SettingsProvider><BlocksRenderer density="compact" streaming={false}
+      blocks={ids.map(video)} /></SettingsProvider>
+    const { container, rerender } = render(view(['a', 'b']))
+    const players = container.querySelectorAll('video')
+    expect(players).toHaveLength(2)
+    rerender(view(['b']))
+    expect(container.querySelector('video')).toBe(players[1])
+  })
+
+  it('holder gentagne referencer, gallerier, miniaturebilleder og tekstdelinger adskilt', () => {
+    const image: ContentBlock = { type: 'image', src: 'data:image/png;base64,AAAA', filename: 'a.png',
+      attachment_id: 'samme', kilde: 'generated', tool_use_id: 'a' }
+    const file: ContentBlock = { type: 'file', filename: 'a.pdf', attachment_id: 'samme' }
+    const text: ContentBlock = { type: 'text', text: 'Del', blokId: 'id' }
+    const errors = vi.spyOn(console, 'error')
+    try {
+      renderBlocks([image, image, { ...image, tool_use_id: 'b' }, file, file, text, text, { ...text, blokId: 'id:part:1' }])
+      expect(screen.getAllByTestId('generated-image-gallery')).toHaveLength(2)
+      expect(errors.mock.calls.filter(([msg]) => String(msg).includes('same key'))).toEqual([])
+    } finally {
+      errors.mockRestore()
+    }
   })
 })

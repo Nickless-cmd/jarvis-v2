@@ -43,3 +43,25 @@ def test_samme_besked_id_genbruger_assembly_til_post_tool(monkeypatch, isolated_
     assert first is second
     assert builds == ["hej"]
     assert [event["outcome"] for event in events] == ["miss", "hit"]
+
+
+def test_memory_reads_keep_the_current_message_session_and_selection_gate(tmp_path):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    submit = Mock(side_effect=['selection', 'recall'])
+    select, recall = object(), object()
+    request = dict(select_memory=select, recall=recall, workspace_dir=tmp_path,
+                   compact=False, user_message='Hvad var ordet?', session_id='same')
+    assert runtime.submit_memory_reads(
+        submit, relevance=SimpleNamespace(include_memory=False), **request
+    ) == (None, None)
+    submit.assert_not_called()
+    assert runtime.submit_memory_reads(
+        submit, relevance=SimpleNamespace(include_memory=True), **request
+    ) == ('selection', 'recall')
+    first, second = submit.call_args_list
+    assert first.args == ('memory_selection', select, tmp_path / 'MEMORY.md')
+    assert first.kwargs['user_message'] == request['user_message']
+    assert second.args == ('recall_bundle', recall)
+    assert second.kwargs == {'user_message': request['user_message'], 'session_id': 'same', 'compact': False}

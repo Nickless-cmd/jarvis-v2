@@ -148,3 +148,37 @@ def build_with_turn_cache(
         turn_cache.store(key, result, now=now)
     audit.persist(result, cache_hit=False, provider=provider, model=model, session_id=session_id)
     return result
+
+
+def submit_memory_reads(submit, *, relevance, select_memory, recall, workspace_dir,
+                        compact, user_message, session_id):
+    """Start independent reads for this turn only, after the relevance decision."""
+    future_memory_selection = (
+        submit(
+            "memory_selection",
+            select_memory,
+            workspace_dir / "MEMORY.md",
+            label="MEMORY.md",
+            user_message=user_message,
+            # 2026-09-04 (memory repair, R2): sektioner, ikke linjer. Før: 4 linjer
+            # à 280 tegn uden overskrift, fallback = filens sidste 4 linjer.
+            max_lines=2 if compact else 3,
+            max_chars=900 if compact else 1500,
+            workspace_dir=workspace_dir,
+            mode="visible_chat",
+        )
+        if relevance.include_memory
+        else None
+    )
+    future_recall_bundle = (
+        submit(
+            "recall_bundle",
+            recall,
+            session_id=session_id,
+            user_message=user_message,
+            compact=compact,
+        )
+        if relevance.include_memory
+        else None
+    )
+    return future_memory_selection, future_recall_bundle

@@ -68,3 +68,13 @@ def test_stable_input_preserves_silence_repetition_and_retirement(ensemble, monk
     assert not visible[-1]
     state = matrix._load_lifecycle()["first"]
     assert state["opgivet"] and state["sagt"] == sum(visible)
+
+
+def test_prefetched_observation_is_used_once_and_lifecycle_waits_for_render(ensemble):
+    from core.services.prompt_sections.matrix_voices import observe_matrix
+
+    facts = observe_matrix()
+    assert not matrix._load_lifecycle().get('first')
+    assert '[first] first-1' in build(grundlag=facts)
+    assert ensemble == dict.fromkeys(['first', 'next', 'broken', 'silent'], 1)
+    assert matrix._load_lifecycle()['first']['sagt'] == 1

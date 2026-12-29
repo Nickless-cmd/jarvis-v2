@@ -265,7 +265,8 @@ _Matrix-stemmernes livscyklus og visning i én synlig prompt._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `build_matrix_voices_section_for_prompt` | `()` | Opdatér behov før visning, også for stemmer uden plads i prompten. | [src](../../../core/services/prompt_sections/matrix_voices.py#L5) |
+| function | `observe_matrix` | `()` | Mål kilder én gang pr. prompt uden at flytte visning eller aldring. | [src](../../../core/services/prompt_sections/matrix_voices.py#L5) |
+| function | `build_matrix_voices_section_for_prompt` | `(*, grundlag=…)` | Opdatér behov før visning, også for stemmer uden plads i prompten. | [src](../../../core/services/prompt_sections/matrix_voices.py#L12) |
 
 ## `core/services/prompt_sections/memory_md_selection.py`
 _MEMORY.md selection by SECTION for the visible prompt (memory repair 2026-09-04, R2)._

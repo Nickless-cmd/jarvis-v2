@@ -976,6 +976,12 @@ def _build_visible_chat_prompt_assembly_impl(
     def _mark(_label: str) -> None:
         _sync_landmarks[_label] = int((_t_mod.monotonic() - _t_assembly_start) * 1000)
     _mark("after_phase1_submit")
+    # Only observations run in workers. Rendering and lifecycle updates retain
+    # their original positions and the caller's context is copied on submit.
+    from core.services.prompt_sections.matrix_voices import observe_matrix
+    from core.services.prompt_sections.formative_state import formative_state_section
+    matrix_observation = _measured_submit("matrix_observation", observe_matrix)
+    formative = _measured_submit("formative_state", formative_state_section)
 
     # 0.5 Lane identity — inject before everything else
     lane = "local" if compact else "visible"
@@ -1596,7 +1602,10 @@ def _build_visible_chat_prompt_assembly_impl(
     # karakters egen `check` mod en levende surface; eskaleringen i unaddressed-tælleren.
     try:
         from core.services.prompt_sections.matrix_voices import build_matrix_voices_section_for_prompt
-        _awareness_add(6, "matrix ensemble voices", build_matrix_voices_section_for_prompt())
+        observations = _timed_result(matrix_observation, "matrix_observation")
+        if observations is not None:
+            _awareness_add(6, "matrix ensemble voices",
+                           build_matrix_voices_section_for_prompt(grundlag=observations))
     except Exception as _e:
         _sec_err("matrix ensemble voices", _e)
 
@@ -1722,6 +1731,48 @@ def _build_visible_chat_prompt_assembly_impl(
     # resolve så vi ser om 29s-hænget er i den embedding-tunge brain/facts/dream-blok
     # ovenfor eller i de senere inline-sektioner. Pinpoint → cap som recall.
     _mark("seg_brain_dream_done")
+
+    # Overlap current-turn memory and support with the remaining prompt sections.
+    # A slow relevance decision must never stall this earlier phase.
+    def start_context_reads():
+        relevance = _timed_result(future_relevance, "relevance", default=_permissive_relevance(mode="visible_chat"))
+        selection, recall = _assembly_runtime.submit_memory_reads(
+            _measured_submit, relevance=relevance, select_memory=_workspace_memory_section,
+            recall=_visible_memory_recall_bundle_section, workspace_dir=workspace_dir,
+            compact=compact, user_message=user_message, session_id=session_id,
+        )
+        # CAP DEN. Se `_visible_support_signal_sections` for maalingen: 27,4 s af en
+        # 30,8-sekunders kold promptopbygning laa her, ucappet. Samme behandling som
+        # de oevrige hot-resolves siden 18/7 — berigelse maa aldrig fryse svaret.
+        #
+        # Akkumulatoren gør det billigt at ramme loftet: vi beholder de sektioner
+        # der NAAEDE at blive bygget, og mister kun den der haenger.
+        _support_acc: list[str] = []
+        _future_support = _measured_submit(
+            "support_signals", _visible_support_signal_sections,
+            compact=compact,
+            include=relevance.include_support_signals,
+            user_message=user_message,
+            session_id=session_id,
+            acc=_support_acc,
+        )
+
+        def finish():
+            support_raw = _timed_result(
+                _future_support, "support_signals",
+                default=None, max_s=_HOT_RESOLVE_CAP_S,
+            )
+            if support_raw is None:
+                # Deadline ramt: tag et oejebliksbillede af det der blev naaet. Traaden
+                # koerer videre i baggrunden og faerdiggoer sig selv; vi venter bare
+                # ikke paa den.
+                support_raw = list(_support_acc)
+            return support_raw
+
+        return relevance, selection, recall, finish
+
+    phase_two = start_context_reads() if future_relevance.done() else None
+
 
     # Svarstil pr. bruger — påmindelsen gentages HVER tur, som Claude Codes
     # output styles. Logikken bor i core.context.output_style (19/9-2026: før
@@ -1936,8 +1987,7 @@ def _build_visible_chat_prompt_assembly_impl(
     # Samlet i ÉN kompakt sektion frem for otte; otte ville koste otte gange saa
     # meget budget og laese som en rapport.
     try:
-        from core.services.prompt_sections.formative_state import formative_state_section
-        _awareness_add(18, "formative state", formative_state_section())
+        _awareness_add(18, "formative state", _timed_result(formative, "formative_state"))
     except Exception as _e:
         _sec_err("formative state", _e)
     try:
@@ -2609,40 +2659,11 @@ def _build_visible_chat_prompt_assembly_impl(
         _tail_add("self mutation lineage", mutation_section)
 
     _mark("before_relevance_resolve")
-    # Resolve relevance — blocks until the bounded NL prompt relevance call
-    # returns, but happens concurrently with fast file reads above.
-    relevance = _timed_result(future_relevance, "relevance", default=_permissive_relevance(mode="visible_chat"))
+    if phase_two is None:
+        phase_two = start_context_reads()
+    relevance, future_memory_selection, future_recall_bundle, finish_support = phase_two
     _mark("after_relevance_resolve")
 
-    # --- Phase 2: launch relevance-dependent Ollama calls in parallel ---
-    future_memory_selection = (
-        _measured_submit(
-            "memory_selection",
-            _workspace_memory_section,
-            workspace_dir / "MEMORY.md",
-            label="MEMORY.md",
-            user_message=user_message,
-            # 2026-09-04 (memory repair, R2): sektioner, ikke linjer. Før: 4 linjer
-            # à 280 tegn uden overskrift, fallback = filens sidste 4 linjer.
-            max_lines=2 if compact else 3,
-            max_chars=900 if compact else 1500,
-            workspace_dir=workspace_dir,
-            mode="visible_chat",
-        )
-        if relevance.include_memory
-        else None
-    )
-    future_recall_bundle = (
-        _measured_submit(
-            "recall_bundle",
-            _visible_memory_recall_bundle_section,
-            session_id=session_id,
-            user_message=user_message,
-            compact=compact,
-        )
-        if relevance.include_memory
-        else None
-    )
     # Bridge-decision future fjernet (spec 2026-07-05): builderen yielder ALTID
     # line=None på visible-lanen (full-support-mode) → submit+resolve var ren spild.
 
@@ -2761,30 +2782,7 @@ def _build_visible_chat_prompt_assembly_impl(
 
     self_report_content = _timed_result(future_self_report, "self_report")
 
-    # CAP DEN. Se `_visible_support_signal_sections` for maalingen: 27,4 s af en
-    # 30,8-sekunders kold promptopbygning laa her, ucappet. Samme behandling som
-    # de oevrige hot-resolves siden 18/7 — berigelse maa aldrig fryse svaret.
-    #
-    # Akkumulatoren gør det billigt at ramme loftet: vi beholder de sektioner
-    # der NAAEDE at blive bygget, og mister kun den der haenger.
-    _support_acc: list[str] = []
-    _future_support = _measured_submit(
-        "support_signals", _visible_support_signal_sections,
-        compact=compact,
-        include=relevance.include_support_signals,
-        user_message=user_message,
-        session_id=session_id,
-        acc=_support_acc,
-    )
-    support_raw = _timed_result(
-        _future_support, "support_signals",
-        default=None, max_s=_HOT_RESOLVE_CAP_S,
-    )
-    if support_raw is None:
-        # Deadline ramt: tag et oejebliksbillede af det der blev naaet. Traaden
-        # koerer videre i baggrunden og faerdiggoer sig selv; vi venter bare
-        # ikke paa den.
-        support_raw = list(_support_acc)
+    support_raw = finish_support()
     # Forbeholdet hoistes til toppen af blokken; logikken og hvorfor den ser
     # sådan ud bor nu i `prompt_sections/support_signals_section.py` (udskilt
     # 30/9-2026, Boy Scout — filen var 4.911 linjer).

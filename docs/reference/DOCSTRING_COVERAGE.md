@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13254/23958 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13256/23962 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13254/23958 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9073 | 16480 | 55% |
+| `core.services` | 9075 | 16484 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -2558,8 +2558,8 @@ Generated from source. 13254/23958 functions/methods documented (55%). The list 
 - `core/services/session_tool_pin.py` :: `build_session_tool_pin_surface` (L333)
 - `core/services/session_tool_pin.py` :: `clear` (L159)
 - `core/services/session_view.py` :: `saet_visning` (L58)
-- `core/services/session_wakeup.py` :: `last_seen_event_id` (L176)
-- `core/services/session_wakeup.py` :: `mark_seen` (L180)
+- `core/services/session_wakeup.py` :: `last_seen_event_id` (L214)
+- `core/services/session_wakeup.py` :: `mark_seen` (L218)
 - `core/services/settlement_shadow.py` :: `taellere` (L60)
 - `core/services/shadow_ledger_writer.py` :: `taellere` (L51)
 - `core/services/shadow_scan_daemon.py` :: `build_shadow_scan_surface` (L273)

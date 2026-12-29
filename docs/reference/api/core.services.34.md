@@ -444,23 +444,27 @@ _Eventbus → visible-prompt wake-up digest._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `WakeupManifest` | `` | Hvad ÉN forberedelse dækker, bundet til den kontekst den blev bygget i. | [src](../../../core/services/session_wakeup.py#L88) |
-| method | `WakeupManifest.with_inclusion` | `(self, included)` | Den endelige request indeholdt teksten (eller ej) efter budgettering. | [src](../../../core/services/session_wakeup.py#L100) |
-| function | `_is_notable` | `(kind)` | — | [src](../../../core/services/session_wakeup.py#L110) |
-| function | `_event_id` | `(ev)` | — | [src](../../../core/services/session_wakeup.py#L123) |
-| function | `current_binding` | `()` | (scope, ejer, workspace, rolle) i den aktuelle kontekst. | [src](../../../core/services/session_wakeup.py#L127) |
-| function | `_load_marks` | `()` | — | [src](../../../core/services/session_wakeup.py#L159) |
-| function | `_save_marks` | `(marks)` | — | [src](../../../core/services/session_wakeup.py#L172) |
-| function | `last_seen_event_id` | `(session_id)` | — | [src](../../../core/services/session_wakeup.py#L176) |
-| function | `mark_seen` | `(session_id, event_id)` | — | [src](../../../core/services/session_wakeup.py#L180) |
-| function | `_load_delivered` | `(sid)` | — | [src](../../../core/services/session_wakeup.py#L188) |
-| function | `_save_delivered` | `(sid, ids)` | — | [src](../../../core/services/session_wakeup.py#L200) |
-| function | `_format_event` | `(ev)` | — | [src](../../../core/services/session_wakeup.py#L210) |
-| function | `_fetch_since` | `(last_id)` | — | [src](../../../core/services/session_wakeup.py#L226) |
-| function | `prepare_wakeup` | `(session_id)` | Byg digesten og dens manifest. Ingen sideeffekt på mærket. | [src](../../../core/services/session_wakeup.py#L237) |
-| function | `wakeup_digest` | `(session_id)` | Digest-teksten alene. Ren forberedelse — kvitterer aldrig. | [src](../../../core/services/session_wakeup.py#L302) |
-| function | `_record_delivery` | `(manifest, *, position, attempt_id, run_id, round_key)` | Afgrænset leveringslog (spec §4, «Delivery record»). Kun id'er og | [src](../../../core/services/session_wakeup.py#L308) |
-| function | `confirm_delivery` | `(manifest, *, attempt_id=…, run_id=…, round_key=…)` | Kvittér for netop dette manifest, når modelforsøget der bar det er | [src](../../../core/services/session_wakeup.py#L335) |
+| class | `WakeupManifest` | `` | Hvad ÉN forberedelse dækker, bundet til den kontekst den blev bygget i. | [src](../../../core/services/session_wakeup.py#L90) |
+| method | `WakeupManifest.with_inclusion` | `(self, included)` | Den endelige request indeholdt teksten (eller ej) efter budgettering. | [src](../../../core/services/session_wakeup.py#L109) |
+| function | `_is_notable` | `(kind)` | — | [src](../../../core/services/session_wakeup.py#L119) |
+| function | `_event_id` | `(ev)` | — | [src](../../../core/services/session_wakeup.py#L132) |
+| function | `current_binding` | `()` | (scope, ejer, workspace, rolle) i den aktuelle kontekst. | [src](../../../core/services/session_wakeup.py#L136) |
+| function | `_load_marks` | `()` | — | [src](../../../core/services/session_wakeup.py#L168) |
+| function | `_save_marks` | `(marks)` | — | [src](../../../core/services/session_wakeup.py#L181) |
+| function | `_load_generation` | `(sid)` | — | [src](../../../core/services/session_wakeup.py#L187) |
+| function | `_save_generation` | `(sid, generation)` | — | [src](../../../core/services/session_wakeup.py#L195) |
+| function | `_newest_event_id` | `()` | Højeste id kilden har lige nu, eller None (tom/ulæselig kilde). | [src](../../../core/services/session_wakeup.py#L202) |
+| function | `last_seen_event_id` | `(session_id)` | — | [src](../../../core/services/session_wakeup.py#L214) |
+| function | `mark_seen` | `(session_id, event_id)` | — | [src](../../../core/services/session_wakeup.py#L218) |
+| function | `_load_delivered` | `(sid)` | — | [src](../../../core/services/session_wakeup.py#L226) |
+| function | `_save_delivered` | `(sid, ids)` | — | [src](../../../core/services/session_wakeup.py#L238) |
+| function | `_format_event` | `(ev)` | — | [src](../../../core/services/session_wakeup.py#L248) |
+| function | `_fetch_since` | `(last_id)` | — | [src](../../../core/services/session_wakeup.py#L264) |
+| function | `prepare_wakeup` | `(session_id)` | Byg digesten og dens manifest. Ingen sideeffekt på mærket. | [src](../../../core/services/session_wakeup.py#L275) |
+| function | `wakeup_digest` | `(session_id)` | Digest-teksten alene. Ren forberedelse — kvitterer aldrig. | [src](../../../core/services/session_wakeup.py#L352) |
+| function | `_record_delivery` | `(manifest, *, position, attempt_id, run_id, round_key)` | Afgrænset leveringslog (spec §4, «Delivery record»). Kun id'er og | [src](../../../core/services/session_wakeup.py#L358) |
+| function | `confirm_delivery` | `(manifest, *, attempt_id=…, run_id=…, round_key=…)` | Kvittér for netop dette manifest, når modelforsøget der bar det er | [src](../../../core/services/session_wakeup.py#L385) |
+| function | `_commit_locked` | `(manifest, *, attempt_id, run_id, round_key)` | Selve commit'en. Kaldes KUN under ``_COMMIT_LOCK``. | [src](../../../core/services/session_wakeup.py#L432) |
 
 ## `core/services/settlement_shadow.py`
 _Skygge-sammenligning: er den nye afregning enig med den kørende kode?_

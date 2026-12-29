@@ -11,6 +11,8 @@ Et første delta lukker ikke en leverance (R3).
 """
 from __future__ import annotations
 
+import contextlib
+
 import pytest
 
 from core.services import session_wakeup as sw
@@ -38,7 +40,8 @@ class FakeBus:
 def store(monkeypatch):
     state: dict = {}
     monkeypatch.setattr(sw, "load_json", lambda key, default: state.get(key, default))
-    monkeypatch.setattr(sw, "save_json", lambda key, value: state.__setitem__(key, value))
+    monkeypatch.setattr(sw, "save_json_strict", lambda key, value: state.__setitem__(key, value))
+    monkeypatch.setattr(sw, "med_laas", lambda name: contextlib.nullcontext())
     sw._CONFIRMED.clear()
     return state
 

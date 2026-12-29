@@ -35,13 +35,15 @@ from datetime import UTC, datetime
 from hashlib import sha256
 from typing import Any
 
-from core.runtime.state_store import load_json, save_json
+from core.runtime.state_store import load_json, med_laas, save_json_strict
 
 logger = logging.getLogger(__name__)
 
 _STATE_KEY = "session_wakeup_marks"
 _DELIVERED_KEY = "session_wakeup_delivered"
 _DELIVERY_LOG_KEY = "session_wakeup_deliveries"
+_GENERATION_KEY = "session_wakeup_generation"
+_COMMIT_LOCK = "session_wakeup"  # fil-lås pr. commit: api- og runtime-processen deler filerne
 _MAX_DIGEST_EVENTS = 5
 _LOOKBACK_LIMIT = 200  # how many recent events to scan per turn
 _FIRST_TURN_LIMIT = 30
@@ -96,6 +98,13 @@ class WakeupManifest:
     scanned_to: int
     covered: frozenset[int] = field(default_factory=frozenset)
     included: bool = True
+    # Sessionens skriver-generation da manifestet blev bygget. En ældre generation
+    # er en gammel skriver og afvises ved commit (spec §3: «old writer rejected»).
+    generation: int = 0
+    # Kildens id-sekvens blev nulstillet (fx restore af en ældre snapshot): mærket
+    # stod over alle nye id'er. Manifestet er bygget på en frisk sekvens, og dets
+    # commit ERSTATTER mærket frem for at tage max.
+    reset: bool = False
 
     def with_inclusion(self, included: bool) -> "WakeupManifest":
         """Den endelige request indeholdt teksten (eller ej) efter budgettering.
@@ -170,7 +179,36 @@ def _load_marks() -> dict[str, int]:
 
 
 def _save_marks(marks: dict[str, int]) -> None:
-    save_json(_STATE_KEY, marks)
+    # Strikt: en skrivning der fejler må ikke ligne en kvittering (spec §3, «storage
+    # cannot commit»). Self-safe `save_json` ville sluge fejlen og lade mærket stå.
+    save_json_strict(_STATE_KEY, marks)
+
+
+def _load_generation(sid: str) -> int:
+    raw = load_json(_GENERATION_KEY, {})
+    try:
+        return int(raw.get(sid, 0)) if isinstance(raw, dict) else 0
+    except (TypeError, ValueError):  # ødelagt generation læses som 0: den ældste, aldrig en nyere
+        return 0
+
+
+def _save_generation(sid: str, generation: int) -> None:
+    raw = load_json(_GENERATION_KEY, {})
+    raw = dict(raw) if isinstance(raw, dict) else {}
+    raw[sid] = int(generation)
+    save_json_strict(_GENERATION_KEY, raw)
+
+
+def _newest_event_id() -> int | None:
+    """Højeste id kilden har lige nu, eller None (tom/ulæselig kilde)."""
+    from core.eventbus.bus import event_bus
+
+    try:
+        newest = event_bus.recent(limit=1)
+    except Exception as exc:
+        logger.debug("session_wakeup: newest-id fetch failed: %s", exc)
+        return None
+    return _event_id(newest[0]) if newest else None
 
 
 def last_seen_event_id(session_id: str) -> int:
@@ -204,7 +242,7 @@ def _save_delivered(sid: str, ids: set[int]) -> None:
         raw[sid] = sorted(ids)[-_MAX_DELIVERED_IDS:]
     else:
         raw.pop(sid, None)
-    save_json(_DELIVERED_KEY, raw)
+    save_json_strict(_DELIVERED_KEY, raw)
 
 
 def _format_event(ev: dict[str, Any]) -> str:
@@ -242,13 +280,23 @@ def prepare_wakeup(session_id: str | None) -> WakeupManifest | None:
     forbi støj, når et svar er observeret."""
     sid = str(session_id or "_default")
     last_id = last_seen_event_id(sid)
+    generation = _load_generation(sid)
+    reset = False
     try:
         events = _fetch_since(last_id)
+        if last_id > 0 and not events:
+            # Et mærke over kildens højeste id kan ikke være sket ved at se hændelser:
+            # sekvensen er nulstillet (restore af en ældre snapshot, genskabt tabel).
+            # Uden dette ville digesten tie for altid, mens alt ser roligt ud.
+            newest = _newest_event_id()
+            if newest is not None and newest < last_id:
+                reset, generation, last_id = True, generation + 1, 0
+                events = _fetch_since(0)
     except Exception as exc:
         logger.debug("session_wakeup: eventbus fetch failed: %s", exc)
         return None
 
-    delivered = _load_delivered(sid)
+    delivered = set() if reset else _load_delivered(sid)
     notable = [
         e for e in events
         if _is_notable(str(e.get("kind", ""))) and _event_id(e) not in delivered
@@ -260,6 +308,8 @@ def prepare_wakeup(session_id: str | None) -> WakeupManifest | None:
         "binding": current_binding(),
         "last_id": last_id,
         "scanned_to": scanned_to,
+        "generation": generation,
+        "reset": reset,
     }
 
     if not notable:
@@ -329,7 +379,7 @@ def _record_delivery(
     raw = load_json(_DELIVERY_LOG_KEY, [])
     log = list(raw) if isinstance(raw, list) else []
     log.append(entry)
-    save_json(_DELIVERY_LOG_KEY, log[-_MAX_DELIVERY_LOG:])
+    save_json_strict(_DELIVERY_LOG_KEY, log[-_MAX_DELIVERY_LOG:])
 
 
 def confirm_delivery(
@@ -343,10 +393,13 @@ def confirm_delivery(
     afsluttet gyldigt. Returnerer mærket efter kvitteringen, ellers None.
 
     None betyder at intet blev kvitteret: intet manifest, allerede kvitteret,
-    binding der ikke matcher den aktuelle kontekst, eller en eventbus der ikke
-    kunne læses. Mærket rykker kun gennem hændelser der er gjort rede for
-    (stille hændelser og det digesten dækkede); udeladte notable hændelser
-    holder det tilbage, mens leverede hændelser bag hullet huskes.
+    binding der ikke matcher den aktuelle kontekst, en GAMMEL skriver (manifestets
+    generation er overhalet af en nulstilling), en eventbus der ikke kunne læses
+    eller en lagring der ikke kunne commit'es. Mærket rykker kun gennem hændelser
+    der er gjort rede for (stille hændelser og det digesten dækkede); udeladte
+    notable hændelser holder det tilbage, mens leverede hændelser bag hullet
+    huskes. Hele commit'en kører under fil-lås, fordi api- og runtime-processen
+    deler filerne og hver gemning skriver hele filen.
     """
     if manifest is None:
         return None
@@ -357,15 +410,55 @@ def confirm_delivery(
         logger.debug("session_wakeup: confirm afvist, bindingen matcher ikke konteksten")
         return None
 
+    try:
+        with med_laas(_COMMIT_LOCK):
+            position = _commit_locked(
+                manifest, attempt_id=attempt_id, run_id=run_id, round_key=round_key,
+            )
+    except Exception as exc:
+        # Intet er kvitteret hvis lagringen ikke kunne commit'es: næste forsøg
+        # bærer samme hændelser igen. En gentagelse koster intet; et tabt mærke gør.
+        logger.warning("session_wakeup: commit fejlede for %s: %s", manifest.session_id, exc)
+        return None
+    if position is None:
+        return None
+    with _LOCK:
+        _CONFIRMED[manifest.manifest_id] = None
+        while len(_CONFIRMED) > _MAX_CONFIRMED_REMEMBERED:
+            _CONFIRMED.popitem(last=False)
+    return position
+
+
+def _commit_locked(
+    manifest: WakeupManifest, *, attempt_id: str, run_id: str, round_key: str,
+) -> int | None:
+    """Selve commit'en. Kaldes KUN under ``_COMMIT_LOCK``.
+
+    Skriverækkefølgen er valgt så et nedbrud midt i kan genoprettes: generationen
+    først (en nulstilling opdages ellers igen og lander på samme resultat), derefter
+    de leverede id'er, så mærket, og leveringsloggen sidst."""
     sid = manifest.session_id
-    last_id = max(last_seen_event_id(sid), manifest.last_id)
+    stored_generation = _load_generation(sid)
+    is_reset_commit = manifest.reset and manifest.generation == stored_generation + 1
+    if manifest.generation != stored_generation and not is_reset_commit:
+        logger.info(
+            "session_wakeup: gammel skriver afvist for %s (manifest g%s, lager g%s)",
+            sid, manifest.generation, stored_generation,
+        )
+        return None
+
+    # En nulstilling erstatter mærket; ellers kan det kun rykke fremad. Har en anden
+    # arbejder allerede committet samme nulstilling, er generationerne ens, og dette
+    # manifest er bygget på den friske sekvens: mærket læses som det er.
+    last_id = 0 if is_reset_commit else max(last_seen_event_id(sid), manifest.last_id)
     try:
         events = _fetch_since(last_id)
     except Exception as exc:
         logger.debug("session_wakeup: eventbus fetch failed on confirm: %s", exc)
         return None
 
-    delivered = _load_delivered(sid) | set(manifest.covered)
+    base_delivered = set() if is_reset_commit else _load_delivered(sid)
+    delivered = base_delivered | set(manifest.covered)
     position = last_id
     for e in events:
         eid = _event_id(e)
@@ -374,14 +467,17 @@ def confirm_delivery(
         if _is_notable(str(e.get("kind", ""))) and eid not in delivered:
             break  # hul: forbliver ventende
         position = eid
-    if position > last_id:
-        mark_seen(sid, position)
+
+    if is_reset_commit:
+        _save_generation(sid, manifest.generation)
     _save_delivered(sid, {i for i in delivered if i > position})
+    if is_reset_commit:
+        marks = _load_marks()
+        marks[sid] = position
+        _save_marks(marks)
+    elif position > last_id:
+        mark_seen(sid, position)
     _record_delivery(
         manifest, position=position, attempt_id=attempt_id, run_id=run_id, round_key=round_key,
     )
-    with _LOCK:
-        _CONFIRMED[manifest.manifest_id] = None
-        while len(_CONFIRMED) > _MAX_CONFIRMED_REMEMBERED:
-            _CONFIRMED.popitem(last=False)
     return position

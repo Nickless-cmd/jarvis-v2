@@ -2,6 +2,7 @@ import { fireEvent, render } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import type { ContentBlock, PtcChild } from '../../lib/sseProtocol'
 import { Arbejdsforloeb } from './Arbejdsforloeb'
+import { samletTitel } from './samletTitel'
 
 type Tool = Extract<ContentBlock, {type:'tool_use'}>
 const child = (seq:number, commandPreview:string, outputPreview=''): PtcChild => ({
@@ -98,9 +99,26 @@ it('recognises a script without presenting its source as separate observed actio
   const script = {...direct, input:{command:'bash ./PRIVATE.sh'}}
   const {container,rerender}=render(view([batch('A',child(1,code)),script]))
   const line=container.querySelector('.rv-arbejdsknap')!
-  expect(line).toHaveTextContent('Kørte et script')
+  expect(line).toHaveTextContent('Kørte flere scripts')
   expect(line).not.toHaveTextContent(/PRIVATE|Git-status/)
   rerender(view([batch('A',child(1,'git status && python3 PRIVATE.py')), {...script,status:'error'}]))
   expect(line).toHaveTextContent('Kørte en kommando · fejl ved script')
   expect(line).not.toHaveTextContent(/Git-status|PRIVATE/)
+})
+
+it('distinguishes replay from reuse of a tool id in another round', () => {
+  const cmd = batch('A', child(1, 'echo PRIVATE'))
+  expect(samletTitel([cmd, cmd], {})).toBe('Kørte en kommando')
+  const later = {...cmd, roundKey:'another-round'}
+  expect(samletTitel([cmd, later], {})).toBe('Kørte flere kommandoer')
+  const failed = {...later,ptcChildren:[{...child(1,'echo PRIVATE'),exitCode:1}]}
+  expect(samletTitel([cmd, failed], {})).toBe('Kørte en kommando · fejl ved kommando')
+})
+
+it('counts only successful distinct scripts and keeps failure visible', () => {
+  const script = child(1, "python3 -c 'print(1)'")
+  const second = child(2, "bash -lc 'echo two'")
+  const failed = {...child(3, 'bash -c false'),exitCode:1}
+  expect(samletTitel([batch('A',script,failed)], {})).toBe('Kørte et script · fejl ved script')
+  expect(samletTitel([batch('A',script,second,failed)], {})).toBe('Kørte flere scripts · fejl ved script')
 })

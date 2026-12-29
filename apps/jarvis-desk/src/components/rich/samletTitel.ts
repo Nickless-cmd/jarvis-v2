@@ -61,9 +61,9 @@ export function samletTitel(kald: Kald[], labels: Record<string, string>): strin
   const trin = new Map<string, Trin>()
   for (const b of kald) {
     if (b.ptcChildren?.length) {
-      for (const c of b.ptcChildren) trin.set(JSON.stringify([b.id,c.id]), underkald(c))
+      for (const c of b.ptcChildren) trin.set(JSON.stringify([b.roundKey,b.id,c.id]), underkald(c))
       if (b.status === 'error' || b.anomali || b.status !== 'done') {
-        trin.set(JSON.stringify([b.id]), { emne: 'program', udfald: b.status === 'error' ? 'fejl' : 'uafklaret' })
+        trin.set(JSON.stringify([b.roundKey,b.id]), { emne: 'program', udfald: b.status === 'error' ? 'fejl' : 'uafklaret' })
       }
       continue
     }
@@ -74,7 +74,7 @@ export function samletTitel(kald: Kald[], labels: Record<string, string>): strin
       : b.status !== 'done' || b.anomali || (shell && b.result == null) ? 'uafklaret' : 'ok'
     const fund = udfald === 'ok' && !!result && !b.resultAfkortet && !result.afkortet
       && procesFund(cmd, result.exit, result.ud)
-    trin.set(JSON.stringify([b.id]), {emne: emne(b.name, cmd), udfald, fund})
+    trin.set(JSON.stringify([b.roundKey,b.id]), {emne: emne(b.name, cmd), udfald, fund})
   }
   const alle = [...trin.values()]
   const emneliste = (status: Udfald) => [...new Set(alle.filter(t => t.udfald === status).map(t => t.emne))]
@@ -89,8 +89,14 @@ export function samletTitel(kald: Kald[], labels: Record<string, string>): strin
   const dele: string[] = []
   const start = ok.includes('processtart')
   const fund = alle.some(t => t.fund)
+  // Gentagne leveringer i samme runde er allerede samlet i trin.
+  // Kun gennemførte kald tæller i datidsformen, fejl vises separat.
+  const flere = (emne: string) => alle.filter(t => t.emne === emne && t.udfald === 'ok').length > 1
   const other: Record<string, string> = {
-    script: 'Kørte et script', kommando: 'Kørte en kommando', program: 'Kørte et program', værktøj: 'Brugte et værktøj',
+    script: flere('script') ? 'Kørte flere scripts' : 'Kørte et script',
+    kommando: flere('kommando') ? 'Kørte flere kommandoer' : 'Kørte en kommando',
+    program: flere('program') ? 'Kørte flere programmer' : 'Kørte et program',
+    værktøj: flere('værktøj') ? 'Brugte flere værktøjer' : 'Brugte et værktøj',
     filskrivning: 'Skrev til en fil', filredigering: 'Redigerede en fil', websøgning: 'Søgte på nettet',
     filsøgning: 'Søgte efter filer',
   }

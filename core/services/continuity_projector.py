@@ -16,6 +16,8 @@ hul, med sidste gode observation og uden opfundet årsag (spec §3, §4).
 from __future__ import annotations
 
 import hashlib
+import logging
+import sqlite3
 from collections.abc import Callable, Iterable
 from dataclasses import asdict
 from datetime import datetime, timedelta
@@ -25,10 +27,14 @@ from core.services.continuity_records import (
     CoverageInterval,
     Episode,
     Observation,
+    Revision,
+    parse_scope,
     parse_utc,
     utc_iso,
 )
 from core.services.continuity_store import ContinuityStore
+
+logger = logging.getLogger(__name__)
 
 RULE_VERSION = "continuity.rules.v1"
 
@@ -350,6 +356,20 @@ def compute_values(
     }
 
 
+def partition_owner(partition: str) -> str:
+    """Hvem en partitions rettigheder tilhører: ``shared`` for fælles, ellers ejerens id."""
+    parsed = parse_scope(partition)
+    return parsed[0] if parsed and parsed[0] else "shared"
+
+
+def _collect_evidence(values: dict[str, Any]) -> tuple[str, ...]:
+    ids: set[str] = set()
+    for key in ("episodes", "unknown_intervals", "obligations", "optional_groups"):
+        for item in values.get(key, []):
+            ids.update(item.get("evidence_ids", []))
+    return tuple(sorted(ids))
+
+
 class Projector:
     def __init__(
         self,
@@ -365,6 +385,11 @@ class Projector:
         self.partition = partition
         self.active_subjects = active_subjects
         self.expected_intervals = dict(expected_intervals or {})
+        self._privacy_owner = partition_owner(partition)
+        self._lease_generation: int | None = None
+        self._after_read: Callable[[], None] | None = None
+        self.needs_refresh = False
+        self.last_outcome = "none"
 
     def compute(self) -> dict[str, Any]:
         """Tilstand udledt af ALLE observationer lige nu. Ingen publicering (task 5)."""
@@ -376,3 +401,66 @@ class Projector:
 
     def now_iso(self) -> str:
         return utc_iso(self._clock())
+
+    def replay_values(self) -> dict[str, Any]:
+        """Tilstand genopbygget fra observationerne alene, uden at røre revisioner eller lease.
+
+        Samme funktion som den inkrementelle kørsel bruger, så de må give samme resultat. Den
+        udfører aldrig en ekstern handling: projektoren kender ikke noget effekt-lag (spec §3.2,
+        «Never repeat an external action during replay»)."""
+        return self.compute()
+
+    def refresh(self, *, holder: str, ttl_s: int = 60) -> Revision | None:
+        """Beregn og publicér ÉN revision under leasen. None = intet publiceret (se last_outcome).
+
+        Kildepositioner og rettighedsgeneration læses FØR beregningen. Kommer der input midtvejs,
+        dækker revisionen kun det der blev læst, og ``needs_refresh`` står tændt til næste kørsel.
+        En lagringsfejl er ``storage_error`` — aldrig en stille succes."""
+        self.needs_refresh = False
+        high_water = 0
+        try:
+            generation = self.store.acquire_lease(self.partition, holder, ttl_s)
+            if generation is None:
+                self.last_outcome = "stale_writer"
+                return None
+            self._lease_generation = generation
+            privacy = self.store.privacy_generation(self._privacy_owner)
+            rows = self.store.observations(limit=100_000)
+            high_water = max((i for i, _ in rows), default=0)
+            positions: dict[str, tuple[int, int]] = {}
+            for ingest_id, obs in rows:
+                gen, last = positions.get(obs.source, (0, 0))
+                positions[obs.source] = (max(gen, obs.source_generation), max(last, ingest_id))
+            if self._after_read is not None:
+                self._after_read()  # prøve-krog: input der ankommer midt i beregningen
+            values = compute_values(
+                [o for _, o in rows], now=self._clock(), active_subjects=self.active_subjects,
+                expected_intervals=self.expected_intervals,
+            )
+            current = self.store.current_revision(self.partition)
+            if current is not None and current.values == values and current.source_positions == positions:
+                self.last_outcome = "unchanged"
+                return None
+            rev = Revision(
+                partition=self.partition, revision=(current.revision + 1) if current else 1,
+                effective_at=self.now_iso(), rule_version=RULE_VERSION, source_positions=positions,
+                values=values, evidence_ids=_collect_evidence(values),
+                previous_revision=current.revision if current else None,
+            )
+            result = self.store.publish(
+                rev, lease_generation=generation, holder=holder,
+                privacy_owner=self._privacy_owner, privacy_generation=privacy,
+            )
+        except (sqlite3.Error, OSError) as exc:
+            logger.warning("continuity: publicering fejlede: %s", exc)
+            self.last_outcome = "storage_error"
+            return None
+        finally:
+            try:
+                self.needs_refresh = self.store.max_ingest_id() > high_water
+            except (sqlite3.Error, OSError):  # lageret kan ikke læses nu: næste kørsel afgør
+                self.needs_refresh = True
+        self.last_outcome = "published" if result == "published" else (
+            "superseded_rights" if result == "superseded_rights" else "stale_writer"
+        )
+        return rev if result == "published" else None

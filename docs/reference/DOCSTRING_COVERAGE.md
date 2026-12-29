@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13268/23997 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13273/24006 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13268/23997 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9087 | 16519 | 55% |
+| `core.services` | 9092 | 16528 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 168 | 259 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 13268/23997 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3310)
+## Undocumented public functions (3313)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L241)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -1268,16 +1268,19 @@ Generated from source. 13268/23997 functions/methods documented (55%). The list 
 - `core/services/contextual_resolution.py` :: `contextual_resolution_enabled` (L183)
 - `core/services/contextual_resolution.py` :: `set_contextual_resolution_enabled` (L187)
 - `core/services/contextual_resolution_continuity.py` :: `ensure_tables` (L98)
-- `core/services/continuity_projector.py` :: `Projector.now_iso` (L377)
-- `core/services/continuity_projector.py` :: `build_optional_groups` (L273)
-- `core/services/continuity_projector.py` :: `compute_values` (L330)
+- `core/services/continuity_projector.py` :: `Projector.now_iso` (L402)
+- `core/services/continuity_projector.py` :: `build_optional_groups` (L279)
+- `core/services/continuity_projector.py` :: `compute_values` (L336)
 - `core/services/continuity_records.py` :: `Observation.obs_id` (L97)
 - `core/services/continuity_records.py` :: `make_owner_scope` (L46)
 - `core/services/continuity_records.py` :: `utc_iso` (L42)
-- `core/services/continuity_store.py` :: `ContinuityStore.add_observation` (L143)
-- `core/services/continuity_store.py` :: `ContinuityStore.bump_privacy_generation` (L201)
-- `core/services/continuity_store.py` :: `ContinuityStore.now_iso` (L139)
-- `core/services/continuity_store.py` :: `ContinuityStore.observations` (L172)
+- `core/services/continuity_store.py` :: `ContinuityStore.add_observation` (L144)
+- `core/services/continuity_store.py` :: `ContinuityStore.bump_privacy_generation` (L316)
+- `core/services/continuity_store.py` :: `ContinuityStore.current_revision` (L279)
+- `core/services/continuity_store.py` :: `ContinuityStore.max_ingest_id` (L183)
+- `core/services/continuity_store.py` :: `ContinuityStore.now_iso` (L140)
+- `core/services/continuity_store.py` :: `ContinuityStore.observations` (L173)
+- `core/services/continuity_store.py` :: `ContinuityStore.renew_lease` (L218)
 - `core/services/contract_evolution.py` :: `build_contract_evolution_surface` (L148)
 - `core/services/conversation_lookback.py` :: `should_look_back` (L419)
 - `core/services/conversation_rhythm.py` :: `build_conversation_rhythm_surface` (L74)

@@ -15,11 +15,11 @@ import logging
 import sqlite3
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
-from core.services.continuity_records import Observation, utc_iso
+from core.services.continuity_records import Observation, Revision, parse_utc, utc_iso
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +76,7 @@ CREATE TABLE IF NOT EXISTS current_revision (
 """
 
 AddResult = Literal["added", "duplicate", "conflict", "tombstoned"]
+PublishResult = Literal["published", "stale_writer", "superseded_rights", "conflict"]
 
 
 def _row_to_observation(row: sqlite3.Row) -> Observation:
@@ -178,6 +179,120 @@ class ContinuityStore:
                 (int(since_ingest_id), int(limit)),
             ).fetchall()
         return [(int(r["ingest_id"]), _row_to_observation(r)) for r in rows]
+
+    def max_ingest_id(self) -> int:
+        with self._read() as conn:
+            row = conn.execute("SELECT COALESCE(MAX(ingest_id), 0) AS m FROM observations").fetchone()
+        return int(row["m"])
+
+    # ── lease (spec §3: én aktiv skriver pr. partition) ──────────────────────
+    def acquire_lease(self, partition: str, holder: str, ttl_s: int) -> int | None:
+        """Generation hvis holderen nu har leasen, ellers None.
+
+        Samme holder får samme generation så længe leasen er gyldig. En anden holder kan
+        overtage EFTER udløb og får da en højere generation: den gamle skriver mister
+        publiceringsretten ved næste commit (``publish`` tjekker generationen)."""
+        now = self._clock()
+        expires = utc_iso(now + timedelta(seconds=ttl_s))
+        with self._tx() as conn:
+            row = conn.execute("SELECT * FROM leases WHERE partition = ?", (partition,)).fetchone()
+            if row is None:
+                conn.execute(
+                    "INSERT INTO leases (partition, holder, generation, expires_at) VALUES (?,?,1,?)",
+                    (partition, holder, expires),
+                )
+                return 1
+            expired = parse_utc(row["expires_at"]) <= now
+            if row["holder"] == holder and not expired:
+                conn.execute("UPDATE leases SET expires_at = ? WHERE partition = ?", (expires, partition))
+                return int(row["generation"])
+            if expired:
+                generation = int(row["generation"]) + 1
+                conn.execute(
+                    "UPDATE leases SET holder = ?, generation = ?, expires_at = ? WHERE partition = ?",
+                    (holder, generation, expires, partition),
+                )
+                return generation
+            return None
+
+    def renew_lease(self, partition: str, holder: str, generation: int, ttl_s: int) -> bool:
+        now = self._clock()
+        with self._tx() as conn:
+            row = conn.execute("SELECT * FROM leases WHERE partition = ?", (partition,)).fetchone()
+            if (
+                row is None or row["holder"] != holder or int(row["generation"]) != int(generation)
+                or parse_utc(row["expires_at"]) <= now
+            ):
+                return False
+            conn.execute(
+                "UPDATE leases SET expires_at = ? WHERE partition = ?",
+                (utc_iso(now + timedelta(seconds=ttl_s)), partition),
+            )
+            return True
+
+    # ── revisioner ───────────────────────────────────────────────────────────
+    def publish(
+        self, rev: Revision, *, lease_generation: int, holder: str,
+        privacy_owner: str, privacy_generation: int,
+    ) -> PublishResult:
+        """Publicér ÉN hel revision, eller intet. Afviser en gammel skriver (lease/generation),
+        et resultat bygget under overhalede rettigheder og en revision der ikke følger den forrige.
+        Alt tjekkes og skrives i samme transaktion, så en læser aldrig ser en halv revision."""
+        now = self._clock()
+        with self._tx() as conn:
+            lease = conn.execute("SELECT * FROM leases WHERE partition = ?", (rev.partition,)).fetchone()
+            if (
+                lease is None or lease["holder"] != holder
+                or int(lease["generation"]) != int(lease_generation)
+                or parse_utc(lease["expires_at"]) <= now
+            ):
+                return "stale_writer"
+            current_privacy = conn.execute(
+                "SELECT COALESCE(SUM(privacy_generation), 0) AS g FROM generations "
+                "WHERE owner_id IN (?, '*')", (privacy_owner,),
+            ).fetchone()["g"]
+            if int(current_privacy) != int(privacy_generation):
+                return "superseded_rights"
+            pointer = conn.execute(
+                "SELECT revision FROM current_revision WHERE partition = ?", (rev.partition,),
+            ).fetchone()
+            current = int(pointer["revision"]) if pointer else None
+            if rev.revision != (current or 0) + 1 or rev.previous_revision != current:
+                return "conflict"
+            conn.execute(
+                "INSERT INTO revisions (partition, revision, effective_at, rule_version, positions_json, "
+                "values_json, evidence_json, previous_revision) VALUES (?,?,?,?,?,?,?,?)",
+                (
+                    rev.partition, rev.revision, rev.effective_at, rev.rule_version,
+                    json.dumps({k: list(v) for k, v in rev.source_positions.items()}, sort_keys=True),
+                    json.dumps(rev.values, ensure_ascii=False, sort_keys=True),
+                    json.dumps(list(rev.evidence_ids)), rev.previous_revision,
+                ),
+            )
+            conn.execute(
+                "INSERT INTO current_revision (partition, revision) VALUES (?, ?) "
+                "ON CONFLICT(partition) DO UPDATE SET revision = excluded.revision",
+                (rev.partition, rev.revision),
+            )
+            return "published"
+
+    def current_revision(self, partition: str) -> Revision | None:
+        with self._read() as conn:
+            row = conn.execute(
+                "SELECT r.* FROM revisions r JOIN current_revision c "
+                "ON c.partition = r.partition AND c.revision = r.revision WHERE r.partition = ?",
+                (partition,),
+            ).fetchone()
+        if row is None:
+            return None
+        return Revision(
+            partition=row["partition"], revision=int(row["revision"]),
+            effective_at=row["effective_at"], rule_version=row["rule_version"],
+            source_positions={k: (int(v[0]), int(v[1])) for k, v in json.loads(row["positions_json"]).items()},
+            values=json.loads(row["values_json"]),
+            evidence_ids=tuple(json.loads(row["evidence_json"])),
+            previous_revision=row["previous_revision"],
+        )
 
     # ── tombstones og generationer ───────────────────────────────────────────
     def tombstone(self, obs_id: str, *, source: str, reason: str) -> None:

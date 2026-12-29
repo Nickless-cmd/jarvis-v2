@@ -10,9 +10,12 @@ undtagelsen: kalderen må aldrig tro at noget er committet, der ikke er det (spe
 """
 from __future__ import annotations
 
+import fcntl
 import json
 import logging
+import os
 import sqlite3
+import time
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from datetime import datetime, timedelta
@@ -101,45 +104,93 @@ def _row_to_observation(row: sqlite3.Row) -> Observation:
     )
 
 
+class StoreBusy(sqlite3.OperationalError):
+    """Lageret kunne ikke fås inden timeout: en anden skriver holder låsen, eller en vedligeholdelse
+    (restore) er i gang. En eksplicit fejl, aldrig en uendelig ventetid; indtagelsen går i kø."""
+
+
 class ContinuityStore:
-    def __init__(self, path: Path, *, clock: Callable[[], datetime]) -> None:
+    def __init__(
+        self, path: Path, *, clock: Callable[[], datetime],
+        busy_timeout_s: float = 5.0, maintenance_timeout_s: float = 30.0,
+    ) -> None:
         self.path = Path(path)
         self._clock = clock
+        self.busy_timeout_s = busy_timeout_s
+        self.maintenance_timeout_s = maintenance_timeout_s
+        self._lock_path = self.path.with_name(self.path.name + ".maint")
+        self._restore_hook: Callable[[], None] | None = None  # prøve-krog, kun for tests
         self.path.parent.mkdir(parents=True, exist_ok=True)
         # executescript committer implicit og kan derfor ikke ligge inde i _tx(). Alle
         # statements er IF NOT EXISTS, så en samtidig åbning er ufarlig.
-        conn = sqlite3.connect(self.path, timeout=5.0, isolation_level=None)
+        with self._locked(exclusive=False):
+            conn = sqlite3.connect(self.path, timeout=busy_timeout_s, isolation_level=None)
+            try:
+                conn.execute("PRAGMA journal_mode=WAL")
+                conn.executescript(_SCHEMA)
+            finally:
+                conn.close()
+
+    @contextmanager
+    def _locked(self, *, exclusive: bool) -> Iterator[None]:
+        """Cross-proces-lås på en sidefil. DELT for hver forbindelse (læsere og skrivere), EKSKLUSIV for
+        vedligeholdelse (restore): den venter til alle er færdige og holder alle andre ude.
+
+        Aldrig en uendelig ventetid: kan låsen ikke fås inden ``maintenance_timeout_s``, rejses StoreBusy."""
+        fd = os.open(self._lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+        flag = (fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH) | fcntl.LOCK_NB
+        deadline = time.monotonic() + self.maintenance_timeout_s
         try:
-            conn.execute("PRAGMA journal_mode=WAL")
-            conn.executescript(_SCHEMA)
+            while True:
+                try:
+                    fcntl.flock(fd, flag)
+                    break
+                except BlockingIOError:
+                    if time.monotonic() >= deadline:
+                        raise StoreBusy("lageret er optaget af en vedligeholdelse eller en langvarig forbindelse")
+                    time.sleep(0.01)
+            try:
+                yield
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
         finally:
-            conn.close()
+            os.close(fd)
+
+    @staticmethod
+    def _busy(exc: sqlite3.OperationalError) -> sqlite3.OperationalError:
+        text = str(exc).lower()
+        return StoreBusy(str(exc)) if "locked" in text or "busy" in text else exc
 
     @contextmanager
     def _tx(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self.path, timeout=5.0, isolation_level=None)
-        conn.row_factory = sqlite3.Row
-        try:
-            conn.execute("PRAGMA journal_mode=WAL")
-            conn.execute("PRAGMA busy_timeout=5000")
-            conn.execute("BEGIN IMMEDIATE")
+        with self._locked(exclusive=False):
+            conn = sqlite3.connect(self.path, timeout=self.busy_timeout_s, isolation_level=None)
+            conn.row_factory = sqlite3.Row
             try:
-                yield conn
-            except BaseException:
-                conn.execute("ROLLBACK")
-                raise
-            conn.execute("COMMIT")
-        finally:
-            conn.close()
+                try:
+                    conn.execute("PRAGMA journal_mode=WAL")
+                    conn.execute(f"PRAGMA busy_timeout={int(self.busy_timeout_s * 1000)}")
+                    conn.execute("BEGIN IMMEDIATE")
+                except sqlite3.OperationalError as exc:
+                    raise self._busy(exc) from exc
+                try:
+                    yield conn
+                except BaseException:
+                    conn.execute("ROLLBACK")
+                    raise
+                conn.execute("COMMIT")
+            finally:
+                conn.close()
 
     @contextmanager
     def _read(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self.path, timeout=5.0, isolation_level=None)
-        conn.row_factory = sqlite3.Row
-        try:
-            yield conn
-        finally:
-            conn.close()
+        with self._locked(exclusive=False):
+            conn = sqlite3.connect(self.path, timeout=self.busy_timeout_s, isolation_level=None)
+            conn.row_factory = sqlite3.Row
+            try:
+                yield conn
+            finally:
+                conn.close()
 
     def transaction(self) -> AbstractContextManager[sqlite3.Connection]:
         """En skrive-transaktion (BEGIN IMMEDIATE) til moduler der har egne tabeller i samme fil."""
@@ -369,21 +420,44 @@ class ContinuityStore:
         baglæns: de læses før restore og lægges oven på snapshotten bagefter. Tombstonede
         observationer fjernes igen, afledte revisioner blankes, og den globale generation bumpes,
         så en visning bygget før restore er forældet."""
-        with self._read() as conn:
-            tombstones = [tuple(r) for r in conn.execute(
-                "SELECT obs_id, source, reason, at FROM tombstones").fetchall()]
-            generations = [tuple(r) for r in conn.execute(
-                "SELECT owner_id, privacy_generation FROM generations").fetchall()]
-            leases = [tuple(r) for r in conn.execute(
-                "SELECT partition, holder, generation, expires_at FROM leases").fetchall()]
-        snap = sqlite3.connect(Path(snapshot_path))
-        live = sqlite3.connect(self.path, timeout=5.0)
+        # EKSKLUSIV vedligeholdelse på tværs af processer, også for læsere (Codex' fund på b119c7413):
+        # uden den kunne en purge fra en anden proces falde ned mellem læsning af driftsstate og
+        # overlejringen, og alle slettede rækker kom tilbage; og læsere så de slettede rækker midt i.
+        # Alt bygges på en KOPI, verificeres, og først derefter skiftes den ind i ét atomisk skridt:
+        # en fejl midtvejs efterlader live-filen uændret og viser aldrig slettet indhold.
+        temp = self.path.with_name(self.path.name + ".restore-tmp")
+        with self._locked(exclusive=True):
+            try:
+                live = sqlite3.connect(self.path, timeout=self.busy_timeout_s)
+                try:
+                    tombstones = live.execute("SELECT obs_id, source, reason, at FROM tombstones").fetchall()
+                    generations = live.execute("SELECT owner_id, privacy_generation FROM generations").fetchall()
+                    leases = live.execute("SELECT partition, holder, generation, expires_at FROM leases").fetchall()
+                finally:
+                    live.close()
+                if self._restore_hook is not None:
+                    self._restore_hook()
+                temp.unlink(missing_ok=True)
+                snap = sqlite3.connect(Path(snapshot_path))
+                copy = sqlite3.connect(temp)
+                try:
+                    snap.backup(copy)
+                finally:
+                    copy.close()
+                    snap.close()
+                self._overlay_and_verify(temp, tombstones, generations, leases)
+                for sidecar in ("-wal", "-shm"):  # intet andet har filen åben: vi holder den eksklusive lås
+                    Path(str(self.path) + sidecar).unlink(missing_ok=True)
+                os.replace(temp, self.path)
+            except BaseException:
+                temp.unlink(missing_ok=True)
+                raise
+
+    def _overlay_and_verify(self, path: Path, tombstones: list, generations: list, leases: list) -> None:
+        conn = sqlite3.connect(path, isolation_level=None)
         try:
-            snap.backup(live)
-        finally:
-            live.close()
-            snap.close()
-        with self._tx() as conn:
+            conn.execute("PRAGMA journal_mode=DELETE")  # én fil, ingen sidevogne at skifte
+            conn.execute("BEGIN IMMEDIATE")
             conn.executemany(
                 "INSERT OR IGNORE INTO tombstones (obs_id, source, reason, at) VALUES (?,?,?,?)", tombstones,
             )
@@ -400,6 +474,26 @@ class ContinuityStore:
             )
             self._blank_revisions(conn)
             self._bump(conn, "*")
+            conn.execute("COMMIT")
+        finally:
+            conn.close()
+        self._verify_copy(path)
+
+    @staticmethod
+    def _verify_copy(path: Path) -> None:
+        """Den færdige kopi skal være hel og må ikke indeholde en eneste tombstonet observation,
+        før den skiftes ind. Ellers rejses en fejl og live-filen er urørt."""
+        conn = sqlite3.connect(path)
+        try:
+            if conn.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                raise sqlite3.DatabaseError("restore: kopien består ikke integrity_check")
+            leaked = conn.execute(
+                "SELECT COUNT(*) FROM observations WHERE obs_id IN (SELECT obs_id FROM tombstones)"
+            ).fetchone()[0]
+            if leaked:
+                raise sqlite3.DatabaseError("restore: en tombstonet observation er stadig i kopien")
+        finally:
+            conn.close()
 
     # ── tombstones og generationer ───────────────────────────────────────────
     def tombstone(self, obs_id: str, *, source: str, reason: str) -> None:

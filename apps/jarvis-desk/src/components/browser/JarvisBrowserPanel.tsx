@@ -1,3 +1,5 @@
+import type { Activity } from '../../../electron/browserActivity'
+import { StopBrowser, WorkLabel, useBrowserWork } from './BrowserWork'
 import { MarkButton, type AreaBridge, type BrowserDraft } from './BrowserMark'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ApiConfig } from '../../lib/tokenRenewal'
@@ -22,6 +24,7 @@ interface Fane {
 }
 
 interface Bro extends AreaBridge {
+  onActivity?: (fn: (value: Activity) => void) => () => void
   onControl?: (fn: (state: BrowserControl) => void) => () => void
   control?: (action?: ControlAction, version?: string) => Promise<BrowserControl>
   saetRect: (r: { x: number; y: number; width: number; height: number }) => Promise<boolean>
@@ -118,24 +121,30 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
   const [unavailable, setUnavailable] = useState(false)
   const nativeControl = elektronBro()?.control
   const generation = useRef(0)
+  const aktiv = faner.find((f) => f.aktiv) ?? null
+  const { active, report } = useBrowserWork(control, !aaben || !!pending || unavailable, aktiv?.id, holder)
   const hasControl = webTilstand || !!nativeControl
   const watching = hasControl && (pending !== null || control?.mode !== 'user')
 
   useEffect(() => {
     const current = ++generation.current
     setControl(null)
+    report(undefined)
     setPending(null)
     setUnavailable(false)
     const unsubscribe = aaben && nativeControl ? elektronBro()?.onControl?.(state => {
       if (generation.current === current) setControl(state)
+    }) : undefined
+    const off = aaben && nativeControl ? elektronBro()?.onActivity?.(event => {
+      if (generation.current === current) report(event)
     }) : undefined
     if (aaben && nativeControl) {
       void nativeControl().then(state => {
         if (generation.current === current) setControl(state)
       }).catch(() => { if (generation.current === current) setUnavailable(true) })
     }
-    return () => { unsubscribe?.(); generation.current = current + 1 }
-  }, [aaben, nativeControl, cfg, retry])
+    return () => { unsubscribe?.(); off?.(); generation.current = current + 1 }
+  }, [aaben, nativeControl, cfg, retry, report])
 
   useEffect(() => {
     if (!pending) return
@@ -151,9 +160,10 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
     return () => window.clearTimeout(timeout)
   }, [pending])
 
-  const changeControl = () => {
+  const changeControl = (stop = false) => {
     if (!control || pending) return
-    const action = control.mode === 'agent' ? 'take' : 'release'
+    const action = stop ? 'stop' : control.mode === 'user' ? 'release' : 'take'
+    report(undefined)
     setPending(action)
     const current = generation.current
     if (nativeControl) {
@@ -220,6 +230,7 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
       if (live) { clear(); setUnavailable(true); s.close() }
     }, 20000)
     const s = openBrowserStream(cfg, {
+      onActivity: event => { if (live) report(event) },
       onControl: (state) => {
         if (!live) return
         window.clearTimeout(timer)
@@ -247,7 +258,7 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
     })
     strom.current = s
     return () => { window.clearTimeout(timer); clear(); s.close(); strom.current = null }
-  }, [aaben, webTilstand, cfg, sendStorrelse, retry])
+  }, [aaben, webTilstand, cfg, sendStorrelse, retry, report])
 
   const musKoord = (e: { clientX: number; clientY: number }) => {
     const c = canvas.current
@@ -255,7 +266,7 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
     return tilSideKoord(e.clientX, e.clientY, c.getBoundingClientRect(), rammeStr.current.w, rammeStr.current.h)
   }
 
-  const aktiv = faner.find((f) => f.aktiv) ?? null
+
 
   const meldRect = useCallback(() => {
     const el = holder.current
@@ -541,8 +552,11 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap',
           gap: 6, padding: '6px 10px', fontSize: 12, color: 'var(--fg-2)', borderBottom: '1px solid var(--line)' }}>
           <span role="status">{unavailable ? 'Styring ikke bekræftet'
-            : pending === 'take' ? 'Venter på Jarvis …' : pending === 'release' ? 'Giver styringen tilbage …'
-            : !control ? 'Forbinder …' : control.mode === 'user' ? 'Du styrer · Jarvis er på pause' : 'Jarvis styrer'}</span>
+            : pending === 'stop' ? 'Stopper browseren …' : pending === 'take' ? 'Venter på Jarvis …' : pending === 'release' ? 'Giver styringen tilbage …'
+            : !control ? 'Forbinder …' : control.mode === 'user' ? 'Du styrer · Jarvis er på pause' : control.mode === 'stopped' ? 'Browser stoppet' : <WorkLabel event={active} />}</span>
+          {control?.mode === 'agent' && control.canStop && !unavailable && (
+            <StopBrowser stop={() => changeControl(true)} pending={!!pending} />
+          )}
           {browserDraft && control?.mode === 'user' && !pending && aktiv && (
             <MarkButton key={JSON.stringify([browserDraft.key, control.version, aktiv.id])} page={aktiv.url}
               draft={browserDraft} tab={aktiv.id} native={elektronBro()} holder={holder} />
@@ -550,7 +564,7 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
           <button type="button" disabled={!unavailable && (!control || !!pending)}
             style={{ color: 'inherit', font: 'inherit', background: 'transparent', border: '1px solid var(--line)',
               borderRadius: 12, padding: '5px 10px', cursor: 'pointer' }}
-            onClick={unavailable ? () => setRetry(n => n + 1) : changeControl}>
+            onClick={unavailable ? () => setRetry(n => n + 1) : () => changeControl()}>
             {unavailable ? 'Forbind igen' : control?.mode === 'user' ? 'Giv Jarvis styringen' : 'Overtag'}
           </button>
         </div>

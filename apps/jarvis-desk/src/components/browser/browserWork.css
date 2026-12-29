@@ -1,0 +1,28 @@
+.browser-stop, .browser-working {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.browser-stop {
+  font: inherit;
+  color: var(--fg-1);
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  border-radius: var(--radius-lg);
+  padding: 5px 10px;
+  cursor: pointer;
+}
+.browser-stop svg { color: var(--danger, #f98f86); }
+.browser-stop:hover { background: var(--bg-3); }
+.browser-stop:disabled { opacity: .65; cursor: wait; }
+.browser-working i {
+  width: 7px;
+  height: 7px;
+  background: var(--accent);
+  animation: browser-working-pulse 1.2s ease-in-out infinite alternate;
+  border-radius: var(--radius-cirkel);
+}
+@media (prefers-reduced-motion: reduce) {
+  .browser-working i { animation: none; }
+}
+@keyframes browser-working-pulse { to { opacity: .4; } }

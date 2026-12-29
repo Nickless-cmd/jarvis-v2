@@ -1,3 +1,4 @@
+import { validActivity, type Activity } from '../../electron/browserActivity'
 /**
  * Klient til `/ws/browser` — Jarvis' server-side browser som JPEG-frames.
  *
@@ -27,8 +28,8 @@ export type StreamInput =
   | { t: 'nav'; action: 'back' | 'forward' | 'reload' | 'goto'; url?: string }
   | { t: 'tab'; action: 'new' | 'switch' | 'close'; index?: number; url?: string }
 
-export type BrowserControl = { mode: 'agent' | 'user'; version: string }
-export type ControlAction = 'take' | 'release'
+export type BrowserControl = { mode: 'agent' | 'user' | 'stopped'; version: string; canStop?: boolean }
+export type ControlAction = 'take' | 'release' | 'stop'
 
 export interface BrowserStream {
   control: (action: ControlAction, version: string) => boolean
@@ -43,6 +44,7 @@ export function browserStreamUrl(config: ApiConfig): string {
 export function openBrowserStream(
   config: ApiConfig,
   handlers: {
+    onActivity?: (event: Activity) => void
     onControl: (state: BrowserControl) => void
     onFrame: (jpeg: Blob) => void
     onTabs: (faner: StreamFane[]) => void
@@ -62,11 +64,16 @@ export function openBrowserStream(
     if (closed) return
     if (typeof ev.data === 'string') {
       try {
-        const m = JSON.parse(ev.data) as Partial<BrowserControl> & { type?: string; tabs?: StreamFane[] }
-        if (m.type === 'control' && (m.mode === 'user' || m.mode === 'agent') &&
+        const m = JSON.parse(ev.data) as Partial<BrowserControl & Activity> & { type?: string; tabs?: StreamFane[] }
+        if (m.type === 'control' && (m.mode === 'user' || m.mode === 'agent' || m.mode === 'stopped') &&
             typeof m.version === 'string' && m.version) {
           state = { mode: m.mode, version: m.version }
+          if (m.canStop === true) state.canStop = true
           handlers.onControl(state)
+        }
+        if (m.type === 'activity' && state?.mode === 'agent' && state.version === m.version && validActivity(m)) {
+          handlers.onActivity?.(m)
+          return
         }
         if (m.type === 'tabs' && Array.isArray(m.tabs)) handlers.onTabs(m.tabs)
       } catch { /* ignorér ukendt tekst */ }

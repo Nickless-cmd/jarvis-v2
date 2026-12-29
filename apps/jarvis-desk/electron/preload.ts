@@ -1,3 +1,4 @@
+import type { Activity } from './browserActivity'
 import type { Area } from './areaPicker'
 import type { ControlAction, ControlState } from './browserControl'
 /**
@@ -34,6 +35,7 @@ export interface JarvisDeskBridge {
   browser: {
     pickArea: (id: number) => Promise<Area | null>
     cancelArea: () => Promise<void>
+    onActivity: (fn: (event: Activity) => void) => () => void
     onControl: (fn: (state: ControlState) => void) => () => void
     control: (action?: ControlAction, version?: string) => Promise<ControlState>
     saetRect: (r: { x: number; y: number; width: number; height: number }) => Promise<boolean>
@@ -196,6 +198,11 @@ const bridge: JarvisDeskBridge = {
   browser: {
     pickArea: id => ipcRenderer.invoke('browser:area', browserVersion, id),
     cancelArea: () => ipcRenderer.invoke('browser:area-cancel'),
+    onActivity: fn => {
+      const listener = (_event: Electron.IpcRendererEvent, value: Activity) => fn(value)
+      ipcRenderer.on('browser:activity', listener)
+      return () => { ipcRenderer.removeListener('browser:activity', listener) }
+    },
     onControl: fn => {
       const listener = (_event: Electron.IpcRendererEvent, state: ControlState) => fn(state)
       ipcRenderer.on('browser:changed', listener)

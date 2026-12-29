@@ -69,3 +69,43 @@ it('keeps automation paused if the native input layer cannot be restored', async
   expect(await gate.change()).toEqual(held)
   await expect(gate.run('jarvis_browser_screenshot', vi.fn())).rejects.toThrow('browser_paused')
 })
+
+it('stops automation without enabling manual input, even after reopening', async () => {
+  const gate = new BrowserControl()
+  const input = vi.fn()
+  gate.bindInput(input)
+  const { version } = await gate.change()
+  const queued = vi.fn()
+  const job = gate.run('jarvis_browser_click', queued)
+  const stop = gate.change('stop', version)
+  await expect(job).rejects.toThrow('browser_paused')
+  const state = await stop
+  expect(state.mode).toBe('stopped')
+  expect(queued).not.toHaveBeenCalled()
+  expect(input).not.toHaveBeenCalledWith(true)
+  expect(await gate.change()).toEqual(state)
+  expect(() => gate.requireUser(state.version)).toThrow()
+  await expect(gate.change('release', state.version)).rejects.toThrow()
+  await expect(gate.run('jarvis_browser_click', queued)).rejects.toThrow()
+  const user = await gate.change('take', state.version)
+  gate.requireUser(user.version)
+  await gate.change('release', user.version)
+  await gate.run('jarvis_browser_click', queued)
+  expect(queued).toHaveBeenCalledTimes(1)
+})
+
+it('only reports browser action kinds and never emits early completion for concurrent jobs', async () => {
+  const gate = new BrowserControl()
+  const report = vi.fn()
+  gate.bindActivity(report)
+  let finish!: () => void
+  const read = gate.run('jarvis_browser_read', () => new Promise<void>(resolve => { finish = resolve }))
+  await gate.run('jarvis_browser_type', () => 'private')
+  expect(report.mock.lastCall![0]).toMatchObject({ kind: 'read', phase: 'busy' })
+  finish()
+  await read
+  expect(report.mock.lastCall![0]).toMatchObject({ kind: 'read', phase: 'done' })
+  await expect(gate.run('jarvis_browser_click', () => { throw Error('private') })).rejects.toThrow()
+  expect(report.mock.lastCall![0]).toMatchObject({ kind: 'click', phase: 'error' })
+  expect(JSON.stringify(report.mock.calls)).not.toContain('private')
+})

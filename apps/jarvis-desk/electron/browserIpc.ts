@@ -11,10 +11,15 @@ export function registerBrowserIpc(host: () => BrowserWindow | null) {
         event.senderFrame !== window.webContents.mainFrame) throw new Error('wrong_window')
   }
 
+  browserControl.bindActivity(event => {
+    const window = host()
+    if (window && !window.isDestroyed()) window.webContents.send('browser:activity', event)
+  })
   browserControl.bindInput(jb.saetBrugerInput)
   ipcMain.handle('browser:control', async (event, action?: ControlAction, version?: string) => {
     shell(event)
     const state = await browserControl.change(action, version)
+    if (action === 'stop') jb.clearPoint()
     if (action) event.sender.send('browser:changed', state)
     return state
   })

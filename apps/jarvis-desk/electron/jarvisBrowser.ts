@@ -1,3 +1,4 @@
+import { paintPoint } from './browserActivity'
 /**
  * Jarvis' egen browser — en rigtig webvisning INDE i desk.
  *
@@ -134,9 +135,31 @@ function sikrHook(): void {
 
 // A plain Electron View lets physical pointer events pass through. Keep one
 // transparent, empty input target above the active page while Jarvis drives.
-// It never loads a URL or receives page data. Agent input targets the page
+// It loads only about:blank and receives only click coordinates. Agent input targets the page
 // directly. Do not copy the page into a preview or replace the active tab.
 let inputLag: WebContentsView | undefined
+let shieldReady: Promise<void> | undefined
+let pointerGeneration = 0
+
+export function clearPoint() {
+  pointerGeneration++
+  const wc = inputLag?.webContents
+  if (wc && !wc.isDestroyed()) {
+    void wc.executeJavaScript("document.querySelector('[data-jarvis-pointer]')?.remove()").catch(() => undefined)
+  }
+}
+
+function showPoint(id: number, x: number, y: number) {
+  const wc = inputLag?.webContents
+  if (!wc || brugerInput || id !== aktivId || !synlig || !rect.width || !rect.height ||
+      !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x >= rect.width || y >= rect.height) return
+  const generation = ++pointerGeneration
+  void shieldReady?.then(() => {
+    if (generation !== pointerGeneration || wc.isDestroyed() || wc !== inputLag?.webContents) return
+    return wc.executeJavaScript(`void (${paintPoint.toString()})(document.body,${x/rect.width},${y/rect.height})`)
+  }).catch(() => undefined)
+}
+
 let brugerInput = false
 const skjult = { x: 0, y: 0, width: 0, height: 0 }
 
@@ -144,6 +167,7 @@ function fjernInputLag(): void {
   if (!inputLag) return
   const lag = inputLag
   inputLag = undefined
+  shieldReady = undefined
   if (vaert && !vaert.isDestroyed()) vaert.contentView.removeChildView(lag)
   if (!lag.webContents.isDestroyed()) lag.webContents.close()
 }
@@ -164,6 +188,7 @@ function anvendBounds(): void {
         webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true },
       })
       inputLag.setBackgroundColor('#00000000')
+      shieldReady = inputLag.webContents.loadURL('about:blank').catch(() => undefined)
       inputLag.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     }
     const root = vaert.contentView
@@ -179,6 +204,7 @@ function anvendBounds(): void {
 export function saetBrugerInput(enabled: boolean): void {
   if (brugerInput === enabled) return
   cancelBrowserArea()
+  clearPoint()
   brugerInput = enabled
   try {
     anvendBounds()
@@ -195,6 +221,7 @@ export function saetVaert(win: BrowserWindow): void {
   win.once('closed', () => {
     if (win !== vaert) return
     cancelBrowserArea()
+    clearPoint()
     vaert = null
     synlig = false
     fjernInputLag()
@@ -209,6 +236,7 @@ export function saetVaert(win: BrowserWindow): void {
 export function aabnFane(url: string): Faneblad {
   if (!vaert) throw new Error('browserpanelet har intet vindue endnu')
   cancelBrowserArea()
+  clearPoint()
   const view = new WebContentsView({
     webPreferences: {
       // Jarvis' browser er en BRUGERFLADE, ikke en udvidelse af appen: ingen
@@ -223,6 +251,7 @@ export function aabnFane(url: string): Faneblad {
     if (!brugerInput || !synlig || id !== aktivId) event.preventDefault()
   })
   const id = naesteId++
+  view.webContents.on('did-start-navigation', () => { if (id === aktivId) clearPoint() })
   vaert.contentView.addChildView(view)
   faner.push({ id, view })
   aktivId = id
@@ -338,6 +367,7 @@ export function klik(x: number, y: number, id = aktivId): void {
   const wc = f.view.webContents
   wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 })
   wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 })
+  showPoint(id, x, y)
 }
 
 export function skriv(tekst: string, id = aktivId): void {
@@ -352,6 +382,7 @@ export function luk(id: number): void {
   const i = faner.findIndex((x) => x.id === id)
   if (i < 0) return
   cancelBrowserArea()
+  clearPoint()
   const [f] = faner.splice(i, 1)
   vaert?.contentView.removeChildView(f.view)
   f.view.webContents.close()
@@ -364,18 +395,22 @@ export function luk(id: number): void {
 export function vaelg(id: number): void {
   if (!faner.some((x) => x.id === id)) return
   cancelBrowserArea()
+  clearPoint()
   aktivId = id
   anvendBounds()
 }
 
 export function saetRect(r: { x: number; y: number; width: number; height: number }): void {
-  if (rect.width !== Math.round(r.width) || rect.height !== Math.round(r.height)) cancelBrowserArea()
+  if (rect.width !== Math.round(r.width) || rect.height !== Math.round(r.height)) {
+    cancelBrowserArea()
+    clearPoint()
+  }
   rect = { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }
   anvendBounds()
 }
 
 export function saetSynlig(v: boolean): void {
-  if (!v) cancelBrowserArea()
+  if (!v) { cancelBrowserArea(); clearPoint() }
   synlig = Boolean(v)
   anvendBounds()
 }

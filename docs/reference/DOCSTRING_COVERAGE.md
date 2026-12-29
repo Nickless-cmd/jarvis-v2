@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13246/23943 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13247/23944 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -24,7 +24,7 @@ Generated from source. 13246/23943 functions/methods documented (55%). The list 
 | `core.costing` | 16 | 27 | 59% |
 | `core.desktop` | 26 | 35 | 74% |
 | `core.eventbus` | 28 | 48 | 58% |
-| `core.identity` | 89 | 178 | 50% |
+| `core.identity` | 90 | 179 | 50% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
@@ -1862,7 +1862,7 @@ Generated from source. 13246/23943 functions/methods documented (55%). The list 
 - `core/services/nexus_ops_reads.py` :: `build_operations` (L567)
 - `core/services/nexus_ops_tests.py` :: `build_operations` (L468)
 - `core/services/nexus_principal_exec_worker.py` :: `main` (L830)
-- `core/services/nexus_response_gate.py` :: `mission_control_surface` (L827)
+- `core/services/nexus_response_gate.py` :: `mission_control_surface` (L871)
 - `core/services/nexus_review_store.py` :: `create_review` (L66)
 - `core/services/nexus_review_store.py` :: `get_review` (L100)
 - `core/services/nexus_review_store.py` :: `list_reviews` (L85)

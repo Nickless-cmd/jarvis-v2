@@ -59,6 +59,7 @@ TERMINAL_OUTCOMES = frozenset({"completed", "failed", "cancelled", "rejected"})
 
 #: How recently the owner must have written himself for a session to be "active".
 OWNER_ACTIVE_WINDOW_S = 4 * 3600
+_OWNER_SUMMARY_SIZE = 5
 #: The shared Nexus peer session and system silos are never an owner session for activation.
 PEER_SESSION = "chat-nexus-peer"
 #: Prompts an autonomous run stamps with the owner id. They are NOT the owner speaking.
@@ -206,7 +207,15 @@ def _parse_iso(value: Any) -> float | None:
     return dt.timestamp()
 
 
-def _owner_activity() -> list[dict[str, Any]]:
+_ACTIVITY_ROW_LIMIT = 8192
+_ACTIVITY_DIAGNOSTIC_ROWS = 256
+
+
+class _ActivityWindowOverflow(Exception):
+    """Truncation could hide a newer instant in a different time zone."""
+
+
+def _owner_activity(*, summary_only: bool = False, since: float | None = None) -> list[dict[str, Any]]:
     """Per proven owner app session: when the OWNER last wrote a message himself (default: real chat tables).
 
     Only ``role=user`` rows stamped with the owner id count, and rows an autonomous run wrote under his id
@@ -215,27 +224,59 @@ def _owner_activity() -> list[dict[str, Any]]:
     from core.runtime.db import connect
     from core.services.autonomous_sessions import is_system_session
 
-    owner = owner_resolver.owner_user_id()
-    if not owner:
+    aliases = owner_resolver.verified_owner_app_ids()
+    if not aliases:
         return []
     out: list[dict[str, Any]] = []
+    # Calendar dates are only a coarse index bound. All valid UTC offsets
+    # are less than one day. Keep future dates for the existing closed gate.
+    floor = datetime.fromtimestamp(since - 86400, UTC).date().isoformat() if since is not None else ""
+    # Count every user row against the read budget, including non-owner rows.
+    # CASE avoids exposing anyone else's session id or message prefix.
+    owned = f"user_id IN ({','.join('?' for _ in aliases)})"
     with connect() as conn:
-        rows = conn.execute(
-            "SELECT session_id, created_at, substr(content,1,40) FROM chat_messages "
-            "WHERE role='user' AND user_id=? ORDER BY id DESC LIMIT 2000", (owner,)).fetchall()
+        cursor = conn.execute(
+            f"SELECT id, created_at, CASE WHEN {owned} THEN session_id END, "
+            f"CASE WHEN {owned} THEN substr(content,1,40) END "
+            "FROM chat_messages INDEXED BY idx_chat_messages_rolle_tid "
+            "WHERE role='user' ORDER BY created_at DESC LIMIT ?",
+            (*aliases, *aliases, _ACTIVITY_ROW_LIMIT + 1))
+        rows = []
+        try:
+            for row in cursor:
+                # Keep a small sample of older rows for inactive diagnostics.
+                # Once past the earliest possible date no further row can win.
+                if len(rows) >= _ACTIVITY_DIAGNOSTIC_ROWS and row[1] < floor:
+                    break
+                if len(rows) == _ACTIVITY_ROW_LIMIT:
+                    raise _ActivityWindowOverflow
+                rows.append(row)
+        finally:
+            # Release the pooled connection's read snapshot before rechecking identity.
+            cursor.close()
     best: dict[str, float] = {}
-    for sid, created, head in rows:
-        if sid in best or sid == PEER_SESSION or is_system_session(sid):
+    # Preserve the old insertion order for diagnostics and equal activity.
+    for _, created, sid, head in sorted(rows, key=lambda row: -row[0]):
+        if sid is None:
+            continue
+        if sid == PEER_SESSION or is_system_session(sid):
             continue
         if any(str(head or "").lstrip().startswith(m) for m in AUTONOMOUS_MARKERS):
             continue
         ts = _parse_iso(created)
-        if ts is not None:
+        # Backfilled messages can have a larger id but an older timestamp.
+        # Compare parsed instants, keeping future activity for the closed gate.
+        if ts is not None and (sid not in best or ts > best[sid]):
             best[sid] = ts
-    for sid, ts in best.items():
-        if owner_resolver.is_owner_app_session(sid):  # fail-closed proof of ownership (no guests, no shared)
+    # The public result needs the winner, any tie for first, and the five
+    # most recent proven candidates. Stable sorting preserves tie order.
+    ranked = sorted(best.items(), key=lambda item: -item[1]) if summary_only else best.items()
+    for sid, ts in ranked:
+        if owner_resolver.is_owner_app_session(sid, for_nexus=True):  # fail-closed proof of ownership (no guests, no shared)
             out.append({"session_id": sid, "last_owner_activity": ts})
-    return out
+            if summary_only and len(out) == _OWNER_SUMMARY_SIZE:
+                break
+    return out if aliases == owner_resolver.verified_owner_app_ids() else []
 
 
 def resolve_owner_session(*, now: float | None = None, window_s: float = OWNER_ACTIVE_WINDOW_S,
@@ -246,18 +287,21 @@ def resolve_owner_session(*, now: float | None = None, window_s: float = OWNER_A
     guess would put an owner decision in a session he may not be looking at."""
     ts = _ts(now)
     try:
-        cands = sorted((activity or _owner_activity)(), key=lambda c: -float(c["last_owner_activity"]))
+        cands = (sorted(activity(), key=lambda c: -float(c["last_owner_activity"]))
+                 if activity else _owner_activity(summary_only=True, since=ts - window_s))
+    except _ActivityWindowOverflow:  # En nyere samtale kan være skjult, så valget må vente.
+        return {"valid": False, "session_id": "", "reason": "activity_window_overflow", "candidates": []}
     except Exception as exc:  # noqa: BLE001 — a broken read must close the gate, not open it
         logger.warning("nexus_response_gate: owner activity unreadable: %s", exc)
         return {"valid": False, "session_id": "", "reason": "activity_unreadable", "candidates": []}
-    summary = [{"session_id": c["session_id"], "last_owner_activity": c["last_owner_activity"]} for c in cands[:5]]
+    summary = [{"session_id": c["session_id"], "last_owner_activity": c["last_owner_activity"]} for c in cands[:_OWNER_SUMMARY_SIZE]]
     if not cands:
         return {"valid": False, "session_id": "", "reason": "no_owner_session", "candidates": summary}
     top = cands[0]
     if len(cands) > 1 and float(cands[1]["last_owner_activity"]) == float(top["last_owner_activity"]):
         return {"valid": False, "session_id": "", "reason": "ambiguous_equal_activity", "candidates": summary}
     age = ts - float(top["last_owner_activity"])
-    if age > window_s:
+    if not 0 <= age <= window_s:
         return {"valid": False, "session_id": "", "reason": "owner_inactive", "age_s": age, "candidates": summary}
     return {"valid": True, "session_id": top["session_id"], "reason": "latest_real_owner_activity",
             "age_s": age, "candidates": summary}

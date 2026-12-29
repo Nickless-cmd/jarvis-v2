@@ -1,3 +1,4 @@
+import { useBrowserTouch } from './useBrowserTouch'
 import type { Activity } from '../../../electron/browserActivity'
 import { StopBrowser, WorkLabel, useBrowserWork } from './BrowserWork'
 import { MarkButton, type AreaBridge, type BrowserDraft } from './BrowserMark'
@@ -186,6 +187,9 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
   const sidsteRect = useRef<{ width: number; height: number } | null>(null)
   const rammeStr = useRef({ w: 1, h: 1 })
   const sidsteMus = useRef(0)
+  const touch = useBrowserTouch(strom, rammeStr,
+    aaben && webTilstand && !watching && !unavailable ? control?.version : undefined,
+    aktiv?.id, aktiv?.url)
 
   const sendStorrelse = useCallback(() => {
     const r = sidsteRect.current
@@ -589,6 +593,7 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
         {webTilstand && (
           <canvas
             ref={canvas}
+            {...touch}
             data-testid="jbrowser-canvas"
             inert={watching}
             tabIndex={watching ? -1 : 0}
@@ -596,6 +601,7 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
             style={{
               width: '100%',
               height: '100%',
+              touchAction: watching ? 'auto' : 'pinch-zoom',
               display: faner.length > 0 ? 'block' : 'none',
               outline: 'none',
             }}

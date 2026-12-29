@@ -100,3 +100,78 @@ it('renders only the current tab and generation and waits for a real stop acknow
   fireEvent.click(screen.getByText('Overtag'))
   expect(JSON.parse(socket.send.mock.lastCall![0])).toEqual({ t: 'control', action: 'take', version: 'b' })
 })
+
+function touchPanel() {
+  vi.stubGlobal('WebSocket', Socket)
+  render(<JarvisBrowserPanel aaben config={{ apiBaseUrl: 'https://test.invalid', authToken: null }} />)
+  const socket = Socket.latest
+  const canvas = screen.getByTestId('jbrowser-canvas')
+  canvas.getBoundingClientRect = () => new DOMRect(10, 20, 200, 300)
+  Object.assign(canvas, { setPointerCapture: vi.fn() })
+  const touch = (type: string, y: number, id = 1) => {
+    const event = new MouseEvent('pointer' + type, { bubbles: true, cancelable: true, clientX: 90, clientY: y })
+    Object.assign(event, { pointerType: 'touch', pointerId: id, isPrimary: id === 1 })
+    return fireEvent(canvas, event)
+  }
+  const mouse = () => socket.send.mock.calls.map(([s]) => JSON.parse(s)).filter(m => m.t === 'mouse')
+  return { socket, touch, mouse }
+}
+
+it('scrolls a touch swipe without clicking, even if the finger returns to its starting point', () => {
+  const { socket, touch, mouse } = touchPanel()
+  socket.state('user', 'b')
+  expect(touch('down', 210)).toBe(false)
+  touch('move', 207)
+  expect(mouse()).toHaveLength(0)
+  touch('move', 150)
+  touch('up', 120)
+  expect(mouse().map(m => m.kind)).toEqual(['wheel'])
+  expect(mouse()[0]).toMatchObject({ version: 'b', dy: 90, dx: 0 })
+  touch('down', 210)
+  touch('move', 130)
+  touch('up', 210)
+  expect(mouse().some(m => m.kind !== 'wheel')).toBe(false)
+})
+
+it('only sends one tap after lift, never on cancellation, pinch or a change of control', () => {
+  const { socket, touch, mouse } = touchPanel()
+  socket.state('agent', 'a')
+  touch('down', 80)
+  socket.state('user', 'b')
+  touch('up', 80)
+  touch('down', 80)
+  touch('cancel', 80)
+  touch('up', 80)
+  touch('down', 80)
+  touch('down', 150, 2)
+  touch('up', 80)
+  touch('up', 150, 2)
+  touch('down', 80)
+  socket.state('agent', 'c')
+  socket.state('user', 'd')
+  touch('up', 80)
+  touch('down', 80)
+  expect(mouse()).toHaveLength(0)
+  touch('up', 82)
+  expect(mouse().map(m => [m.kind, m.button, m.version])).toEqual([['down','left','d'], ['up','left','d']])
+})
+
+it('drops queued movement before it can scroll another tab or a new handoff', async () => {
+  const { socket, touch, mouse } = touchPanel()
+  socket.state('user', 'a')
+  const tab = (id: number) => act(() => socket.onmessage({ data: JSON.stringify({
+    type: 'tabs', tabs: [{ id, aktiv: true, url: 'https://test.invalid', titel: 'Fane' }],
+  }) }))
+  tab(1)
+  touch('down', 210)
+  touch('move', 100)
+  tab(2)
+  touch('up', 100)
+  touch('down', 210)
+  touch('move', 100)
+  socket.state('agent', 'b')
+  socket.state('user', 'c')
+  touch('up', 100)
+  await act(async () => new Promise<void>(resolve => requestAnimationFrame(() => resolve())))
+  expect(mouse()).toHaveLength(0)
+})

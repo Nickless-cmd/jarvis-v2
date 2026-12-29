@@ -57,11 +57,14 @@ _Optælling af tomme løfter — så Centralen kan SE Jarvis' værste mønster._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_census_queries` | `(use_run_id)` | — | [src](../../../core/services/hollow_promise_census.py#L89) |
-| function | `_has_run_id_column` | `(conn)` | — | [src](../../../core/services/hollow_promise_census.py#L116) |
-| function | `_since` | `(hours)` | ISO-UTC-grænse. DB'en gemmer `2026-09-05T16:20:19.213749+00:00`, så en | [src](../../../core/services/hollow_promise_census.py#L121) |
-| function | `census` | `(hours=…)` | Indikator pr. model, manglende runmatch og værnets egne tal. Self-safe. | [src](../../../core/services/hollow_promise_census.py#L129) |
-| function | `_guard_counts` | `(grænse, workspace_name=…)` | Hvad værnet selv greb i samme workspace. Self-safe og fail-closed. | [src](../../../core/services/hollow_promise_census.py#L215) |
+| function | `_census_queries` | `(use_run_id)` | — | [src](../../../core/services/hollow_promise_census.py#L92) |
+| function | `_has_run_id_column` | `(conn)` | — | [src](../../../core/services/hollow_promise_census.py#L119) |
+| function | `_since` | `(hours)` | ISO-UTC-grænse. DB'en gemmer `2026-09-05T16:20:19.213749+00:00`, så en | [src](../../../core/services/hollow_promise_census.py#L124) |
+| function | `census` | `(hours=…)` | Indikator pr. model, manglende runmatch og værnets egne tal. Self-safe. | [src](../../../core/services/hollow_promise_census.py#L132) |
+| function | `_tool_events_for_run` | `(conn, run_id)` | Alle tool.completed-events for ét run, i tidsorden. Self-safe. | [src](../../../core/services/hollow_promise_census.py#L247) |
+| function | `_tool_rows_for_run` | `(conn, run_id)` | chat_messages-rækker med role=tool for ét run. Self-safe. | [src](../../../core/services/hollow_promise_census.py#L277) |
+| function | `klassificer_spor` | `(run_id, *, final_text=…, conn=…)` | Klassificér ét runs spor gennem kæden. Returnerer tilstand + bevis. | [src](../../../core/services/hollow_promise_census.py#L296) |
+| function | `_guard_counts` | `(grænse, workspace_name=…)` | Hvad værnet selv greb i samme workspace. Self-safe og fail-closed. | [src](../../../core/services/hollow_promise_census.py#L394) |
 
 ## `core/services/hollow_promise_guard.py`
 _Hollow-promise guard (4. jul) — fang "lovede handling, kaldte intet værktøj"._

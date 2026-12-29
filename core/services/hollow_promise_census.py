@@ -24,7 +24,10 @@ Selv-sikker: enhver fejl → tomt resultat, aldrig en exception opad.
 """
 from __future__ import annotations
 
+import logging
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 from core.identity.samtale_scope import aktuel_samtale_workspace
 from core.runtime.db_core import connect
@@ -212,6 +215,182 @@ def census(hours: int = 24) -> dict[str, Any]:
     }
 
 
+# ── Spor-klassifikation: annonceret → forsøgt → afsluttet → tomt/fejlet → anvendt → leveret ──
+#
+# Mandat 29/12-2026 (chatgpt, bjorn-20261229-a54a96df-3fund): Jarvis sagde at
+# der intet kald var bag løftet, og at det var hans turstruktur alene. Sporene
+# understøttede det ikke. En ren sprogtest er for bred: den rammer også «Jeg
+# ser det samme som dig.» og «Jeg finder det rimeligt.».
+#
+# Klassifikatoren læser de EKSISTERENDE spor — tool.completed-events (bærer
+# run_id, tool, status) og chat_messages-rækker (role=tool) — og svarer på
+# «brugte du værktøjet, eller gav det tomt resultat?» uden at gætte.
+#
+# Tilstandene er en KÆDE, ikke en dom: hvert led kan kun bekræftes af sit eget
+# spor. Mangler sporet, er svaret «ukendt» — aldrig «nej».
+
+#: Rækkefølgen er kæden. Et led kan ikke springes over.
+SPOR_TILSTANDE = (
+    "annonceret",   # svaret lover en handling (sprogtest)
+    "forsoegt",     # tool.invoked eller et tool-kald er registreret
+    "afsluttet",    # tool.completed med ok-status
+    "tomt_eller_fejlet",  # tool.completed med fejl-status eller tomt resultat
+    "anvendt",      # resultatet indgik i næste prompt/runde
+    "leveret",      # svaret nåede brugeren (assistant-række persisteret)
+)
+
+#: Statusser der betyder «kaldet lykkedes» — samme mængde som
+#: `tool_call_telemetry._OK_STATUSSER`, så de to målinger ikke kan blive uenige.
+_OK_STATUSSER = frozenset({"ok", "accepted", "completed", "noop"})
+
+
+def _tool_events_for_run(conn: Any, run_id: str) -> list[dict[str, Any]]:
+    """Alle tool.completed-events for ét run, i tidsorden. Self-safe."""
+    if not str(run_id or "").strip():
+        return []
+    try:
+        rows = conn.execute(
+            "SELECT payload_json, created_at FROM events "
+            "WHERE kind = 'tool.completed' "
+            "AND CASE WHEN json_valid(payload_json) "
+            "         THEN json_extract(payload_json, '$.run_id') "
+            "         ELSE NULL END = ? "
+            "ORDER BY id",
+            (str(run_id),),
+        ).fetchall()
+    except Exception as exc:  # self-safe: en ulæselig events-tabel giver «ingen spor», ikke en exception
+        logger.debug("hollow_promise_census: kunne ikke læse tool-events: %s", exc)
+        return []
+    ud: list[dict[str, Any]] = []
+    for payload_json, created_at in rows:
+        try:
+            import json as _json
+            p = _json.loads(str(payload_json or "{}"))
+        except Exception as exc:  # én ødelagt payload må ikke vælte opslaget
+            logger.debug("hollow_promise_census: ødelagt payload: %s", exc)
+            continue
+        if isinstance(p, dict):
+            ud.append({**p, "created_at": str(created_at or "")})
+    return ud
+
+
+def _tool_rows_for_run(conn: Any, run_id: str) -> list[dict[str, Any]]:
+    """chat_messages-rækker med role=tool for ét run. Self-safe."""
+    if not str(run_id or "").strip():
+        return []
+    try:
+        rows = conn.execute(
+            "SELECT content, tool_name, created_at FROM chat_messages "
+            "WHERE role = 'tool' AND run_id = ? ORDER BY created_at",
+            (str(run_id),),
+        ).fetchall()
+    except Exception as exc:  # self-safe: en ulæselig chat_messages-tabel giver «ingen spor»
+        logger.debug("hollow_promise_census: kunne ikke læse tool-rækker: %s", exc)
+        return []
+    return [
+        {"content": str(r[0] or ""), "tool_name": str(r[1] or ""), "created_at": str(r[2] or "")}
+        for r in rows
+    ]
+
+
+def klassificer_spor(run_id: str, *, final_text: str = "", conn: Any = None) -> dict[str, Any]:
+    """Klassificér ét runs spor gennem kæden. Returnerer tilstand + bevis.
+
+    Kontrakten: hvert led kræver sit EGET spor. Mangler sporet → «ukendt».
+    Et tomt resultat er ikke det samme som et fejlet kald, og et afsluttet
+    kald er ikke det samme som at resultatet blev ANVENDT eller LEVERET.
+
+    Self-safe: enhver fejl → tilstand «ukendt» med grund.
+    """
+    from core.services.hollow_promise_guard import is_promise_of_action
+
+    rid = str(run_id or "").strip()
+    if not rid:
+        return {"run_id": "", "tilstand": "ukendt", "grund": "intet run_id",
+                "bevis": {}, "kæde": {}}
+
+    egen_conn = conn is None
+    try:
+        if egen_conn:
+            conn = connect()
+        events = _tool_events_for_run(conn, rid)
+        rows = _tool_rows_for_run(conn, rid)
+    except Exception as exc:
+        return {"run_id": rid, "tilstand": "ukendt", "grund": f"kunne ikke læse spor: {exc}",
+                "bevis": {}, "kæde": {}}
+
+    kæde: dict[str, bool] = {t: False for t in SPOR_TILSTANDE}
+
+    # 1. annonceret — kun hvis teksten faktisk lover en handling.
+    kæde["annonceret"] = bool(final_text) and is_promise_of_action(str(final_text))
+
+    # 2. forsøgt — et tool-kald er registreret (completed-event eller tool-række).
+    kæde["forsoegt"] = bool(events) or bool(rows)
+
+    # 3. afsluttet — mindst ét completed-event med ok-status.
+    ok_events = [e for e in events if str(e.get("status") or "").strip().lower() in _OK_STATUSSER]
+    kæde["afsluttet"] = bool(ok_events)
+
+    # 4. tomt/fejlet — completed med fejl-status, ELLER en tool-række med tomt indhold.
+    fejl_events = [e for e in events if str(e.get("status") or "").strip().lower() not in _OK_STATUSSER]
+    tomme_rows = [r for r in rows if not r["content"].strip()]
+    kæde["tomt_eller_fejlet"] = bool(fejl_events) or bool(tomme_rows)
+
+    # 5. anvendt — resultatet indgik i næste runde. Sporet er en assistant-række
+    #    EFTER tool-rækken i samme run (modellen så resultatet og svarede).
+    anvendt = False
+    if rows:
+        try:
+            seneste_tool = max(r["created_at"] for r in rows)
+            næste = conn.execute(
+                "SELECT COUNT(*) FROM chat_messages "
+                "WHERE role = 'assistant' AND run_id = ? AND created_at > ?",
+                (rid, seneste_tool),
+            ).fetchone()
+            anvendt = bool(næste and int(næste[0] or 0) > 0)
+        except Exception as exc:  # self-safe: kan «anvendt» ikke måles, er svaret nej — ikke en exception
+            logger.debug("hollow_promise_census: kunne ikke måle anvendt: %s", exc)
+            anvendt = False
+    kæde["anvendt"] = anvendt
+
+    # 6. leveret — en assistant-række for runnet er persisteret (nåede brugeren).
+    leveret = False
+    try:
+        svar = conn.execute(
+            "SELECT COUNT(*) FROM chat_messages WHERE role = 'assistant' AND run_id = ?",
+            (rid,),
+        ).fetchone()
+        leveret = bool(svar and int(svar[0] or 0) > 0)
+    except Exception as exc:  # self-safe: kan «leveret» ikke måles, er svaret nej — ikke en exception
+        logger.debug("hollow_promise_census: kunne ikke måle leveret: %s", exc)
+        leveret = False
+    kæde["leveret"] = leveret
+
+    bevis = {
+        "events": len(events),
+        "ok_events": len(ok_events),
+        "fejl_events": len(fejl_events),
+        "tool_rows": len(rows),
+        "tomme_rows": len(tomme_rows),
+        "tool_names": sorted({str(e.get("tool") or "") for e in events if e.get("tool")}),
+    }
+
+    # Tilstanden er det SIDSTE led i kæden der er bekræftet. Leddene er ikke
+    # en stram sekvens: et kald kan fejle uden at være «afsluttet», og et svar
+    # kan være leveret uden at resultatet blev «anvendt». Vi vælger derfor det
+    # sidste bekræftede led — og «ukendt» kun når INTET led er bekræftet.
+    sidste = "ukendt"
+    for t in SPOR_TILSTANDE:
+        if kæde[t]:
+            sidste = t
+
+    # Et løfte UDEN forsøg er den ægte «tomt løfte»-tilstand — ikke «ukendt».
+    if kæde["annonceret"] and not kæde["forsoegt"]:
+        sidste = "annonceret"
+
+    return {"run_id": rid, "tilstand": sidste, "grund": "", "bevis": bevis, "kæde": kæde}
+
+
 def _guard_counts(grænse: str, workspace_name: str = "") -> dict[str, int]:
     """Hvad værnet selv greb i samme workspace. Self-safe og fail-closed.
 
@@ -252,6 +431,6 @@ def _guard_counts(grænse: str, workspace_name: str = "") -> dict[str, int]:
                 (grænse, ws, ws),
             ).fetchone()
             ud["resolved"] = int((row or [0])[0] or 0)
-    except Exception:
-        pass
+    except Exception as exc:  # self-safe: en ulæselig events-tabel giver nul tællinger
+        logger.debug("hollow_promise_census: kunne ikke læse guard-events: %s", exc)
     return ud

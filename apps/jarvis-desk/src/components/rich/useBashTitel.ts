@@ -1,0 +1,73 @@
+import { useCallback, useState } from 'react'
+import type { ContentBlock } from '../../lib/sseProtocol'
+import { visKommando } from './KommandoDetalje'
+import { bashHandling } from './KaldFold'
+import { titelTegn } from './titelTegn'
+
+type Kald = Extract<ContentBlock, { type: 'tool_use' }>
+type Trin = { id: string; aktiv: boolean; kommando: string }
+type Position = { runde: string; vist: Set<string>; id?: string; kommando?: boolean }
+
+export function kortKommando(raw: string, plads: number) {
+  const sikker = visKommando(raw).trim().replace(/\s*\n\s*/g, ' ↵ ')
+  const tegn = titelTegn(sikker)
+  if (tegn.length <= plads) return sikker
+  const hale = Math.floor(plads * 0.4)
+  return tegn.slice(0, plads - hale - 1).join('') + '…' + tegn.slice(-hale).join('')
+}
+
+// Kun observerede underkald. En kommandotekst dokumenterer ikke ekstra trin.
+// Hold aldrig et tidligere program i live efter afslutning eller overdragelse.
+function observerede(kald: Kald[], runde: string) {
+  const trin: Trin[] = []
+  for (const b of kald) {
+    if (b.roundKey !== runde || !['run_code', 'operator_run_code'].includes(b.name)
+        || b.status !== 'running' || b.roundComplete) continue
+    for (const c of b.ptcChildren ?? []) {
+      if (c.status === 'error' || c.failureReason || (c.exitCode != null && c.exitCode !== 0)) return null
+      if (c.tool !== 'bash' || !c.commandPreview?.trim() || !c.id) {
+        if (c.status === 'running') return null
+        continue
+      }
+      if (c.status === 'running' || c.status === 'done') {
+        trin.push({ id: JSON.stringify([b.id, c.id]), aktiv: c.status === 'running', kommando: c.commandPreview })
+      }
+    }
+  }
+  return trin
+}
+
+export function useBashTitel(kald: Kald[], aktiv: boolean, plads: number, forklaring: string) {
+  const key = aktiv ? kald.at(-1)?.roundKey ?? '' : ''
+  const data = key ? observerede(kald, key) : null
+  const runde = data ? key : ''
+  const trin = data ?? []
+  const [pos, setPos] = useState<Position>({ runde: '', vist: new Set() })
+  const ny = pos.runde !== runde
+  // Ved genåbning er allerede færdige trin historik. Ved live opdateringer
+  // får aktive trin førsteret, også hvis et tidligere trin stadig skrives.
+  const vist = ny ? new Set(trin.filter(t => !t.aktiv).map(t => t.id)) : pos.vist
+  const valgt = trin.find(t => t.aktiv && !vist.has(t.id))
+    ?? trin.find(t => t.aktiv && t.id === pos.id) ?? trin.find(t => t.aktiv) ?? trin.find(t => !vist.has(t.id))
+  const id = valgt?.id
+  const kommando = !ny && id === pos.id && (pos.kommando || (!!id && vist.has(id)))
+  if (ny || id !== pos.id) {
+    const afbrudt = !ny && pos.id && !vist.has(pos.id) ? pos.id : undefined
+    setPos({ runde, vist: afbrudt ? new Set(vist).add(afbrudt) : vist, id })
+  }
+  const videre = useCallback(() => {
+    if (!id) return
+    setPos(p => {
+      if (p.runde !== runde || p.id !== id || p.vist.has(id)) return p
+      if (!p.kommando) return { ...p, kommando: true }
+      return { ...p, vist: new Set(p.vist).add(id) }
+    })
+  }, [runde, id])
+  if (!valgt) return
+  const tekst = kortKommando(valgt.kommando, plads)
+  return {
+    tekst: kommando ? tekst : bashHandling(visKommando(valgt.kommando).trim()) || visKommando(forklaring) || 'Bash-kommando',
+    kommando,
+    videre: vist.has(valgt.id) ? undefined : videre,
+  }
+}

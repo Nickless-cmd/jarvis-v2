@@ -248,7 +248,7 @@ function MessageRowImpl({
               tool-blok under streaming) isoleres i stedet for at nuke hele appen
               til sort skærm. Fejlen logges (localStorage jarvis-desk:lastCrash). */}
           <InlineErrorBoundary label="assistant-blocks">
-            <ChatFlowPresentation blocks={blocks} density={density}
+            <ChatFlowPresentation codeMode={presentation === 'code'} blocks={blocks} density={density}
               streaming={streaming} status={status ?? (streaming ? 'working' : 'done')}
               finalAnswerStarted={finalAnswerStarted} arbejdeEfterSvar={arbejdeEfterSvar} workingStep={workingStep}
               runId={runId} turStart={turStart} turId={turId} turSlut={turSlut} workingStepRunde={workingStepRunde}

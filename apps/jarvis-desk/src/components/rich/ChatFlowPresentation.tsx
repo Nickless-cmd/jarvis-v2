@@ -25,6 +25,7 @@ import { udførDeferredTool } from '../../lib/fladeHandling'
 import { RullendeTokens } from '../feedback/RullendeTal'
 
 export interface ChatFlowPresentationProps {
+  codeMode?: boolean
   blocks: ContentBlock[]
   density: 'compact' | 'full'
   streaming: boolean
@@ -103,6 +104,7 @@ function udenPladsMarkoer(text: string): string {
 const SENT_SVAR_MIN_PX = 48
 
 export function ChatFlowPresentation({
+  codeMode = false,
   blocks: blocksIn,
   density,
   streaming,
@@ -188,6 +190,8 @@ export function ChatFlowPresentation({
   // Transportens fase; klassificering, grænse og fold afgøres alene af den delte projektion.
   // The visible frontier can still be traversing rounds after transport stop.
   // Those rounds remain active until their successor actually appears.
+  const visBash = codeMode && streaming && !turDoed && !uafklaretTransport && !flushFinalAnswer
+    && !blocks.some(b => b.type === 'routine_pause_approval' || (b.type === 'approval' && b.status === 'pending'))
   const turenKoerer = streaming || arbejdeEfterSvar || uafklaretTransport || (paceFinalAnswer && !svarFaerdigPacet)
   const transportFase = status === 'error' ? 'failed' : status === 'interrupted' ? 'cancelled'
     : turenKoerer ? 'working' : 'settled'
@@ -682,7 +686,7 @@ export function ChatFlowPresentation({
                 og maling af undertræet over. */}
             {foldWork.length > 0 && detailsMounted ? (
               <div className="chat-flow-work-details raekkevisning">
-                <Arbejdsforloeb blocks={foldWork} streaming={turenKoerer} visHeleSynteser={aabenManuelt === true}
+                <Arbejdsforloeb visBash={visBash} blocks={foldWork} streaming={turenKoerer} visHeleSynteser={aabenManuelt === true}
                   rundeEtiketter={alleRundeEtiketter} beskedId={beskedId} config={config}
                   aktivLinje={aaben && projektion.activeRoundKey !== null} aktivRundeKey={projektion.activeRoundKey} workingStep={rundensWorkingStep} turSekunder={sekunder}
                   ventLinje={aaben && turenKoerer && !projektion.answerStarted && projektion.activeRoundKey === null} paceRateRef={rateRef} />
@@ -720,7 +724,7 @@ export function ChatFlowPresentation({
                   <div className="chat-flow-runde" data-segment="runde" data-plassering="efter"
                     aria-hidden={!turenKoerer && !aaben} {...(turenKoerer || aaben ? {} : { inert: true })}>
                     <div className="chat-flow-runde-indhold rv-code-look raekkevisning">
-                      <Arbejdsforloeb blocks={segment.blokke.filter(block => !(block.type === 'tool_use' && block.registeredPresentation))}
+                      <Arbejdsforloeb visBash={visBash} blocks={segment.blokke.filter(block => !(block.type === 'tool_use' && block.registeredPresentation))}
                         streaming={turenKoerer} hale={turenKoerer} rundeEtiketter={alleRundeEtiketter} tankeResumeer={tankeResumeer}
                         beskedId={beskedId} config={config} aktivLinje={turenKoerer && lastPresentedSegment === segment} aktivRundeKey={projektion.activeRoundKey}
                         workingStep={lastPresentedSegment === segment ? rundensWorkingStep : null} turSekunder={sekunder} paceRateRef={rateRef} />
@@ -737,7 +741,7 @@ export function ChatFlowPresentation({
                 {...(turenKoerer || aaben ? {} : { inert: true })}>
                 <div className="chat-flow-runde-indhold rv-code-look raekkevisning">
                   {/* The current late round owns its live line in place. */}
-                  <Arbejdsforloeb blocks={segment.blokke.filter((block) => !(block.type === 'tool_use' && block.registeredPresentation))} streaming={turenKoerer} hale={turenKoerer}
+                  <Arbejdsforloeb visBash={visBash} blocks={segment.blokke.filter((block) => !(block.type === 'tool_use' && block.registeredPresentation))} streaming={turenKoerer} hale={turenKoerer}
                     rundeEtiketter={alleRundeEtiketter} tankeResumeer={tankeResumeer}
                     beskedId={beskedId} config={config}
                     aktivLinje={turenKoerer && lastPresentedSegment === segment} aktivRundeKey={projektion.activeRoundKey}

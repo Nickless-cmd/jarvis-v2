@@ -57,3 +57,9 @@
 }
 @media (max-width: 480px) { .rv-kald > button > svg:first-child { display: none; } }
 .rv-kald-tool { color: var(--fg-3); font-size: 12px; }
+
+.raekkevisning .rv-arbejdsfortaelling.rv-live-kommando {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.94em;
+  white-space: pre;
+}

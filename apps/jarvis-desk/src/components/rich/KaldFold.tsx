@@ -42,12 +42,16 @@ function childTitle(child: PtcChild) {
   const command = visKommando(child.commandPreview ?? '').trim()
   if (child.tool !== 'bash') return visKommando(ptcTrinTekst(child))
   if (!command) return ptcTrinTekst(child)
+  return bashHandling(command) || command.replace(/\s+/g, ' ')
+}
+
+export function bashHandling(command: string) {
   if (/^git\s+status\b/.test(command)) return 'Tjek ændringer i Git'
   if (/^git\s+log\b/.test(command)) return 'Læs Git-historik'
   if (/^(pgrep|ps|pidof)\b/.test(command)) return 'Tjek processen'
   if (/^(tail|head)\b/.test(command)) return 'Læs filudsnit'
   if (/^(ls|find)\b/.test(command)) return 'Undersøg mappen'
-  return command.replace(/\s+/g, ' ')
+  return ''
 }
 
 export function TerminalKald({ b, streaming }: { b: Kald; streaming: boolean }) {

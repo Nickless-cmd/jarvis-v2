@@ -24,7 +24,7 @@
  * `@keyframes rv-skillelinje-ind` og `::after`-reglen også døde, så de er
  * fjernet frem for at stå som en kapacitet ingen flade kalder.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { formaterTurTid } from '../../lib/turTid'
 import {
@@ -32,6 +32,7 @@ import {
   type VisuelTransition,
 } from '../../lib/visuelTransition'
 import { HURTIG_OPDATERING_MS, klassificerTitelSkift, type TitelSkift } from '../../lib/titelSkift'
+import { titelTegn } from './titelTegn'
 import { PACE_GULV } from '../../lib/paceRate'
 import { RullendeTid } from './RullendeTid'
 import '../../styles/turhoved.css'
@@ -59,6 +60,7 @@ export interface TitelCrossfadeProps {
   shimmer?: boolean
   /** Kun den aktive rundelinjes tekst paces. */
   pace?: boolean
+  efterTitel?: () => void
   paceRateRef?: { current: number }
 }
 
@@ -73,13 +75,13 @@ const TITEL_TRANSITION = {
 } satisfies VisuelTransition
 
 function useTitelPace(tekst: string, aktiv: boolean, rateRef?: { current: number }) {
-  const tegn = Array.from(tekst)
+  const tegn = useMemo(() => titelTegn(tekst), [tekst])
   const maal = tegn.length
   const [cursor, setCursor] = useState(() => ({ kilde: tekst, vist: aktiv ? 0 : tegn.length }))
   const cursorRef = useRef(cursor)
   cursorRef.current = cursor
   if (aktiv && cursor.kilde !== tekst) {
-    const gamle = Array.from(cursor.kilde)
+    const gamle = titelTegn(cursor.kilde)
     let faelles = 0
     while (faelles < cursor.vist && faelles < tegn.length && gamle[faelles] === tegn[faelles]) faelles++
     setCursor({ kilde: tekst, vist: aktiv ? faelles : tegn.length })
@@ -147,8 +149,14 @@ export function TitelCrossfade({
   shimmer = false,
   pace = false,
   paceRateRef,
+  efterTitel,
 }: TitelCrossfadeProps) {
   const pacet = useTitelPace(tekst, aktiv && pace, paceRateRef)
+  useEffect(() => {
+    if (!aktiv || !efterTitel || pacet.skriver) return
+    const pause = setTimeout(efterTitel, 320)
+    return () => clearTimeout(pause)
+  }, [aktiv, efterTitel, pacet.skriver, tekst])
   // The departing label may be interrupted halfway through a working step.
   // Never reveal the unpainted suffix through the outgoing pseudo-element.
   const painted = useRef('')

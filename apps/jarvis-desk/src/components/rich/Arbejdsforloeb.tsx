@@ -18,6 +18,7 @@ import { describeTool, egenBeskrivelse as toolDescription, erInterntVaerktoejsna
 import { arbejdsTrin, trinMeta } from '../../lib/rundeTrin'
 import { isMeaningfulStatus } from '../../lib/chatFlowModel'
 import { diffFraResultat, diffStat } from '../../lib/diffStat'
+import { useBashTitel } from './useBashTitel'
 import { TerminalKald } from './KaldFold'
 import { postFor, kropFor } from './raekkeKroppe'
 import { erUnderagent } from '../../lib/agentKald'
@@ -311,10 +312,11 @@ const Arbejdsdetaljer = memo(function Arbejdsdetaljer({ elementer, aaben, stream
  *  bruger, så der ikke kommer en ny animation ind i sproget. */
 
 function ArbejdsrundeImpl({
-  elementer, streaming, hale, sidste, config, etiket, beskedId, turSekunder, workingStep, paceRateRef, udenIndgang: udenIndgangProp = false,
+  visBash, elementer, streaming, hale, sidste, config, etiket, beskedId, turSekunder, workingStep, paceRateRef, udenIndgang: udenIndgangProp = false,
 }: {
   /** Afløser den ventende linje: står på samme plads med samme udseende, så den skal ikke glide ind igen. */
   udenIndgang?: boolean
+  visBash?: boolean
   workingStep?: string | null
   paceRateRef?: { current: number }
   elementer: ArbejdsElement[]
@@ -449,6 +451,17 @@ const aktivRunde = aktivSidste && !codeClosing
   // Trinnene udledes af rundens egne `tool_use`-blokke (`lib/rundeTrin.ts`),
   // så et trin kun kan stå der hvis serveren faktisk sendte kaldet.
   const trin = arbejdsTrin(elementer, mekaniskAktiv)
+  const [plads, setPlads] = useState(36)
+  useLayoutEffect(() => {
+    const knap = foldRef.current
+    if (!visBash || !aktivRunde || !knap || typeof ResizeObserver === 'undefined') return
+    const resize = new ResizeObserver(([entry]) => {
+      if (entry && entry.contentRect.width > 0) setPlads(Math.max(16, Math.floor((entry.contentRect.width - 132) / 8)))
+    })
+    resize.observe(knap)
+    return () => resize.disconnect()
+  }, [visBash, aktivRunde])
+  const bash = useBashTitel(vaerktoejer, !!visBash && aktivRunde, plads, batchDescription || levendeStep)
   // ── LISTEN UNDER DEN AKTIVE LINJE ER FJERNET (1/12-2026) ────────────────
   //
   // Bjørn: «Den voksende liste af aktiveTrin fjernes fra den automatiske
@@ -500,7 +513,7 @@ const aktivRunde = aktivSidste && !codeClosing
           </span>
         )}
         <span className={`rv-arbejdsindhold${aktivRunde ? (gpuShimmer ? ' shimmer shimmer-gpu' : ' shimmer') : ''}`}>
-          <TitelCrossfade tekst={beskrivelse || (aktivRunde ? 'Tænker' : 'Tænkte')} aktiv={aktivRunde} pace={aktivRunde} paceRateRef={paceRateRef} variant={laesTitelVariant()} shimmer={gpuShimmer} className="rv-arbejdsfortaelling" />
+          <TitelCrossfade efterTitel={bash?.videre} tekst={bash?.tekst || beskrivelse || (aktivRunde ? 'Tænker' : 'Tænkte')} aktiv={aktivRunde} pace={aktivRunde} paceRateRef={paceRateRef} variant={laesTitelVariant()} shimmer={gpuShimmer} className={bash?.kommando ? 'rv-arbejdsfortaelling rv-live-kommando' : 'rv-arbejdsfortaelling'} />
           {diff && <DiffStat add={diff.add} del={diff.del} />}
           {!overdraget && typeof frozenSeconds.current === 'number'
             ? <span className="rv-rundeur"><RullendeUr sek={frozenSeconds.current!} /></span>
@@ -517,7 +530,7 @@ const aktivRunde = aktivSidste && !codeClosing
 }
 
 const Arbejdsrunde = memo(ArbejdsrundeImpl, (a, b) =>
-  a.streaming === b.streaming && a.hale === b.hale && a.sidste === b.sidste
+  a.visBash === b.visBash && a.streaming === b.streaming && a.hale === b.hale && a.sidste === b.sidste
   && a.turSekunder === b.turSekunder
   && a.workingStep === b.workingStep && a.udenIndgang === b.udenIndgang
   && a.paceRateRef === b.paceRateRef
@@ -525,8 +538,9 @@ const Arbejdsrunde = memo(ArbejdsrundeImpl, (a, b) =>
   && sammeArbejdsElementer(a.elementer, b.elementer))
 
 /** Shared round-line view inside a turn's work fold. */
-export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, beskedId, rundeEtiketter = {}, tankeResumeer = {}, aktivLinje = true, aktivRundeKey, workingStep, turSekunder, visHeleSynteser = false, ventLinje = false, paceRateRef }: {
+export function Arbejdsforloeb({ visBash, blocks, streaming, hale = streaming, config, beskedId, rundeEtiketter = {}, tankeResumeer = {}, aktivLinje = true, aktivRundeKey, workingStep, turSekunder, visHeleSynteser = false, ventLinje = false, paceRateRef }: {
   /** Må en ventende aktiv linje stå efter en afsluttet syntese, mens modellen skriver næste kald? */
+  visBash?: boolean
   ventLinje?: boolean
   blocks: ContentBlock[]; streaming: boolean; hale?: boolean; config?: ApiConfig; beskedId?: string
   visHeleSynteser?: boolean
@@ -595,7 +609,7 @@ export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, be
     if (section.slags === 'enkelt') return <Element key={`e${index}`} e={section.element}
       streaming={streaming} hale={hale} config={config} beskedId={beskedId} />
     const erAktiv = aktivLinje && index === (aktivSektion >= 0 ? aktivSektion : sidsteRunde)
-    return <Arbejdsrunde key={roundLineKey(section.elementer) ?? index}
+    return <Arbejdsrunde visBash={visBash} key={roundLineKey(section.elementer) ?? index}
       elementer={section.elementer} streaming={streaming} hale={hale} sidste={erAktiv}
       turSekunder={erAktiv ? turSekunder : undefined}
       workingStep={erAktiv ? workingStep : undefined}

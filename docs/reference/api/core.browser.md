@@ -6,6 +6,43 @@
 
 _(no top-level classes or functions)_
 
+## `core/browser/activity.py`
+_Ephemeral browser actions. No URLs, selectors, text, pixels or persistent log._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_address` | `()` | — | [src](../../../core/browser/activity.py#L18) |
+| function | `listener` | `()` | Only opened under the exclusive viewer lock. Telemetry is optional. | [src](../../../core/browser/activity.py#L23) |
+| function | `_send` | `(kind, phase, point=…)` | — | [src](../../../core/browser/activity.py#L49) |
+| function | `decode` | `(data, epoch, version)` | Allow only the current handoff generation and bounded public coordinates. | [src](../../../core/browser/activity.py#L61) |
+| function | `track` | `(kind, fn)` | Publish the outcome of an admitted tool without its arguments or result. | [src](../../../core/browser/activity.py#L83) |
+| function | `_viewport` | `(page)` | — | [src](../../../core/browser/activity.py#L97) |
+| function | `_box` | `(locator, kind, click)` | — | [src](../../../core/browser/activity.py#L109) |
+| function | `target` | `(ctx, locator, kind, *, click=…)` | Report only a visible target centre. Recheck permission after locating. | [src](../../../core/browser/activity.py#L137) |
+
+## `core/browser/handoff.py`
+_One owner stream. Persist the pause across sockets, processes and restarts._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `BrowserPaused` | `` | — | [src](../../../core/browser/handoff.py#L21) |
+| method | `BrowserPaused.__init__` | `(self)` | — | [src](../../../core/browser/handoff.py#L22) |
+| function | `_path` | `(name)` | — | [src](../../../core/browser/handoff.py#L26) |
+| function | `_lock` | `(name, *, wait=…)` | — | [src](../../../core/browser/handoff.py#L31) |
+| function | `_state` | `()` | — | [src](../../../core/browser/handoff.py#L45) |
+| function | `_read` | `()` | — | [src](../../../core/browser/handoff.py#L63) |
+| function | `check_active` | `()` | Reject operations interrupted while waiting for the page to become ready. | [src](../../../core/browser/handoff.py#L67) |
+| function | `_write` | `(owner, *, stopped=…)` | — | [src](../../../core/browser/handoff.py#L73) |
+| function | `agent_command` | `(fn)` | Wrap before submitting, execute inside the worker, across API/runtime. | [src](../../../core/browser/handoff.py#L85) |
+| function | `panel` | `(owner)` | Only one viewer may receive pages or supply input. No implicit handback. | [src](../../../core/browser/handoff.py#L111) |
+| class | `Panel` | `` | — | [src](../../../core/browser/handoff.py#L125) |
+| method | `Panel.__init__` | `(self, owner)` | — | [src](../../../core/browser/handoff.py#L126) |
+| method | `Panel.ready` | `(self)` | — | [src](../../../core/browser/handoff.py#L131) |
+| method | `Panel.state` | `(self)` | — | [src](../../../core/browser/handoff.py#L136) |
+| method | `Panel.event` | `(self, data)` | Drop activity while the panel is stopped, closed or controlled manually. | [src](../../../core/browser/handoff.py#L143) |
+| method | `Panel.change` | `(self, action, version)` | — | [src](../../../core/browser/handoff.py#L150) |
+| method | `Panel.command` | `(self, fn, version)` | — | [src](../../../core/browser/handoff.py#L172) |
+
 ## `core/browser/playwright_session.py`
 _Playwright browser session — dedicated worker thread._
 
@@ -23,9 +60,10 @@ _Playwright browser session — dedicated worker thread._
 | function | `_playwright_worker` | `(state, ready)` | Runs in its own thread.  Owns all Playwright sync API objects. | [src](../../../core/browser/playwright_session.py#L184) |
 | function | `_ensure_worker` | `()` | Start the worker thread if it is not already running. | [src](../../../core/browser/playwright_session.py#L264) |
 | function | `run_in_playwright` | `(fn, timeout=…)` | Execute *fn* in the Playwright worker thread and return its result. | [src](../../../core/browser/playwright_session.py#L289) |
-| function | `stop_browser_session` | `()` | Signal the worker to close the browser and stop.  Also stops any | [src](../../../core/browser/playwright_session.py#L313) |
-| function | `get_all_pages` | `()` | Return all open pages.  Returns [] if no session is active. | [src](../../../core/browser/playwright_session.py#L328) |
-| function | `switch_to_page_by_index` | `(index)` | Switch active page to the one at *index*.  Returns the new page. | [src](../../../core/browser/playwright_session.py#L339) |
+| function | `_panel_worker` | `(fn, timeout=…)` | Transport for the owner stream and already guarded worker callbacks. | [src](../../../core/browser/playwright_session.py#L307) |
+| function | `stop_browser_session` | `()` | Signal the worker to close the browser and stop.  Also stops any | [src](../../../core/browser/playwright_session.py#L328) |
+| function | `get_all_pages` | `()` | Return all open pages.  Returns [] if no session is active. | [src](../../../core/browser/playwright_session.py#L343) |
+| function | `switch_to_page_by_index` | `(index)` | Switch active page to the one at *index*.  Returns the new page. | [src](../../../core/browser/playwright_session.py#L354) |
 
 ## `core/browser/screencast.py`
 _CDP-screencast af Jarvis' server-side browser — kilden til PWA'ens delte browser._

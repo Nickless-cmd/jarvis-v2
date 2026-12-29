@@ -299,11 +299,26 @@ def run_in_playwright(fn: Callable[[_BrowserCtx], Any], timeout: float = 30.0) -
     RuntimeError  if the operation times out.
     Any exception raised inside *fn* is re-raised in the caller's thread.
     """
+    from core.browser.handoff import agent_command
+
+    return _panel_worker(agent_command(fn), timeout)
+
+
+def _panel_worker(fn: Callable[[_BrowserCtx], Any], timeout: float = 30.0) -> Any:
+    """Transport for the owner stream and already guarded worker callbacks."""
     _ensure_worker()
     done: threading.Event = threading.Event()
     holder: dict = {}
-    _CMD_QUEUE.put((fn, done, holder))
+    cancelled = threading.Event()
+
+    def queued(ctx):
+        if cancelled.is_set():
+            raise RuntimeError("Browser operation expired in queue")
+        return fn(ctx)
+
+    _CMD_QUEUE.put((queued, done, holder))
     if not done.wait(timeout=timeout):
+        cancelled.set()
         raise RuntimeError(f"Playwright operation timed out after {timeout}s")
     if "error" in holder:
         raise holder["error"]

@@ -4,6 +4,10 @@ import asyncio
 import json
 import logging
 
+from core.browser import activity
+from core.browser.handoff import BrowserPaused, Panel, panel
+from core.browser.playwright_session import _panel_worker
+
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 router = APIRouter()
@@ -36,13 +40,28 @@ async def browser_stream(ws: WebSocket) -> None:
     else:
         await ws.accept()
 
+    subject = krav.get("sub") if krav is not None else None
+    if krav is not None and (not isinstance(subject, str) or not subject.strip()):
+        await ws.close(code=1008, reason="owner_required")
+        return
+    owner = "sub:" + subject if subject else "local-only"
+    try:
+        with panel(owner) as view:
+            await asyncio.to_thread(view.ready)
+            await _stream(ws, view)
+    except BrowserPaused:
+        await ws.close(code=1008, reason="browser_busy")
+
+
+async def _stream(ws: WebSocket, view: Panel) -> None:
+    """Serve the single owner display, independently of automation access."""
     from core.browser import screencast as sc
 
     sess = sc.ScreencastSession()
     try:
         await asyncio.to_thread(sess.start)
-    except Exception as exc:
-        logger.warning("browser_stream: kunne ikke starte screencast: %s", exc)
+    except Exception:
+        logger.warning("browser_stream: kunne ikke starte screencast")
         await ws.close(code=1011, reason="browser_unavailable")
         return
 
@@ -52,8 +71,8 @@ async def browser_stream(ws: WebSocket) -> None:
         while not stop.is_set():
             try:
                 await asyncio.to_thread(sess.pump)
-            except Exception as exc:
-                logger.warning("browser_stream: pump fejlede: %s", exc)
+            except Exception:
+                logger.warning("browser_stream: pump fejlede")
                 await asyncio.sleep(0.5)
 
     async def _send_frames() -> None:
@@ -63,10 +82,9 @@ async def browser_stream(ws: WebSocket) -> None:
                 await ws.send_bytes(frame)
 
     async def _send_tabs() -> None:
-        from core.browser.playwright_session import run_in_playwright
         while not stop.is_set():
             try:
-                faner = await asyncio.to_thread(run_in_playwright, sc.hent_faner, 10.0)
+                faner = await asyncio.to_thread(_panel_worker, sc.hent_faner, 10.0)
             except WebSocketDisconnect:  # klienten lukkede fanen: afslut lydigt
                 return
             except Exception:  # fanelisten er kosmetisk; en fejl maa ikke draebe streamen
@@ -75,27 +93,52 @@ async def browser_stream(ws: WebSocket) -> None:
                 await ws.send_json({"type": "tabs", "tabs": faner})
             await asyncio.sleep(2.0)
 
+    async def _activity() -> None:
+        with activity.listener() as sock:
+            if sock is None:
+                await stop.wait()
+                return
+            while not stop.is_set():
+                raw = await asyncio.get_running_loop().sock_recv(sock, 512)
+                event = view.event(raw)
+                if event:
+                    await ws.send_json(event)
+
     async def _receive() -> None:
-        from core.browser.playwright_session import run_in_playwright
         while True:
             raw = await ws.receive_text()
             if len(raw) > _MAX_BESKED:
                 continue
             try:
-                fn = sc.bygg_input(json.loads(raw))
+                message = json.loads(raw)
+                if not isinstance(message, dict):
+                    continue
+                if message.get("t") == "control":
+                    try:
+                        state = await asyncio.to_thread(view.change, message.get("action"), message.get("version"))
+                    except BrowserPaused:
+                        state = view.state()
+                    await ws.send_json(state)
+                    continue
+                if message.get("version") != view.version:
+                    continue
+                fn = sc.bygg_input(message)
             except ValueError:  # ugyldig JSON fra klienten: ignorer beskeden
                 continue
             if fn is None:
                 continue
             try:
-                await asyncio.to_thread(run_in_playwright, fn, 15.0)
-            except Exception as exc:
-                logger.debug("browser_stream: input fejlede: %s", exc)
+                await asyncio.to_thread(_panel_worker, view.command(fn, view.version), 15.0)
+            except Exception:
+                logger.debug("browser_stream: input fejlede")
 
-    tasks = [asyncio.create_task(c()) for c in (_pump, _send_frames, _send_tabs, _receive)]
+    tasks = []
     try:
+        await ws.send_json(view.state())
+        tasks = [asyncio.create_task(c()) for c in (_pump, _send_frames, _send_tabs, _activity, _receive)]
         await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
     finally:
+        view.closed = True
         stop.set()
         for t in tasks:
             t.cancel()

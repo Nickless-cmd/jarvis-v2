@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13272/23990 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13282/24015 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 13272/23990 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 68 | 85 | 80% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 842 | 1228 | 68% |
+| `apps.api.jarvis_api.routes` | 843 | 1229 | 68% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -16,7 +16,7 @@ Generated from source. 13272/23990 functions/methods documented (55%). The list 
 | `apps.nexus_sandbox` | 5 | 6 | 83% |
 | `apps.voice_agent` | 4 | 22 | 18% |
 | `core.auth` | 8 | 52 | 15% |
-| `core.browser` | 14 | 28 | 50% |
+| `core.browser` | 23 | 52 | 44% |
 | `core.channels` | 0 | 0 | 0% |
 | `core.cli` | 0 | 72 | 0% |
 | `core.coding_lane` | 9 | 10 | 90% |
@@ -47,7 +47,7 @@ Generated from source. 13272/23990 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3306)
+## Undocumented public functions (3310)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L242)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -294,6 +294,10 @@ Generated from source. 13272/23990 functions/methods documented (55%). The list 
 - `core/auth/profiles.py` :: `provider_has_real_credentials` (L266)
 - `core/auth/profiles.py` :: `revoke_provider` (L488)
 - `core/auth/profiles.py` :: `save_provider_credentials` (L84)
+- `core/browser/handoff.py` :: `Panel.change` (L150)
+- `core/browser/handoff.py` :: `Panel.command` (L172)
+- `core/browser/handoff.py` :: `Panel.ready` (L131)
+- `core/browser/handoff.py` :: `Panel.state` (L136)
 - `core/browser/screencast.py` :: `ScreencastSession.next_frame` (L149)
 - `core/browser/screencast.py` :: `ScreencastSession.pump` (L140)
 - `core/browser/screencast.py` :: `ScreencastSession.start` (L137)

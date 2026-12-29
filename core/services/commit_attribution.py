@@ -101,6 +101,11 @@ ACTOR_REGISTRY: dict[str, ActorRule] = {
     # `agy`: uden posten måtte hendes commits enten springe hooken over eller
     # bære en anden agents navn — begge gør revisionen usand.
     "muse": ActorRule("agent", frozenset({"interactive", "delegated"})),
+    # 29/12-2026: Finch er en ekstern agent under Nexus-principalen
+    # `external:muse2` (adskilt fra `external:muse`, som er Muse). Bjørn
+    # godkendte 29/12 at registrere hende som selvstændig Git-forfatter, så
+    # hendes arbejde krediteres hende og ikke Muse. Samme origins som `muse`.
+    "muse2": ActorRule("agent", frozenset({"interactive", "delegated"})),
 }
 
 

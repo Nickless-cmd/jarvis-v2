@@ -95,8 +95,8 @@ export function useCompanion(config: ApiConfig | null, enabled: boolean, active 
   }, [config?.apiBaseUrl, config?.localUserId])
   const [city, setCity] = useState('')
   const [liveCity, enableCity] = useState(false)
-  const weather = useHomeWeather(config, liveCity ? city : '', enabled && active && (home || panel === 'weather'))
   const [storage, setStorage] = useState('')
+  const weather = useHomeWeather(config, liveCity ? city : '', enabled && active && (home || panel === 'weather'), storage)
   const [failed, setFailed] = useState(false)
   const interacted = useRef(false)
   const begin = useCallback(() => {

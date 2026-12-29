@@ -1,3 +1,5 @@
+import * as Store from 'expo-secure-store'
+jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(), setItemAsync: jest.fn(async () => {}), deleteItemAsync: jest.fn(async () => {}) }))
 import { act, renderHook, waitFor } from '@testing-library/react-native'
 import { AppState } from 'react-native'
 import { readForecast, useHomeWeather } from './useHomeWeather'
@@ -45,4 +47,21 @@ it('viser lokalt dagslys, vind og nedbørsrisiko på tværs af midnat', () => {
   }, 0)
   expect(reading).toMatchObject({ night: true, wind: 0, humidity: 91,
     hours: [{night: true, chance: 0}, {night: false, chance: 80}] })
+})
+
+it('viser kun en frisk måling fra den valgte by og sletter den ved fravalg', async () => {
+  const config = { apiBaseUrl: 'https://example.org', authToken: 'test', localUserId: 'owner' }
+  const sample = (age: number) => JSON.stringify({
+    city: 'Svendborg', at: Date.now() - age, result: { city: 'Svendborg', temp_c: 6 },
+  })
+  jest.mocked(Store.getItemAsync).mockResolvedValueOnce(sample(120000)).mockResolvedValueOnce(sample(120000)).mockResolvedValueOnce(sample(3600000))
+  const hook = await renderHook((city: string) => useHomeWeather(config, city, false, 'test.user'), { initialProps: 'Svendborg' })
+  await waitFor(() => expect(hook.result.current.data?.now).toBe(6))
+  await hook.rerender('Aalborg')
+  expect(hook.result.current.data).toBeUndefined()
+  await hook.rerender('')
+  expect(Store.deleteItemAsync).toHaveBeenCalledWith('test.user.weather')
+  await hook.rerender('Svendborg')
+  expect(hook.result.current.data).toBeUndefined()
+  await hook.unmount()
 })

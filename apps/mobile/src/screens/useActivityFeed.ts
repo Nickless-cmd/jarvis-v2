@@ -1,3 +1,4 @@
+import { AppState } from 'react-native'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { fetchPresence, type Presence } from '../lib/companionClient'
 import { hentNotifikationer, type Notifikation } from '../lib/apiClient'
@@ -30,9 +31,11 @@ export function useActivityFeed(config: ApiConfig | null) {
       })
     }
     tick()
-    const id = setInterval(tick, 60_000)
+    const id = setInterval(() => { if (AppState.currentState === 'active') tick() }, 60_000)
+    const sub = AppState.addEventListener('change', state => { if (state === 'active') tick() })
     return () => {
       cancelled = true
+      sub.remove()
       clearInterval(id)
     }
   }, [config])
@@ -61,8 +64,14 @@ export function useActivityFeed(config: ApiConfig | null) {
     if (!config) return
     scope.active = true
     hentNotifikationerNu()
-    const id = setInterval(hentNotifikationerNu, 8000)
+    // Timeren må ikke bygge kø. Et manuelt træk kan stadig afløse et gammelt svar.
+    const poll = () => {
+      if (scope.requested === scope.applied) hentNotifikationerNu()
+    }
+    const id = setInterval(() => { if (AppState.currentState === 'active') poll() }, 8000)
+    const sub = AppState.addEventListener('change', state => { if (state === 'active') poll() })
     return () => {
+      sub.remove()
       scope.active = false
       scope.applied = scope.requested
       clearInterval(id)

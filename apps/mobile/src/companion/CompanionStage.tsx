@@ -239,7 +239,7 @@ export function WeatherCard({
           !weather && { fontSize: 28, letterSpacing: -0.9 },
         ]}
       >
-        {weather ? degrees(weather.now) : city ? 'Se vejret' : 'Vælg by'}
+        {weather ? degrees(weather.now) : weatherStatus ? 'Vejret' : city ? 'Se vejret' : 'Vælg by'}
       </Text>
       <Text style={{ color: '#dfede9', fontSize: 13, lineHeight: 19 }}>
         {weather

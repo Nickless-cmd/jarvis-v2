@@ -1,3 +1,4 @@
+import { AppState } from 'react-native'
 import { act, renderHook } from '@testing-library/react-native'
 import { hentNotifikationer, type Notifikation } from '../lib/apiClient'
 import { useActivityFeed } from './useActivityFeed'
@@ -49,4 +50,20 @@ it('preserves the latest successful headline when a slower poll finishes', async
   await act(async () => late(data('old')))
   expect(hook.result.current.notifikationer?.[0]?.id).toBe('latest')
   await hook.unmount()
+})
+
+it('does not queue timer requests while a feed is pending', async () => {
+  const before = AppState.currentState
+  AppState.currentState = 'active'
+  jest.useFakeTimers()
+  try {
+    feed.mockReset().mockImplementation(() => new Promise(() => {}))
+    const hook = await renderHook(() => useActivityFeed(first))
+    await act(async () => { jest.advanceTimersByTime(24000) })
+    expect(feed).toHaveBeenCalledTimes(1)
+    await hook.unmount()
+  } finally {
+    jest.useRealTimers()
+    AppState.currentState = before
+  }
 })

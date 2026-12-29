@@ -111,9 +111,14 @@ export async function apiFetch<T>(
   options: FetchOptions = {}
 ): Promise<T> {
   const url = new URL(path, config.apiBaseUrl).toString()
-
+  // En hængende startskærm må ikke optage alle telefonens HTTP-forbindelser.
+  // Afbryd kun periodiske læsninger, aldrig skrivninger eller aktive svar.
+  const poll = path === '/notifikationer' || path === '/companion/weather' || path === '/companion/gmail/important'
+  const controller = poll ? new AbortController() : null
+  const deadline = controller && setTimeout(() => controller.abort(), 20000)
   try {
     const response = await fetch(url, {
+      ...(controller && { signal: controller.signal }),
       method: options.method ?? 'GET',
       headers: {
         Accept: 'application/json',
@@ -158,6 +163,8 @@ export async function apiFetch<T>(
     }
 
     throw new ApiError('network', error instanceof Error ? error.message : 'Network error')
+  } finally {
+    if (deadline != null) clearTimeout(deadline)
   }
 }
 

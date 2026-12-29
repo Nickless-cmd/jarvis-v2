@@ -12,7 +12,9 @@ import pytest
 
 from core.services import continuity_runtime as rt
 from core.services.continuity_ingest import bus_event_to_raw, default_registry
-from core.services.continuity_probes import BRIDGE_TTL_S, BridgePresenceProbe
+from core.services.continuity_probes import (
+    BRIDGE_TTL_S, HEARTBEAT_DEFAULT_MINUTES, HEARTBEAT_TOLERANCE_S, BridgePresenceProbe, heartbeat_expected_interval_s,
+)
 from core.services.continuity_records import Audience
 from core.services.continuity_store import ContinuityStore
 from core.services.continuity_views import authorized_view_current
@@ -29,7 +31,7 @@ class Clock:
         return self.now
 
 
-def _tick(i, at, kind="heartbeat.tick_started"):
+def _tick(i, at, kind="heartbeat.tick_completed"):
     return {"id": i, "kind": kind, "payload": {}, "created_at": at.isoformat()}
 
 
@@ -43,18 +45,23 @@ class Bus:
 
 # ── heartbeat: rigtige tick-events bliver til målinger ──────────────────────
 
-@pytest.mark.parametrize("kind", ["heartbeat.tick_started", "heartbeat.cadence_tick"])
-def test_et_heartbeat_tick_bliver_en_maaling_paa_eventets_egen_tid(kind):
-    raw = bus_event_to_raw(_tick(7, T0 + timedelta(seconds=13), kind))
+def test_et_afsluttet_heartbeat_tick_bliver_en_maaling_paa_eventets_egen_tid():
+    raw = bus_event_to_raw(_tick(7, T0 + timedelta(seconds=13)))
     assert raw == {
         "source": "heartbeat", "source_generation": 1, "seq": 7, "dedupe_key": "sample:heartbeat:2026-12-29T12:00",
         "subject": "heartbeat", "kind": "heartbeat.sample", "occurred_at": "2026-12-29T12:00:13Z", "fields": {},
     }
 
 
+@pytest.mark.parametrize("kind", ["heartbeat.tick_started", "heartbeat.cadence_tick", "heartbeat.tick_blocked"])
+def test_et_startet_blokeret_eller_cadence_tick_er_ingen_maaling(kind):
+    """Et startet tick er ikke et afsluttet (ChatGPT), og cadence_tick er en ANDEN løkke (60 s) end heartbeat."""
+    assert bus_event_to_raw(_tick(7, T0, kind)) is None
+
+
 def test_maalinger_i_samme_minut_deler_noegle_saa_en_travl_bus_ikke_bliver_en_strom():
     a = bus_event_to_raw(_tick(1, T0 + timedelta(seconds=5)))
-    b = bus_event_to_raw(_tick(2, T0 + timedelta(seconds=50), "heartbeat.cadence_tick"))
+    b = bus_event_to_raw(_tick(2, T0 + timedelta(seconds=50)))
     c = bus_event_to_raw(_tick(3, T0 + timedelta(seconds=65)))
     assert a["dedupe_key"] == b["dedupe_key"] != c["dedupe_key"]
 
@@ -67,9 +74,9 @@ def test_tilstandsskift_er_uaendrede_og_en_maaling_aabner_aldrig_en_episode():
     assert _episode_role("heartbeat.sample") is None
 
 
-def test_standardkilderne_har_et_forventet_interval_og_registret_kan_udlevere_dem():
-    registry = default_registry()
-    assert registry.expected_intervals() == {"heartbeat": 300, "bridge": 300}
+def test_bridge_har_et_fast_interval_men_heartbeats_komme_fra_planen():
+    """Heartbeats frist er schedulerens EGEN plan (læst hvert tick), ikke et tal i registret."""
+    assert default_registry().expected_intervals() == {"bridge": 300}
 
 
 # ── bridge: kun positiv evidens ─────────────────────────────────────────────
@@ -155,8 +162,11 @@ def job(tmp_path, monkeypatch):
     clock = Clock()
     bus = Bus()
     snaps: list = []
+    plan: dict = {"enabled": True, "kill_switch": "enabled", "interval_minutes": 15}
     runtime = rt.ContinuityRuntime(ContinuityStore(tmp_path / "c.db", clock=clock), bus, clock=clock,
-                                   probes=[BridgePresenceProbe(lambda: list(snaps), clock=clock)], probe_every_s=60)
+                                   probes=[BridgePresenceProbe(lambda: list(snaps), clock=clock)], probe_every_s=60,
+                                   heartbeat_plan=lambda: plan, refresh_every=1)
+    runtime.plan = plan  # testen ændrer planen undervejs
     return runtime, clock, bus, snaps
 
 
@@ -170,8 +180,12 @@ def test_heartbeat_ticks_giver_last_good_og_stilhed_giver_et_ikke_opfundet_hul(j
     runtime.tick()
     assert _view(runtime)["last_good"]["heartbeat"]["at"] == "2026-12-29T12:00:00Z"
     assert _view(runtime)["unknown_intervals"] == []
-    clock.now = T0 + timedelta(seconds=2 * 300 + 1)   # forbi dobbelt forventet interval uden en ny måling
-    runtime.projector.refresh(holder="t")
+    deadline = 2 * (15 * 60 + HEARTBEAT_TOLERANCE_S)   # to udeblevne forventede ticks: planens interval + tolerance
+    clock.now = T0 + timedelta(seconds=deadline)
+    runtime.tick()
+    assert _view(runtime)["unknown_intervals"] == []   # præcis på fristen er der endnu ikke et hul
+    clock.now = T0 + timedelta(seconds=deadline + 1)
+    runtime.tick()
     gaps = _view(runtime)["unknown_intervals"]
     assert [(g["source"], g["state"], g["reason"], g["end"]) for g in gaps] == [("heartbeat", "unknown", "no_samples", None)]
 
@@ -252,3 +266,67 @@ def test_en_probe_der_kaster_vaelter_ikke_tikket(job):
     bus.events.append(_tick(1, T0))
     out = runtime.tick()
     assert out["status"] == "ok" and out["added"] == 1       # heartbeat-målingen kom med alligevel
+
+
+# ── heartbeat-fristen udledes af schedulerens egen plan ─────────────────────
+
+@pytest.mark.parametrize("plan, expected", [
+    ({"enabled": True, "kill_switch": "enabled", "interval_minutes": 15}, 15 * 60 + HEARTBEAT_TOLERANCE_S),
+    ({"enabled": True, "kill_switch": "enabled", "interval_minutes": 180}, 180 * 60 + HEARTBEAT_TOLERANCE_S),
+    ({"enabled": False, "kill_switch": "enabled", "interval_minutes": 15}, None),   # planlagt pause: ingen forventning
+    ({"enabled": True, "kill_switch": "disabled", "interval_minutes": 15}, None),   # kill switch: ingen forventning
+    (None, HEARTBEAT_DEFAULT_MINUTES * 60 + HEARTBEAT_TOLERANCE_S),                  # planen kan ikke læses: schedulerens egen standard
+    ({"enabled": True, "kill_switch": "enabled", "interval_minutes": 0}, HEARTBEAT_DEFAULT_MINUTES * 60 + HEARTBEAT_TOLERANCE_S),
+    ({"enabled": True, "kill_switch": "enabled", "interval_minutes": "x"}, HEARTBEAT_DEFAULT_MINUTES * 60 + HEARTBEAT_TOLERANCE_S),
+    ({"enabled": True, "kill_switch": "enabled", "interval_minutes": True}, HEARTBEAT_DEFAULT_MINUTES * 60 + HEARTBEAT_TOLERANCE_S),
+])
+def test_heartbeat_fristen_afledes_af_planen(plan, expected):
+    assert heartbeat_expected_interval_s(plan) == expected
+
+
+def test_en_planlagt_pause_giver_ikke_et_falsk_hul(job):
+    runtime, clock, bus, _ = job
+    bus.events.append(_tick(1, T0))
+    runtime.tick()
+    runtime.plan.update(enabled=False)
+    clock.now = T0 + timedelta(hours=6)
+    runtime.tick()
+    assert _view(runtime)["unknown_intervals"] == []  # heartbeat er slukket med vilje: ingen forventning, ingen hul
+
+
+def test_en_aendring_af_intervallet_slaar_igennem_ved_naeste_tick(job):
+    runtime, clock, bus, _ = job
+    bus.events.append(_tick(1, T0))
+    runtime.tick()
+    runtime.plan.update(interval_minutes=5)            # konfigurationen strammes
+    clock.now = T0 + timedelta(seconds=2 * (5 * 60 + HEARTBEAT_TOLERANCE_S) + 1)
+    runtime.tick()
+    assert [g["source"] for g in _view(runtime)["unknown_intervals"]] == ["heartbeat"]
+
+
+def test_en_plan_der_ikke_kan_laeses_bruger_standarden_og_vaelter_ikke_tikket(job):
+    runtime, clock, bus, _ = job
+    runtime.heartbeat_plan = lambda: (_ for _ in ()).throw(RuntimeError("state nede"))
+    bus.events.append(_tick(1, T0))
+    assert runtime.tick()["status"] == "ok"
+    assert runtime.projector.expected_intervals["heartbeat"] == HEARTBEAT_DEFAULT_MINUTES * 60 + HEARTBEAT_TOLERANCE_S
+
+
+def test_standardintervallet_er_schedulerens_eget_og_ikke_et_tal_testen_selv_har_opfundet():
+    """Konstanten må ikke kunne drive væk: den måles mod assess_liveness' egen standard (stall = 2 x interval)."""
+    from core.services.heartbeat_scheduler import assess_liveness
+
+    verdict = assess_liveness(scheduler_active=True, scheduler_health="active", next_tick_at="", thread_running=None,
+                              iterations_count=None, now=T0)
+    assert HEARTBEAT_DEFAULT_MINUTES == verdict["stall_threshold_minutes"] / 2 == 15
+
+
+def test_en_planaendring_genberegner_med_det_samme_og_venter_ikke_paa_den_periodiske_tur(job):
+    runtime, clock, bus, _ = job
+    runtime._refresh_every = 1000                      # den periodiske genberegning er sat ud af spil
+    bus.events.append(_tick(1, T0))
+    runtime.tick()                                     # første revision (ingen findes endnu)
+    runtime.plan.update(interval_minutes=5)
+    clock.now = T0 + timedelta(seconds=2 * (5 * 60 + HEARTBEAT_TOLERANCE_S) + 1)
+    assert runtime.tick()["refreshed"] is True         # kun planændringen kan have udløst det
+    assert [g["source"] for g in _view(runtime)["unknown_intervals"]] == ["heartbeat"]

@@ -17,7 +17,9 @@ from pathlib import Path
 from typing import Any
 
 from core.services.continuity_ingest import Ingestor, default_registry
-from core.services.continuity_probes import BridgePresenceProbe
+from core.services.continuity_probes import (
+    BridgePresenceProbe, heartbeat_expected_interval_s, read_heartbeat_plan,
+)
 from core.services.continuity_projector import Projector
 from core.services.continuity_runtime_status import RuntimeStatus
 from core.services.continuity_store import ContinuityStore
@@ -37,6 +39,7 @@ class ContinuityRuntime:
         self, store: ContinuityStore, bus: Any, *, clock: Callable[[], datetime],
         batch: int = 200, refresh_every: int = 10, interval_s: float = DEFAULT_INTERVAL_S,
         probes: list[Any] | None = None, probe_every_s: float = DEFAULT_PROBE_EVERY_S,
+        heartbeat_plan: Callable[[], dict[str, Any] | None] = read_heartbeat_plan,
     ) -> None:
         self.store = store
         self.bus = bus
@@ -57,6 +60,23 @@ class ContinuityRuntime:
         self.probes = list(probes) if probes is not None else [BridgePresenceProbe(clock=clock)]
         self.probe_every_s = probe_every_s
         self._last_probe: datetime | None = None
+        self.heartbeat_plan = heartbeat_plan
+
+    def _apply_heartbeat_plan(self) -> bool:
+        """Heartbeats frist er schedulerens EGEN plan, læst på ny hvert tick (så en ændring slår igennem).
+        Returnerer om forventningen ændrede sig, så projektionen genberegnes med det samme."""
+        try:
+            plan = self.heartbeat_plan()
+        except Exception as exc:  # planen kan ikke læses: schedulerens standard, aldrig «ingen forventning»
+            logger.warning("continuity-runtime: heartbeat-planen kunne ikke læses: %s", exc)
+            plan = None
+        expected = heartbeat_expected_interval_s(plan)
+        before = self.projector.expected_intervals.get("heartbeat")
+        if expected is None:
+            self.projector.expected_intervals.pop("heartbeat", None)
+        else:
+            self.projector.expected_intervals["heartbeat"] = expected
+        return expected != before
 
     def _run_probes(self) -> int:
         """Kør probene når der er gået et interval siden sidst. En probe der kaster, taber kun sin egen måling."""
@@ -100,9 +120,10 @@ class ContinuityRuntime:
                 if self.ingestor.last_batch < self._batch:
                     break
             added += self._run_probes()
+            plan_changed = self._apply_heartbeat_plan()
             self.ingestor.drain()
             self._ticks += 1
-            due = added > 0 or self._ticks % self._refresh_every == 0 or self.store.current_revision("shared") is None
+            due = added > 0 or plan_changed or self._ticks % self._refresh_every == 0 or self.store.current_revision("shared") is None
             if due:
                 self.projector.refresh(holder=HOLDER)
         except Exception as exc:  # et tick må aldrig vælte jobbet; fejlen bliver en status og en logline

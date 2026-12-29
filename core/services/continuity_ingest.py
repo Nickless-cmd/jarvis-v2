@@ -91,11 +91,13 @@ _BUS_KINDS = {
 }
 
 
-#: Forventet tid mellem målinger. Et hul opstår først efter dobbelt så lang stilhed (STALE_FACTOR).
-DEFAULT_INTERVALS = {"heartbeat": 300, "bridge": 300}
+#: Forventet tid mellem målinger. Et hul opstår først efter dobbelt så lang stilhed (STALE_FACTOR). Heartbeat er ikke her:
+#: dens frist udledes hvert tick af schedulerens egen plan (continuity_probes.heartbeat_expected_interval_s).
+DEFAULT_INTERVALS = {"bridge": 300}
 
-# Rigtige tick-events der tæller som en MÅLING af kilden (positiv evidens for at den lever), ikke som et skift.
-_SAMPLE_KINDS = {"heartbeat.tick_started": "heartbeat", "heartbeat.cadence_tick": "heartbeat"}
+# Rigtige events der tæller som en MÅLING af kilden (positiv evidens for at den lever), ikke som et skift. Kun et
+# AFSLUTTET heartbeat-tick: et startet tick er ikke et afsluttet, og cadence_tick er en anden løkke (60 s).
+_SAMPLE_KINDS = {"heartbeat.tick_completed": "heartbeat"}
 
 
 def default_registry(*, provider_ok: frozenset[str] = frozenset()) -> SourceRegistry:

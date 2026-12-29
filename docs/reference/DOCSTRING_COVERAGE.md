@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13321/24133 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13324/24136 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13321/24133 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1132 | 1974 | 57% |
-| `core.services` | 9135 | 16645 | 54% |
+| `core.services` | 9138 | 16648 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 170 | 264 | 64% |
@@ -1272,9 +1272,9 @@ Generated from source. 13321/24133 functions/methods documented (55%). The list 
 - `core/services/continuity_handoff.py` :: `classify_question` (L47)
 - `core/services/continuity_handoff.py` :: `estimate_tokens` (L51)
 - `core/services/continuity_handoff.py` :: `render_block` (L55)
-- `core/services/continuity_ingest.py` :: `Ingestor.ingest` (L193)
-- `core/services/continuity_ingest.py` :: `Ingestor.lost_count` (L171)
-- `core/services/continuity_ingest.py` :: `Ingestor.pending_count` (L167)
+- `core/services/continuity_ingest.py` :: `Ingestor.ingest` (L195)
+- `core/services/continuity_ingest.py` :: `Ingestor.lost_count` (L173)
+- `core/services/continuity_ingest.py` :: `Ingestor.pending_count` (L169)
 - `core/services/continuity_ingest.py` :: `SourceRegistry.get` (L76)
 - `core/services/continuity_ingest.py` :: `SourceRegistry.register` (L73)
 - `core/services/continuity_local.py` :: `LocalVoice.answer` (L54)
@@ -1285,7 +1285,7 @@ Generated from source. 13321/24133 functions/methods documented (55%). The list 
 - `core/services/continuity_projector.py` :: `compute_values` (L365)
 - `core/services/continuity_records.py` :: `Observation.obs_id` (L111)
 - `core/services/continuity_records.py` :: `utc_iso` (L43)
-- `core/services/continuity_runtime.py` :: `stop_continuity_runtime` (L147)
+- `core/services/continuity_runtime.py` :: `stop_continuity_runtime` (L168)
 - `core/services/continuity_runtime_status.py` :: `RuntimeStatus.read` (L58)
 - `core/services/continuity_runtime_status.py` :: `RuntimeStatus.write` (L43)
 - `core/services/continuity_shadow.py` :: `shadow_compare` (L35)

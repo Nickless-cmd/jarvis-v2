@@ -191,21 +191,21 @@ _Continuity-v1 inkrement 2: indtagelse, kilde-register og degraderet tilstand._
 | method | `SourceRegistry.register` | `(self, spec)` | — | [src](../../../core/services/continuity_ingest.py#L73) |
 | method | `SourceRegistry.get` | `(self, name)` | — | [src](../../../core/services/continuity_ingest.py#L76) |
 | method | `SourceRegistry.expected_intervals` | `(self)` | Forventet tid mellem målinger pr. kilde (kun de kilder der har et interval); bruges til at opdage huller. | [src](../../../core/services/continuity_ingest.py#L79) |
-| function | `default_registry` | `(*, provider_ok=…)` | Standardkilderne er delt LOKALT men IKKE tilladt til en ekstern udbyder. Ejeren tilmelder en kilde | [src](../../../core/services/continuity_ingest.py#L101) |
-| function | `bus_event_to_raw` | `(event)` | Map en eventbus-hændelse til en rå observation, eller None for det vi ikke kender. | [src](../../../core/services/continuity_ingest.py#L112) |
-| class | `Ingestor` | `` | — | [src](../../../core/services/continuity_ingest.py#L145) |
-| method | `Ingestor.__init__` | `(self, store, registry, *, clock, queue_limit=…, switches=…)` | — | [src](../../../core/services/continuity_ingest.py#L146) |
-| method | `Ingestor.pending_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L167) |
-| method | `Ingestor.lost_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L171) |
-| method | `Ingestor._build` | `(self, raw, spec)` | — | [src](../../../core/services/continuity_ingest.py#L175) |
-| method | `Ingestor.ingest` | `(self, raw)` | — | [src](../../../core/services/continuity_ingest.py#L193) |
-| method | `Ingestor._commit` | `(self, obs)` | — | [src](../../../core/services/continuity_ingest.py#L207) |
-| method | `Ingestor._switch_source` | `(self, name, on, by)` | — | [src](../../../core/services/continuity_ingest.py#L224) |
-| method | `Ingestor.disable_source` | `(self, name, *, by)` | Sluk én kilde. Ejeren eller en vagt må; hullet bliver eksplicit i dækningen. | [src](../../../core/services/continuity_ingest.py#L243) |
-| method | `Ingestor.enable_source` | `(self, name, *, by)` | Tænd én kilde igen. KUN ejeren selv; hullet lukkes af genaktiveringen. | [src](../../../core/services/continuity_ingest.py#L247) |
-| method | `Ingestor._enqueue` | `(self, obs)` | — | [src](../../../core/services/continuity_ingest.py#L251) |
-| method | `Ingestor.drain` | `(self)` | Tøm køen i rækkefølge, og skriv derefter de tabte intervaller. Returnerer antal bekræftede. | [src](../../../core/services/continuity_ingest.py#L262) |
-| method | `Ingestor.catch_up` | `(self, bus, *, limit=…, since=…)` | Genlæs eventbussen fra den sidst indtagne position. Idempotent via dedupe-nøglen. | [src](../../../core/services/continuity_ingest.py#L289) |
+| function | `default_registry` | `(*, provider_ok=…)` | Standardkilderne er delt LOKALT men IKKE tilladt til en ekstern udbyder. Ejeren tilmelder en kilde | [src](../../../core/services/continuity_ingest.py#L103) |
+| function | `bus_event_to_raw` | `(event)` | Map en eventbus-hændelse til en rå observation, eller None for det vi ikke kender. | [src](../../../core/services/continuity_ingest.py#L114) |
+| class | `Ingestor` | `` | — | [src](../../../core/services/continuity_ingest.py#L147) |
+| method | `Ingestor.__init__` | `(self, store, registry, *, clock, queue_limit=…, switches=…)` | — | [src](../../../core/services/continuity_ingest.py#L148) |
+| method | `Ingestor.pending_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L169) |
+| method | `Ingestor.lost_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L173) |
+| method | `Ingestor._build` | `(self, raw, spec)` | — | [src](../../../core/services/continuity_ingest.py#L177) |
+| method | `Ingestor.ingest` | `(self, raw)` | — | [src](../../../core/services/continuity_ingest.py#L195) |
+| method | `Ingestor._commit` | `(self, obs)` | — | [src](../../../core/services/continuity_ingest.py#L209) |
+| method | `Ingestor._switch_source` | `(self, name, on, by)` | — | [src](../../../core/services/continuity_ingest.py#L226) |
+| method | `Ingestor.disable_source` | `(self, name, *, by)` | Sluk én kilde. Ejeren eller en vagt må; hullet bliver eksplicit i dækningen. | [src](../../../core/services/continuity_ingest.py#L245) |
+| method | `Ingestor.enable_source` | `(self, name, *, by)` | Tænd én kilde igen. KUN ejeren selv; hullet lukkes af genaktiveringen. | [src](../../../core/services/continuity_ingest.py#L249) |
+| method | `Ingestor._enqueue` | `(self, obs)` | — | [src](../../../core/services/continuity_ingest.py#L253) |
+| method | `Ingestor.drain` | `(self)` | Tøm køen i rækkefølge, og skriv derefter de tabte intervaller. Returnerer antal bekræftede. | [src](../../../core/services/continuity_ingest.py#L264) |
+| method | `Ingestor.catch_up` | `(self, bus, *, limit=…, since=…)` | Genlæs eventbussen fra den sidst indtagne position. Idempotent via dedupe-nøglen. | [src](../../../core/services/continuity_ingest.py#L291) |
 
 ## `core/services/continuity_kernel.py`
 _Bounded Continuity Kernel — existence feel between ticks._
@@ -264,11 +264,13 @@ _Continuity-v1 inkrement 5: periodiske målinger der ikke kommer som bus-events.
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `read_presence_snapshots` | `()` | Rå tilstedeværelses-snapshots fra begge processer. Mangler/udløbet/fejl er ``None`` (cachen kaster aldrig). | [src](../../../core/services/continuity_probes.py#L26) |
-| class | `BridgePresenceProbe` | `` | — | [src](../../../core/services/continuity_probes.py#L33) |
-| method | `BridgePresenceProbe.__init__` | `(self, reader=…, *, clock)` | — | [src](../../../core/services/continuity_probes.py#L34) |
-| method | `BridgePresenceProbe.sample` | `(self)` | En rå observation hvis der findes et frisk snapshot, ellers None. Kaster aldrig. | [src](../../../core/services/continuity_probes.py#L39) |
-| method | `BridgePresenceProbe._fresh` | `(snapshot, now)` | — | [src](../../../core/services/continuity_probes.py#L65) |
+| function | `read_heartbeat_plan` | `()` | Schedulerens plan (enabled, kill_switch, interval_minutes), eller None hvis den ikke kan læses. | [src](../../../core/services/continuity_probes.py#L34) |
+| function | `heartbeat_expected_interval_s` | `(plan)` | Forventet tid mellem AFSLUTTEDE ticks, eller None når der med vilje ikke forventes noget (pause/kill switch). | [src](../../../core/services/continuity_probes.py#L42) |
+| function | `read_presence_snapshots` | `()` | Rå tilstedeværelses-snapshots fra begge processer. Mangler/udløbet/fejl er ``None`` (cachen kaster aldrig). | [src](../../../core/services/continuity_probes.py#L59) |
+| class | `BridgePresenceProbe` | `` | — | [src](../../../core/services/continuity_probes.py#L66) |
+| method | `BridgePresenceProbe.__init__` | `(self, reader=…, *, clock)` | — | [src](../../../core/services/continuity_probes.py#L67) |
+| method | `BridgePresenceProbe.sample` | `(self)` | En rå observation hvis der findes et frisk snapshot, ellers None. Kaster aldrig. | [src](../../../core/services/continuity_probes.py#L72) |
+| method | `BridgePresenceProbe._fresh` | `(snapshot, now)` | — | [src](../../../core/services/continuity_probes.py#L98) |
 
 ## `core/services/continuity_projector.py`
 _Continuity-v1 inkrement 2: deterministisk projektion af observationer til tilstand._
@@ -321,15 +323,16 @@ _Continuity-v1 inkrement 5: Ingestor og Projector koblet på driften._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `ContinuityRuntime` | `` | — | [src](../../../core/services/continuity_runtime.py#L35) |
-| method | `ContinuityRuntime.__init__` | `(self, store, bus, *, clock, batch=…, refresh_every=…, interval_s=…, probes=…, probe_every_s=…)` | — | [src](../../../core/services/continuity_runtime.py#L36) |
-| method | `ContinuityRuntime._run_probes` | `(self)` | Kør probene når der er gået et interval siden sidst. En probe der kaster, taber kun sin egen måling. | [src](../../../core/services/continuity_runtime.py#L61) |
-| method | `ContinuityRuntime.tick` | `(self)` | Ét tick, og bagefter ét hjerteslag så Centralen kan se at jobbet lever (uanset udfaldet). | [src](../../../core/services/continuity_runtime.py#L78) |
-| method | `ContinuityRuntime._tick` | `(self)` | — | [src](../../../core/services/continuity_runtime.py#L92) |
-| function | `_build` | `()` | — | [src](../../../core/services/continuity_runtime.py#L118) |
-| function | `_loop` | `(job, interval_s)` | — | [src](../../../core/services/continuity_runtime.py#L127) |
-| function | `start_continuity_runtime` | `(*, interval_s=…)` | Start jobbet. False hvis det allerede kører. | [src](../../../core/services/continuity_runtime.py#L133) |
-| function | `stop_continuity_runtime` | `()` | — | [src](../../../core/services/continuity_runtime.py#L147) |
+| class | `ContinuityRuntime` | `` | — | [src](../../../core/services/continuity_runtime.py#L37) |
+| method | `ContinuityRuntime.__init__` | `(self, store, bus, *, clock, batch=…, refresh_every=…, interval_s=…, probes=…, probe_every_s=…, heartbeat_plan=…)` | — | [src](../../../core/services/continuity_runtime.py#L38) |
+| method | `ContinuityRuntime._apply_heartbeat_plan` | `(self)` | Heartbeats frist er schedulerens EGEN plan, læst på ny hvert tick (så en ændring slår igennem). | [src](../../../core/services/continuity_runtime.py#L65) |
+| method | `ContinuityRuntime._run_probes` | `(self)` | Kør probene når der er gået et interval siden sidst. En probe der kaster, taber kun sin egen måling. | [src](../../../core/services/continuity_runtime.py#L81) |
+| method | `ContinuityRuntime.tick` | `(self)` | Ét tick, og bagefter ét hjerteslag så Centralen kan se at jobbet lever (uanset udfaldet). | [src](../../../core/services/continuity_runtime.py#L98) |
+| method | `ContinuityRuntime._tick` | `(self)` | — | [src](../../../core/services/continuity_runtime.py#L112) |
+| function | `_build` | `()` | — | [src](../../../core/services/continuity_runtime.py#L139) |
+| function | `_loop` | `(job, interval_s)` | — | [src](../../../core/services/continuity_runtime.py#L148) |
+| function | `start_continuity_runtime` | `(*, interval_s=…)` | Start jobbet. False hvis det allerede kører. | [src](../../../core/services/continuity_runtime.py#L154) |
+| function | `stop_continuity_runtime` | `()` | — | [src](../../../core/services/continuity_runtime.py#L168) |
 
 ## `core/services/continuity_runtime_status.py`
 _Continuity-v1 inkrement 5: delt statusflade for baggrundsjobbet._

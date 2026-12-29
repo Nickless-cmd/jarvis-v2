@@ -23,6 +23,39 @@ _ROLES = ("api", "runtime")
 _PREFIX = "bridge:presence:"
 
 
+# ── heartbeat: fristen udledes af schedulerens egen plan ─────────────────────
+
+#: Schedulerens egen standard (se heartbeat_scheduler.assess_liveness) når planen ikke kan læses.
+HEARTBEAT_DEFAULT_MINUTES = 15
+#: Tolerance oven på planens interval: et tick har varighed, og en måling er først til stede når det er AFSLUTTET.
+HEARTBEAT_TOLERANCE_S = 120
+
+
+def read_heartbeat_plan() -> dict[str, Any] | None:
+    """Schedulerens plan (enabled, kill_switch, interval_minutes), eller None hvis den ikke kan læses."""
+    from core.services.heartbeat_runtime import _cheap_heartbeat_schedule_state
+
+    state = _cheap_heartbeat_schedule_state("default")
+    return state if isinstance(state, dict) else None
+
+
+def heartbeat_expected_interval_s(plan: dict[str, Any] | None) -> int | None:
+    """Forventet tid mellem AFSLUTTEDE ticks, eller None når der med vilje ikke forventes noget (pause/kill switch).
+
+    Hul-grænsen er to udeblevne forventede ticks (``STALE_FACTOR`` i projektionen). Planen læses hvert tick, så en
+    konfigurationsændring slår igennem. Kan planen ikke læses, bruges schedulerens egen standard; det er bedre end
+    at lade en død heartbeat ligne en kilde uden forventning."""
+    fallback = HEARTBEAT_DEFAULT_MINUTES * 60 + HEARTBEAT_TOLERANCE_S
+    if plan is None:
+        return fallback
+    if not plan.get("enabled") or plan.get("kill_switch") != "enabled":
+        return None  # planlagt pause: ingen forventning, altså intet falsk hul
+    minutes = plan.get("interval_minutes")
+    if isinstance(minutes, bool) or not isinstance(minutes, int) or minutes <= 0:
+        return fallback
+    return minutes * 60 + HEARTBEAT_TOLERANCE_S
+
+
 def read_presence_snapshots() -> list[Any]:
     """Rå tilstedeværelses-snapshots fra begge processer. Mangler/udløbet/fejl er ``None`` (cachen kaster aldrig)."""
     from core.services import shared_cache

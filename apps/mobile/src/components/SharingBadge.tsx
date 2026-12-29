@@ -9,7 +9,9 @@ import { useAuth } from "../state/AuthContext"
 export function SharingBadge({ sharing, documentId }: { sharing?: WhoCanSee; documentId?: string }) {
   const { config } = useAuth()
   const [hentet, setHentet] = useState<WhoCanSee | null>(sharing ?? null)
-  const [, setTick] = useState(0)
+  const [tick, setTick] = useState(0)
+  const tokens = useTheme()
+  const styles = useStyles(makestyles)
   useEffect(() => { if (sharing) setHentet(sharing) }, [sharing])
   useEffect(() => {
     if (!config || !documentId) return
@@ -26,11 +28,9 @@ export function SharingBadge({ sharing, documentId }: { sharing?: WhoCanSee; doc
     if (ms === null) return
     const id = setTimeout(() => setTick((t) => t + 1), Math.min(ms + 50, 2147483647))
     return () => clearTimeout(id)
-  }, [hentet])
+  }, [hentet, tick])
   if (!hentet) return null
   sharing = hentet
-  const tokens = useTheme()
-  const styles = useStyles(makestyles)
   const privat = sharing.visibility === "private" || sharing.recipients.length === 0
   return (
     <View style={styles.root} accessibilityLabel={sharingLabel(sharing)}>

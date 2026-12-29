@@ -419,7 +419,9 @@ def _signals_since(since: datetime, until: datetime) -> dict[str, Any]:
             "trigger_name": str(payload.get("trigger_name") or ""),
             "at": str(row["created_at"] or ""),
         })
-    return {"count": len(items), "items": items[:_SIGNALS_MAX]}
+    # `all_items` bevarer hele listen så gather_evidence kan tælle signaler for
+    # ÉN beslutning; `items` er den klippede liste regnskabet viser.
+    return {"count": len(items), "items": items[:_SIGNALS_MAX], "all_items": items}
 
 
 def _inner_state_since(since: datetime, until: datetime) -> dict[str, Any]:
@@ -454,6 +456,7 @@ def _inner_state_since(since: datetime, until: datetime) -> dict[str, Any]:
 
 def gather_evidence(
     *, since: datetime, until: datetime | None = None, workspace: str | None = None,
+    decision_id: str | None = None,
 ) -> dict[str, Any]:
     """Saml regnskabet for vinduet. Returnerer også en kompakt tekst.
 
@@ -469,6 +472,11 @@ def gather_evidence(
     bevarer den oprindelige strenghed for positive domme. ``has_any_channel``
     bruges af den symmetriske regel for ``broken``: et brud kræver at der findes
     en kanal at være tavs i.
+
+    ``decision_id`` binder regnskabet til ÉN beslutning: ``signals_for_decision``
+    tæller de signaler i vinduet der fyrede for netop den (``decision_signal.fired``
+    bærer decision_id). Det er den eneste kanal der er knyttet til forpligtelsen
+    frem for til aktivitet i almindelighed.
     """
     until = until or datetime.now(UTC)
     if since.tzinfo is None:
@@ -483,6 +491,12 @@ def gather_evidence(
     signals = _signals_since(since, until)
     inner = _inner_state_since(since, until)
     kald_i_alt = sum(tools.values())
+    signals_for_decision = 0
+    if decision_id:
+        signals_for_decision = sum(
+            1 for item in (signals.get("all_items") or signals.get("items") or [])
+            if str(item.get("decision_id") or "") == str(decision_id)
+        )
 
     kanaler = {
         "tools": bool(tools),
@@ -577,6 +591,8 @@ def gather_evidence(
         "channels": kanaler,
         "has_evidence": bool(tools or commits),
         "has_any_channel": any(kanaler.values()),
+        "decision_id": str(decision_id or ""),
+        "signals_for_decision": signals_for_decision,
         "summary": " · ".join(linjer),
     }
 
@@ -596,8 +612,23 @@ def channel_has_data(evidence: dict[str, Any], channel: str) -> bool:
     return bool(evidence.get("has_evidence"))
 
 
+def anchor_matches_evidence(evidence: dict[str, Any], anchor: str | None) -> bool:
+    """Findes dommens anker i det regnskab runtime selv skrev?
+
+    Ankeret er et konkret uddrag af regnskabet — «bash×2», en commit-hash eller
+    et citat fra en kanal. Det binder dommen til en hændelse i vinduet frem for
+    til kanalens blotte tilstedeværelse (målt 29/12-2026: et review dømte
+    `kept` på 10.487 kald og 65 commits fra FØR forpligtelsen fandtes).
+    """
+    a = str(anchor or "").strip().lower()
+    if len(a) < 3:
+        return False
+    return a in str(evidence.get("summary") or "").lower()
+
+
 def evidence_permits_verdict(
     verdict: str, evidence: dict[str, Any], *, channel: str | None = None,
+    anchor: str | None = None,
 ) -> str:
     """Nedgradér en dom der ikke har dækning i regnskabet.
 
@@ -615,6 +646,11 @@ def evidence_permits_verdict(
     Angiver dommen en ``channel``, skal den kanal have data. Er mindst én kanal
     til stede og dommen nævner ingen, står ``broken`` ved magt: så er tavsheden
     et faktisk udsagn, ikke et hul i instrumentet.
+
+    En positiv dom kræver desuden et **anker** knyttet til beslutningen: enten
+    at et signal fyrede for netop den beslutning (``signals_for_decision``),
+    eller at dommens ``anchor`` kan genfindes i regnskabet. En fyldt kanal er
+    ikke i sig selv et anker.
     """
     v = str(verdict or "").strip().lower()
     if v == "broken":
@@ -625,6 +661,11 @@ def evidence_permits_verdict(
         return "broken"
     if v in ("kept", "partial"):
         if channel:
-            return v if channel_has_data(evidence, channel) else "unknown"
-        return v if bool(evidence.get("has_evidence")) else "unknown"
+            if not channel_has_data(evidence, channel):
+                return "unknown"
+        elif not bool(evidence.get("has_evidence")):
+            return "unknown"
+        if int(evidence.get("signals_for_decision") or 0) > 0:
+            return v
+        return v if anchor_matches_evidence(evidence, anchor) else "unknown"
     return v or "unknown"

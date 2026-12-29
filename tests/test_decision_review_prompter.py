@@ -126,3 +126,76 @@ def test_prompten_kender_messages_kanalen():
     assert P._parse_review(
         "VERDICT: kept\nCHANNEL: messages\nREASONING: citerede hans besked"
     ) == ("kept", "messages", "citerede hans besked")
+
+
+# ---------------------------------------------------------------------------
+# Nedre grænse ved oprettelsen (29/12-2026)
+# ---------------------------------------------------------------------------
+
+def test_vinduet_starter_ved_beslutningens_oprettelse():
+    """Målt 29/12-2026: dec_3266ea0f49e6 blev oprettet 14:42:04 og reviewet
+    14:50:04 med et 24-timers vindue — 10.487 kald og 65 commits fra FØR
+    forpligtelsen blev brugt som bevis for at den blev holdt."""
+    from datetime import UTC, datetime, timedelta
+
+    from core.services import decision_review_prompter as P
+
+    now = datetime.now(UTC)
+    created = now - timedelta(hours=3)
+    d = {"created_at": created.isoformat()}
+    assert P._vindue_start(d, now) == created
+
+
+def test_vinduet_kan_ikke_gaa_foran_en_revision():
+    from datetime import UTC, datetime, timedelta
+
+    from core.services import decision_review_prompter as P
+
+    now = datetime.now(UTC)
+    created = now - timedelta(hours=40)
+    revised = now - timedelta(hours=3)
+    d = {"created_at": created.isoformat(),
+         "directive_revised_at": revised.isoformat()}
+    assert P._vindue_start(d, now) == revised
+
+
+def test_ung_beslutning_uden_review_bliver_ikke_doemt(monkeypatch):
+    """8 minutter er ikke en vurderbar periode."""
+    from datetime import UTC, datetime, timedelta
+    from unittest import mock
+
+    import core.services.decision_review_prompter as drp
+
+    now = datetime.now(UTC)
+    active = [{"decision_id": "d_ung"}]
+    full = {"d_ung": {
+        "decision_id": "d_ung", "directive": "x",
+        "created_at": (now - timedelta(minutes=8)).isoformat(),
+    }}
+    calls = []
+
+    def fake_llm(*a, **k):
+        calls.append(1)
+        return "VERDICT: kept\nCHANNEL: tools\nANCHOR: bash×2\nREASONING: x"
+
+    with mock.patch.object(drp, "_dedup_gate_enabled", return_value=True), \
+         mock.patch("core.services.behavioral_decisions.list_active_decisions",
+                    return_value=active), \
+         mock.patch("core.services.behavioral_decisions.get_decision_with_reviews",
+                    side_effect=lambda did: full.get(did)), \
+         mock.patch("core.services.behavioral_decisions.review_decision",
+                    return_value={"decision_id": "x"}), \
+         mock.patch("core.services.daemon_llm.quality_daemon_llm_call",
+                    side_effect=fake_llm):
+        res = drp.review_pending_decisions()
+    assert calls == [], "en 8 minutter gammel beslutning er ikke due"
+    assert res["reviewed"] == 0
+
+
+def test_anker_parses_og_sendes_til_porten():
+    from core.services import decision_review_prompter as P
+
+    text = ("VERDICT: kept\nCHANNEL: tools\n"
+            "ANCHOR: bash×2\nREASONING: kaldte værktøjet i samme tur")
+    assert P._parse_anchor(text) == "bash×2"
+    assert P._parse_anchor("VERDICT: kept\nREASONING: x") == ""

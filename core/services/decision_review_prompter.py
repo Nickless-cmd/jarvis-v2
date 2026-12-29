@@ -89,6 +89,31 @@ def _last_review_time(decision: dict[str, Any]) -> datetime | None:
         return None
 
 
+def _vindue_start(decision: dict[str, Any], now: datetime) -> datetime:
+    """Nedre grænse for regnskabet — beslutningen kan ikke dømmes på tiden før den.
+
+    Målt 29/12-2026: dec_3266ea0f49e6 blev oprettet 14:42:04 og reviewet
+    14:50:04. Uden denne grænse faldt vinduet tilbage på 24 timer og brugte
+    10.487 kald og 65 commits fra FØR forpligtelsen som bevis for at den blev
+    holdt. Vinduet starter tidligst ved oprettelsen og ved seneste revision.
+    """
+    start = _last_review_time(decision) or (now - timedelta(hours=_REVIEW_INTERVAL_HOURS))
+    for felt in ("created_at", "directive_revised_at"):
+        raw = str(decision.get(felt) or "").strip()
+        if not raw:
+            continue
+        try:
+            ts = datetime.fromisoformat(raw)
+        except ValueError as exc:
+            logger.debug("decision_review: ugyldigt %s %r: %s", felt, raw, exc)
+            continue
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=UTC)
+        if ts > start:
+            start = ts
+    return start
+
+
 def _build_review_prompt(decision: dict[str, Any], evidence: dict[str, Any] | None = None) -> str:
     directive = str(decision.get("directive") or "").strip()
     reason = str(decision.get("rationale") or decision.get("reason") or "").strip()
@@ -115,9 +140,13 @@ def _build_review_prompt(decision: dict[str, Any], evidence: dict[str, Any] | No
         "  4. Sig 'broken' når situationen faktisk indtraf og du ikke greb den.\n"
         "  5. Hvis der var ingen relevant anledning i vinduet, svar unknown. "
         "En fyldt kanal er ikke i sig selv en anledning.\n"
-        "Format (præcis tre linjer):\n"
+        "  6. En positiv dom (kept/partial) skal have et ANCHOR der kan genfindes "
+        "i regnskabet — ellers bliver svaret unknown.\n"
+        "Format (fire linjer):\n"
         "  VERDICT: kept|partial|broken|unknown\n"
         "  CHANNEL: tools|commits|words|messages|signals|inner|none\n"
+        "  ANCHOR: <et konkret uddrag af regnskabet — fx «bash×2», en commit-hash "
+        "eller et citat>\n"
         "  REASONING: <kort sætning om hvorfor>\n"
     )
 
@@ -156,6 +185,17 @@ def _parse_review(text: str) -> tuple[str, str, str] | None:
     if not verdict:
         return None
     return verdict, channel, reasoning[:280]
+
+
+def _parse_anchor(text: str) -> str:
+    """Læs ANCHOR-linjen — det konkrete uddrag af regnskabet dommen hviler på."""
+    if not text:
+        return ""
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.upper().startswith("ANCHOR:"):
+            return line.split(":", 1)[1].strip()[:200]
+    return ""
 
 
 # Hoejt nok til at daekke enhver realistisk maengde aktive direktiver. Loftet
@@ -233,24 +273,18 @@ def review_pending_decisions(*, max_reviews: int | None = None) -> dict[str, Any
                 continue
 
         # C3: hent regnskabet for vinduet SIDEN sidste review — eller det seneste
-        # døgn hvis den aldrig er anmeldt. Det er dette, og ikke modellens
-        # hukommelse, dommen skal holdes op mod.
-        vindue_start = _last_review_time(full) or (now - timedelta(hours=_REVIEW_INTERVAL_HOURS))
-        # En dom der dækker adfærd fra FØR en semantisk direktivrevision må
-        # ikke bedømme den nye instruktion: vinduet starter tidligst ved
-        # revisionen (23/12-2026, GPT-review).
-        revised_raw = str(full.get("directive_revised_at") or "").strip()
-        if revised_raw:
-            try:
-                revised = datetime.fromisoformat(revised_raw)
-                if revised.tzinfo is None:
-                    revised = revised.replace(tzinfo=UTC)
-                if revised > vindue_start:
-                    vindue_start = revised
-            except ValueError as exc:
-                logger.debug("decision_review: ugyldigt directive_revised_at %r: %s", revised_raw, exc)
+        # døgn hvis den aldrig er anmeldt. Vinduet starter tidligst ved
+        # beslutningens oprettelse og seneste revision (29/12-2026): en
+        # beslutning der blev oprettet for otte minutter siden har ikke et døgn
+        # at blive målt i, og aktivitet fra FØR forpligtelsen er ikke bevis.
+        vindue_start = _vindue_start(full, now)
+        if _last_review_time(full) is None and vindue_start > cutoff:
+            skipped += 1
+            continue
         try:
-            evidence = gather_evidence(since=vindue_start, until=now)
+            evidence = gather_evidence(
+                since=vindue_start, until=now, decision_id=decision_id,
+            )
         except Exception as exc:
             logger.debug("decision_review: evidens fejlede %s: %s", decision_id, exc)
             evidence = {"has_evidence": False, "summary": "regnskab utilgængeligt",
@@ -271,11 +305,15 @@ def review_pending_decisions(*, max_reviews: int | None = None) -> dict[str, Any
             failed += 1
             continue
         paastand, kanal, reasoning = parsed
+        anker = _parse_anchor(text or "")
         # Porten: en positiv dom uden dækning bliver "unknown", som det rullende
         # gennemsnit i append_review ignorerer. Siden 26/9 gælder samme regel for
         # "broken" når ALLE kanaler er tomme — ellers blev hver umålelig beslutning
-        # dømt på sin egen tavshed. Dommen skal desuden navngive sin kanal.
-        verdict = evidence_permits_verdict(paastand, evidence, channel=kanal)
+        # dømt på sin egen tavshed. Dommen skal desuden navngive sin kanal, og en
+        # positiv dom skal have et anker der kan genfindes i regnskabet.
+        verdict = evidence_permits_verdict(
+            paastand, evidence, channel=kanal, anchor=anker,
+        )
         if verdict != paastand:
             downgraded += 1
             logger.info(

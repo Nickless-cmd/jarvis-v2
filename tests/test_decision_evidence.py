@@ -23,8 +23,9 @@ def test_partial_uden_ydre_spor_bliver_ogsaa_unknown():
 
 
 def test_kept_med_ydre_spor_staar_ved_magt():
-    assert DE.evidence_permits_verdict("kept", {"has_evidence": True}) == "kept"
-    assert DE.evidence_permits_verdict("partial", {"has_evidence": True}) == "partial"
+    ev = {"has_evidence": True, "summary": "Værktøjer kørt (2 kald): bash×2"}
+    assert DE.evidence_permits_verdict("kept", ev, anchor="bash×2") == "kept"
+    assert DE.evidence_permits_verdict("partial", ev, anchor="bash×2") == "partial"
 
 
 def test_broken_uden_kanaler_bliver_unknown():
@@ -236,8 +237,11 @@ def test_positiv_dom_paa_tom_kanal_er_ikke_en_dom():
         "channels": {"tools": True, "commits": False, "words": False,
                      "signals": False, "inner": False},
         "has_evidence": True, "has_any_channel": True,
+        "summary": "Værktøjer kørt (2 kald): bash×2",
     }
-    assert DE.evidence_permits_verdict("kept", ev, channel="tools") == "kept"
+    assert DE.evidence_permits_verdict(
+        "kept", ev, channel="tools", anchor="bash×2"
+    ) == "kept"
     assert DE.evidence_permits_verdict("kept", ev, channel="words") == "unknown"
     assert DE.evidence_permits_verdict("partial", ev, channel="inner") == "unknown"
 
@@ -389,3 +393,75 @@ def test_breach_praemissen_er_workspace_afgraenset(monkeypatch):
     assert DE_._seneste_bruger_besked(workspace="") == []
     ud = DE_._seneste_bruger_besked(workspace="bjorn")
     assert ud == ["Skær triggeren ned"], ud
+
+
+# ---------------------------------------------------------------------------
+# Anker-kravet (29/12-2026)
+# ---------------------------------------------------------------------------
+
+def test_kept_med_kanaldata_men_uden_anker_er_unknown():
+    """En fyldt kanal er ikke et anker.
+
+    Målt 29/12-2026: dec_3266ea0f49e6 blev oprettet 14:42:04 og reviewet
+    14:50:04 med et 24-timers vindue. 10.487 kald og 65 commits fra FØR
+    forpligtelsen blev brugt som bevis for at den blev holdt. Porten krævede
+    kun at en kanal havde data.
+    """
+    ev = {
+        "channels": {"tools": True, "words": False},
+        "has_evidence": True, "has_any_channel": True,
+        "signals_for_decision": 0,
+        "summary": "Værktøjer kørt (10487 kald): bash×4213, run_code×3366",
+    }
+    assert DE.evidence_permits_verdict("kept", ev, channel="tools") == "unknown"
+    assert DE.evidence_permits_verdict("partial", ev, channel="tools") == "unknown"
+
+
+def test_kept_med_anker_i_regnskabet_staar():
+    ev = {
+        "channels": {"tools": True},
+        "has_evidence": True, "has_any_channel": True,
+        "signals_for_decision": 0,
+        "summary": "Værktøjer kørt (3 kald): bash×2, read_file×1 · Commits: ingen",
+    }
+    assert DE.evidence_permits_verdict(
+        "kept", ev, channel="tools", anchor="bash×2"
+    ) == "kept"
+
+
+def test_kept_med_anker_der_ikke_findes_i_regnskabet_er_unknown():
+    ev = {
+        "channels": {"tools": True},
+        "has_evidence": True, "has_any_channel": True,
+        "signals_for_decision": 0,
+        "summary": "Værktøjer kørt (3 kald): bash×2, read_file×1",
+    }
+    assert DE.evidence_permits_verdict(
+        "kept", ev, channel="tools", anchor="git push origin main"
+    ) == "unknown"
+
+
+def test_signal_for_beslutningen_er_et_anker():
+    ev = {
+        "channels": {"signals": True},
+        "has_evidence": False, "has_any_channel": True,
+        "signals_for_decision": 1,
+        "summary": "Beslutnings-signaler (1 fyringer): dec_x via trigger",
+    }
+    assert DE.evidence_permits_verdict("kept", ev, channel="signals") == "kept"
+
+
+def test_gather_evidence_taeller_signaler_for_beslutningen(monkeypatch):
+    _tomme_kanaler(monkeypatch)
+    monkeypatch.setattr(
+        DE, "_signals_since",
+        lambda s, u: {"count": 2, "items": [
+            {"decision_id": "dec_x", "trigger_name": "t1", "at": "x"},
+            {"decision_id": "dec_y", "trigger_name": "t2", "at": "y"},
+        ]},
+    )
+    ud = DE.gather_evidence(
+        since=datetime.now(UTC) - timedelta(hours=1), decision_id="dec_x",
+    )
+    assert ud["signals_for_decision"] == 1
+    assert ud["decision_id"] == "dec_x"

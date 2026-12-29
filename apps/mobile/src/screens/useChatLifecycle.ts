@@ -5,7 +5,8 @@ import { cancelRunById, denyTool, getActiveRunSnapshot, getModelOptions, whoami 
 import { loadLastSession, saveLastSession } from '../lib/sessionStore'
 import { clearRunInProgressNotification, handleNotificationAction } from '../lib/push'
 import { loadBatterySaver } from '../lib/batteryPrefs'
-import { flushOutbox, loadOutbox, type OutboxItem } from '../lib/offlineOutbox'
+import { flushOutbox, loadOutbox, removeOutboxItem, type OutboxItem } from '../lib/offlineOutbox'
+import { fetchWhoCanSee } from '../lib/familySharing'
 import { intentFromPushData, type MobileIntent } from '../lib/deepLink'
 import { livesInHousehold } from '../lib/household'
 import type { ApiConfig } from '../lib/types'
@@ -104,6 +105,15 @@ export function useChatLifecycle({
     // i samme tick som afsendelsen, og en tur der fejlede bagefter tabte
     // beskeden tavst. Timeout = stadig i koeen, ikke tabt.
     const lever = async (item: OutboxItem): Promise<void> => {
+      if (item.kind === 'chat_message' && item.sharing) {
+        // Generationskontrol umiddelbart foer afsendelse: er delingen
+        // tilbagekaldt (nyere generation/revoked), sendes posten ikke.
+        const aktuel = await fetchWhoCanSee(config, item.sharing.itemId)
+        if (aktuel.revoked_at || (aktuel.generation ?? 0) > item.sharing.generation) {
+          await removeOutboxItem(item.id)
+          return
+        }
+      }
       if (item.kind === 'chat_message') {
         await new Promise<void>((resolve, reject) => {
           const timer = setTimeout(

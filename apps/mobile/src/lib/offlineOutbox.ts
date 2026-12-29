@@ -68,7 +68,10 @@ function validItem(x: unknown): x is OutboxItem {
   if (item.kind === 'chat_message') {
     if (typeof item.sessionId !== 'string' || !item.sessionId || typeof item.text !== 'string') return false
     const s = item.sharing as Record<string, unknown> | undefined
-    return s === undefined || (typeof s.itemKind === 'string' && typeof s.itemId === 'string'
+    // sharing: null er en ugyldig post, ikke en tom deling: afvis den FOER
+    // feltadgang, saa den ikke kaster og river gyldige poster med sig.
+    return s === undefined || (s !== null && typeof s === 'object'
+      && typeof s.itemKind === 'string' && typeof s.itemId === 'string'
       && typeof s.generation === 'number')
   }
   if (item.kind === 'approval_action') {

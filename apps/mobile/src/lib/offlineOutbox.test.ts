@@ -137,6 +137,18 @@ describe('flushOutbox', () => {
     expect(items.map((i) => i.id)).toEqual(['x3'])
   })
 
+  it('sharing null droppes uden at miste gyldige poster, begge raekkefoelger', async () => {
+    const gyldig = { id: 'g1', kind: 'chat_message', createdAt: '2026-12-29T00:00:00.000Z', attempts: 0, sessionId: 's1', text: 'ok' }
+    const ugyldig = { id: 'u1', kind: 'chat_message', createdAt: '2026-12-29T00:00:00.000Z', attempts: 0, sessionId: 's1', text: 'null', sharing: null }
+    for (const raekke of [[gyldig, ugyldig], [ugyldig, gyldig]]) {
+      lager = JSON.stringify(raekke)
+      expect((await loadOutbox()).map((i) => i.id)).toEqual(['g1'])
+      await enqueueOutboxItem(besked('ny'))
+      expect((await loadOutbox()).map((i) => (i.kind === 'chat_message' ? i.text : '')))
+        .toEqual(['ok', 'ny'])
+    }
+  })
+
   it('to samtidige flush leverer samme post kun een gang', async () => {
     await enqueueOutboxItem(besked('en'))
     const leveret: string[] = []

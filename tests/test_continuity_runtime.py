@@ -6,6 +6,7 @@ notifikationer er uberørt, og en egen kontakt (``ingest``) kan slukke selve ind
 from __future__ import annotations
 
 import threading
+import time
 from datetime import UTC, datetime
 
 import pytest
@@ -118,7 +119,7 @@ def test_traaden_starter_og_stopper_ved_signal(tmp_path, monkeypatch):
     assert rt.start_continuity_runtime(interval_s=0.01) is False  # ikke to tråde
     assert ticks.wait(2)
     rt.stop_continuity_runtime()
-    assert rt._thread is None
+    assert rt._run is None
 
 
 def _app_tree():
@@ -186,3 +187,173 @@ def test_projektionen_genberegnes_kun_naar_der_er_en_grund(make):
     job.tick()  # nyt input og ingen revision endnu
     job.tick()  # intet nyt, revision findes, ikke i den periodiske tur
     assert len(calls) == 1
+
+
+# ── livscyklus: ét job ad gangen, også efter en stop-timeout (Codex' review af b8c24b97a) ──────────────────────────
+
+class _Job:
+    """Et jobs tick: det første kan holdes tilbage, så det er «langsomt» (Codex' scenarie)."""
+
+    def __init__(self, hold_first: bool = False):
+        self.ticks = 0
+        self.interval_s = None
+        self.entered = threading.Event()
+        self.release = threading.Event()
+        self._hold = hold_first
+        self.counted = threading.Event()
+
+    def tick(self):
+        self.ticks += 1
+        self.counted.set()
+        if self._hold and self.ticks == 1:
+            self.entered.set()
+            assert self.release.wait(10), "testen slap aldrig det langsomme tick"
+        return {"status": "ok"}
+
+
+@pytest.fixture
+def lifecycle(monkeypatch):
+    """Et rent livscyklus-miljø: ingen kørende tråd før eller efter, og _build leverer de jobs testen vælger."""
+    monkeypatch.setattr(rt, "_run", None)
+    built: list[_Job] = []
+    queue: list[_Job] = []
+
+    def build():
+        job = queue.pop(0) if queue else _Job()
+        built.append(job)
+        return job
+
+    monkeypatch.setattr(rt, "_build", build)
+    yield queue, built
+    for job in built:
+        job.release.set()
+    rt.stop_continuity_runtime(timeout_s=3)
+
+
+def test_efter_en_stop_timeout_afvises_en_ny_start_og_det_gamle_job_koerer_ikke_et_tick_mere(lifecycle):
+    """Codex' reproduktion: første tick holdes, stop times ud, start igen. Før: start gav True og ryddede det FÆLLES stop-event,
+    så det gamle job fortsatte og to job kørte samtidig."""
+    queue, built = lifecycle
+    slow = _Job(hold_first=True)
+    queue.append(slow)
+    assert rt.start_continuity_runtime(interval_s=0.01) is True
+    assert slow.entered.wait(5)                                   # det første tick er i gang og står stille
+    old_run = rt._run
+    assert rt.stop_continuity_runtime(timeout_s=0.1) is False     # timeout: tråden lever stadig
+    assert rt._run is old_run and old_run.thread.is_alive()       # referencen BEVARES (før: _thread = None)
+    assert rt.start_continuity_runtime(interval_s=0.01) is False  # og en ny start afvises mens den gamle tråd lever
+    assert len(built) == 1                                        # der blev ikke engang bygget et nyt job
+    slow.release.set()                                            # det langsomme tick bliver færdigt
+    old_run.thread.join(5)
+    assert not old_run.thread.is_alive()
+    assert slow.ticks == 1                                        # det gamle job tikkede ALDRIG igen efter stop
+    assert old_run.stop.is_set()
+
+
+def test_naar_det_gamle_job_er_stoppet_kan_et_nyt_starte_med_sit_eget_stop_event(lifecycle):
+    queue, built = lifecycle
+    slow = _Job(hold_first=True)
+    queue.append(slow)
+    rt.start_continuity_runtime(interval_s=0.01)
+    assert slow.entered.wait(5)
+    old_run = rt._run
+    rt.stop_continuity_runtime(timeout_s=0.05)
+    slow.release.set()
+    old_run.thread.join(5)
+    fresh = _Job()
+    queue.append(fresh)
+    assert rt.start_continuity_runtime(interval_s=0.01) is True
+    new_run = rt._run
+    assert new_run is not old_run and new_run.stop is not old_run.stop
+    assert fresh.counted.wait(5) and not new_run.stop.is_set()    # det nye job lever og er ikke stoppet af det gamles event
+    assert old_run.stop.is_set() and not old_run.thread.is_alive()
+    assert slow.ticks == 1                                        # det gamle job er stadig ikke vågnet
+    assert rt.stop_continuity_runtime(timeout_s=3) is True and rt._run is None
+
+
+def test_mange_samtidige_starter_giver_praecis_et_job(lifecycle):
+    _, built = lifecycle
+    results: list[bool] = []
+    barrier = threading.Barrier(10)
+
+    def go():
+        barrier.wait()
+        results.append(rt.start_continuity_runtime(interval_s=0.05))
+
+    threads = [threading.Thread(target=go) for _ in range(10)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+    assert results.count(True) == 1 and results.count(False) == 9 and len(built) == 1
+
+
+def test_stop_uden_et_kørende_job_er_en_ufarlig_nej_og_kan_gentages(lifecycle):
+    assert rt.stop_continuity_runtime() is True
+    assert rt.stop_continuity_runtime() is True
+
+
+def test_en_normal_stop_returnerer_sand_rydder_referencen_og_logger_stoppet(lifecycle, caplog):
+    import logging
+
+    caplog.set_level(logging.INFO, logger=rt.logger.name)
+    assert rt.start_continuity_runtime(interval_s=0.01) is True
+    assert rt.stop_continuity_runtime(timeout_s=5) is True
+    assert rt._run is None
+    assert "continuity-runtime: stoppet" in caplog.text
+
+
+def test_der_logges_kun_stoppet_naar_stoppet_er_konstateret(lifecycle, caplog):
+    import logging
+
+    queue, _ = lifecycle
+    slow = _Job(hold_first=True)
+    queue.append(slow)
+    caplog.set_level(logging.INFO, logger=rt.logger.name)
+    rt.start_continuity_runtime(interval_s=0.01)
+    assert slow.entered.wait(5)
+    assert rt.stop_continuity_runtime(timeout_s=0.05) is False
+    assert "continuity-runtime: stoppet" not in caplog.text          # ikke stoppet endnu: ingen løgn i loggen
+    assert "stop-timeout" in caplog.text                              # men timeouten SIGES
+    slow.release.set()
+
+
+def test_en_start_der_fejler_i_build_efterlader_ikke_livscyklussen_forgiftet(monkeypatch):
+    monkeypatch.setattr(rt, "_run", None)
+    calls = {"n": 0}
+
+    def build():
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise OSError("lageret kan ikke åbnes")
+        return _Job()
+
+    monkeypatch.setattr(rt, "_build", build)
+    with pytest.raises(OSError):
+        rt.start_continuity_runtime(interval_s=0.01)
+    assert rt._run is None
+    assert rt.start_continuity_runtime(interval_s=0.01) is True
+    assert rt.stop_continuity_runtime(timeout_s=3) is True
+
+
+def test_jobbet_faar_det_interval_det_blev_startet_med(lifecycle):
+    queue, built = lifecycle
+    rt.start_continuity_runtime(interval_s=7)
+    assert built[0].interval_s == 7
+
+
+def test_en_langsom_stop_blokerer_ikke_en_samtidig_start_forespoergsel(lifecycle):
+    """join sker UDEN for livscyklus-låsen: mens stop venter på et langsomt tick, svarer en samtidig start straks (afvist)."""
+    queue, built = lifecycle
+    slow = _Job(hold_first=True)
+    queue.append(slow)
+    rt.start_continuity_runtime(interval_s=0.01)
+    assert slow.entered.wait(5)
+    stopper = threading.Thread(target=lambda: rt.stop_continuity_runtime(timeout_s=2.0))
+    stopper.start()
+    time.sleep(0.3)                                   # stop står nu og venter i sin join
+    started = time.monotonic()
+    assert rt.start_continuity_runtime(interval_s=0.01) is False
+    assert time.monotonic() - started < 0.5           # svaret kom straks og ventede ikke på stoppets timeout
+    slow.release.set()
+    stopper.join(5)

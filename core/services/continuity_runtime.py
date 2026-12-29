@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import threading
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -132,8 +133,17 @@ class ContinuityRuntime:
         return {"status": "ok", "added": added, "refreshed": due, "error": None}
 
 
-_thread: threading.Thread | None = None
-_stop = threading.Event()
+@dataclass
+class _Run:
+    """Ét kørende job: dets tråd OG dets eget stop-event. Hvert job har sit eget, så et gammelt jobs stop aldrig kan ryddes
+    af en ny start (Codex' review af b8c24b97a: ét fælles event lod to job køre samtidig efter en stop-timeout)."""
+
+    thread: threading.Thread
+    stop: threading.Event
+
+
+_run: _Run | None = None
+_lifecycle = threading.Lock()  # serialiserer start og stop; holdes aldrig under en join
 
 
 def _build() -> ContinuityRuntime:
@@ -145,30 +155,48 @@ def _build() -> ContinuityRuntime:
                              clock=lambda: datetime.now(UTC))
 
 
-def _loop(job: Any, interval_s: float) -> None:
-    while not _stop.is_set():
+def _loop(job: Any, interval_s: float, stop: threading.Event) -> None:
+    while not stop.is_set():
         job.tick()
-        _stop.wait(interval_s)
+        stop.wait(interval_s)
 
 
 def start_continuity_runtime(*, interval_s: float = DEFAULT_INTERVAL_S) -> bool:
-    """Start jobbet. False hvis det allerede kører."""
-    global _thread
-    if _thread is not None and _thread.is_alive():
-        return False
-    _stop.clear()
-    job = _build()
-    job.interval_s = interval_s  # hjerteslaget skal oplyse det interval jobbet FAKTISK kører med
-    _thread = threading.Thread(target=_loop, args=(job, interval_s), daemon=True, name="continuity-runtime")
-    _thread.start()
+    """Start jobbet. False hvis et job allerede kører ELLER et gammelt job stadig er i gang med at stoppe (efter en stop-timeout
+    lever tråden videre til dens igangværende tick er færdigt; en ny start afvises så længe, så der aldrig kører to job)."""
+    global _run
+    with _lifecycle:
+        if _run is not None and _run.thread.is_alive():
+            return False
+        job = _build()  # kan kaste: så er _run urørt og livscyklussen ikke forgiftet
+        job.interval_s = interval_s  # hjerteslaget skal oplyse det interval jobbet FAKTISK kører med
+        stop = threading.Event()
+        thread = threading.Thread(target=_loop, args=(job, interval_s, stop), daemon=True, name="continuity-runtime")
+        _run = _Run(thread=thread, stop=stop)
+        thread.start()
     logger.info("continuity-runtime: startet")
     return True
 
 
-def stop_continuity_runtime() -> None:
-    global _thread
-    _stop.set()
-    if _thread is not None:
-        _thread.join(timeout=5)
-    _thread = None
+def stop_continuity_runtime(timeout_s: float = 5.0) -> bool:
+    """Bed jobbet stoppe og vent højst ``timeout_s``. Sand hvis det er konstateret stoppet (eller aldrig kørte).
+
+    Ved timeout BEVARES trådreferencen og falsk returneres: tråden kører stadig sit tick, og en ny start afvises til den er
+    færdig. «Stoppet» logges kun når det er konstateret."""
+    global _run
+    with _lifecycle:
+        run = _run
+    if run is None:
+        return True
+    run.stop.set()
+    run.thread.join(timeout=timeout_s)  # UDEN for låsen: en langsom stop må ikke blokere en samtidig start-forespørgsel
+    if run.thread.is_alive():
+        logger.warning(
+            "continuity-runtime: stop-timeout efter %.1f s — tråden kører stadig sit tick; en ny start afvises til den er færdig",
+            timeout_s)
+        return False
+    with _lifecycle:
+        if _run is run:
+            _run = None
     logger.info("continuity-runtime: stoppet")
+    return True

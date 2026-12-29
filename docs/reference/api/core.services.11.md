@@ -172,6 +172,43 @@ _Bounded Continuity Kernel — existence feel between ticks._
 | function | `format_continuity_for_prompt` | `()` | Format continuity info for heartbeat prompt injection. | [src](../../../core/services/continuity_kernel.py#L170) |
 | function | `build_continuity_kernel_surface` | `()` | Build MC surface for continuity kernel. | [src](../../../core/services/continuity_kernel.py#L179) |
 
+## `core/services/continuity_records.py`
+_Continuity-v1 inkrement 2: rene datatyper for lokal kontinuitet._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `parse_utc` | `(value)` | ISO-8601 med eksplicit zone → aware UTC. ValueError ellers. | [src](../../../core/services/continuity_records.py#L28) |
+| function | `utc_iso` | `(moment)` | — | [src](../../../core/services/continuity_records.py#L42) |
+| function | `make_owner_scope` | `(owner_id, mode)` | — | [src](../../../core/services/continuity_records.py#L46) |
+| function | `parse_scope` | `(scope)` | ('', 'shared') for fælles; (ejer, mode) for privat; None for ugyldigt. | [src](../../../core/services/continuity_records.py#L54) |
+| class | `Observation` | `` | — | [src](../../../core/services/continuity_records.py#L68) |
+| method | `Observation.__post_init__` | `(self)` | — | [src](../../../core/services/continuity_records.py#L83) |
+| method | `Observation.obs_id` | `(self)` | — | [src](../../../core/services/continuity_records.py#L97) |
+| class | `Episode` | `` | — | [src](../../../core/services/continuity_records.py#L103) |
+| class | `CoverageInterval` | `` | — | [src](../../../core/services/continuity_records.py#L116) |
+| method | `CoverageInterval.__post_init__` | `(self)` | — | [src](../../../core/services/continuity_records.py#L125) |
+| class | `Obligation` | `` | — | [src](../../../core/services/continuity_records.py#L131) |
+| class | `Revision` | `` | — | [src](../../../core/services/continuity_records.py#L142) |
+| class | `Audience` | `` | — | [src](../../../core/services/continuity_records.py#L154) |
+| method | `Audience.__post_init__` | `(self)` | — | [src](../../../core/services/continuity_records.py#L160) |
+
+## `core/services/continuity_store.py`
+_Continuity-v1 inkrement 2: SQLite-lageret for lokal kontinuitet._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_row_to_observation` | `(row)` | — | [src](../../../core/services/continuity_store.py#L81) |
+| class | `ContinuityStore` | `` | — | [src](../../../core/services/continuity_store.py#L99) |
+| method | `ContinuityStore.__init__` | `(self, path, *, clock)` | — | [src](../../../core/services/continuity_store.py#L100) |
+| method | `ContinuityStore._tx` | `(self)` | — | [src](../../../core/services/continuity_store.py#L114) |
+| method | `ContinuityStore._read` | `(self)` | — | [src](../../../core/services/continuity_store.py#L131) |
+| method | `ContinuityStore.now_iso` | `(self)` | — | [src](../../../core/services/continuity_store.py#L139) |
+| method | `ContinuityStore.add_observation` | `(self, obs)` | — | [src](../../../core/services/continuity_store.py#L143) |
+| method | `ContinuityStore.observations` | `(self, *, since_ingest_id=…, limit=…)` | — | [src](../../../core/services/continuity_store.py#L172) |
+| method | `ContinuityStore.tombstone` | `(self, obs_id, *, source, reason)` | Marker en nøgle som slettet. Gemmer kun hash og kilde, aldrig indhold. | [src](../../../core/services/continuity_store.py#L183) |
+| method | `ContinuityStore.privacy_generation` | `(self, owner_id)` | Ejerens egen generation plus den globale («*»): en global bump rammer alle. | [src](../../../core/services/continuity_store.py#L191) |
+| method | `ContinuityStore.bump_privacy_generation` | `(self, owner_id)` | — | [src](../../../core/services/continuity_store.py#L201) |
+
 ## `core/services/contract_evolution.py`
 _Contract Evolution — Jarvis proposes changes to his own identity._
 
@@ -656,20 +693,4 @@ _Cross-Session Threads — sustained thought lines across sessions._
 | function | `build_cross_session_threads_surface` | `()` | — | [src](../../../core/services/cross_session_threads.py#L166) |
 | function | `_surface_summary` | `(counts)` | — | [src](../../../core/services/cross_session_threads.py#L205) |
 | function | `build_cross_session_threads_prompt_section` | `()` | Surface active + paused threads so Jarvis can resume them. | [src](../../../core/services/cross_session_threads.py#L218) |
-
-## `core/services/cross_signal_analysis.py`
-_Cross-Signal Analysis — find patterns across cognitive signals._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `analyze_signal_patterns` | `(*, limit_items=…)` | Find cross-signal patterns from accumulated cognitive data. | [src](../../../core/services/cross_signal_analysis.py#L19) |
-| function | `build_cross_signal_analysis_surface` | `()` | — | [src](../../../core/services/cross_signal_analysis.py#L87) |
-
-## `core/services/cross_user_share_guard.py`
-_Altid-aktiv deling-guard — stopper Jarvis før han deler info om en ANDEN bruger._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `check_outbound` | `(text, *, current_user_id, known_users, session_id=…)` | Tjek et udgående svar for omtale af andre brugere end samtalepartneren. | [src](../../../core/services/cross_user_share_guard.py#L25) |
-| function | `check_against_registry` | `(text, *, current_user_id)` | Som check_outbound, men henter kendte brugere fra users-registry. | [src](../../../core/services/cross_user_share_guard.py#L68) |
 

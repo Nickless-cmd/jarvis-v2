@@ -2,6 +2,41 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/message_feedback.py`
+_Ros og ris på Jarvis' svar — og hvad de bliver til._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_sikr_tabel` | `(conn)` | — | [src](../../../core/services/message_feedback.py#L50) |
+| function | `sæt_stemme` | `(*, message_id, session_id=…, user_id=…, vote)` | Gem (eller fjern) en stemme. `vote=''` fortryder. | [src](../../../core/services/message_feedback.py#L114) |
+| function | `stemmer_for_session` | `(*, session_id, user_id=…)` | Brugerens stemmer i én samtale: ``{message_id: 'up' | 'down'}``. | [src](../../../core/services/message_feedback.py#L152) |
+| function | `sæt_reaktion` | `(*, message_id, session_id, user_id, reaction, expected_revision=…)` | Set, replace or retract one supported reaction on a message. | [src](../../../core/services/message_feedback.py#L186) |
+| function | `registrer_jarvis_reaktion` | `(*, message_id, session_id, scope_user_id, reaction)` | Record Jarvis' expressive reaction to an authenticated user's message. | [src](../../../core/services/message_feedback.py#L263) |
+| function | `reaktioner_for_session` | `(*, session_id, user_id=…)` | Read the authenticated user's current reactions for one session. | [src](../../../core/services/message_feedback.py#L320) |
+| function | `reaction_state_for_session` | `(*, session_id, user_id)` | One snapshot of current human reactions and removal versions for CAS. | [src](../../../core/services/message_feedback.py#L339) |
+| function | `jarvis_reaktioner_for_session` | `(*, session_id, user_id)` | Project latest assistant expressions, scoped to existing user messages. | [src](../../../core/services/message_feedback.py#L365) |
+| function | `reaktionshistorik_for_session` | `(*, session_id, user_id=…, actor_kind=…)` | Return this user's revision history, including retraction tombstones. | [src](../../../core/services/message_feedback.py#L390) |
+| function | `ugennemgåede` | `(limit=…)` | Stemmer der endnu ikke er set på, ældste først. | [src](../../../core/services/message_feedback.py#L418) |
+| function | `markér_gennemgået` | `(message_ids)` | — | [src](../../../core/services/message_feedback.py#L438) |
+| function | `byg_review_prompt` | `(poster)` | Den tekst Jarvis vågner op til. | [src](../../../core/services/message_feedback.py#L454) |
+| function | `tick_feedback_review` | `(now=…)` | Én gang om måneden: giv Jarvis månedens stemmer at tænke over. | [src](../../../core/services/message_feedback.py#L483) |
+| function | `_nu` | `()` | — | [src](../../../core/services/message_feedback.py#L537) |
+| function | `_nulstil_for_tests` | `()` | — | [src](../../../core/services/message_feedback.py#L541) |
+| function | `_sikr_flade_tabel` | `(conn)` | — | [src](../../../core/services/message_feedback.py#L557) |
+| function | `sæt_flade_stemme` | `(*, message_id, session_id, surface_id, user_id, vote, revision=…, surface_type=…)` | Gem/fjern en stemme på ÉN flade i en besked. ``vote=''`` fortryder. | [src](../../../core/services/message_feedback.py#L582) |
+| function | `flade_stemmer_for_session` | `(*, session_id, user_id)` | ``{message_id: {surface_id: 'up'|'down'}}`` for brugerens egne stemmer. | [src](../../../core/services/message_feedback.py#L634) |
+| function | `flade_praeferencer_for_bruger` | `(*, user_id, min_netto=…)` | Read-only, bruger-scopet flade-præference udledt af ``surface_feedback``. | [src](../../../core/services/message_feedback.py#L653) |
+
+## `core/services/message_feedback_inbox_adapter.py`
+_Inbox-adapter for den månedlige `message_feedback`-gennemgang._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `build_occurrence` | `(nu_iso, message_ids)` | — | [src](../../../core/services/message_feedback_inbox_adapter.py#L17) |
+| function | `_har_stemmer` | `()` | — | [src](../../../core/services/message_feedback_inbox_adapter.py#L21) |
+| function | `resolve_authority` | `(source_id, occurrence_id)` | — | [src](../../../core/services/message_feedback_inbox_adapter.py#L33) |
+| function | `wake_gate` | `(auth)` | — | [src](../../../core/services/message_feedback_inbox_adapter.py#L44) |
+
 ## `core/services/meta_cognition_daemon.py`
 _Meta-Cognition Daemon — first-person reflection on own state (Experiment 4: HOT)._
 
@@ -630,25 +665,4 @@ _SSH-transport mellem gatewayen (CT105) og exec-workeren på Nexus._
 | function | `principal_target` | `(principal)` | Returnér (SSH-bruger, worker-script) for en agent-principal, ellers None. | [src](../../../core/services/nexus_exec_transport.py#L43) |
 | function | `make_exec_worker` | `(*, host=…, user=…, remote_script=…, python=…, timeout_s=…)` | Returnér en gateway-worker der kalder exec-workeren på Nexus over SSH. | [src](../../../core/services/nexus_exec_transport.py#L48) |
 | function | `make_principal_worker` | `(*, host=…, python=…, timeout_s=…)` | Returnér en worker der vælger SSH-bruger og worker ud fra sessionens principal. | [src](../../../core/services/nexus_exec_transport.py#L66) |
-
-## `core/services/nexus_exec_worker.py`
-_Exec-worker til Nexus — kører én kommando i en bubblewrap-sandkasse._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `WorkerError` | `` | Fail-closed fejl fra workeren med stabil kode. | [src](../../../core/services/nexus_exec_worker.py#L50) |
-| method | `WorkerError.__init__` | `(self, code, reason=…)` | — | [src](../../../core/services/nexus_exec_worker.py#L53) |
-| function | `_bwrap` | `()` | — | [src](../../../core/services/nexus_exec_worker.py#L59) |
-| function | `_argv_from_params` | `(params)` | — | [src](../../../core/services/nexus_exec_worker.py#L66) |
-| function | `_scratch_root` | `(session)` | Scratch-roden for denne session — altid under den faste scratch-sti. | [src](../../../core/services/nexus_exec_worker.py#L82) |
-| function | `_build_bwrap` | `(argv, *, scratch, timeout_s)` | — | [src](../../../core/services/nexus_exec_worker.py#L95) |
-| function | `_run` | `(session, params)` | — | [src](../../../core/services/nexus_exec_worker.py#L122) |
-| function | `main` | `()` | — | [src](../../../core/services/nexus_exec_worker.py#L168) |
-
-## `core/services/nexus_human_mandate.py`
-_Read-only Nexus admission for the house's registered human owner._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `resolve_registered_owner` | `(principal_id)` | Resolve only the existing registered owner, preserving that exact principal. | [src](../../../core/services/nexus_human_mandate.py#L21) |
 

@@ -2,6 +2,31 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/inbox_routines_view.py`
+_Read-only projection of exact-home canonical routines into the unified inbox (M4)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `_CorruptRecordError` | `` | Raised when a routine row has missing or malformed persisted payloads. | [src](../../../core/services/inbox_routines_view.py#L49) |
+| function | `_decrypt_blob_readonly` | `(owner_user_id, blob, *, key)` | — | [src](../../../core/services/inbox_routines_view.py#L53) |
+| function | `_open_json_readonly` | `(owner_user_id, blob, *, key)` | — | [src](../../../core/services/inbox_routines_view.py#L64) |
+| function | `_valid_iso_due` | `(raw)` | — | [src](../../../core/services/inbox_routines_view.py#L72) |
+| function | `_iso_to_ts` | `(iso_value)` | — | [src](../../../core/services/inbox_routines_view.py#L85) |
+| function | `_schedule_summary` | `(trigger_kind, trigger_config)` | — | [src](../../../core/services/inbox_routines_view.py#L94) |
+| function | `_read_persisted_next_due_readonly` | `(conn, tables, raw_rows)` | Extract actual persisted trigger next-due timestamps only; never invent due. | [src](../../../core/services/inbox_routines_view.py#L117) |
+| function | `_read_owner_routine_rows_readonly` | `(owner_user_id, *, scope, principal)` | Single pure read-only SQLite scan + existing-key read on the same connection. | [src](../../../core/services/inbox_routines_view.py#L169) |
+| function | `_project_routine_row` | `(*, routine_id, name, status, version, trigger_kind, trigger_config, next_due, booking, scope, scope_dict, auth, created_at, updated_at, stopped_at)` | — | [src](../../../core/services/inbox_routines_view.py#L286) |
+| function | `read_scoped_routines` | `(scope)` | Canonical read-only M4 source collector for current-home booked routines. | [src](../../../core/services/inbox_routines_view.py#L366) |
+
+## `core/services/inbox_source_adapters.py`
+_Fixed server-owned source integrations; no caller-injected lifecycle code._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `adapter` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L22) |
+| function | `resolver` | `(kind)` | — | [src](../../../core/services/inbox_source_adapters.py#L27) |
+| function | `source_event` | `(post, event)` | — | [src](../../../core/services/inbox_source_adapters.py#L32) |
+
 ## `core/services/inbox_state.py`
 _Proveniens og bogføring for indbakken._
 
@@ -741,22 +766,4 @@ _End-of-day refleksions-slot — visible Jarvis spørger sig selv hvad han lært
 | function | `_run_reflection_turn` | `(chronicle_summary)` | Trigger en visible-Jarvis tur med reflection-envelope. | [src](../../../core/services/jarvis_brain_reflection.py#L89) |
 | function | `run_daily_reflection_if_active` | `()` | Entry point for the daily slot trigger. | [src](../../../core/services/jarvis_brain_reflection.py#L113) |
 | function | `build_jarvis_brain_reflection_surface` | `()` | Surface the daily reflection slot without triggering it. | [src](../../../core/services/jarvis_brain_reflection.py#L129) |
-
-## `core/services/jarvis_brain_visibility.py`
-_Privacy-gate for Jarvis Brain recall._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_resolve_owner_id` | `()` | Hentet via owner_resolver. Wrapped så tests kan monkeypatche. | [src](../../../core/services/jarvis_brain_visibility.py#L18) |
-| function | `can_recall` | `(entry_visibility, ceiling)` | True if entry's visibility is permitted at the given ceiling. | [src](../../../core/services/jarvis_brain_visibility.py#L45) |
-| function | `session_visibility_ceiling` | `(session)` | Beregn visibility-ceiling for en session. | [src](../../../core/services/jarvis_brain_visibility.py#L50) |
-
-## `core/services/jarvis_ui_binding.py`
-_Binding of native surface references before validation._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_oversaet_bind_fejl` | `(fejl)` | Kontraktens fejlform → ``_bind_refs``' (nodePath=foraelder, property=navn). | [src](../../../core/services/jarvis_ui_binding.py#L19) |
-| function | `_bind_vedvarende` | `(data)` | Løs ``{ref:<id>@<rev>.<sti>}`` gennem den vedvarende kontrakt. | [src](../../../core/services/jarvis_ui_binding.py#L35) |
-| function | `_bind_refs` | `(tekst, *, tool_results, run_id)` | — | [src](../../../core/services/jarvis_ui_binding.py#L69) |
 

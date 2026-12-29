@@ -145,11 +145,16 @@ def _repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def _tool_names_since(since: datetime, until: datetime) -> dict[str, int]:
+def _tool_names_since(
+    since: datetime, until: datetime, *, task_id: str | None = None,
+) -> dict[str, int]:
     """Hvilke værktøjer blev udført i vinduet, og hvor mange gange.
 
     Læser eventbus'ens egne rækker. Self-safe: kan DB'en ikke læses, returnerer
     vi tomt — og et tomt regnskab betyder «ingen bevis», ikke «intet skete».
+
+    Er ``task_id`` sat, tæller kun events der bærer netop det opgave-id: samme
+    værktøj fra en anden opgave er ikke samme opgave (codex, 29/12-2026, PR #71).
     """
     counts: dict[str, int] = {}
     try:
@@ -170,6 +175,8 @@ def _tool_names_since(since: datetime, until: datetime) -> dict[str, int]:
         try:
             payload = json.loads(row["payload_json"] or "{}")
         except Exception:
+            continue
+        if task_id is not None and str(payload.get("task_id") or "").strip() != task_id:
             continue
         navn = str(
             payload.get("tool")
@@ -419,7 +426,9 @@ def _signals_since(since: datetime, until: datetime) -> dict[str, Any]:
             "trigger_name": str(payload.get("trigger_name") or ""),
             "at": str(row["created_at"] or ""),
         })
-    return {"count": len(items), "items": items[:_SIGNALS_MAX]}
+    # `all_items` bevarer hele listen så gather_evidence kan tælle signaler for
+    # ÉN beslutning; `items` er den klippede liste regnskabet viser.
+    return {"count": len(items), "items": items[:_SIGNALS_MAX], "all_items": items}
 
 
 def _inner_state_since(since: datetime, until: datetime) -> dict[str, Any]:
@@ -454,6 +463,7 @@ def _inner_state_since(since: datetime, until: datetime) -> dict[str, Any]:
 
 def gather_evidence(
     *, since: datetime, until: datetime | None = None, workspace: str | None = None,
+    decision_id: str | None = None, task_id: str | None = None,
 ) -> dict[str, Any]:
     """Saml regnskabet for vinduet. Returnerer også en kompakt tekst.
 
@@ -469,6 +479,11 @@ def gather_evidence(
     bevarer den oprindelige strenghed for positive domme. ``has_any_channel``
     bruges af den symmetriske regel for ``broken``: et brud kræver at der findes
     en kanal at være tavs i.
+
+    ``decision_id`` binder regnskabet til ÉN beslutning: ``signals_for_decision``
+    tæller de signaler i vinduet der fyrede for netop den (``decision_signal.fired``
+    bærer decision_id). Det er den eneste kanal der er knyttet til forpligtelsen
+    frem for til aktivitet i almindelighed.
     """
     until = until or datetime.now(UTC)
     if since.tzinfo is None:
@@ -476,13 +491,19 @@ def gather_evidence(
     if until.tzinfo is None:
         until = until.replace(tzinfo=UTC)
 
-    tools = _tool_names_since(since, until)
+    tools = _tool_names_since(since, until, task_id=task_id)
     commits = _commits_since(since, until)
     words = _own_words_since(since, until, workspace)
     messages = _messages_since(since, until, workspace)
     signals = _signals_since(since, until)
     inner = _inner_state_since(since, until)
     kald_i_alt = sum(tools.values())
+    signals_for_decision = 0
+    if decision_id:
+        signals_for_decision = sum(
+            1 for item in (signals.get("all_items") or signals.get("items") or [])
+            if str(item.get("decision_id") or "") == str(decision_id)
+        )
 
     kanaler = {
         "tools": bool(tools),
@@ -577,6 +598,8 @@ def gather_evidence(
         "channels": kanaler,
         "has_evidence": bool(tools or commits),
         "has_any_channel": any(kanaler.values()),
+        "decision_id": str(decision_id or ""),
+        "signals_for_decision": signals_for_decision,
         "summary": " · ".join(linjer),
     }
 
@@ -596,8 +619,104 @@ def channel_has_data(evidence: dict[str, Any], channel: str) -> bool:
     return bool(evidence.get("has_evidence"))
 
 
+def _scope_navne(scope_tools: Any) -> set[str]:
+    """Beslutningens værktøjs-scope som et sæt navne. Tomt = uden scope."""
+    if not scope_tools:
+        return set()
+    if isinstance(scope_tools, str):
+        try:
+            raw = json.loads(scope_tools)
+        except (TypeError, ValueError):
+            raw = [n.strip() for n in scope_tools.split(",")]
+    else:
+        raw = list(scope_tools)
+    if not isinstance(raw, list):
+        return set()
+    return {str(n).strip().lower() for n in raw if str(n).strip()}
+
+
+def _kanal_haendelser(evidence: dict[str, Any], channel: str) -> list[str]:
+    """De konkrete hændelser i ÉN kanal — det et anker må pege på.
+
+    «Værktøj» er den faste overskrift i summary, ikke en hændelse, og et kald
+    fra en anden opgave står i vinduet uden at være i beslutningen (codex,
+    29/12-2026, PR #71).
+    """
+    ch = str(channel or "").strip().lower()
+    if ch == "tools":
+        tools = evidence.get("tools")
+        if not isinstance(tools, dict):
+            return []
+        navne: list[str] = []
+        for navn, antal in tools.items():
+            navne.append(str(navn))
+            navne.append(f"{navn}×{antal}")
+        return navne
+    if ch == "commits":
+        commits = evidence.get("commits")
+        return [str(c) for c in commits] if isinstance(commits, list) else []
+    if ch in ("words", "messages", "inner"):
+        kanal = evidence.get(ch)
+        if not isinstance(kanal, dict):
+            return []
+        return [str(s) for s in kanal.get("samples") or []]
+    if ch == "signals":
+        items = (evidence.get("signals") or {}).get("items") or []
+        return [
+            f"{i.get('decision_id') or '?'} via {i.get('trigger_name') or '?'}"
+            for i in items
+            if isinstance(i, dict)
+        ]
+    return []
+
+
+def anchor_matches_evidence(
+    evidence: dict[str, Any], anchor: str | None, *,
+    channel: str | None = None, scope_tools: Any = None,
+) -> bool:
+    """Findes dommens anker som en konkret hændelse i den valgte kanal?
+
+    Ankeret er et konkret uddrag af regnskabet — «bash×2», en commit-hash eller
+    et citat fra en kanal. Det binder dommen til en hændelse i vinduet frem for
+    til kanalens blotte tilstedeværelse (målt 29/12-2026: et review dømte
+    `kept` på 10.487 kald og 65 commits fra FØR forpligtelsen fandtes).
+
+    Ankeret matches mod kanalens egne forekomster, ikke mod summary som hel
+    tekst. Er beslutningen afgrænset til et værktøjs-scope, skal ankeret pege
+    på et værktøj inden for scopet.
+    """
+    a = str(anchor or "").strip().lower()
+    if len(a) < 3:
+        return False
+    if channel:
+        # Kanalen er navngivet: ankeret skal pege på en forekomst i DEN kanal.
+        # Mangler kanalens struktur (eller har den ingen forekomster), er
+        # svaret nej — en delstreng fra overskriften må ikke tælle.
+        ch = str(channel).strip().lower()
+        haendelser = _kanal_haendelser(evidence, channel)
+        if not haendelser:
+            return False
+        if ch == "tools":
+            # Fuldt værktøjsnavn — ikke delstreng. «bash» må ikke matche
+            # «bash_session_run», og scope skal være det samme hele navn
+            # (chatgpt, 29/12-2026, PR #71).
+            if not any(a == h.lower() for h in haendelser):
+                return False
+            scope = _scope_navne(scope_tools)
+            if scope:
+                anker_navn = a.split("×")[0].strip()
+                return anker_navn in scope
+            return True
+        if not any(a in h.lower() for h in haendelser):
+            return False
+        return True
+    # Uden kanal: bagud-kompatibilitet — match mod summary som før.
+    return a in str(evidence.get("summary") or "").lower()
+
+
 def evidence_permits_verdict(
     verdict: str, evidence: dict[str, Any], *, channel: str | None = None,
+    anchor: str | None = None, scope_tools: Any = None,
 ) -> str:
     """Nedgradér en dom der ikke har dækning i regnskabet.
 
@@ -615,6 +734,11 @@ def evidence_permits_verdict(
     Angiver dommen en ``channel``, skal den kanal have data. Er mindst én kanal
     til stede og dommen nævner ingen, står ``broken`` ved magt: så er tavsheden
     et faktisk udsagn, ikke et hul i instrumentet.
+
+    En positiv dom kræver desuden et **anker** knyttet til beslutningen: enten
+    at et signal fyrede for netop den beslutning (``signals_for_decision``),
+    eller at dommens ``anchor`` kan genfindes i regnskabet. En fyldt kanal er
+    ikke i sig selv et anker.
     """
     v = str(verdict or "").strip().lower()
     if v == "broken":
@@ -625,6 +749,13 @@ def evidence_permits_verdict(
         return "broken"
     if v in ("kept", "partial"):
         if channel:
-            return v if channel_has_data(evidence, channel) else "unknown"
-        return v if bool(evidence.get("has_evidence")) else "unknown"
+            if not channel_has_data(evidence, channel):
+                return "unknown"
+        elif not bool(evidence.get("has_evidence")):
+            return "unknown"
+        if int(evidence.get("signals_for_decision") or 0) > 0:
+            return v
+        return v if anchor_matches_evidence(
+            evidence, anchor, channel=channel, scope_tools=scope_tools,
+        ) else "unknown"
     return v or "unknown"

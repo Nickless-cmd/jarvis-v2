@@ -350,3 +350,181 @@ def test_overlappende_runs_i_samme_session_bruger_beskedens_run_id(tmp_path, mon
     }]
     assert r["hollow_total"] == 1
     assert r["unmatched_run_messages"] == 0
+
+
+# ── Spor-klassifikation: annonceret → forsøgt → afsluttet → tomt/fejlet → anvendt → leveret ──
+#
+# Mandat 29/12-2026: Jarvis sagde at der intet kald var bag løftet, og at det
+# var hans turstruktur alene. Sporene understøttede det ikke. Klassifikatoren
+# skal svare faktuelt på «brugte du værktøjet, eller gav det tomt resultat?»
+# uden at gætte — og give «ukendt» når sporet mangler.
+
+
+def _spor_db(tmp_path, monkeypatch):
+    """Egen DB med run_id-kolonnen og det FAKTISKE skema (uden tool_name).
+
+    Målt 29/12-2026 (PR #71): skemaet i db_schema.py har ingen ``tool_name``.
+    En fixture der opfandt kolonnen skjulte at SELECT'et fejlede i drift (1 → 0).
+    """
+    sti = tmp_path / "spor.db"
+    c = sqlite3.connect(str(sti))
+    c.executescript("""
+        CREATE TABLE chat_messages (message_id TEXT, session_id TEXT, role TEXT,
+                                    content TEXT, created_at TEXT,
+                                    workspace_name TEXT DEFAULT 'bjorn',
+                                    run_id TEXT NOT NULL DEFAULT '');
+        CREATE TABLE visible_runs (run_id TEXT UNIQUE, model TEXT,
+                                   started_at TEXT, finished_at TEXT, session_id TEXT);
+        CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT,
+                             payload_json TEXT, created_at TEXT);
+    """)
+    c.commit()
+
+    def _forbind():
+        forb = sqlite3.connect(str(sti))
+        forb.row_factory = None
+        return forb
+
+    monkeypatch.setattr(hpc, "connect", _forbind)
+    return c
+
+
+def _event(c, kind, payload, tid):
+    import json
+    c.execute("INSERT INTO events (kind, payload_json, created_at) VALUES (?,?,?)",
+              (kind, json.dumps(payload), tid))
+    c.commit()
+
+
+def _besked(c, mid, rolle, indhold, tid, run_id, tool_name=""):
+    # tool_name er bevaret i signaturen for eksisterende kald, men skemaet har
+    # ingen sådan kolonne — rækken bærer kun sit indhold og sin run_id.
+    c.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?,?,?)",
+              (mid, "s1", rolle, indhold, tid, "bjorn", run_id))
+    c.commit()
+
+
+def test_loefte_uden_vaerktoej_er_annonceret_ikke_ukendt(tmp_path, monkeypatch):
+    """Et løfte uden noget kald er den ægte tomme-løfte-tilstand."""
+    c = _spor_db(tmp_path, monkeypatch)
+    _besked(c, "a1", "assistant", "Lad mig tjekke config'en.", _tid(10, 40), "run-1")
+    r = hpc.klassificer_spor("run-1", final_text="Lad mig tjekke config'en.")
+    assert r["tilstand"] == "annonceret"
+    assert r["kæde"]["annonceret"] is True
+    assert r["kæde"]["forsoegt"] is False
+
+
+def test_kald_med_ok_status_er_afsluttet(tmp_path, monkeypatch):
+    c = _spor_db(tmp_path, monkeypatch)
+    _event(c, "tool.completed", {"tool": "read_file", "status": "ok", "run_id": "run-2"}, _tid(10, 20))
+    _besked(c, "t2", "tool", "[indhold]", _tid(10, 20), "run-2", "read_file")
+    r = hpc.klassificer_spor("run-2", final_text="Lad mig tjekke config'en.")
+    assert r["kæde"]["forsoegt"] is True
+    assert r["kæde"]["afsluttet"] is True
+    assert r["tilstand"] == "afsluttet"
+
+
+def test_kald_med_fejlstatus_er_tomt_eller_fejlet(tmp_path, monkeypatch):
+    """Et fejlet kald er ikke det samme som et afsluttet kald."""
+    c = _spor_db(tmp_path, monkeypatch)
+    _event(c, "tool.completed", {"tool": "read_file", "status": "error", "run_id": "run-3"}, _tid(10, 20))
+    _besked(c, "t3", "tool", "[fejl]", _tid(10, 20), "run-3", "read_file")
+    r = hpc.klassificer_spor("run-3", final_text="Lad mig tjekke config'en.")
+    assert r["kæde"]["afsluttet"] is False
+    assert r["kæde"]["tomt_eller_fejlet"] is True
+    assert r["tilstand"] == "tomt_eller_fejlet"
+
+
+def test_tomt_resultat_er_ikke_et_fejlet_kald(tmp_path, monkeypatch):
+    """En tool-række med tomt indhold er «tomt», ikke «fejlet»."""
+    c = _spor_db(tmp_path, monkeypatch)
+    _event(c, "tool.completed", {"tool": "inbox", "status": "ok", "run_id": "run-4"}, _tid(10, 20))
+    _besked(c, "t4", "tool", "   ", _tid(10, 20), "run-4", "inbox")
+    r = hpc.klassificer_spor("run-4", final_text="Lad mig tjekke indbakken.")
+    assert r["bevis"]["tomme_rows"] == 1
+    assert r["kæde"]["tomt_eller_fejlet"] is True
+
+
+def test_resultat_gemt_naar_modellen_svarede_efter(tmp_path, monkeypatch):
+    """En assistant-række efter tool-rækken er «gemt» — ikke «anvendt»/«leveret».
+
+    ChatGPTs modprøve (29/12-2026, PR #71): en tool-række efterfulgt af
+    uvedkommende assistant-tekst er ikke belæg for inklusion i næste modelkald.
+    """
+    c = _spor_db(tmp_path, monkeypatch)
+    _event(c, "tool.completed", {"tool": "read_file", "status": "ok", "run_id": "run-5"}, _tid(10, 20))
+    _besked(c, "t5", "tool", "[indhold]", _tid(10, 20), "run-5", "read_file")
+    _besked(c, "a5", "assistant", "Filen siger X.", _tid(10, 40), "run-5")
+    r = hpc.klassificer_spor("run-5", final_text="Filen siger X.")
+    assert r["kæde"]["gemt"] is True
+    assert r["kæde"]["anvendt"] is False
+    assert r["kæde"]["leveret"] is False
+    assert r["tilstand"] == "gemt"
+
+
+def test_assistant_raekke_alene_er_gemt_ikke_leveret(tmp_path, monkeypatch):
+    """ChatGPTs modprøve: tom events-tabel + kun én assistant-række → gemt."""
+    c = _spor_db(tmp_path, monkeypatch)
+    _besked(c, "a6", "assistant", "Jeg undersøger sagen.", _tid(10, 40), "run-a")
+    r = hpc.klassificer_spor("run-a", final_text="")
+    assert r["kæde"]["gemt"] is True
+    assert r["kæde"]["anvendt"] is False
+    assert r["kæde"]["leveret"] is False
+    assert r["tilstand"] == "gemt"
+
+
+def test_ukendt_naar_sporet_mangler(tmp_path, monkeypatch):
+    """Ingen spor = «ukendt», aldrig «nej»."""
+    c = _spor_db(tmp_path, monkeypatch)
+    r = hpc.klassificer_spor("run-findes-ikke")
+    assert r["tilstand"] == "ukendt"
+    assert r["bevis"]["events"] == 0
+    assert r["bevis"]["tool_rows"] == 0
+
+
+def test_ukendt_ved_tomt_run_id(tmp_path, monkeypatch):
+    _spor_db(tmp_path, monkeypatch)
+    r = hpc.klassificer_spor("")
+    assert r["tilstand"] == "ukendt"
+    assert r["grund"] == "intet run_id"
+
+
+def test_et_afsluttet_kald_uden_svar_er_ikke_leveret(tmp_path, monkeypatch):
+    """Et afsluttet kald beviser ikke at svaret nåede brugeren."""
+    c = _spor_db(tmp_path, monkeypatch)
+    _event(c, "tool.completed", {"tool": "read_file", "status": "ok", "run_id": "run-6"}, _tid(10, 20))
+    _besked(c, "t6", "tool", "[indhold]", _tid(10, 20), "run-6", "read_file")
+    r = hpc.klassificer_spor("run-6", final_text="Lad mig tjekke config'en.")
+    assert r["kæde"]["afsluttet"] is True
+    assert r["kæde"]["leveret"] is False
+    assert r["tilstand"] == "afsluttet"
+
+
+def test_kun_tool_invoked_er_forsoegt_men_ikke_afsluttet(tmp_path, monkeypatch):
+    """ChatGPTs modprøve (29/12-2026, PR #71): et afbrudt forsøg efterlader
+    kun tool.invoked og skal tælle som forsøgt uden at blive til afsluttet."""
+    c = _spor_db(tmp_path, monkeypatch)
+    _event(c, "tool.invoked", {"tool": "read_file", "run_id": "run-7"}, _tid(10, 20))
+    r = hpc.klassificer_spor("run-7", final_text="Lad mig tjekke config'en.")
+    assert r["kæde"]["forsoegt"] is True
+    assert r["kæde"]["afsluttet"] is False
+    assert r["kæde"]["tomt_eller_fejlet"] is False
+    assert r["tilstand"] == "forsoegt"
+
+
+def test_tool_raekke_i_det_rigtige_skema_taeller_som_spor(tmp_path, monkeypatch):
+    """Fund 1 (29/12-2026, PR #71): chat_messages har ingen tool_name-kolonne.
+    En tool-række for runnet skal stadig findes (1 → 1, ikke 1 → 0)."""
+    c = _spor_db(tmp_path, monkeypatch)
+    _besked(c, "t8", "tool", "[indhold]", _tid(10, 20), "run-8", "read_file")
+    r = hpc.klassificer_spor("run-8", final_text="")
+    assert r["bevis"]["tool_rows"] == 1
+    assert r["kæde"]["forsoegt"] is True
+
+
+def test_klassifikatoren_er_self_safe_ved_oedelagt_db(tmp_path, monkeypatch):
+    monkeypatch.setattr(hpc, "connect",
+                        lambda: (_ for _ in ()).throw(RuntimeError("nede")))
+    r = hpc.klassificer_spor("run-7")
+    assert r["tilstand"] == "ukendt"
+    assert "kunne ikke læse spor" in r["grund"]

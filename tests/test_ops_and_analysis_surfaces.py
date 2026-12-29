@@ -170,4 +170,7 @@ def test_decision_review_prompter_reviews_due_decisions(monkeypatch):
     assert result["considered"] == 2
     assert result["reviewed"] == 1
     assert result["skipped_recent"] == 1
-    assert review_calls == [("due", "kept")]
+    # 29/12-2026: en positiv dom kræver et anker der kan genfindes i regnskabet
+    # (eller et signal for beslutningen). Testens regnskab er tomt, så `kept`
+    # uden anker bliver `unknown` — den gamle kontrakt accepterede den.
+    assert review_calls == [("due", "unknown")]

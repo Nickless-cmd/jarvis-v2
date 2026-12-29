@@ -23,8 +23,9 @@ def test_partial_uden_ydre_spor_bliver_ogsaa_unknown():
 
 
 def test_kept_med_ydre_spor_staar_ved_magt():
-    assert DE.evidence_permits_verdict("kept", {"has_evidence": True}) == "kept"
-    assert DE.evidence_permits_verdict("partial", {"has_evidence": True}) == "partial"
+    ev = {"has_evidence": True, "summary": "Værktøjer kørt (2 kald): bash×2"}
+    assert DE.evidence_permits_verdict("kept", ev, anchor="bash×2") == "kept"
+    assert DE.evidence_permits_verdict("partial", ev, anchor="bash×2") == "partial"
 
 
 def test_broken_uden_kanaler_bliver_unknown():
@@ -74,8 +75,8 @@ def test_tomt_vindue_giver_intet_bevis(monkeypatch):
 
 
 def test_vaerktoejer_alene_er_nok_bevis(monkeypatch):
-    monkeypatch.setattr(DE, "_tool_names_since", lambda s, u: {"bash": 3, "read_file": 1})
-    monkeypatch.setattr(DE, "_commits_since", lambda s, u: [])
+    monkeypatch.setattr(DE, "_tool_names_since", lambda s, u, **_k: {"bash": 3, "read_file": 1})
+    monkeypatch.setattr(DE, "_commits_since", lambda s, u, **_k: [])
     ud = DE.gather_evidence(since=datetime.now(UTC) - timedelta(hours=6))
     assert ud["has_evidence"] is True
     assert ud["tool_calls_total"] == 4
@@ -83,8 +84,8 @@ def test_vaerktoejer_alene_er_nok_bevis(monkeypatch):
 
 
 def test_commits_alene_er_nok_bevis(monkeypatch):
-    monkeypatch.setattr(DE, "_tool_names_since", lambda s, u: {})
-    monkeypatch.setattr(DE, "_commits_since", lambda s, u: ["abc1234 fix: noget"])
+    monkeypatch.setattr(DE, "_tool_names_since", lambda s, u, **_k: {})
+    monkeypatch.setattr(DE, "_commits_since", lambda s, u, **_k: ["abc1234 fix: noget"])
     ud = DE.gather_evidence(since=datetime.now(UTC) - timedelta(hours=6))
     assert ud["has_evidence"] is True
     assert "abc1234" in ud["summary"]
@@ -92,8 +93,8 @@ def test_commits_alene_er_nok_bevis(monkeypatch):
 
 def test_naive_tidsstempler_taales(monkeypatch):
     """Kalderen må ikke skulle huske tidszone for at få et regnskab."""
-    monkeypatch.setattr(DE, "_tool_names_since", lambda s, u: {})
-    monkeypatch.setattr(DE, "_commits_since", lambda s, u: [])
+    monkeypatch.setattr(DE, "_tool_names_since", lambda s, u, **_k: {})
+    monkeypatch.setattr(DE, "_commits_since", lambda s, u, **_k: [])
     ud = DE.gather_evidence(since=datetime(2026, 9, 5, 8, 0, 0))
     assert ud["window_hours"] >= 0
 
@@ -104,7 +105,7 @@ def test_indsamling_er_selvsikker_mod_doed_db(monkeypatch):
         raise RuntimeError("db nede")
 
     monkeypatch.setattr("core.runtime.db.connect", _sprang)
-    monkeypatch.setattr(DE, "_commits_since", lambda s, u: [])
+    monkeypatch.setattr(DE, "_commits_since", lambda s, u, **_k: [])
     ud = DE.gather_evidence(since=datetime.now(UTC) - timedelta(hours=1))
     assert ud["has_evidence"] is False
 
@@ -131,15 +132,15 @@ def _tomme_kanaler(monkeypatch):
     ikke den sidste forsvarslinje; det står her så ingen tror den bærer mere,
     end den gør.
     """
-    monkeypatch.setattr(DE, "_tool_names_since", lambda s, u: {})
-    monkeypatch.setattr(DE, "_commits_since", lambda s, u: [])
+    monkeypatch.setattr(DE, "_tool_names_since", lambda s, u, **_k: {})
+    monkeypatch.setattr(DE, "_commits_since", lambda s, u, **_k: [])
     monkeypatch.setattr(DE, "_own_words_since", lambda s, u, *_a: {"count": 0, "samples": []})
     monkeypatch.setattr(
         DE, "_messages_since",
         lambda s, u, *_a: {"count": 0, "samples": [], "citat_hit_count": 0, "citat_hits": []},
     )
-    monkeypatch.setattr(DE, "_signals_since", lambda s, u: {"count": 0, "items": []})
-    monkeypatch.setattr(DE, "_inner_state_since", lambda s, u: {"count": 0, "samples": []})
+    monkeypatch.setattr(DE, "_signals_since", lambda s, u, **_k: {"count": 0, "items": []})
+    monkeypatch.setattr(DE, "_inner_state_since", lambda s, u, **_k: {"count": 0, "samples": []})
 
 
 def test_egne_ord_er_en_kanal(monkeypatch):
@@ -166,7 +167,7 @@ def test_beslutnings_signaler_er_en_kanal(monkeypatch):
     _tomme_kanaler(monkeypatch)
     monkeypatch.setattr(
         DE, "_signals_since",
-        lambda s, u: {"count": 1, "items": [
+        lambda s, u, **_k: {"count": 1, "items": [
             {"decision_id": "dec_x", "trigger_name": "loop_nudge_5_rounds", "at": "t"}]},
     )
     ud = DE.gather_evidence(since=datetime.now(UTC) - timedelta(hours=6))
@@ -179,7 +180,7 @@ def test_indre_tilstand_er_en_kanal(monkeypatch):
     _tomme_kanaler(monkeypatch)
     monkeypatch.setattr(
         DE, "_inner_state_since",
-        lambda s, u: {"count": 2, "samples": ["valens -0.7, urolig"]},
+        lambda s, u, **_k: {"count": 2, "samples": ["valens -0.7, urolig"]},
     )
     ud = DE.gather_evidence(since=datetime.now(UTC) - timedelta(hours=6))
     assert ud["channels"]["inner"] is True
@@ -236,8 +237,12 @@ def test_positiv_dom_paa_tom_kanal_er_ikke_en_dom():
         "channels": {"tools": True, "commits": False, "words": False,
                      "signals": False, "inner": False},
         "has_evidence": True, "has_any_channel": True,
+        "tools": {"bash": 2},
+        "summary": "Værktøjer kørt (2 kald): bash×2",
     }
-    assert DE.evidence_permits_verdict("kept", ev, channel="tools") == "kept"
+    assert DE.evidence_permits_verdict(
+        "kept", ev, channel="tools", anchor="bash×2"
+    ) == "kept"
     assert DE.evidence_permits_verdict("kept", ev, channel="words") == "unknown"
     assert DE.evidence_permits_verdict("partial", ev, channel="inner") == "unknown"
 
@@ -389,3 +394,161 @@ def test_breach_praemissen_er_workspace_afgraenset(monkeypatch):
     assert DE_._seneste_bruger_besked(workspace="") == []
     ud = DE_._seneste_bruger_besked(workspace="bjorn")
     assert ud == ["Skær triggeren ned"], ud
+
+
+# ---------------------------------------------------------------------------
+# Anker-kravet (29/12-2026)
+# ---------------------------------------------------------------------------
+
+def test_kept_med_kanaldata_men_uden_anker_er_unknown():
+    """En fyldt kanal er ikke et anker.
+
+    Målt 29/12-2026: dec_3266ea0f49e6 blev oprettet 14:42:04 og reviewet
+    14:50:04 med et 24-timers vindue. 10.487 kald og 65 commits fra FØR
+    forpligtelsen blev brugt som bevis for at den blev holdt. Porten krævede
+    kun at en kanal havde data.
+    """
+    ev = {
+        "channels": {"tools": True, "words": False},
+        "has_evidence": True, "has_any_channel": True,
+        "signals_for_decision": 0,
+        "summary": "Værktøjer kørt (10487 kald): bash×4213, run_code×3366",
+    }
+    assert DE.evidence_permits_verdict("kept", ev, channel="tools") == "unknown"
+    assert DE.evidence_permits_verdict("partial", ev, channel="tools") == "unknown"
+
+
+def test_kept_med_anker_i_regnskabet_staar():
+    ev = {
+        "channels": {"tools": True},
+        "has_evidence": True, "has_any_channel": True,
+        "signals_for_decision": 0,
+        "tools": {"bash": 2, "read_file": 1},
+        "summary": "Værktøjer kørt (3 kald): bash×2, read_file×1 · Commits: ingen",
+    }
+    assert DE.evidence_permits_verdict(
+        "kept", ev, channel="tools", anchor="bash×2"
+    ) == "kept"
+
+
+def test_anker_fra_overskriften_taeller_ikke():
+    """ChatGPTs modprøve (29/12-2026, PR #71): «kald» og «ingen» fra overskriften."""
+    ev = {
+        "channels": {"tools": True},
+        "has_evidence": True, "has_any_channel": True,
+        "signals_for_decision": 0, "decision_id": "decision-A",
+        "tools": {"bash": 2},
+        "summary": "Værktøjer kørt (2 kald): bash×2 · Commits (0): ingen",
+    }
+    for anker in ("kald", "ingen"):
+        assert DE.evidence_permits_verdict(
+            "kept", ev, channel="tools", anchor=anker
+        ) == "unknown"
+        assert DE.evidence_permits_verdict(
+            "partial", ev, channel="tools", anchor=anker
+        ) == "unknown"
+    assert DE.evidence_permits_verdict(
+        "kept", ev, channel="tools", anchor="bash×2"
+    ) == "kept"
+
+
+def test_kept_med_anker_der_ikke_findes_i_regnskabet_er_unknown():
+    ev = {
+        "channels": {"tools": True},
+        "has_evidence": True, "has_any_channel": True,
+        "signals_for_decision": 0,
+        "summary": "Værktøjer kørt (3 kald): bash×2, read_file×1",
+    }
+    assert DE.evidence_permits_verdict(
+        "kept", ev, channel="tools", anchor="git push origin main"
+    ) == "unknown"
+
+
+def test_signal_for_beslutningen_er_et_anker():
+    ev = {
+        "channels": {"signals": True},
+        "has_evidence": False, "has_any_channel": True,
+        "signals_for_decision": 1,
+        "summary": "Beslutnings-signaler (1 fyringer): dec_x via trigger",
+    }
+    assert DE.evidence_permits_verdict("kept", ev, channel="signals") == "kept"
+
+
+def test_gather_evidence_taeller_signaler_for_beslutningen(monkeypatch):
+    _tomme_kanaler(monkeypatch)
+    monkeypatch.setattr(
+        DE, "_signals_since",
+        lambda s, u, **_k: {"count": 2, "items": [
+            {"decision_id": "dec_x", "trigger_name": "t1", "at": "x"},
+            {"decision_id": "dec_y", "trigger_name": "t2", "at": "y"},
+        ]},
+    )
+    ud = DE.gather_evidence(
+        since=datetime.now(UTC) - timedelta(hours=1), decision_id="dec_x",
+    )
+    assert ud["signals_for_decision"] == 1
+    assert ud["decision_id"] == "dec_x"
+
+
+def test_scope_kraever_fuldt_vaerktoejsnavn():
+    """ChatGPTs modprøve (29/12/2026, PR #71): scope ['bash'] må ikke godkende
+    bash_session_run — hverken på navn eller på «navn×antal»-formen."""
+    ev = {
+        "channels": {"tools": True},
+        "has_evidence": True, "has_any_channel": True,
+        "signals_for_decision": 0,
+        "tools": {"bash_session_run": 2},
+        "summary": "Værktøjer kørt (2 kald): bash_session_run×2",
+    }
+    for anker in ("bash", "bash_session_run×2", "bash_session_run"):
+        assert DE.evidence_permits_verdict(
+            "kept", ev, channel="tools", anchor=anker, scope_tools=["bash"]
+        ) == "unknown"
+    assert DE.evidence_permits_verdict(
+        "kept", ev, channel="tools", anchor="bash_session_run×2",
+        scope_tools=["bash_session_run"],
+    ) == "kept"
+    ev_bash = dict(ev, tools={"bash": 2})
+    assert DE.evidence_permits_verdict(
+        "kept", ev_bash, channel="tools", anchor="bash×2", scope_tools=["bash"]
+    ) == "kept"
+
+
+def test_task_id_filtrerer_vaerktoejstal(tmp_path, monkeypatch):
+    """Codex' modprøve (29/12-2026, PR #71): samme værktøj fra en anden opgave
+    er ikke samme opgave — filtrér på beslutningens opgave-id før aggregering."""
+    import json
+    import sqlite3
+
+    import core.runtime.db as db_mod
+
+    sti = tmp_path / "ev.db"
+    c = sqlite3.connect(str(sti))
+    c.execute(
+        "CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, "
+        "payload_json TEXT, created_at TEXT)"
+    )
+    nu = datetime.now(UTC)
+    c.execute(
+        "INSERT INTO events (kind, payload_json, created_at) VALUES (?,?,?)",
+        ("tool.completed", json.dumps({"tool": "map_probe", "task_id": "task-b"}),
+         nu.isoformat()),
+    )
+    c.commit()
+    c.close()
+
+    class _Forb:
+        def __enter__(self):
+            self.conn = sqlite3.connect(str(sti))
+            self.conn.row_factory = sqlite3.Row
+            return self.conn
+
+        def __exit__(self, *a):
+            self.conn.close()
+
+    monkeypatch.setattr(db_mod, "connect", lambda: _Forb())
+    start = nu - timedelta(hours=1)
+    slut = nu + timedelta(hours=1)
+    assert DE._tool_names_since(start, slut, task_id="task-a") == {}
+    assert DE._tool_names_since(start, slut, task_id="task-b") == {"map_probe": 1}
+    assert DE._tool_names_since(start, slut) == {"map_probe": 1}

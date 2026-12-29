@@ -115,7 +115,7 @@ def test_chat_and_code_booking_immutable_binding_and_single_projection(sw_world)
         w_code = res_code["wakeup"]
         assert w_code["source_kind"] == "self_wakeup"
         assert w_code["domain"] == "code"
-        assert w_code["workspace_kind"] == "server"
+        assert w_code["workspace_kind"] == "container"
         assert w_code["workspace_root"] == "/fixture/code"
         assert w_code["booking_role"] == "owner"
         assert w_code["revision"] == 1

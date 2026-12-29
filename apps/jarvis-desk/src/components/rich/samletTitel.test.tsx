@@ -122,3 +122,20 @@ it('counts only successful distinct scripts and keeps failure visible', () => {
   expect(samletTitel([batch('A',script,failed)], {})).toBe('Kørte et script · fejl ved script')
   expect(samletTitel([batch('A',script,second,failed)], {})).toBe('Kørte flere scripts · fejl ved script')
 })
+
+it('keeps an expanded result with its round when an earlier batch arrives late', () => {
+  const anchor = batch('anchor',child(1,'git status'))
+  const newest = batch('shared', child(1,'pwd','newest-result'))
+  const older = {...batch('shared',child(1,'pwd','older-result')), roundKey:'older'}
+  const {container,rerender} = render(view([anchor,newest]))
+  fireEvent.click(container.querySelector('.rv-arbejdsknap')!)
+  const rows = () => container.querySelectorAll('.rv-kald-trin')
+  fireEvent.click(rows()[1]!)
+  expect(container).toHaveTextContent('newest-result')
+  rerender(view([anchor,older,newest]))
+  expect(rows()).toHaveLength(3)
+  expect(rows()[1]).toHaveAttribute('aria-expanded','false')
+  expect(rows()[2]).toHaveAttribute('aria-expanded','true')
+  expect(container).toHaveTextContent('newest-result')
+  expect(container).not.toHaveTextContent('older-result')
+})

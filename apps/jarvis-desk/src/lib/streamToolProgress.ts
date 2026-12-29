@@ -1,3 +1,4 @@
+import { matchToolIndex } from './toolRoundMatch'
 import type { StreamState } from './streamReducer'
 import type { ContentBlock, ContentBlockStartEvent, SystemEvent } from './sseProtocol'
 import { observePtc } from './observedPtc'
@@ -29,6 +30,24 @@ export function replayedScript(b: ToolBlock, start: ToolStart): boolean {
 
 export function streamToolProgress(state: StreamState, event: SystemEvent): StreamState {
   if (event.kind === 'ptc_subcall') return observePtc(state, event.payload)
+  if (event.kind === 'tool_result') {
+    const tr = event.payload
+    if (typeof tr.tool_use_id !== 'string' || (tr.run_id && state.activeRunId && tr.run_id !== state.activeRunId)) return state
+    const idx = matchToolIndex(state.blocks, tr.tool_use_id, tr.round_key)
+    if (idx == null) return state
+    const b = state.blocks[idx]
+    if (b?.type !== 'tool_use') return state
+    const blocks = state.blocks.slice()
+    blocks[idx] = {
+      ...b,
+      status: typeof tr.status === 'string' ? udfaldsStatus(tr.status) ?? b.status : b.status,
+      result: typeof tr.result === 'string' ? tr.result : b.result,
+      liveOutput: undefined,
+      liveOutputSeq: undefined,
+      liveOutputTruncated: undefined,
+    }
+    return { ...state, blocks }
+  }
   if (event.kind === 'tool_output_delta') {
     const p = event.payload as {
       run_id?: unknown
@@ -40,8 +59,8 @@ export function streamToolProgress(state: StreamState, event: SystemEvent): Stre
     if (typeof p.run_id !== 'string' || p.run_id !== state.activeRunId
       || typeof p.tool_use_id !== 'string' || typeof p.seq !== 'number'
       || !Number.isFinite(p.seq) || typeof p.chunk !== 'string') return state
-    const idx = state.blocks.findIndex((b) => b && b.type === 'tool_use' && b.id === p.tool_use_id)
-    if (idx < 0) return state
+    const idx = matchToolIndex(state.blocks, p.tool_use_id, event.payload.round_key)
+    if (idx == null) return state
     const current = state.blocks[idx]
     if (!current || current.type !== 'tool_use'
       || (current.status ?? 'running') !== 'running'
@@ -95,9 +114,9 @@ export function streamToolProgress(state: StreamState, event: SystemEvent): Stre
   const step = p.detail ?? p.action ?? state.workingStep
   const tekst = forsinket ? { workingStep: state.workingStep, workingStepRunde: state.workingStepRunde } : { workingStep: step, workingStepRunde: runde }
   if (!p.tool_id) return forsinket ? state : { ...state, ...tekst }
-  // b && : sparsomt-hul-guard (samme rod som tool_result ovenfor).
-  const idx = state.blocks.findIndex((b) => b && b.type === 'tool_use' && b.id === p.tool_id)
-  if (idx < 0) return { ...state, ...tekst }
+  const idx = matchToolIndex(state.blocks, p.tool_id, p.round_key)
+  if (idx === null) return state
+  if (idx === undefined) return { ...state, ...tekst }
   const blocks = state.blocks.slice()
   const b = blocks[idx]
   if (b && b.type === 'tool_use') {

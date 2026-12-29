@@ -1,3 +1,4 @@
+import { matchToolIndex } from './toolRoundMatch'
 import { restoredPtc } from './observedPtc'
 import { erKendtKatalogVersion } from './uiKatalog'
 import type { ContentBlock } from './sseProtocol'
@@ -12,7 +13,7 @@ import type { ContentBlock } from './sseProtocol'
  *  står alene i tråden. */
 export function foldToolResults(blocks: Array<Record<string, unknown>>, trustedCards = false): ContentBlock[] {
   const out: ContentBlock[] = []
-  const idxById = new Map<string, number>()
+  const idxById = new Map<string, number[]>()
   for (const b of blocks || []) {
     if (b.type === 'routine_pause_approval' && trustedCards
       && typeof b.approval_id === 'string' && /^rpa-[0-9a-f]{32}$/.test(b.approval_id)
@@ -33,11 +34,14 @@ export function foldToolResults(blocks: Array<Record<string, unknown>>, trustedC
           result: b.result, registeredPresentation: true, presentationLabel: b.label })
       }
     } else if (b.type === 'tool_use') {
-      idxById.set(String(b.id), out.length)
+      const indices = idxById.get(String(b.id))
+      if (indices) indices.push(out.length)
+      else idxById.set(String(b.id), [out.length])
       out.push({ type: 'tool_use', id: String(b.id), name: String(b.name ?? ''), input: (b.input as Record<string, unknown>) ?? {}, status: 'running', ...(typeof b.round_key === 'string' && b.round_key ? { roundKey: b.round_key } : {}) })
     } else if (b.type === 'tool_result') {
-      const at = idxById.get(String(b.tool_use_id))
-      if (at === undefined) {
+      const id = String(b.tool_use_id ?? '')
+      const at = matchToolIndex(out, id, b.round_key, idxById.get(id) ?? [])
+      if (at == null) {
         out.push({
           type: 'tool_use',
           id: String(b.tool_use_id || `uden-kald-${out.length}`),

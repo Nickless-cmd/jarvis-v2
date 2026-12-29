@@ -1,4 +1,5 @@
-import { replayedScript, streamToolProgress, udfaldsStatus } from './streamToolProgress'
+import { matchToolIndex } from './toolRoundMatch'
+import { replayedScript, streamToolProgress } from './streamToolProgress'
 export { udfaldsStatus } from './streamToolProgress'
 import type { StreamEvent, ContentBlock } from './sseProtocol'
 import { erKendtKatalogVersion } from './uiKatalog'
@@ -638,8 +639,8 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         // Et medie-kalds part lukkes af SIT resultat — ellers står den
         // reserverede plads og snurrer for evigt når kaldet fejler eller ikke
         // producerer et billede (video, analyse, fejl).
-        const idx = blocks.findIndex((b) => b && b.type === 'tool_use' && b.id === cb.tool_use_id)
-        if (idx >= 0) {
+        const idx = matchToolIndex(blocks, cb.tool_use_id, cb.round_key)
+        if (idx != null) {
           const b = blocks[idx]
           if (b && b.type === 'tool_use') {
             blocks[idx] = {
@@ -859,13 +860,14 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         const ids = Array.isArray(event.payload?.tool_use_ids)
           ? (event.payload.tool_use_ids as unknown[]).map(String) : []
         if (!ids.length) return state
+        const rk = String(event.payload?.round_key ?? '')
+        const targets = new Set(ids.map(id => matchToolIndex(state.blocks, id, rk)))
         let aendret = false
-        const blocks = state.blocks.map((b) => {
-          if (!b || b.type !== 'tool_use' || !ids.includes(b.id) || b.roundComplete) return b
+        const blocks = state.blocks.map((b, index) => {
+          if (!b || b.type !== 'tool_use' || !targets.has(index) || b.roundComplete) return b
           aendret = true
           return { ...b, roundComplete: true }
         })
-        const rk = String(event.payload?.round_key ?? '')
         const tid = rk ? state.runder?.[rk] : undefined
         const medTid = tid && tid.mekaniskFaerdig == null
           ? { runder: { ...state.runder, [rk]: { ...tid, mekaniskFaerdig: Date.now() } } } : {}
@@ -1103,29 +1105,6 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
             continuing: p.continuing !== false,
           },
         }
-      }
-      // Phase 2: tool_result formidler en tool_use-blocks udfald (status)
-      // bundet til tool_use_id.
-      if (event.kind === 'tool_result') {
-        const tr = event.payload as { tool_use_id?: string; status?: string; result?: string }
-        if (!tr.tool_use_id) return state
-        // b && : state.blocks kan være SPARSOMT (foldede tool_result-content-blok-
-        // indices efterlader undefined-huller) → `b.type` på et hul crashede hele
-        // reduceren → sort skærm (Bjørn 10. jul, dual-emit content-blok+system_event).
-        const idx = state.blocks.findIndex((b) => b && b.type === 'tool_use' && b.id === tr.tool_use_id)
-        if (idx < 0) return state
-        const mapped = udfaldsStatus(tr.status)
-        const blocks = state.blocks.slice()
-        const b = blocks[idx]
-        if (b && b.type === 'tool_use') blocks[idx] = {
-          ...b,
-          status: mapped ?? b.status,
-          result: tr.result ?? b.result,
-          liveOutput: undefined,
-          liveOutputSeq: undefined,
-          liveOutputTruncated: undefined,
-        }
-        return { ...state, blocks }
       }
       return streamToolProgress(state, event)
     }

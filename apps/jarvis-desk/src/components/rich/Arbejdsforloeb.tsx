@@ -298,7 +298,7 @@ const Arbejdsdetaljer = memo(function Arbejdsdetaljer({ elementer, aaben, stream
         && <span className="rv-arbejdsmeta">Ingen synlige værktøjskald</span>}
       {meta && <span className="rv-arbejdsmeta" data-ptc-udfald={ptcUdfald || undefined}>{meta}</span>}
       {elementer.map((e, i) => <Element key={e.slags === 'blok'
-        ? (e.blok.type === 'tool_use' ? e.blok.id : ('blokId' in e.blok && e.blok.blokId) || e.noegle || i)
+        ? (e.blok.type === 'tool_use' ? JSON.stringify([e.blok.roundKey, e.blok.id]) : ('blokId' in e.blok && e.blok.blokId) || e.noegle || i)
         : i} e={e} streaming={streaming} hale={hale} config={config} beskedId={beskedId} />)}
     </div>
   )

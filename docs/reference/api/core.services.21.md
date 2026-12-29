@@ -402,30 +402,31 @@ _JarvisX tool-bridge — bidirectional dispatch over WebSocket._
 | function | `_kan_forsvinde` | `(conn)` | Forlader den her klient broen naar brugeren kigger et andet sted hen? | [src](../../../core/services/jarvisx_bridge.py#L432) |
 | class | `BridgeRegistry` | `` | Process-local registry of active bridges: user_id → client_id → bro. | [src](../../../core/services/jarvisx_bridge.py#L438) |
 | method | `BridgeRegistry.__init__` | `(self)` | — | [src](../../../core/services/jarvisx_bridge.py#L451) |
-| method | `BridgeRegistry._k` | `(user_id)` | — | [src](../../../core/services/jarvisx_bridge.py#L462) |
-| method | `BridgeRegistry.klienter_for` | `(self, user_id)` | De forbundne klienter for en ejer (kanonisk opslag) — den ENESTE vej udefra ind i registret. | [src](../../../core/services/jarvisx_bridge.py#L466) |
-| method | `BridgeRegistry._client_key` | `(conn)` | — | [src](../../../core/services/jarvisx_bridge.py#L471) |
-| method | `BridgeRegistry._generation_base` | `()` | Procesens generations-grundtal. HENTES UDEN FOR LÅSEN: første kald kan røre disken (identitetsfilen). | [src](../../../core/services/jarvisx_bridge.py#L475) |
-| method | `BridgeRegistry.register` | `(self, conn)` | — | [src](../../../core/services/jarvisx_bridge.py#L485) |
-| method | `BridgeRegistry.unregister` | `(self, conn)` | Remove ONLY if the registered bridge for this client IS this conn. | [src](../../../core/services/jarvisx_bridge.py#L522) |
-| method | `BridgeRegistry._remove_if_current` | `(self, nøgle_k, noegle, conn, reason)` | Fjern ``conn`` HVIS den stadig er den aktuelle, og afgør offline i samme atomare trin. Sandt hvis den blev fjernet. | [src](../../../core/services/jarvisx_bridge.py#L533) |
-| method | `BridgeRegistry._emit_state` | `(call)` | Læg et tilstandsskift i køen. Observation: en fejl her må aldrig hindre en registrering eller afregistrering. | [src](../../../core/services/jarvisx_bridge.py#L551) |
-| method | `BridgeRegistry._evict_if_current` | `(self, user_id, conn, *, reason)` | Fjern en stale/død bro fra registret HVIS den stadig er den aktuelle for | [src](../../../core/services/jarvisx_bridge.py#L560) |
-| method | `BridgeRegistry._norm_version` | `(version)` | Klienter der ikke selv rapporterer version sender "" eller "0.0.0". | [src](../../../core/services/jarvisx_bridge.py#L575) |
-| method | `BridgeRegistry._generation_for` | `(base, reg_seq)` | — | [src](../../../core/services/jarvisx_bridge.py#L584) |
-| method | `BridgeRegistry._snapshot` | `(self)` | Et øjebliksbillede af registret taget under låsen: presence og diagnose må ikke iterere over en dict som en anden | [src](../../../core/services/jarvisx_bridge.py#L589) |
-| method | `BridgeRegistry._publish_presence` | `(self)` | Publicér dette registrys bro'er til shared_cache, så DEN ANDEN proces (og | [src](../../../core/services/jarvisx_bridge.py#L595) |
-| method | `BridgeRegistry._diagnose_no_bridge` | `(self, user_id, *, stage, tool=…)` | Fastslå HVORFOR der ikke er en bro for user_id (i stedet for et blindt | [src](../../../core/services/jarvisx_bridge.py#L626) |
-| method | `BridgeRegistry._foretrukken` | `(klienter)` | Broen der bruges naar intet vaerktoej peger et bestemt sted hen. | [src](../../../core/services/jarvisx_bridge.py#L703) |
-| method | `BridgeRegistry.get_bridge` | `(self, user_id, *, tool=…)` | Broen for ``user_id`` — og med ``tool`` DEN der kan udfoere det. | [src](../../../core/services/jarvisx_bridge.py#L714) |
-| method | `BridgeRegistry.list_bridges` | `(self, user_id)` | Alle forbundne klienter for en bruger (computer OG telefon). | [src](../../../core/services/jarvisx_bridge.py#L767) |
-| method | `BridgeRegistry.list_user_ids` | `(self)` | user_id'er med en aktiv bro (til bro_broker / override-switch). | [src](../../../core/services/jarvisx_bridge.py#L771) |
-| method | `BridgeRegistry.clear` | `(self)` | Test helper — drop all registrations. | [src](../../../core/services/jarvisx_bridge.py#L775) |
-| method | `BridgeRegistry.dispatch` | `(self, *, user_id, tool, args, timeout_s=…, allow_cross_process=…, on_output=…)` | Send tool_invoke to user's bridge, await result or timeout. | [src](../../../core/services/jarvisx_bridge.py#L784) |
-| method | `BridgeRegistry._dispatch_without_local_bridge` | `(self, *, user_id, tool, args, timeout_s, allow_cross_process, stage, on_output=…)` | Ingen LEVENDE lokal bro for user_id (aldrig registreret, eller netop evictet | [src](../../../core/services/jarvisx_bridge.py#L915) |
-| method | `BridgeRegistry._forward_cross_process` | `(self, *, user_id, tool, args, timeout_s, target_port=…, on_output=…)` | HTTP-forward dispatch til den proces der holder broen (dens interne endpoint). | [src](../../../core/services/jarvisx_bridge.py#L978) |
-| function | `set_main_loop` | `(loop)` | Register the main uvicorn loop. Called from app startup. | [src](../../../core/services/jarvisx_bridge.py#L1103) |
-| function | `get_main_loop` | `()` | Return the registered main loop, or None if not set yet. | [src](../../../core/services/jarvisx_bridge.py#L1109) |
+| method | `BridgeRegistry._k` | `(user_id)` | — | [src](../../../core/services/jarvisx_bridge.py#L466) |
+| method | `BridgeRegistry.klienter_for` | `(self, user_id)` | De forbundne klienter for en ejer (kanonisk opslag) — den ENESTE vej udefra ind i registret. | [src](../../../core/services/jarvisx_bridge.py#L470) |
+| method | `BridgeRegistry._client_key` | `(conn)` | — | [src](../../../core/services/jarvisx_bridge.py#L475) |
+| method | `BridgeRegistry._generation_base` | `()` | Procesens generations-grundtal. HENTES UDEN FOR LÅSEN: første kald kan røre disken (identitetsfilen). | [src](../../../core/services/jarvisx_bridge.py#L479) |
+| method | `BridgeRegistry.register` | `(self, conn)` | — | [src](../../../core/services/jarvisx_bridge.py#L489) |
+| method | `BridgeRegistry.unregister` | `(self, conn)` | Remove ONLY if the registered bridge for this client IS this conn. | [src](../../../core/services/jarvisx_bridge.py#L526) |
+| method | `BridgeRegistry._remove_if_current` | `(self, nøgle_k, noegle, conn, reason)` | Fjern ``conn`` HVIS den stadig er den aktuelle, og afgør offline i samme atomare trin. Sandt hvis den blev fjernet. | [src](../../../core/services/jarvisx_bridge.py#L537) |
+| method | `BridgeRegistry._emit_state` | `(call)` | Læg et tilstandsskift i køen. Observation: en fejl her må aldrig hindre en registrering eller afregistrering. | [src](../../../core/services/jarvisx_bridge.py#L555) |
+| method | `BridgeRegistry._evict_if_current` | `(self, user_id, conn, *, reason)` | Fjern en stale/død bro fra registret HVIS den stadig er den aktuelle for | [src](../../../core/services/jarvisx_bridge.py#L564) |
+| method | `BridgeRegistry._norm_version` | `(version)` | Klienter der ikke selv rapporterer version sender "" eller "0.0.0". | [src](../../../core/services/jarvisx_bridge.py#L579) |
+| method | `BridgeRegistry._generation_for` | `(base, reg_seq)` | — | [src](../../../core/services/jarvisx_bridge.py#L588) |
+| method | `BridgeRegistry._snapshot` | `(self)` | Et øjebliksbillede af registret taget under låsen: presence og diagnose må ikke iterere over en dict som en anden | [src](../../../core/services/jarvisx_bridge.py#L593) |
+| method | `BridgeRegistry._presence_payload` | `(self)` | Presence-snapshottet bygget af registrets tilstand LIGE NU (øjebliksbillede under låsen, resten uden). | [src](../../../core/services/jarvisx_bridge.py#L599) |
+| method | `BridgeRegistry._publish_presence` | `(self)` | Publicér dette registrys bro'er til shared_cache, så DEN ANDEN proces (og diagnosen) kan se hvilke user_id'er | [src](../../../core/services/jarvisx_bridge.py#L625) |
+| method | `BridgeRegistry._diagnose_no_bridge` | `(self, user_id, *, stage, tool=…)` | Fastslå HVORFOR der ikke er en bro for user_id (i stedet for et blindt | [src](../../../core/services/jarvisx_bridge.py#L661) |
+| method | `BridgeRegistry._foretrukken` | `(klienter)` | Broen der bruges naar intet vaerktoej peger et bestemt sted hen. | [src](../../../core/services/jarvisx_bridge.py#L738) |
+| method | `BridgeRegistry.get_bridge` | `(self, user_id, *, tool=…)` | Broen for ``user_id`` — og med ``tool`` DEN der kan udfoere det. | [src](../../../core/services/jarvisx_bridge.py#L749) |
+| method | `BridgeRegistry.list_bridges` | `(self, user_id)` | Alle forbundne klienter for en bruger (computer OG telefon). | [src](../../../core/services/jarvisx_bridge.py#L802) |
+| method | `BridgeRegistry.list_user_ids` | `(self)` | user_id'er med en aktiv bro (til bro_broker / override-switch). | [src](../../../core/services/jarvisx_bridge.py#L806) |
+| method | `BridgeRegistry.clear` | `(self)` | Test helper — drop all registrations. | [src](../../../core/services/jarvisx_bridge.py#L810) |
+| method | `BridgeRegistry.dispatch` | `(self, *, user_id, tool, args, timeout_s=…, allow_cross_process=…, on_output=…)` | Send tool_invoke to user's bridge, await result or timeout. | [src](../../../core/services/jarvisx_bridge.py#L819) |
+| method | `BridgeRegistry._dispatch_without_local_bridge` | `(self, *, user_id, tool, args, timeout_s, allow_cross_process, stage, on_output=…)` | Ingen LEVENDE lokal bro for user_id (aldrig registreret, eller netop evictet | [src](../../../core/services/jarvisx_bridge.py#L950) |
+| method | `BridgeRegistry._forward_cross_process` | `(self, *, user_id, tool, args, timeout_s, target_port=…, on_output=…)` | HTTP-forward dispatch til den proces der holder broen (dens interne endpoint). | [src](../../../core/services/jarvisx_bridge.py#L1013) |
+| function | `set_main_loop` | `(loop)` | Register the main uvicorn loop. Called from app startup. | [src](../../../core/services/jarvisx_bridge.py#L1138) |
+| function | `get_main_loop` | `()` | Return the registered main loop, or None if not set yet. | [src](../../../core/services/jarvisx_bridge.py#L1144) |
 
 ## `core/services/jobs_engine.py`
 _Jobs Engine — proper async job queue with provider selection and cost tracking._

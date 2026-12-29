@@ -666,3 +666,234 @@ def test_registret_overlever_at_identiteten_ikke_kan_hentes_og_bruger_et_urbaser
     conn = _conn()
     reg.register(conn)
     assert conn.generation == 1_800_000_000 * 1_000_000 + 1 and reg.klienter_for("owner-1")["desk-A"] is conn
+
+
+# ── presence: ordnet, frisk og uden cache-I/O under låsen (Codex' fund efter c2ed20ee1) ─────────────────────────
+
+class GatedPublish:
+    """Erstatter bridge_presence.publish. Den FØRSTE tomme skrivning står stille til testen slipper den: det er den
+    forsinkede skrivning der, uordnet, overskrev en nyere forbindelse i cachen."""
+
+    def __init__(self):
+        self.calls: list[dict] = []
+        self.entered = threading.Event()
+        self.release = threading.Event()
+        self._held = False
+
+    def __call__(self, bridges):
+        snapshot = {uid: {"clients": sorted(info["clients"])} for uid, info in bridges.items()}
+        if not bridges and not self._held:
+            self._held = True
+            self.entered.set()
+            assert self.release.wait(5), "testen slap aldrig den forsinkede skrivning"
+        # Noteres FØRST nu: rækkefølgen er den hvori skrivningerne VIRKER (cachen ender i den sidste), ikke den de begyndte i.
+        self.calls.append(snapshot)
+
+
+def test_en_forsinket_tom_skrivning_overskriver_ikke_en_nyere_forbindelse(world, monkeypatch):
+    reg, _, _, _ = world
+    gate = GatedPublish()
+    monkeypatch.setattr(bridge_presence, "publish", gate)
+    old = _conn()
+    reg.register(old)
+    cleanup = threading.Thread(target=lambda: reg.unregister(old))
+    cleanup.start()
+    assert gate.entered.wait(5)                     # gen. 1's oprydning står midt i en TOM cache-skrivning
+    started = time.monotonic()
+    new = _conn()
+    reg.register(new)                               # gen. 2 registreres mens den tomme skrivning hænger
+    assert time.monotonic() - started < 1.0         # og venter ikke på den (cache-I/O er ikke dens sag)
+    gate.release.set()
+    cleanup.join(5)
+    assert gate.calls[-1] == {"owner-1": {"clients": ["desk-A"]}}      # SIDSTE skrivning viser forbindelsen
+    assert gate.calls.index({}) < len(gate.calls) - 1                  # og den tomme kom FØR den
+
+
+def test_den_rigtige_cache_ender_med_den_aktive_forbindelse(isolated_runtime, monkeypatch):
+    """Codex' egen prøve, uden mock af bridge_presence: efter forsinkelsen svarer process_for_user stadig."""
+    from core.services import shared_cache
+
+    monkeypatch.setenv("JARVIS_ENABLE_RUNTIME_SERVICES", "0")     # vi ER api-processen
+    real_set = shared_cache.set
+    entered, release, held = threading.Event(), threading.Event(), []
+
+    def delayed(key, value, *, ttl_seconds):
+        if key == "bridge:presence:api" and not value.get("bridges") and not held:
+            held.append(1)
+            entered.set()
+            assert release.wait(5)
+        return real_set(key, value, ttl_seconds=ttl_seconds)
+
+    monkeypatch.setattr(shared_cache, "set", delayed)
+    monkeypatch.setattr(jb, "_now", Clock())
+    reg = BridgeRegistry()
+    old = _conn()
+    reg.register(old)
+    cleanup = threading.Thread(target=lambda: reg.unregister(old))
+    cleanup.start()
+    assert entered.wait(5)
+    reg.register(_conn())
+    release.set()
+    cleanup.join(5)
+    assert bridge_presence.process_for_user("owner-1") == "api"
+
+
+def test_en_aendring_der_kommer_mens_en_skrivning_er_i_gang_bliver_publiceret_bagefter(world, monkeypatch):
+    """Ingen tabt opdatering: den kørende skriver samler en ventende ændring op med et FRISKT øjebliksbillede."""
+    reg, clock, _, _ = world
+    calls: list[tuple[list[str], float]] = []
+    first_conn = _conn(client_id="a")
+
+    def publish(bridges):
+        info = bridges.get("owner-1", {"clients": {}})
+        calls.append((sorted(info["clients"]), max((c["alive_at"] for c in info["clients"].values()), default=0.0)))
+        if len(calls) == 1:                               # mens den første skrivning står, sker der to ting:
+            reg.register(_conn(client_id="b"))            # en ny forbindelse...
+            clock.t += 10
+            first_conn.note_alive()                       # ...og et nyt livstegn
+
+    monkeypatch.setattr(bridge_presence, "publish", publish)
+    reg.register(first_conn)
+    assert [c for c, _ in calls] == [["a"], ["a", "b"]]            # den anden skrivning kom, og med begge forbindelser
+    assert calls[1][1] == clock.t                                    # og med det FRISKE livstegn, ikke det gamle
+
+
+def test_publicering_sker_uden_registrets_laas_og_en_fejl_laaser_ikke_skriveren(world, monkeypatch):
+    reg, _, _, _ = world
+    held_during_write: list[bool] = []
+    boom = {"on": True}
+
+    def publish(bridges):
+        held_during_write.append(reg._lock.locked())
+        if boom["on"]:
+            raise OSError("cache nede")
+
+    monkeypatch.setattr(bridge_presence, "publish", publish)
+    reg.register(_conn(client_id="a"))               # må ikke kaste
+    boom["on"] = False
+    reg.register(_conn(client_id="b"))               # skriveren er ikke blevet hængende som «kørende»
+    assert held_during_write == [False, False]
+    assert reg._pub_running is False
+
+
+def test_efter_mange_samtidige_aendringer_er_den_sidste_skrivning_registrets_endelige_tilstand(world, monkeypatch):
+    reg, _, _, _ = world
+    writes: list[dict] = []
+    monkeypatch.setattr(bridge_presence, "publish", lambda bridges: writes.append(
+        {uid: sorted(info["clients"]) for uid, info in bridges.items()}))
+    barrier = threading.Barrier(16)
+
+    def work(i):
+        barrier.wait()
+        for n in range(20):
+            c = _conn(client_id=f"c{i}-{n % 3}")
+            reg.register(c)
+            if n % 2:
+                reg.unregister(c)
+
+    threads = [threading.Thread(target=work, args=(i,)) for i in range(16)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(20)
+    final = {uid: sorted(clients) for uid, clients in reg._snapshot().items()}
+    assert writes and writes[-1] == final
+
+
+def test_to_skrivninger_koerer_aldrig_samtidigt(world, monkeypatch):
+    """Selve løftet: ÉN skriver ad gangen. Tæller samtidige kald til cachen under hård trafik (med små pauser, så
+    tråde faktisk når at overlappe)."""
+    reg, _, _, _ = world
+    state = {"active": 0, "max": 0, "writes": 0}
+    guard = threading.Lock()
+
+    def publish(bridges):
+        with guard:
+            state["active"] += 1
+            state["max"] = max(state["max"], state["active"])
+            state["writes"] += 1
+        time.sleep(0.0005)
+        with guard:
+            state["active"] -= 1
+
+    monkeypatch.setattr(bridge_presence, "publish", publish)
+    barrier = threading.Barrier(12)
+
+    def work(i):
+        barrier.wait()
+        for n in range(40):
+            c = _conn(client_id=f"c{i}-{n % 4}")
+            reg.register(c)
+            reg.unregister(c)
+
+    threads = [threading.Thread(target=work, args=(i,)) for i in range(12)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+    assert state["max"] == 1 and state["writes"] > 0
+    assert reg._pub_running is False and reg._pub_pending is False
+
+
+def test_en_skriver_der_er_faerdig_giver_den_ikke_et_nyt_flag_fra_sig_to_gange(world, monkeypatch):
+    """Efter normal afslutning er flaget nulstillet PRÆCIS én gang: et nyt kald skal kunne blive skriver igen."""
+    reg, _, published, _ = world
+    reg.register(_conn(client_id="a"))
+    assert reg._pub_running is False
+    reg.register(_conn(client_id="b"))
+    assert len(published) == 2 and reg._pub_running is False
+
+
+class _HookLock:
+    """Pakker en lås og kalder ``on_exit`` LIGE efter hver frigivelse: indsætter en hændelse præcis dér."""
+
+    def __init__(self, real, on_exit):
+        self._real, self._on_exit = real, on_exit
+
+    def __enter__(self):
+        self._real.acquire()
+        return self
+
+    def __exit__(self, *exc):
+        self._real.release()
+        self._on_exit()
+
+
+def test_en_ny_skriver_overlever_at_den_forrige_giver_flaget_fra_sig(world, monkeypatch):
+    """Deterministisk version af overdragelsen: skriver A afgiver (flag nulstillet), skriver B bliver straks ny skriver og
+    står midt i en skrivning, og FØR A's oprydning kører, kommer et tredje kald C. A må ikke nulstille B's flag, ellers
+    bliver C en SAMTIDIG skriver."""
+    reg, _, _, _ = world
+    state = {"active": 0, "max": 0}
+    guard = threading.Lock()
+    b_inside, b_release = threading.Event(), threading.Event()
+    armed = {"on": True}
+    threads: list[threading.Thread] = []
+
+    def publish(bridges):
+        with guard:
+            state["active"] += 1
+            state["max"] = max(state["max"], state["active"])
+        if threading.current_thread().name == "B":
+            b_inside.set()
+            assert b_release.wait(5)
+        with guard:
+            state["active"] -= 1
+
+    def after_release():
+        if armed["on"] and reg._pub_running is False and reg._pub_pending is False:
+            armed["on"] = False                          # præcis A's afgivelse: flaget er netop nulstillet
+            b = threading.Thread(target=reg._publish_presence, name="B")
+            threads.append(b)
+            b.start()
+            assert b_inside.wait(5)                      # B er nu skriver og står midt i en skrivning
+
+    monkeypatch.setattr(bridge_presence, "publish", publish)
+    reg._pub_lock = _HookLock(reg._pub_lock, after_release)
+    reg.register(_conn(client_id="a"))                   # A: skriver, afgiver, og først DEREFTER kører A's oprydning
+    reg._publish_presence()                              # C kommer mens B stadig skriver
+    b_release.set()
+    for t in threads:
+        t.join(5)
+    assert state["max"] == 1                             # aldrig to samtidige skrivere
+    assert reg._pub_running is False and reg._pub_pending is False

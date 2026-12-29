@@ -457,6 +457,10 @@ class BridgeRegistry:
         # Beskytter ALLE ændringer af _by_user/_offline/_seq på tværs af tråde og event-loops. Aldrig holdt over en
         # ventende operation (annullering, bus, cache): kun de rene dict-ændringer og køens put_nowait.
         self._lock = threading.Lock()
+        # Presence: én skriver ad gangen (se _publish_presence). Egen lille lås, aldrig holdt under cache-I/O.
+        self._pub_lock = threading.Lock()
+        self._pub_pending = False
+        self._pub_running = False
 
     @staticmethod
     def _k(user_id: str) -> str:
@@ -592,36 +596,67 @@ class BridgeRegistry:
         with self._lock:
             return {uid: dict(klienter) for uid, klienter in self._by_user.items() if klienter}
 
+    def _presence_payload(self) -> dict[str, dict[str, Any]]:
+        """Presence-snapshottet bygget af registrets tilstand LIGE NU (øjebliksbillede under låsen, resten uden)."""
+        return {
+            uid: {
+                # Bagudkompatibel form: DEN foretrukne bro staar oeverst, saa
+                # laesere der kun kender {client, platform, ...} virker uaendret.
+                "client": (foretrukken := self._foretrukken(klienter)).client,
+                "platform": foretrukken.platform,
+                "version": self._norm_version(foretrukken.version),
+                "capabilities": list(foretrukken.capabilities),
+                # Nyt: alle forbundne klienter, saa diagnosen kan se at BAADE
+                # computer og telefon er der — og hvem der kan hvad.
+                "clients": {
+                    k: {
+                        "client": c.client, "platform": c.platform,
+                        "version": self._norm_version(c.version), "capabilities": list(c.capabilities),
+                        # Livstegn og generation pr. forbindelse (Continuity-v1): læseren kan ikke tage en
+                        # genlæst snapshot for et nyt livstegn, og en ældre generation kan ikke gøre sig gældende.
+                        "alive_at": c.alive_at, "generation": c.generation,
+                    }
+                    for k, c in klienter.items()
+                },
+            }
+            for uid, klienter in self._snapshot().items()
+        }
+
     def _publish_presence(self) -> None:
-        """Publicér dette registrys bro'er til shared_cache, så DEN ANDEN proces (og
-        diagnosen) kan se hvilke user_id'er har en levende bro og hvor. Self-safe."""
+        """Publicér dette registrys bro'er til shared_cache, så DEN ANDEN proces (og diagnosen) kan se hvilke user_id'er
+        har en levende bro og hvor. Self-safe.
+
+        ÉN skriver ad gangen med et FRISKT øjebliksbillede for hver skrivning (Codex' fund efter c2ed20ee1): før kunne to
+        tråde tage hvert sit snapshot og skrive dem i vilkårlig rækkefølge, så en gammel TOM skrivning overskrev en
+        nyere forbindelse og ``process_for_user`` svarede None. Nu sætter et kald kun «der er en ændring»; er en skriver
+        allerede i gang, samler DEN ændringen op med et nyt snapshot lige før næste skrivning, og kalderen vender straks
+        tilbage. Cache-I/O sker aldrig under registrets lås. Prisen er at en ændring kan vente på en skrivning der er i
+        gang (cachen har en busy-timeout; den er afgrænset)."""
+        with self._pub_lock:
+            self._pub_pending = True
+            if self._pub_running:
+                return
+            self._pub_running = True
+        released = False
         try:
             from core.services import bridge_presence
-            bridge_presence.publish({
-                uid: {
-                    # Bagudkompatibel form: DEN foretrukne bro staar oeverst, saa
-                    # laesere der kun kender {client, platform, ...} virker uaendret.
-                    "client": (foretrukken := self._foretrukken(klienter)).client,
-                    "platform": foretrukken.platform,
-                    "version": self._norm_version(foretrukken.version),
-                    "capabilities": list(foretrukken.capabilities),
-                    # Nyt: alle forbundne klienter, saa diagnosen kan se at BAADE
-                    # computer og telefon er der — og hvem der kan hvad.
-                    "clients": {
-                        k: {
-                            "client": c.client, "platform": c.platform,
-                            "version": self._norm_version(c.version), "capabilities": list(c.capabilities),
-                            # Livstegn og generation pr. forbindelse (Continuity-v1): læseren kan ikke tage en
-                            # genlæst snapshot for et nyt livstegn, og en ældre generation kan ikke gøre sig gældende.
-                            "alive_at": c.alive_at, "generation": c.generation,
-                        }
-                        for k, c in klienter.items()
-                    },
-                }
-                for uid, klienter in self._snapshot().items()
-            })
-        except Exception:  # pragma: no cover - presence er blødt
-            pass
+
+            while True:
+                with self._pub_lock:
+                    if not self._pub_pending:
+                        self._pub_running = False   # afgjort under samme lås som «pending»: ingen tabt ændring
+                        released = True
+                        return
+                    self._pub_pending = False
+                bridge_presence.publish(self._presence_payload())
+        except Exception:  # pragma: no cover - presence er blødt: en fejl her må aldrig vælte en registrering
+            logger.warning("jarvisx_bridge: presence kunne ikke publiceres", exc_info=True)
+        finally:
+            # Kun hvis vi IKKE allerede gav skriveren fra os ovenfor: ellers kunne vi nulstille en ny skrivers flag og lade
+            # to skrivere køre samtidig. Slap en fejl ud midt i en ændring, tager næste kald den op.
+            if not released:
+                with self._pub_lock:
+                    self._pub_running = False
 
     def _diagnose_no_bridge(
         self, user_id: str, *, stage: str, tool: str | None = None,

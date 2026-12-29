@@ -36,3 +36,22 @@ export const landscape = `<svg viewBox="0 0 360 142" preserveAspectRatio="xMidYM
 </g>
 <rect width="360" height="142" fill="url(#skys)"/>
 </svg>`
+
+// Keep the original lake and forest. Only fixed assets enter the SVG.
+const nightSky = landscape
+  .replace('#335b72', '#121e39').replace('#b4a893', '#34527a')
+  .replace('#ffce91', '#768fa8').replace('#387579', '#253f59')
+  .replace('#ffedb9', '#accff7').replace('#ffd381', '#7694bf')
+  .replace('#fff2c9', '#e3efff').replace('#fdddaa', '#c4e7ff')
+  .replace('#657f7c', '#334b63').replace('#518184', '#36566d')
+  .replace('<circle cx="262"', '<path d="M143 31h2m29 7h1m17-24h2m42 9h1m32 4h2m30-13h1m-13 34h2m33-21h1" stroke="#deedff" stroke-width="1.7" stroke-linecap="round"/><circle cx="262"')
+
+const clouds = '<path d="M159 56q20-11 38-5 8-21 34-10 23-26 56-3 19-9 38 6 22-4 35 6v14H159" fill="#8095a8" opacity=".83"/>'
+const rain = '<path d="M205 61l-7 12m26-8-7 12m28-16-7 12m33-10-7 12m25-15-7 12m30-8-7 12m29-15-7 12m23-9-7 12" stroke="#d3e6f4" stroke-width="1.6" stroke-linecap="round" opacity=".8"/>'
+export function weatherLandscape(night?: boolean, description = '') {
+  const base = night ? nightSky : landscape
+  const wet = /regn|byge|rain|drizzle|torden/i.test(description)
+  if (!wet && !/skyet|skydække|cloud|tåge|sne|snow/i.test(description)) return base
+  const sky = night ? base : base.replace('#ffce91', '#abc5cd').replace('#b4a893', '#7895a7')
+  return sky.replace('<path d="M0 76', clouds + (wet ? rain : '') + '<path d="M0 76')
+}

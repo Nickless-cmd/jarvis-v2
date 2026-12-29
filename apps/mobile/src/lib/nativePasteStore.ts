@@ -49,6 +49,19 @@ export class NativePasteStore {
     if (this.closed) throw new Error('Paste-lager er lukket')
     this.state = next
   }
+  // The first upload allocates a real session before the first send. Move
+  // both the draft and its paste references in one encrypted disk commit.
+  moveDraft(from: string, to: string) { return this.serial(async () => {
+    const s = await this.load()
+    if (from === to || (!s.draftTexts?.[from] && !s.drafts[from]?.length)) return
+    if (s.deliveries?.[from] || s.deliveries?.[to] || s.draftTexts?.[to] || s.drafts[to]?.length)
+      throw new Error('Kladden kan ikke flyttes sikkert')
+    const drafts = { ...s.drafts, [to]: s.drafts[from] ?? [] }
+    const draftTexts = { ...s.draftTexts, [to]: s.draftTexts?.[from] ?? '' }
+    delete drafts[from]
+    delete draftTexts[from]
+    await this.commit({ ...s, records: { ...s.records }, drafts, draftTexts })
+  }) }
   draft(key: string) { return this.serial(async () => { const s = await this.load(); return (s.drafts[key] ?? []).map(id => { const row = s.records[id]; if (!row) throw new Error('Kladdens paste mangler'); return { ...row } }) }) }
   text(key: string) { return this.serial(async () => (await this.load()).draftTexts?.[key] ?? '') }
   edit(key: string, text: string) { return this.serial(async () => {

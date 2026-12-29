@@ -1,6 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Animated,
+  Image,
   Modal,
   PanResponder,
   Pressable,
@@ -193,6 +194,9 @@ export function FullscreenImagePreview({
     []
   )
 
+  // Under streamen kan en billedblok komme som data-URL uden attachment-id.
+  // Den skal ikke igennem den godkendte HTTP-transport.
+  const inlineImage = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,/i.test(uri)
   async function gem() {
     if (!config || gemmer) return
     setGemmer(true)
@@ -220,7 +224,7 @@ export function FullscreenImagePreview({
         <View style={[styles.top, { paddingTop: insets.top + tokens.spacing.lg }]}>
           <Text style={styles.title} numberOfLines={1}>{title || 'Billede'}</Text>
           <View style={styles.knapper}>
-            <Pressable
+            {!inlineImage ? <Pressable
               testID="attachment-download"
               accessibilityRole="button"
               accessibilityLabel="Gem billedet i galleriet"
@@ -231,7 +235,7 @@ export function FullscreenImagePreview({
               style={styles.knap}
             >
               <Download size={20} color={tokens.color.fg1} strokeWidth={2} />
-            </Pressable>
+            </Pressable> : null}
             <Pressable
               testID="attachment-close"
               accessibilityRole="button"
@@ -274,6 +278,7 @@ export function FullscreenImagePreview({
             // koden hvilken vej React Native læser listen.
             <Animated.View style={[styles.lag, { transform: forskydning.getTranslateTransform() }]}>
               <Animated.View style={[styles.lag, { transform: [{ scale: skala }] }]}>
+                {inlineImage ? <Image testID="attachment-fullscreen-image" source={{uri}} resizeMode="contain" style={styles.image} /> :
                 <AuthImage
                   testID="attachment-fullscreen-image"
                   config={config}
@@ -281,7 +286,7 @@ export function FullscreenImagePreview({
                   navn={uri}
                   resizeMode="contain"
                   style={styles.image}
-                />
+                />}
               </Animated.View>
             </Animated.View>
           ) : null}

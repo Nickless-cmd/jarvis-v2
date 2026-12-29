@@ -6,7 +6,7 @@ it('bygger en konkret work-prompt med projekt og branch når de findes', () => {
     instruction: 'Ret review-tabben',
     project: '/media/projects/jarvis-v2',
     branch: 'codex/mobile',
-    mode: 'code'
+    mode: 'cowork'
   })
 
   expect(prompt).toContain('Project: /media/projects/jarvis-v2')
@@ -25,7 +25,7 @@ it('sender ikke uden instruks', async () => {
   expect(onSubmit).not.toHaveBeenCalled()
 })
 
-it('sender prompt og mode som code som default', async () => {
+it('starter kun Cowork og viser vejen til Code via Desk', async () => {
   const onSubmit = jest.fn()
   const screen = await render(<NewWorkTaskSheet onSubmit={onSubmit} busy={false} />)
 
@@ -37,8 +37,11 @@ it('sender prompt og mode som code som default', async () => {
     fireEvent.press(screen.getByTestId('new-work-submit'))
   })
 
+  expect(screen.queryByText('Code')).toBeNull()
+  expect(screen.getByText(/Remote Control.*Desk/)).toBeTruthy()
+  expect(screen.getByTestId('new-work-instruction').props.value).toBe('Lav artifacts-flade')
   expect(onSubmit).toHaveBeenCalledWith({
     prompt: expect.stringContaining('Lav artifacts-flade'),
-    mode: 'code'
+    mode: 'cowork'
   })
 })

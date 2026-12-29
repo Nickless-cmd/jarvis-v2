@@ -8,8 +8,11 @@ export type Forecast = {
   at: number
   now: number
   feels?: number
+  night?: boolean
+  humidity?: number
+  wind?: number
   description: string
-  hours: { time: string; value: number; description: string }[]
+  hours: { night?: boolean; chance?: number; time: string; value: number; description: string }[]
 }
 
 const valid = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x)

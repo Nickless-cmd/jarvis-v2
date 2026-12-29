@@ -22,8 +22,9 @@ import { WorkReviewCard } from '../components/WorkReviewCard'
 import { fetchWorkReviews, type WorkReview } from '../lib/workReviewApi'
 import { NewWorkTaskSheet, type NewWorkMode } from '../components/NewWorkTaskSheet'
 import { useSessions } from '../state/SessionContext'
-import { useStream } from '../state/StreamContext'
-import { cancelRunById, steerRun } from '../lib/apiClient'
+import { startStream, type StreamControl } from '../lib/streamClient'
+import type { ApiConfig } from '../lib/types'
+import { cancelRunById, createSession, steerRun } from '../lib/apiClient'
 import { JobsPanel } from '../components/JobsPanel'
 
 export type WorkTab = 'tasks' | 'approve' | 'review' | 'new'
@@ -82,6 +83,32 @@ export function tælReviewVentende(reviews: WorkReview[]): number {
   return reviews.filter((r) => r.status === 'running').length
 }
 
+// Arbejde må ikke skifte den aktive chat, overtage dens kladde eller afbryde
+// et svar fra Desk. Åbn en separat Cowork-strøm, indtil serveren kvitterer.
+// Derefter fortsætter opgaven på serveren og følges under Opgaver.
+export async function startWorkTask(config: ApiConfig, prompt: string, signal: AbortSignal) {
+  const session = await createSession(config, 'Ny opgave', 'chat')
+  if (signal.aborted) return
+  if (!session.id || session.kind === 'code') throw new Error('Kunne ikke åbne en ny opgavesamtale')
+  let control: StreamControl | undefined
+  let cancel: () => void = () => {}
+  try {
+    await new Promise<void>((resolve, reject) => {
+      cancel = () => reject(new Error('Kontoen er ændret'))
+      signal.addEventListener('abort', cancel)
+      control = startStream({ config, sessionId: session.id, message: prompt, mode: 'cowork' }, {
+        onEvent: () => {}, // Ingen beskeder fra opgaven i den aktive samtale.
+        onRunId: id => { if (id && id !== 'skipped') resolve() },
+        onError: reject,
+        onComplete: () => reject(new Error('Opgaven blev ikke bekræftet. Tjek Opgaver før du prøver igen.')),
+      })
+    })
+  } finally {
+    signal.removeEventListener('abort', cancel)
+    control?.abort()
+  }
+}
+
 /**
  * Arbejde-rummet: Tasks (hvad Jarvis laver) og Approve (hvad der venter på Bjørn).
  *
@@ -94,7 +121,6 @@ export function WorkScreen({ active, onExit, onJobsClose, topInset = 72, syncSig
   const styles = useStyles(makestyles)
   const { config } = useAuth()
   const sessions = useSessions()
-  const stream = useStream()
   const [tab, setTab] = useState<WorkTab>('tasks')
   // R6: dykke-niveauet. null = listen; et run = traaden ovenpaa.
   const [aabenOpgave, setAabenOpgave] = useState<McRun | null>(null)
@@ -161,6 +187,8 @@ export function WorkScreen({ active, onExit, onJobsClose, topInset = 72, syncSig
   const [ubesvarede, setUbesvarede] = useState(0)
   const [reviews, setReviews] = useState<WorkReview[]>([])
   const [startingTask, setStartingTask] = useState(false)
+  const pendingStart = useRef<AbortController | null>(null)
+  useEffect(() => () => { pendingStart.current?.abort() }, [config])
   // Operator-kanalen (6/9-2026). Er den åben, kører bash på Bjørns EGEN maskine
   // uden godkendelse pr. kald. Telefonen er dér man opdager at man glemte at
   // lukke den — derfor står den øverst, ikke i indstillinger.
@@ -275,29 +303,23 @@ export function WorkScreen({ active, onExit, onJobsClose, topInset = 72, syncSig
   }, [])
 
   const onStartTask = useCallback(async (task: { prompt: string; mode: NewWorkMode }) => {
-    if (!config) return
+    if (!config || pendingStart.current || task.mode !== 'cowork') return
+    const controller = new AbortController()
+    pendingStart.current = controller
     setStartingTask(true)
     try {
-      // Opgaven baerer sin egen flade. Foer blev sessionen ALTID oprettet som
-      // chat, ogsaa naar man valgte Code — saa en kode-opgave endte i
-      // chat-listen, mens den koerte som kode. Bjørn 21/9-2026: «kode mode
-      // skal kun oprette ny samtale i kode mode og chat i chat mode».
-      const erKode = task.mode === 'code'
-      const session = await sessions.create(
-        config,
-        erKode ? 'Kode-session' : 'Ny opgave',
-        erKode ? 'code' : 'chat',
-      )
-      stream.send(config, session.id, task.prompt, { mode: task.mode })
-      setTab('tasks')
+      await startWorkTask(config, task.prompt, controller.signal)
+      if (controller.signal.aborted) return
+      setTab(current => current === 'new' ? 'tasks' : current)
       await load()
     } catch (e) {
-      setError({ titel: 'Kunne ikke starte opgaven',
-                 detalje: e instanceof Error ? e.message : 'Ukendt fejl' })
+      if (!controller.signal.aborted) setError({ titel: 'Kunne ikke starte opgaven',
+        detalje: e instanceof Error ? e.message : 'Ukendt fejl' })
     } finally {
+      pendingStart.current = null
       setStartingTask(false)
     }
-  }, [config, sessions, stream, load])
+  }, [config, load])
 
   const onSteerRun = useCallback(async (run: McRun, content: string) => {
     if (!config) return

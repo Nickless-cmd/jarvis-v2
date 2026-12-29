@@ -10,8 +10,8 @@ it('viser optagetid og kan stoppe eller annullere', async () => {
   expect(screen.getByText('0:04')).toBeTruthy()
   expect(screen.getByTestId('dictation-level')).toBeTruthy()
   await act(async () => {
-    fireEvent.press(screen.getByLabelText('Stop diktering'))
-    fireEvent.press(screen.getByLabelText('Annuller diktering'))
+    await fireEvent.press(screen.getByLabelText('Stop diktering'))
+    await fireEvent.press(screen.getByLabelText('Annuller diktering'))
   })
   expect(onStop).toHaveBeenCalledTimes(1)
   expect(onCancel).toHaveBeenCalledTimes(1)

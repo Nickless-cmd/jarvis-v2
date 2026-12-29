@@ -89,11 +89,12 @@ export function useChatLifecycle({
 
   useEffect(() => {
     let cancelled = false
-    const refresh = () => { void loadOutbox().then((items) => { if (!cancelled) setOutboxCount(items.length) }) }
+    if (!config) return
+    const refresh = () => { void loadOutbox(config).then((items) => { if (!cancelled) setOutboxCount(items.length) }) }
     refresh()
     const id = setInterval(refresh, 5000)
     return () => { cancelled = true; clearInterval(id) }
-  }, [])
+  }, [config])
 
   useEffect(() => {
     if (!config || connectivity !== 'connected') return
@@ -108,7 +109,7 @@ export function useChatLifecycle({
         // tilbagekaldt (nyere generation/revoked), sendes posten ikke.
         const aktuel = await fetchWhoCanSee(config, item.sharing.itemId)
         if (aktuel.revoked_at || (aktuel.generation ?? 0) > item.sharing.generation) {
-          await removeOutboxItem(item.id)
+          await removeOutboxItem(item.id, config)
           return
         }
       }
@@ -139,16 +140,16 @@ export function useChatLifecycle({
       }
     }
     const flush = async () => {
-      const resultat = await flushOutbox(lever, () => cancelled)
+      const resultat = await flushOutbox(lever, () => cancelled, config)
       if (!cancelled) setOutboxCount(resultat.tilbage)
     }
-    void flush()
+    void flush().catch(() => { /* Keep the queue intact and retry on reconnect. */ })
     return () => { cancelled = true }
   }, [config, connectivity])
 
   useEffect(() => {
     if (!config) return
-    sessions.refresh(config, art).catch(() => undefined)
+    const initialList = sessions.refresh(config, art).catch(() => null)
     whoami(config)
       .then((me) => {
         setDisplayName(me.display_name || 'Jarvis')
@@ -181,12 +182,15 @@ export function useChatLifecycle({
     // code-samtale og en chat-liste — præcis den modstrid han beskrev.
     if (!didRestore.current) {
       didRestore.current = true
-      loadLastSession(kodeTilstand).then((plads) => {
-        if (!plads || routed?.current) return
+      loadLastSession(kodeTilstand).then(async (plads) => {
+        const rows = kodeTilstand ? await initialList : null
+        if (routed?.current || forrigeArt.current !== art) return
+        if (!plads && rows?.[0]) plads = { id: rows[0].id, kode: true }
+        if (!plads) return
         if (plads.kode !== null && plads.kode !== kodeTilstand) onSkiftFlade?.(plads.kode)
         sessions.select(config, plads.id)
           .then((s) => {
-            if (routed?.current) return
+            if (routed?.current || forrigeArt.current !== art) return
             // Sessionen baerer det workspace desk sidst brugte. Uden det ville
             // headeren vise «repo» for en samtale der i virkeligheden koerer
             // paa Bjoerns egen computer.
@@ -226,6 +230,12 @@ export function useChatLifecycle({
     if (forrigeArt.current === art || !config) return
     const forrige = forrigeArt.current
     forrigeArt.current = art
+    // A deep link has already selected the destination. Never write its ID
+    // into the old slot or replace it with a previous session.
+    if (sessions.activeSession?.kind === art) {
+      void sessions.refresh(config, art).catch(() => undefined)
+      return
+    }
     const forladt = sessions.activeId
     if (forladt) void saveLastSession(forladt, forrige === 'code')
     // Unbind the old session before async selection. Never write its ID
@@ -240,6 +250,12 @@ export function useChatLifecycle({
       if (cancelled) return
       if (plads && (liste ?? []).some((s) => s.id === plads.id)) {
         await sessions.select(config, plads.id).catch(() => undefined)
+      } else if (art === 'code' && !plads && liste?.[0]) {
+        await sessions.select(config, liste[0].id).catch(() => undefined)
+      } else if (art === 'code' && plads) {
+        // A missing entry may be revoked or archived. Only its own GET
+        // settles that, and a different session must never inherit the draft.
+        await sessions.select(config, plads.id).catch(() => undefined)
       }
     })().catch(() => undefined).finally(() => {
       if (!cancelled) {
@@ -251,8 +267,13 @@ export function useChatLifecycle({
   }, [art, config])
 
   useEffect(() => {
-    if (!changing.current && sessions.activeId) void saveLastSession(sessions.activeId, kodeTilstand)
+    if (!changing.current && sessions.activeId && (!sessions.activeSession?.kind || sessions.activeSession.kind === art)) void saveLastSession(sessions.activeId, kodeTilstand)
   }, [sessions.activeId, kodeTilstand])
+
+  const selected = sessions.activeSession
+  useEffect(() => {
+    setWs({ kind: selected?.workspace_kind || 'container', root: selected?.workspace_root || 'repo' })
+  }, [sessions.activeId, selected?.workspace_kind, selected?.workspace_root])
 
   // Stream dør når appen baggrunder (Android dræber SSE), men kørslen fortsætter
   // server-side. Når appen kommer tilbage i forgrunden, gen-synkroniserer vi den
@@ -353,7 +374,7 @@ export function useChatLifecycle({
         // kørende → færdig: svaret er nu persisteret → hent det ind (+ stop attach).
         if (was && !busy) {
           stream.stopFollow()
-          sessions.select(config, sid).catch(() => undefined)
+          sessions.select(config, sid, true).catch(() => undefined)
         }
       } catch {
         /* behold sidste — ingen flicker ved netværks-blip */

@@ -50,6 +50,7 @@ export function VoiceOverlay(p: VoiceOverlayProps) {
   }
 
   const providerLabel = p.lastProvider === 'elevenlabs' ? 'ElevenLabs'
+    : p.lastProvider === 'openai' ? 'OpenAI'
     : p.lastProvider === 'edge' ? 'edge-tts'
       : p.lastProvider === 'device' ? 'telefonens stemme' : ''
 

@@ -1,6 +1,11 @@
 import { File, UploadType } from 'expo-file-system'
-import { transcribeAudio } from './voiceApi'
+import { transcribeAudio, synthesizeTtsToFile } from './voiceApi'
 import type { ApiConfig } from './types'
+
+jest.mock('expo-file-system/legacy', () => ({
+  cacheDirectory: 'file:///cache/',
+  writeAsStringAsync: jest.fn(async () => undefined),
+}))
 
 const config = { apiBaseUrl: 'https://api.example.test', authToken: 'tok' } as ApiConfig
 
@@ -53,4 +58,18 @@ describe('transcribeAudio', () => {
     mockUpload({ status: 200, body: '<html>nope</html>' })
     await expect(transcribeAudio(config, 'file:///cache/a.m4a')).rejects.toThrow('uventet svar')
   })
+})
+
+it('lader serveren vælge stemme og oplyser den faktiske leverandør', async () => {
+  const request = jest.spyOn(global, 'fetch').mockResolvedValueOnce({
+    ok: true, headers: { get: (name:string) => name === 'X-TTS-Provider' ? 'openai' : '' },
+    arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
+  } as Response)
+  try {
+    const file = await synthesizeTtsToFile(config, 'Hej')
+    expect(file.provider).toBe('openai')
+    expect(request).toHaveBeenCalledWith('https://api.example.test/api/tts/synthesize', expect.objectContaining({
+      body: JSON.stringify({text:'Hej',provider:'auto',openai_fallback:true}),
+    }))
+  } finally { request.mockRestore() }
 })

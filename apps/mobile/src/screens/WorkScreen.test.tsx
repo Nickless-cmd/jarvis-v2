@@ -82,3 +82,45 @@ describe('polling-gaten', () => {
     expect(kaldPrMinut).toBeLessThan(60)
   })
 })
+
+describe('nye opgaver starter uafhængigt af Chat og Code', () => {
+  const { startWorkTask } = require('./WorkScreen') as typeof import('./WorkScreen')
+  const api = require('../lib/apiClient') as typeof import('../lib/apiClient')
+  const stream = require('../lib/streamClient') as typeof import('../lib/streamClient')
+  const config = { apiBaseUrl: 'https://example.org', authToken: 'test' }
+  const task = { id: 'new', title: 'Ny opgave', updated_at: '' }
+  afterEach(() => { jest.restoreAllMocks() })
+
+  it('starter kun Cowork i en ny chat og slipper forbindelsen ved kvittering', async () => {
+    const create = jest.spyOn(api, 'createSession').mockResolvedValue(task)
+    const abort = jest.fn()
+    const start = jest.spyOn(stream, 'startStream').mockImplementation((_req, handlers) => {
+      handlers.onRunId?.('accepted')
+      return { abort, getRunId: () => 'accepted', getOffset: () => 1 }
+    })
+    await startWorkTask(config, 'Test', new AbortController().signal)
+    expect(create).toHaveBeenCalledWith(config, 'Ny opgave', 'chat')
+    expect(start).toHaveBeenCalledWith({ config, sessionId: 'new', message: 'Test', mode: 'cowork' }, expect.anything())
+    expect(abort).toHaveBeenCalledTimes(1)
+  })
+
+  it('sender ikke efter et kontoskift eller til en Code-samtale', async () => {
+    jest.spyOn(api, 'createSession').mockResolvedValueOnce(task).mockResolvedValueOnce({ ...task, kind: 'code' })
+    const start = jest.spyOn(stream, 'startStream').mockImplementation(() => { throw new Error('uventet kald') })
+    const controller = new AbortController()
+    const pending = startWorkTask(config, 'Test', controller.signal)
+    controller.abort()
+    await pending
+    await expect(startWorkTask(config, 'Test', new AbortController().signal)).rejects.toThrow('opgavesamtale')
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it('betragter ikke en afsluttet strøm uden run-id som en gennemført start', async () => {
+    jest.spyOn(api, 'createSession').mockResolvedValue(task)
+    jest.spyOn(stream, 'startStream').mockImplementation((_req, handlers) => {
+      handlers.onComplete?.()
+      return { abort: jest.fn(), getRunId: () => null, getOffset: () => 0 }
+    })
+    await expect(startWorkTask(config, 'Test', new AbortController().signal)).rejects.toThrow('ikke bekræftet')
+  })
+})

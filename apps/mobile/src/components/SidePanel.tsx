@@ -140,7 +140,7 @@ export function SidePanel({
   sessions: ChatSession[]
   activeId: string | null
   onSelectSession: (sessionId: string) => void
-  onNewSession: () => void
+  onNewSession?: () => void
   onOpenSettings: () => void
   /** Indstillinger for den AKTIVE samtale — model, værktøjer, stemme. */
   onOpenChatSettings?: () => void
@@ -407,7 +407,7 @@ export function SidePanel({
 
           {/* Knapperne bliver under listen, også ved lang historik. */}
           <View style={styles.dock} pointerEvents="box-none">
-            <Pressable
+            {onNewSession && <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('side.newConversation')}
               onPress={onNewSession}
@@ -415,7 +415,7 @@ export function SidePanel({
             >
               <SquarePen size={18} color={tokens.color.bg0} strokeWidth={2} />
               <Text style={styles.fabText}>{t('side.newConversation')}</Text>
-            </Pressable>
+            </Pressable>}
             <Pressable
               testID="profile-settings"
               accessibilityRole="button"

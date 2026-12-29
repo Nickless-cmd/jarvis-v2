@@ -127,7 +127,12 @@ export function SettingsScreen({ onClose }: { onClose?: () => void }) {
   useEffect(() => { void loadBatterySaver().then(setBatterySaver) }, [])
   useEffect(() => { void loadFullThinking().then(setFullThinking) }, [])
   useEffect(() => { void loadCameraPrefs().then((prefs) => setCameraShutterSound(prefs.shutterSound)) }, [])
-  useEffect(() => { void loadOutbox().then((items) => setOutboxCount(items.length)) }, [])
+  useEffect(() => {
+    let active = true
+    setOutboxCount(0)
+    void loadOutbox(config).then(items => { if (active) setOutboxCount(items.length) })
+    return () => { active = false }
+  }, [config])
   useEffect(() => {
     if (!config) return
     let levende = true

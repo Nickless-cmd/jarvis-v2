@@ -61,3 +61,8 @@ describe('VoiceOverlay', () => {
     expect(queryByText('Live vision')).toBeNull()
   })
 })
+
+it.each([['openai','OpenAI'], ['elevenlabs','ElevenLabs'], ['device','telefonens stemme']])('viser den anvendte stemme fra %s', async (lastProvider, label) => {
+  const ui = await wrap({ state:'speaking', lastProvider })
+  expect(ui.getByText(new RegExp(label))).toBeTruthy()
+})

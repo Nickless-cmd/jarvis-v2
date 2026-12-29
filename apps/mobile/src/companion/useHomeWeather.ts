@@ -4,22 +4,35 @@ import { apiFetch } from '../lib/apiClient'
 import type { ApiConfig } from '../lib/types'
 import type { Forecast } from './weather'
 
-type Reading = { temp_c?: number; description?: string; time?: string }
-type Response = Reading & { city?: string; feels_like_c?: number; hourly?: Reading[] }
+type Reading = { temp_c?: number; description?: string; time?: string; chance_pct?: number }
+type Response = Reading & { sunrise?: string; sunset?: string; humidity_pct?: number; wind_ms?: number; city?: string; feels_like_c?: number; hourly?: Reading[] }
 
 export function readForecast(data: Response, at: number): Forecast {
   const city = typeof data?.city === 'string' && data.city.split(',')[0]?.trim()
   if (!city || typeof data.temp_c !== 'number' || !Number.isFinite(data.temp_c)) {
     throw new Error('Ugyldig vejrudsigt')
   }
+  // The provider returns local clock times for the requested city, which
+  // can be several time zones away from this phone.
+  const clock = (s?: string) => typeof s === 'string' ? s.match(/[T ]((?:[01]\d|2[0-3]):[0-5]\d)/)?.[1] : undefined
+  const sunrise = clock(data.sunrise)
+  const sunset = clock(data.sunset)
+  const night = (at?: string) => {
+    const time = clock(at)
+    return time && sunrise && sunset ? time < sunrise || time >= sunset : undefined
+  }
   return {
+    night: night(data.time),
+    humidity: Number.isFinite(data.humidity_pct) ? data.humidity_pct : undefined,
+    wind: Number.isFinite(data.wind_ms) ? data.wind_ms : undefined,
     at, city, now: data.temp_c,
     description: typeof data.description === 'string' ? data.description : '',
     feels: Number.isFinite(data.feels_like_c) ? data.feels_like_c : undefined,
     hours: (Array.isArray(data.hourly) ? data.hourly : []).slice(0, 4).flatMap(row => {
       const hour = typeof row?.time === 'string' && row.time.match(/[T ]([01]\d|2[0-3]):/)
       if (!hour || !Number.isFinite(row.temp_c)) return []
-      return [{ time: hour[1]!, value: row.temp_c!, description: String(row.description ?? '') }]
+      return [{ night: night(row.time), chance: Number.isFinite(row.chance_pct) ? row.chance_pct : undefined,
+        time: hour[1]!, value: row.temp_c!, description: String(row.description ?? '') }]
     }),
   }
 }
@@ -52,6 +65,7 @@ export function useHomeWeather(config: ApiConfig | null, city: string, visible: 
           set({ config, city, data })
         })
         .catch(() => {
+          last = Date.now() - 780000 // retry after two minutes on a transient error
           if (alive) set(prev => ({ config, city, failed: true,
             data: prev?.config === config && prev.city === city ? prev.data : undefined }))
         })

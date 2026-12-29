@@ -591,7 +591,7 @@ export const MessageBubble = memo(function MessageBubble({
               geometrien giver ham ret: seks ikoner i en række koster seks
               pladser, og de tre man bruger oftest er ikke dem der stod først.
               Det man vælger ÉN gang om måneden skal ikke have en fast plads. */}
-          <Pressable accessibilityLabel="Læs op" hitSlop={10} onPress={readAloud}>
+          <Pressable accessibilityRole="button" accessibilityLabel={speaking ? 'Stop oplæsning' : 'Læs op'} hitSlop={10} onPress={readAloud}>
             {speaking ? (
               <Square size={ICON} color={tokens.color.fg2} strokeWidth={1.8} />
             ) : (

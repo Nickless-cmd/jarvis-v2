@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Alert, AppState, Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import { FlipHorizontal, RotateCcw, Send, Volume2, VolumeX, Zap } from 'lucide-react-native'
 import { loadCameraPrefs, saveCameraPrefs, type CameraFlash, type CameraPrefs } from '../lib/cameraPrefs'
@@ -26,7 +26,15 @@ export function CameraCapture({
 }) {
   const tokens = useTheme()
   const styles = useStyles(makestyles)
-  const [permission, requestPermission] = useCameraPermissions()
+  const [permission, requestPermission, refreshPermission] = useCameraPermissions()
+  const [ready, setReady] = useState(false)
+  const [cameraError, setCameraError] = useState(false)
+  useEffect(() => {
+    const listener = AppState.addEventListener('change', state => {
+      if (state === 'active') void refreshPermission()
+    })
+    return () => listener.remove()
+  }, [refreshPermission])
   const [busy, setBusy] = useState(false)
   const [prefs, setPrefs] = useState<CameraPrefs>({ facing: 'back', flash: 'off', shutterSound: true })
   const [zoom, setZoom] = useState(0)
@@ -49,18 +57,18 @@ export function CameraCapture({
     flash === 'off' ? 'on' : flash === 'on' ? 'auto' : 'off'
 
   const take = async () => {
-    if (busy || !cam.current) return
+    if (busy || !ready || !cam.current) return
     setBusy(true)
     try {
       const photo = await cam.current.takePictureAsync({
         quality: 0.85,
         shutterSound: prefs.shutterSound
       } as { quality: number; shutterSound: boolean })
-      if (photo?.uri) {
-        setPreview({ uri: photo.uri, name: `foto-${photo.uri.split('/').pop() || 'billede.jpg'}`, mime: 'image/jpeg' })
-      }
+      if (!photo?.uri) throw new Error('Intet billede')
+      setReady(false)
+      setPreview({ uri: photo.uri, name: `foto-${photo.uri.split('/').pop() || 'billede.jpg'}`, mime: 'image/jpeg' })
     } catch {
-      /* behold kameraet åbent */
+      Alert.alert('Billedet blev ikke taget', 'Prøv igen eller vælg et billede fra galleriet.')
     } finally {
       setBusy(false)
     }
@@ -75,14 +83,22 @@ export function CameraCapture({
       <View style={styles.center}>
         <Text style={styles.title}>Kamera-adgang</Text>
         <Text style={styles.msg}>Appen skal bruge kameraet for at tage billeder til Jarvis.</Text>
-        <Pressable accessibilityRole="button" onPress={() => void requestPermission()} style={styles.primary}>
-          <Text style={styles.primaryText}>Tillad kamera</Text>
+        <Pressable accessibilityRole="button" onPress={() => permission.canAskAgain ? void requestPermission() : void Linking.openSettings()} style={styles.primary}>
+          <Text style={styles.primaryText}>{permission.canAskAgain ? 'Tillad kamera' : 'Åbn indstillinger'}</Text>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={onClose} style={styles.secondary}>
           <Text style={styles.secondaryText}>Annullér</Text>
         </Pressable>
       </View>
     )
+  }
+
+  if (cameraError) {
+    return <View style={styles.center}>
+      <Text style={styles.msg}>Kameraet kunne ikke åbnes. Luk andre apps, der bruger kameraet.</Text>
+      <Pressable onPress={() => setCameraError(false)} style={styles.primary}><Text style={styles.primaryText}>Prøv igen</Text></Pressable>
+      <Pressable onPress={onClose} style={styles.secondary}><Text style={styles.secondaryText}>Luk</Text></Pressable>
+    </View>
   }
 
   if (preview) {
@@ -102,7 +118,12 @@ export function CameraCapture({
             accessibilityRole="button"
             accessibilityLabel="Brug billede"
             disabled={busy}
-            onPress={() => void onCapture(preview)}
+            onPress={async () => {
+              setBusy(true)
+              try { await onCapture(preview) }
+              catch { Alert.alert('Kunne ikke vedhæfte billedet', 'Prøv igen.') }
+              finally { setBusy(false) }
+            }}
             style={({ pressed }) => [styles.useButton, pressed ? styles.pressed : null]}
           >
             <Send size={19} color={tokens.color.bg0} strokeWidth={2.4} />
@@ -117,6 +138,8 @@ export function CameraCapture({
     <View style={styles.root}>
       <CameraView
         ref={cam}
+        onCameraReady={() => setReady(true)}
+        onMountError={() => { setReady(false); setCameraError(true) }}
         style={StyleSheet.absoluteFill}
         facing={prefs.facing}
         flash={prefs.flash}
@@ -176,7 +199,7 @@ export function CameraCapture({
             </Pressable>
           ))}
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Tag billede" disabled={busy} onPress={() => void take()} style={[styles.shutter, busy ? styles.shutterBusy : null]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Tag billede" disabled={busy || !ready} onPress={() => void take()} style={[styles.shutter, busy || !ready ? styles.shutterBusy : null]}>
           <View style={styles.shutterInner} />
         </Pressable>
         {busy ? <Text style={styles.sending}>Tager billede…</Text> : null}

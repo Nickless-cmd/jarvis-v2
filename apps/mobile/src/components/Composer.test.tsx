@@ -342,7 +342,7 @@ describe('Composer: tekst udefra', () => {
       <Composer onSend={onSend} onStop={jest.fn()} indsaet={{ tekst: '', n: 0 }} />
     )
     await openComposer(screen)
-    fireEvent.changeText(screen.getByTestId('composer-input'), 'eksisterende')
+    await fireEvent.changeText(screen.getByTestId('composer-input'), 'eksisterende')
     await act(async () => {
       screen.rerender(
         <Composer onSend={onSend} onStop={jest.fn()} indsaet={{ tekst: 'dikteret tekst', n: 1 }} />
@@ -351,4 +351,28 @@ describe('Composer: tekst udefra', () => {
     expect(screen.getByTestId('composer-input').props.value).toBe('eksisterende\ndikteret tekst')
     expect(onSend).not.toHaveBeenCalled()
   })
+})
+
+it.each([false, true])('holder diktering, samtale og afsendelse adskilt i companion (kode %s)', async code => {
+  const companion = { code, online:true, status:'Klar', begin:jest.fn(), access:jest.fn() }
+  const onConversation = jest.fn()
+  const onDictate = jest.fn()
+  const onSend = jest.fn()
+  const props = { companion, onDictate, onConversation, onSend, onStop:jest.fn() }
+  const ui = await render(<Composer {...props}/>)
+  await act(async () => { await fireEvent.press(ui.getByLabelText('Tal med Jarvis')) })
+  expect(onConversation).toHaveBeenCalledTimes(1)
+  await act(async () => { await fireEvent.changeText(ui.getByTestId('composer-input'), 'Min kladde') })
+  expect(ui.queryByLabelText('Tal med Jarvis')).toBeNull()
+  await act(async () => { await fireEvent.press(ui.getByLabelText('Dikter')) })
+  expect(onDictate).toHaveBeenCalledTimes(1)
+  await ui.rerender(<Composer {...props} dictationState="recording"/>)
+  expect(ui.queryByLabelText('Send')).toBeNull()
+  await ui.rerender(<Composer {...props} attachments={[{id:'p', name:'foto.png', uri:'file:///foto.png', mime:'image/png', status:'error'}]}/>)
+  await act(async () => { await fireEvent.press(ui.getByLabelText('Vis foto.png')) })
+  expect(ui.getByLabelText('Luk billedvisning')).toBeTruthy()
+  await act(async () => { await fireEvent.press(ui.getByLabelText('Luk billedvisning')) })
+  await act(async () => { await fireEvent.press(ui.getByLabelText('Send')) })
+  expect(onSend).not.toHaveBeenCalled()
+  expect(ui.getByTestId('composer-input').props.value).toBe('Min kladde')
 })

@@ -1,4 +1,5 @@
 import {
+  displayAddress, previewSize,
   browserStreamUrl,
   bytesTilBase64,
   frameTilDataUri,
@@ -238,4 +239,20 @@ describe('openBrowserStream', () => {
     socket!.onclose!({ code: 1006 })
     expect(haendelser).toEqual(['aaben', 'lukket:1008'])
   })
+})
+
+it('viser delt browser uden forvrængning og begrænser zoom til ledig højde', () => {
+  const frame = { width: 1280, height: 720 }
+  const screen = { width: 400, height: 600 }
+  expect(previewSize(screen, frame, false)).toEqual({width: 400, height: 225})
+  expect(previewSize(screen, frame, true)).toEqual({width: 800, height: 450})
+  expect(previewSize({ ...screen, height: 180 }, frame, true)).toEqual({width: 320, height: 180})
+})
+
+it('accepterer webadresser og afviser ukendte protokoller før afsendelse', () => {
+  expect(displayAddress(' example.org/a ')).toBe('https://example.org/a')
+  expect(displayAddress('http://localhost:3000')).toBe('http://localhost:3000/')
+  for (const value of ['file:///private', 'javascript:alert(1)', 'example.com@evil.com', 'tekst uden adresse']) {
+    expect(displayAddress(value)).toBeNull()
+  }
 })

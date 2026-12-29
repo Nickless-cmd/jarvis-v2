@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  AppState,
   Image,
   Modal,
   Pressable,
@@ -14,6 +15,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ArrowLeft, ArrowRight, Plus, RotateCw, X } from 'lucide-react-native'
 import {
+  displayAddress,
+  previewSize,
   openBrowserStream,
   STANDARD_FRAME_MAAL,
   tilSideKoord,
@@ -30,10 +33,7 @@ import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
  * JPEG-frames over `/ws/browser`, samme kontrakt som PWA'en (desk bruger
  * en ægte WebContentsView i Electron). Se lib/browserStream.ts.
  *
- * Mindste ærlige version: se siden, tryk for at klikke, træk for at
- * rulle, skriv URL og tekst, skift fane. Ingen zoom, ingen markering,
- * ingen fil-upload — det er en fjernbetjening til Jarvis' browser,
- * ikke en browser i sig selv, og den siger det.
+ * Forstørrelsen er lokal, så telefonen ikke ændrer den delte browsers mål.
  *
  * Owner-only håndhæves af serveren. Lukker den med 1008, siger panelet
  * det i stedet for at stå tomt og lade som om.
@@ -43,6 +43,15 @@ export function BrowserPanel({ aaben, onClose }: { aaben: boolean; onClose: () =
   const tokens = useTheme()
   const styles = useStyles(makestyles)
   const insets = useSafeAreaInsets()
+  const address = useRef<TextInput>(null)
+  const [foreground, setForeground] = useState(AppState.currentState === 'active')
+  const [invalid, setInvalid] = useState(false)
+  const [zoom, setZoom] = useState(false)
+  const [space, setSpace] = useState({ width: 0, height: 0 })
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => setForeground(state === 'active'))
+    return () => sub.remove()
+  }, [])
   const [status, setStatus] = useState<BrowserStatus>('forbinder')
   const [lukkeKode, setLukkeKode] = useState<number | undefined>(undefined)
   const [frame, setFrame] = useState<string | null>(null)
@@ -61,10 +70,12 @@ export function BrowserPanel({ aaben, onClose }: { aaben: boolean; onClose: () =
   const aktiv = faner.find((f) => f.aktiv)
 
   useEffect(() => {
-    if (!aaben || !config) return
+    setFrame(null)
+    setFaner([])
+    trykStart.current = null
+    if (!aaben || !config || !foreground) return
     setStatus('forbinder')
     setLukkeKode(undefined)
-    setFrame(null)
     // Kun DENNE strøm må tale. Ved genforbindelse/config-skift kører
     // cleanup for den gamle, før den nye åbnes; en sen callback fra den
     // gamle socket (lukket-status, en frame, en faneliste) skal afvises,
@@ -84,7 +95,12 @@ export function BrowserPanel({ aaben, onClose }: { aaben: boolean; onClose: () =
       onStatus: (st, kode) => {
         if (!aktiv) return
         setStatus(st)
-        if (st === 'lukket') setLukkeKode(kode)
+        if (st === 'lukket' || st === 'fejl') {
+          setLukkeKode(kode)
+          setFrame(null)
+          setFaner([])
+          trykStart.current = null
+        }
       },
     })
     strom.current = s
@@ -93,11 +109,25 @@ export function BrowserPanel({ aaben, onClose }: { aaben: boolean; onClose: () =
       s.close()
       if (strom.current === s) strom.current = null
     }
-  }, [aaben, config, genforbind])
+  }, [aaben, config, genforbind, foreground])
+
+  useEffect(() => {
+    setUrlTekst('')
+    setSkrivTekst('')
+    setInvalid(false)
+    setZoom(false)
+  }, [aaben, config])
+
+  const blank = aktiv?.url === 'about:blank'
+  const connected = status === 'aaben' && foreground
+  const size = previewSize(space, frameMaal.current, zoom)
+  const canZoom = previewSize(space, frameMaal.current, true).width > space.width
+  const version = aktiv?.tabsVersion
 
   const send = useCallback((msg: Parameters<BrowserStream['send']>[0]) => {
-    strom.current?.send(msg)
-  }, [])
+    if (!connected) return
+    strom.current?.send(version && (msg.t === 'nav' || msg.t === 'tab') ? { ...msg, tabsVersion: version } : msg)
+  }, [connected, version])
 
   const paaLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout
@@ -106,7 +136,7 @@ export function BrowserPanel({ aaben, onClose }: { aaben: boolean; onClose: () =
     // (1280×720 for alle klienter). At krympe den til telefonens mål
     // ville ændre siden for ejeren og enhver anden klient — og det var
     // den antagelse («frame og visning er samme rum»), der fik tryk til
-    // at lande forkert. Visningen strækker framen; tryk skaleres tilbage.
+    // at lande forkert. Tryk skaleres fra den synlige ramme.
   }
 
   const koord = (e: GestureResponderEvent) =>
@@ -131,6 +161,7 @@ export function BrowserPanel({ aaben, onClose }: { aaben: boolean; onClose: () =
   const paaTrykFlyt = (e: GestureResponderEvent) => {
     const start = trykStart.current
     if (!start) return
+    if (Math.abs(e.nativeEvent.locationX - start.x) > 10) start.rullet = true
     const dy = sidsteY.current - e.nativeEvent.locationY
     sidsteY.current = e.nativeEvent.locationY
     if (Math.abs(e.nativeEvent.locationY - start.y) > 12) start.rullet = true
@@ -155,7 +186,7 @@ export function BrowserPanel({ aaben, onClose }: { aaben: boolean; onClose: () =
 
   const statusTekst =
     status === 'aaben'
-      ? aktiv?.titel || aktiv?.url || 'Forbundet'
+      ? blank ? 'Delt browser' : aktiv?.titel || aktiv?.url || 'Forbundet'
       : status === 'forbinder'
         ? 'Forbinder til Jarvis’ browser…'
         : lukkeKode === 1008
@@ -194,17 +225,22 @@ export function BrowserPanel({ aaben, onClose }: { aaben: boolean; onClose: () =
             <RotateCw size={17} color={tokens.color.fg2} strokeWidth={1.9} />
           </Pressable>
           <TextInput
+            ref={address}
+            accessibilityLabel="Webadresse"
+            editable={connected}
             style={styles.url}
             value={urlTekst}
-            onChangeText={setUrlTekst}
-            placeholder={aktiv?.url || 'Adresse'}
+            onChangeText={value => { setUrlTekst(value); setInvalid(false) }}
+            placeholder={blank ? 'Webadresse' : aktiv?.url || 'Adresse'}
             placeholderTextColor={tokens.color.fg3}
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="url"
             returnKeyType="go"
             onSubmitEditing={() => {
-              if (urlTekst.trim()) send({ t: 'nav', action: 'goto', url: urlTekst.trim() })
+              const url = displayAddress(urlTekst)
+              if (!url) { setInvalid(true); return }
+              send({ t: 'nav', action: 'goto', url })
               setUrlTekst('')
             }}
           />
@@ -229,7 +265,7 @@ export function BrowserPanel({ aaben, onClose }: { aaben: boolean; onClose: () =
               style={[styles.fane, f.aktiv && styles.faneAktiv]}
             >
               <Text style={styles.faneTekst} numberOfLines={1}>
-                {f.titel || f.url || 'Ny fane'}
+                {f.url === 'about:blank' ? 'Ny fane' : f.titel || f.url || 'Ny fane'}
               </Text>
             </Pressable>
           ))}
@@ -244,27 +280,33 @@ export function BrowserPanel({ aaben, onClose }: { aaben: boolean; onClose: () =
         </ScrollView>
 
         <Text style={styles.status} numberOfLines={1} testID="browser-status">
-          {statusTekst}
+          {invalid ? 'Angiv en webadresse, fx eksempel.dk' : statusTekst}
         </Text>
 
-        <View
-          style={styles.flade}
-          onLayout={paaLayout}
-          onTouchStart={paaTrykStart}
-          onTouchMove={paaTrykFlyt}
-          onTouchEnd={paaTrykSlut}
-        >
-          {frame ? (
-            <Image
-              source={{ uri: frame }}
-              style={styles.frame}
-              resizeMode="stretch"
-              accessibilityLabel="Jarvis’ browser"
-            />
+        <View style={styles.flade} onLayout={e => {
+          const {width, height} = e.nativeEvent.layout
+          setSpace({width, height})
+        }}>
+          {connected && blank ? (
+            <View style={styles.tom}>
+              <Text style={styles.tomTekst}>Åbn en side her, og følg med, når Jarvis bruger den delte browser.</Text>
+              <Pressable accessibilityRole="button" onPress={() => address.current?.focus()} style={styles.genforbind}>
+                <Text style={styles.genforbindTekst}>Skriv webadresse</Text>
+              </Pressable>
+            </View>
+          ) : connected && frame ? (
+            <ScrollView horizontal key={String(zoom)} scrollEnabled={zoom}
+              contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={size} onLayout={paaLayout} onTouchStart={paaTrykStart}
+                onTouchMove={paaTrykFlyt} onTouchEnd={paaTrykSlut} onTouchCancel={() => { trykStart.current = null }}>
+                <Image source={{ uri: frame }} style={styles.frame} resizeMode="contain"
+                  accessibilityLabel="Jarvis’ browser" fadeDuration={0} />
+              </View>
+            </ScrollView>
           ) : (
             <View style={styles.tom}>
               <Text style={styles.tomTekst}>
-                {status === 'lukket' || status === 'fejl'
+              {status === 'lukket' || status === 'fejl'
                   ? statusTekst
                   : 'Venter på første billede fra browseren…'}
               </Text>
@@ -282,8 +324,14 @@ export function BrowserPanel({ aaben, onClose }: { aaben: boolean; onClose: () =
           )}
         </View>
 
-        <View style={styles.skrivBar}>
+        {connected && !blank && frame && canZoom ? (
+          <Pressable accessibilityRole="button" onPress={() => setZoom(v => !v)} style={styles.genforbind}>
+            <Text style={styles.genforbindTekst}>{zoom ? 'Vis hele siden' : 'Forstør siden'}</Text>
+          </Pressable>
+        ) : null}
+        {connected && !blank && frame ? <View style={styles.skrivBar}>
           <TextInput
+            accessibilityLabel="Skriv i siden"
             style={styles.skriv}
             value={skrivTekst}
             onChangeText={setSkrivTekst}
@@ -298,7 +346,7 @@ export function BrowserPanel({ aaben, onClose }: { aaben: boolean; onClose: () =
               setSkrivTekst('')
             }}
           />
-        </View>
+        </View> : null}
       </View>
     </Modal>
   )

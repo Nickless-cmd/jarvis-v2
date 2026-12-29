@@ -5,12 +5,13 @@ import { largePaste, hasNativeMarker, type NativePaste } from './nativePasteStor
 import { postNativePaste } from './nativePasteApi'
 
 /** No upload until send; a failed write leaves the original insertion in the input. */
-export function useNativePastes(config: ApiConfig | null | undefined, draftKey: string) {
+export function useNativePastes(config: ApiConfig | null | undefined, draftKey: string, fromDraft?: string) {
   const [rows, setRows] = useState<NativePaste[]>([]), [error, setError] = useState(''), [busy, setBusy] = useState(false)
   const [ready, setReady] = useState(!config?.localUserId)
   const [document, setDocument] = useState<string | null>(null)
   const [captureFailed, setCaptureFailed] = useState(false)
   const [uncertain, setUncertain] = useState(false)
+  const saved = useRef(Promise.resolve())
   const epoch = useRef(0), locked = useRef(false), edits = useRef(0)
   // Ren tekst (uden paste) gemmes ogsaa som kladde pr. session — men ikke
   // ved hvert tastetryk: det krypterede lager skrives hoejst hvert 400 ms,
@@ -23,11 +24,15 @@ export function useNativePastes(config: ApiConfig | null | undefined, draftKey: 
     setReady(!config?.localUserId)
     setRows([]); setError(''); setUncertain(false); setBusy(false); setDocument(null); setCaptureFailed(false); locked.current = false
     if (config?.localUserId) {
-      void nativePasteStore(config).then(async s => ({
+      void nativePasteStore(config).then(async s => {
+        await saved.current
+        if (fromDraft && generation === epoch.current) await s.moveDraft(fromDraft, draftKey)
+        return {
         rows: await s.draft(draftKey),
         uncertain: await s.uncertain(draftKey),
         document: await s.text(draftKey),
-      })).then(r => {
+        }
+      }).then(r => {
         if (epoch.current !== generation) return
         setRows(r.rows)
         setUncertain(r.uncertain)
@@ -37,8 +42,8 @@ export function useNativePastes(config: ApiConfig | null | undefined, draftKey: 
         if (epoch.current === generation) setError('Kladden kunne ikke åbnes. Prøv at åbne samtalen igen.')
       }).finally(() => { if (epoch.current === generation) setReady(true) })
     }
-    return () => { epoch.current++; void flushDraft() }
-  }, [config?.apiBaseUrl, config?.authToken, config?.localUserId, draftKey])
+    return () => { epoch.current++; saved.current = flushDraft() }
+  }, [config?.apiBaseUrl, config?.authToken, config?.localUserId, draftKey, fromDraft])
   async function flushDraft() {
     if (draftTimer.current) { clearTimeout(draftTimer.current); draftTimer.current = null }
     const pending = pendingDraft.current

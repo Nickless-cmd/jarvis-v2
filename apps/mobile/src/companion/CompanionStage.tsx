@@ -24,7 +24,7 @@ import {
   type LucideIcon,
 } from 'lucide-react-native'
 import { useTheme, useStyles, type Theme } from '../theme/ThemeContext'
-import { landscape } from './landscape'
+import { weatherLandscape } from './landscape'
 import { degrees, type Forecast } from './weather'
 
 const Wave = requireNativeComponent<ViewProps & { moving: boolean }>('JarvisCompanionWave')
@@ -223,7 +223,7 @@ export function WeatherCard({
       style={[s.sky, small && { minHeight: 114, paddingHorizontal: 16, paddingVertical: 13 }]}
     >
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        <SvgXml width="100%" height="100%" xml={landscape} />
+        <SvgXml width="100%" height="100%" xml={weatherLandscape(weather?.night, desc)} />
       </View>
       <View style={{ flexDirection: 'row', gap: 5, alignItems: 'center', paddingRight: 28 }}>
         <MapPin color={white} size={15} />
@@ -265,6 +265,7 @@ interface StageProps {
   launch: number
   bottom: number
   children: ReactNode
+  mail?: ReactNode
   header: ReactNode
   greeting: string
   intro: string
@@ -415,7 +416,7 @@ export function CompanionStage(p: StageProps) {
                 testID={p.home ? 'greeting-hero' : undefined}
                 style={{
                   alignItems: 'center',
-                  marginTop: h <= 540 ? 76 : Math.min(213, h * (small ? 0.15 : medium ? 0.18 : 0.21)),
+                  marginTop: h <= 540 ? 76 : Math.min(213, h * (small ? 0.125 : medium ? 0.15 : 0.175)),
                   marginBottom: small ? 16 : medium ? 20 : Math.min(h * 0.038, 36),
                 }}
               >
@@ -437,6 +438,7 @@ export function CompanionStage(p: StageProps) {
                 </Text>
               </View>
               <WeatherCard weatherStatus={p.weatherStatus} city={p.city} small={small} weather={p.weather} open={p.onWeather} age={p.age} />
+              {p.mail}
               <ActionRow
                 icon={Bell}
                 title={p.pendingWork && p.approvals ? 'Afventer dig' : p.news}

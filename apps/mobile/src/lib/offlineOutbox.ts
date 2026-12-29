@@ -1,7 +1,20 @@
+import * as Crypto from 'expo-crypto'
+import type { ApiConfig } from './types'
 import * as SecureStore from 'expo-secure-store'
 import type { PersistedBlock } from './persistedBlocks'
 
 const OUTBOX_KEY = 'jarvis.mobile.offlineOutbox'
+
+// En tidligere, ubundet kø har ingen verificerbar ejer. Den må aldrig
+// automatisk genafspilles ved næste login.
+async function queueKey(config?: ApiConfig | null) {
+  if (config === undefined) return OUTBOX_KEY
+  if (!config?.apiBaseUrl || !config.authToken) throw new Error('Log ind igen')
+  const id = config.localUserId ? ['user', config.localUserId] : ['credential', config.authToken]
+  return OUTBOX_KEY + '.' + await Crypto.digestStringAsync(
+    Crypto.CryptoDigestAlgorithm.SHA256, JSON.stringify([config.apiBaseUrl, ...id]),
+  )
+}
 
 export interface OutboxTurnControls {
   model?: string
@@ -97,8 +110,8 @@ function serialiser<T>(op: () => Promise<T>): Promise<T> {
   return resultat
 }
 
-async function saveOutbox(items: OutboxItem[]): Promise<void> {
-  await SecureStore.setItemAsync(OUTBOX_KEY, JSON.stringify(items))
+async function saveOutbox(items: OutboxItem[], config?: ApiConfig | null): Promise<void> {
+  await SecureStore.setItemAsync(await queueKey(config), JSON.stringify(items))
 }
 
 /**
@@ -110,8 +123,8 @@ async function saveOutbox(items: OutboxItem[]): Promise<void> {
  * skrivningen i stedet for at slette tavst. Korrupt JSON er derimod kendt
  * ubrugeligt indhold og behandles som tom koe, som foer.
  */
-async function laesOutbox(): Promise<OutboxItem[]> {
-  const raw = await SecureStore.getItemAsync(OUTBOX_KEY)
+async function laesOutbox(config?: ApiConfig | null): Promise<OutboxItem[]> {
+  const raw = await SecureStore.getItemAsync(await queueKey(config))
   if (!raw) return []
   try {
     const parsed = JSON.parse(raw)
@@ -121,9 +134,9 @@ async function laesOutbox(): Promise<OutboxItem[]> {
   }
 }
 
-export async function loadOutbox(): Promise<OutboxItem[]> {
+export async function loadOutbox(config?: ApiConfig | null): Promise<OutboxItem[]> {
   try {
-    return await laesOutbox()
+    return await laesOutbox(config)
   } catch {
     // Kun til visning (taeller): ukendt vises som tom, men der skrives
     // aldrig paa grundlag af den her.
@@ -131,7 +144,7 @@ export async function loadOutbox(): Promise<OutboxItem[]> {
   }
 }
 
-export function enqueueOutboxItem(input: NewOutboxItem): Promise<OutboxItem> {
+export function enqueueOutboxItem(input: NewOutboxItem, config?: ApiConfig | null): Promise<OutboxItem> {
   return serialiser(async () => {
     const item = {
       ...input,
@@ -139,28 +152,28 @@ export function enqueueOutboxItem(input: NewOutboxItem): Promise<OutboxItem> {
       createdAt: new Date().toISOString(),
       attempts: 0
     } as OutboxItem
-    await saveOutbox([...(await laesOutbox()), item])
+    await saveOutbox([...(await laesOutbox(config)), item], config)
     return item
   })
 }
 
-export function removeOutboxItem(id: string): Promise<void> {
+export function removeOutboxItem(id: string, config?: ApiConfig | null): Promise<void> {
   return serialiser(async () => {
-    await saveOutbox((await laesOutbox()).filter((item) => item.id !== id))
+    await saveOutbox((await laesOutbox(config)).filter((item) => item.id !== id), config)
   })
 }
 
-export function markOutboxFailed(id: string, error: string): Promise<void> {
+export function markOutboxFailed(id: string, error: string, config?: ApiConfig | null): Promise<void> {
   return serialiser(async () => {
-    await saveOutbox((await laesOutbox()).map((item) => (
+    await saveOutbox((await laesOutbox(config)).map((item) => (
       item.id === id ? { ...item, attempts: item.attempts + 1, lastError: error } : item
-    )))
+    )), config)
   })
 }
 
-export function clearOutbox(): Promise<void> {
+export function clearOutbox(config?: ApiConfig | null): Promise<void> {
   return serialiser(async () => {
-    await SecureStore.deleteItemAsync(OUTBOX_KEY)
+    await SecureStore.deleteItemAsync(await queueKey(config))
   })
 }
 
@@ -191,6 +204,7 @@ const iGang = new Set<string>()
 export function flushOutbox(
   lever: (item: OutboxItem) => Promise<void>,
   erAfbrydt: () => boolean = () => false,
+  config?: ApiConfig | null,
 ): Promise<FlushResultat> {
   const koer = async (): Promise<FlushResultat> => {
     let leveret = 0
@@ -199,8 +213,8 @@ export function flushOutbox(
     // paa pause. Tilbagekaldelse fjerner fra lageret; naeste laesning ser det.
     for (;;) {
       if (erAfbrydt()) break
-      const item = (await laesOutbox())[0]
-      if (!item) break
+      const item = (await laesOutbox(config))[0]
+      if (!item || erAfbrydt()) break
       iGang.add(item.id)
       try {
         await lever(item)
@@ -209,15 +223,15 @@ export function flushOutbox(
         // den ikke gentages i samme forloeb. Om serveren naaede at tage
         // imod den foer kvitteringen forsvandt, kan klienten ikke vide —
         // ende-til-ende idempotens kraever server-dedup paa postens id.
-        await markOutboxFailed(item.id, e instanceof Error ? e.message : 'Kunne ikke sende')
-        return { leveret, fejletId: item.id, tilbage: (await laesOutbox()).length }
+        await markOutboxFailed(item.id, e instanceof Error ? e.message : 'Kunne ikke sende', config)
+        return { leveret, fejletId: item.id, tilbage: (await laesOutbox(config)).length }
       } finally {
         iGang.delete(item.id)
       }
-      await removeOutboxItem(item.id)
+      await removeOutboxItem(item.id, config)
       leveret += 1
     }
-    return { leveret, fejletId: null, tilbage: (await laesOutbox()).length }
+    return { leveret, fejletId: null, tilbage: (await laesOutbox(config)).length }
   }
   const resultat = flushKaede.then(koer, koer)
   flushKaede = resultat.catch(() => undefined)
@@ -235,9 +249,10 @@ export interface RevokeOutboxResultat { fjernet: string[]; paaVej: string[]; til
  */
 export function revokeOutboxForSharing(
   itemKind: string, itemId: string, revokedGeneration: number,
+  config?: ApiConfig | null,
 ): Promise<RevokeOutboxResultat> {
   return serialiser(async () => {
-    const items = await laesOutbox()
+    const items = await laesOutbox(config)
     const ramte = items.filter((i) => i.kind === 'chat_message' && i.sharing
       && i.sharing.itemKind === itemKind && i.sharing.itemId === itemId
       && i.sharing.generation <= revokedGeneration)
@@ -246,7 +261,7 @@ export function revokeOutboxForSharing(
     const paaVej = ramte.filter((i) => iGang.has(i.id)).map((i) => i.id)
     const fjernet = ramte.filter((i) => !iGang.has(i.id)).map((i) => i.id)
     const tilbageItems = items.filter((i) => !fjernet.includes(i.id))
-    if (fjernet.length) await saveOutbox(tilbageItems)
+    if (fjernet.length) await saveOutbox(tilbageItems, config)
     return { fjernet, paaVej, tilbage: tilbageItems.length }
   })
 }

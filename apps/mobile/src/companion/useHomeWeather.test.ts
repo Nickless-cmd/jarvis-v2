@@ -37,3 +37,12 @@ it('henter kun valgt by og afviser et forsinket svar efter byskift', async () =>
     AppState.currentState = before
   }
 })
+
+it('viser lokalt dagslys, vind og nedbørsrisiko på tværs af midnat', () => {
+  const reading = readForecast({ city: 'Svendborg', temp_c: 6, wind_ms: 0, humidity_pct: 91,
+    time: '2026-12-29T21:40', sunrise: '2026-12-29T08:42', sunset: '2026-12-29T15:52',
+    hourly: [{time: '2026-12-30T00:00', temp_c: 6, chance_pct: 0}, {time: '2026-12-30T09:00', temp_c: 5, chance_pct: 80}],
+  }, 0)
+  expect(reading).toMatchObject({ night: true, wind: 0, humidity: 91,
+    hours: [{night: true, chance: 0}, {night: false, chance: 80}] })
+})

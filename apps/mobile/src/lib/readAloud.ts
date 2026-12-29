@@ -1,4 +1,4 @@
-import { createAudioPlayer } from 'expo-audio'
+import { playSpeech, forgetSpeech } from './speechPlayback'
 import * as Speech from 'expo-speech'
 import { synthesizeTtsToFile } from './voiceApi'
 import { clampForSpeech, stripForSpeech } from './speechText'
@@ -18,12 +18,14 @@ import type { ApiConfig } from './types'
  * får den rensede tekst, så den heller ikke citerer tegn.
  */
 
-let player: ReturnType<typeof createAudioPlayer> | null = null
+let cancel: (() => void) | undefined
+let generation = 0
 
 export function stopReading(): void {
-  try { player?.remove() } catch { /* allerede væk */ }
-  player = null
-  try { Speech.stop() } catch { /* noop */ }
+  generation += 1
+  cancel?.()
+  cancel = undefined
+  try { void Speech.stop().catch(() => undefined) } catch { /* frigivet */ }
 }
 
 export async function readAloud(
@@ -36,26 +38,38 @@ export async function readAloud(
 
   stopReading()
 
+  const id = generation
+  const finish = () => {
+    if (id !== generation) return
+    generation += 1
+    cancel = undefined
+    onDone()
+  }
+  cancel = onDone
+  const device = () => {
+    try {
+      Speech.speak(text, { language: 'da-DK', onDone: finish, onStopped: finish, onError: finish })
+      return 'device' as const
+    } catch {
+      finish()
+      return 'none' as const
+    }
+  }
   if (config?.authToken) {
     try {
       const { uri } = await synthesizeTtsToFile(config, text)
-      const p = createAudioPlayer({ uri })
-      player = p
-      p.addListener('playbackStatusUpdate', (st) => {
-        if (st.didJustFinish) { stopReading(); onDone() }
+      if (id !== generation) { forgetSpeech(uri); return 'none' }
+      const clip = playSpeech(uri)
+      cancel = () => { clip.cancel(); onDone() }
+      void clip.done.then(played => {
+        if (id !== generation) return
+        if (played) finish()
+        else { cancel = onDone; device() }
       })
-      p.play()
       return 'jarvis'
     } catch {
-      // Falder igennem til telefonens stemme — se docstring.
+      if (id !== generation) return 'none'
     }
   }
-
-  try {
-    Speech.speak(text, { language: 'da-DK', onDone, onError: onDone })
-    return 'device'
-  } catch {
-    onDone()
-    return 'none'
-  }
+  return device()
 }

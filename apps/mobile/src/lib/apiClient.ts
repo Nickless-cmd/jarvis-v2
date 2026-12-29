@@ -262,7 +262,7 @@ type SessionSvar = { session: ChatSession & { messages?: ChatMessage[] } }
  *  Desk slipper, fordi browseren selv revaliderer med ETag'en og får 304.
  *  React Native har ingen HTTP-cache, så det gør vi her: send ETag'en tilbage,
  *  og svarer serveren 304, genbruges det vi allerede har. */
-let sidsteSession: { id: string; etag: string; svar: SessionSvar } | null = null
+let sidsteSession: { account: ApiConfig; id: string; etag: string; svar: SessionSvar } | null = null
 
 export function _nulstilSessionCache(): void {
   sidsteSession = null
@@ -272,19 +272,24 @@ export async function getSession(
   config: ApiConfig,
   sessionId: string
 ): Promise<{ session: ChatSession; messages: ChatMessage[]; uaendret: boolean }> {
-  const kendt = sidsteSession?.id === sessionId ? sidsteSession : null
+  const kendt = sidsteSession?.id === sessionId && sidsteSession.account === config ? sidsteSession : null
   let etag: string | null = null
   const raw = await apiFetch<SessionSvar | typeof IKKE_AENDRET>(
     config,
     `/chat/sessions/${encodeURIComponent(sessionId)}`,
     { ifNoneMatch: kendt?.etag, paaEtag: (e) => { etag = e } }
-  )
+  ).catch((error) => {
+    if (kendt && sidsteSession === kendt && (error?.statusCode === 403 || error?.statusCode === 404)) {
+      sidsteSession = null
+    }
+    throw error
+  })
 
   if (raw === IKKE_AENDRET && kendt) {
     return { session: kendt.svar.session, messages: kendt.svar.session.messages ?? [], uaendret: true }
   }
   const svar = raw as SessionSvar
-  sidsteSession = etag ? { id: sessionId, etag, svar } : null
+  sidsteSession = etag ? { account: config, id: sessionId, etag, svar } : null
 
   return {
     session: svar.session,

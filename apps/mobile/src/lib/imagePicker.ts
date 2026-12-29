@@ -1,3 +1,4 @@
+import { Alert } from 'react-native'
 import * as DocumentPicker from 'expo-document-picker'
 import * as ImagePicker from 'expo-image-picker'
 import type { CapturedPhoto } from '../screens/CameraCapture'
@@ -11,8 +12,7 @@ import type { CapturedPhoto } from '../screens/CameraCapture'
  */
 export async function pickImagesFromGallery(): Promise<CapturedPhoto[]> {
   try {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync()
-    if (!perm.granted) return []
+    // Systemets billedvælger giver adgang til netop de valgte billeder.
     const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       allowsMultipleSelection: true,
@@ -25,6 +25,7 @@ export async function pickImagesFromGallery(): Promise<CapturedPhoto[]> {
       mime: a.mimeType || 'image/jpeg'
     }))
   } catch {
+    Alert.alert('Kunne ikke åbne galleriet', 'Prøv igen eller vælg billedet fra Filer.')
     return []
   }
 }
@@ -51,6 +52,7 @@ export async function pickDocuments(): Promise<CapturedPhoto[]> {
       mime: a.mimeType || 'application/octet-stream'
     }))
   } catch {
+    Alert.alert('Kunne ikke åbne Filer', 'Kontrollér at filen er tilgængelig på telefonen og prøv igen.')
     return []
   }
 }

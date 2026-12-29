@@ -68,9 +68,10 @@ import { BillederScreen } from './BillederScreen'
 import { WorkspacePicker } from '../components/WorkspacePicker'
 import { saetSessionWorkspace } from '../lib/workspaceApi'
 import { ActivityCenterScreen } from './ActivityCenterScreen'
-import { cancelActiveRun, cancelRunById, compactNow, deleteSession, getActiveRunSnapshot, getContextUsage, getGitStatus, getActiveRuns, renameSession, setSessionFlags, steerRun, uploadAttachment, type ContextUsage, type GitStatus, spolTilbage, fortrydTilbagespoling, hentKodeAdgang, afgoerNotifikation, setNotifikation, type Notifikation } from '../lib/apiClient'
+import { cancelActiveRun, cancelRunById, compactNow, deleteSession, getActiveRunSnapshot, getContextUsage, getGitStatus, getActiveRuns, renameSession, setSessionFlags, steerRun, uploadAttachment, type ContextUsage, type GitStatus, spolTilbage, fortrydTilbagespoling, afgoerNotifikation, setNotifikation, type Notifikation } from '../lib/apiClient'
 import { computeUnread } from '../lib/sessionStatus'
-import { loadLastSeen, markSeen } from '../lib/lastSeen'
+import { useSessionOpener } from './useSessionOpener'
+import { loadLastSeen } from '../lib/lastSeen'
 import { bubble } from '../lib/bubbleModule'
 import { submitNotificationReply } from '../lib/push'
 import { computeRuntimePolicy } from '../lib/mobileRuntimePolicy'
@@ -83,7 +84,8 @@ import { useSessions } from '../state/SessionContext'
 import { useStream } from '../state/StreamContext'
 import { tokens } from '../theme/tokens'
 import { useStyles, useTheme } from '../theme/ThemeContext'
-import { LiveSamtale } from '../components/LiveSamtale'
+import { RemoteCodeBar } from '../components/RemoteCodeBar'
+import { useRemoteCode } from './useRemoteCode'
 import { useFladeLogSender } from '../lib/fladeLog'
 import { composerBottomInset } from '../lib/composerClearance'
 
@@ -143,15 +145,8 @@ export function ChatScreen({
   // hente chat-listen tilbage og se ud som om samtalen forsvandt.
   const art: 'chat' | 'code' = kodeTilstand ? 'code' : 'chat'
 
-  // ÉN vej til at oprette en samtale. Der var tre, og to af dem glemte arten:
-  // blev en samtale oprettet af den FØRSTE BESKED eller af en VEDHÆFTNING mens
-  // man stod i kode-fladen, fik den kind='chat' og havnede i chat-listen —
-  // uden at nogen havde valgt det. Panelets knap sendte arten rigtigt hele
-  // tiden; det var de stille veje ved siden af der løb med den.
-  // Bjørn 21/9-2026: «kode mode skal kun oprette ny samtale i kode mode og
-  // chat i chat mode».
-  const opretSession = () =>
-    sessions.create(config!, kodeTilstand ? 'Kode-session' : 'Ny samtale', art)
+  const opretSession = (...activate: [] | [(id: string) => void]) =>
+    sessions.create(config!, kodeTilstand ? 'Kode-session' : 'Ny samtale', art, ...activate)
 
 
   // TopBar ejer toppen (ChatGPT-paritet): ChatScreens egen header er fjernet.
@@ -351,18 +346,10 @@ export function ChatScreen({
   useOpmaerksomhedsPoll(config ?? null, sessions.activeId ?? null)
   useEffect(() => { onVisning?.(visning) }, [visning]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (visningOenske) void skiftVisning(visningOenske.v) }, [visningOenske?.n]) // eslint-disable-line react-hooks/exhaustive-deps
-  // Enheds-reglen (19/9-2026): må DENNE telefon bruge code mode? Spørges når
-  // code mode åbnes — så beskeden står der FØR man prøver, ikke først som en
-  // fejl efter første besked.
-  // 22/12-2026: en DELT session (Remote Control i desk) åbner code mode uden parring, så låsen gælder kun
-  // når der ingen session er åben — se `lib/kodeLaast`.
-  const [enhedsRegelLukker, setEnhedsRegelLukker] = useState(false)
-  useEffect(() => {
-    if (!kodeTilstand || !config) { setEnhedsRegelLukker(false); return }
-    let aktiv = true
-    void hentKodeAdgang(config).then((r) => { if (aktiv) setEnhedsRegelLukker(!!r && r.kraevAktivt && !r.kodeTilladt) })
-    return () => { aktiv = false }
-  }, [kodeTilstand, config?.apiBaseUrl, config?.authToken]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [appState, setAppState] = useState(AppState.currentState)
+  const remote = useRemoteCode(config, kodeTilstand, appState === 'active', sessions, changing)
+  // Mobile clients can only reopen Code sessions shared from Desk.
+  const enhedsRegelLukker = remote.remoteOnly || !!companion
   const kodeLaast = erKodeLaast({ kodeTilstand, enhedsRegelLukker, aktivSessionId: sessions.activeId })
 
   // Spol tilbage + fortryd (Claude Desktop §8). Beskederne arkiveres på
@@ -409,6 +396,22 @@ export function ChatScreen({
   }, [])
   const isRouteOpen = useCallback((name: MobileRouteName) => topRoute(modalStack)?.name === name, [modalStack])
 
+  const activityVisible = isRouteOpen('activity') && appState === 'active'
+  const [activityReload, setActivityReload] = useState(0)
+  useEffect(() => {
+    if (!activityVisible || !config) return
+    let cancelled = false
+    const refresh = () => {
+      void getActiveRunSnapshot(config).then(rows => {
+        if (!cancelled) setActivityRuns(rows)
+      }).catch(() => undefined)
+      void loadOutbox(config).then(items => { if (!cancelled) setOutboxCount(items.length) })
+    }
+    refresh()
+    const timer = setInterval(refresh, 10000)
+    return () => { cancelled = true; clearInterval(timer) }
+  }, [config, activityVisible, activityReload])
+
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!modalStack.length) {
@@ -430,39 +433,33 @@ export function ChatScreen({
     return afgoerNotifikation(config, id, approved)
   }, [config])
 
-  // V4: aabner en post uden handling (fx `release`, `run_done`) — samme
-  // regel som desk's NotifikationsFeed.tsx `aabn()`. Navigation sker altid
-  // naar `session_id` findes; `/set` sendes KUN naar posten ikke er
-  // `foraeldet` — en foraeldet post (ejeren kunne ikke hydreres) venter
-  // stadig, og et lukket kort kan ikke komme igen gennem dedup'en paa
-  // serveren.
-  const aabnNotif = useCallback((p: Notifikation) => {
-    if (p.session_id && config) {
-      begin()
-      sessions.select(config, p.session_id).catch(() => undefined)
+  const [pendingAttachments, setPendingAttachments] = useState<
+    { id: string; uploadId?: string; uri: string; name: string; mime: string; status?: 'uploading' | 'ready' | 'error'; progress?: number }[]
+  >([])
+  const { routed, handleSelectSession } = useSessionOpener({
+    config, sessions, changing, hasAttachments: !!pendingAttachments.length,
+    code: kodeTilstand, onSkiftFlade, begin, setPanelOpen, setLastSeen,
+  })
+  const aabnNotif = useCallback(async (p: Notifikation) => {
+    if (p.session_id) {
+      if (!await handleSelectSession(p.session_id)) return
       closeTopRoute()
     }
     if (config && !p.foraeldet) void setNotifikation(config, p.id).then(hentNotifikationerNu).catch(() => undefined)
-  }, [config, sessions, closeTopRoute, hentNotifikationerNu])
+  }, [config, handleSelectSession, closeTopRoute, hentNotifikationerNu])
 
-  const routed = useRef(false)
-  const routeIntent = useCallback((intent: MobileIntent | null) => {
+  const routeIntent = useCallback(async (intent: MobileIntent | null) => {
     if (!intent || !config) return
-    routed.current = true
-    begin()
     if ('sessionId' in intent && intent.sessionId) {
-      sessions.select(config, intent.sessionId).catch(() => undefined)
+      if (!await handleSelectSession(intent.sessionId)) return
+    } else {
+      routed.current = true
+      begin()
     }
-    if (intent.kind === 'run' || intent.kind === 'approval') {
-      openRoute('activity')
-    } else if (intent.kind === 'artifact') {
-      openRoute('artifacts')
-    } else if (intent.kind === 'memory') {
-      openRoute('settings')
-    } else if (intent.kind === 'settings') {
-      openRoute('settings')
-    }
-  }, [config, openRoute, sessions.select, begin])
+    if (intent.kind === 'run' || intent.kind === 'approval') openRoute('activity')
+    else if (intent.kind === 'artifact') openRoute('artifacts')
+    else if (intent.kind === 'memory' || intent.kind === 'settings') openRoute('settings')
+  }, [config, openRoute, handleSelectSession, begin])
 
   useEffect(() => {
     const openUrl = ({ url }: { url: string }) => routeIntent(intentFromUrl(url))
@@ -480,14 +477,6 @@ export function ChatScreen({
   }, [])
   const [cameraOpen, setCameraOpen] = useState(false)
   const [attachMenuOpen, setAttachMenuOpen] = useState(false)
-  // FEATURE2/BUG3: valgt/taget billede lægger sig som ventende vedhæftning i
-  // composeren (auto-sendes IKKE) så man kan skrive en besked til.
-  // FLERE vedhæftninger pr. besked. Med kun én kunne man ikke sende to
-  // skærmbilleder sammen — man skulle sende to beskeder, og så mistede Jarvis
-  // sammenhængen mellem dem.
-  const [pendingAttachments, setPendingAttachments] = useState<
-    { id: string; uploadId?: string; uri: string; name: string; mime: string; status?: 'uploading' | 'ready' | 'error'; progress?: number }[]
-  >([])
   const [displayName, setDisplayName] = useState('Jarvis')
   const [modelChoices, setModelChoices] = useState<ModelChoice[]>([])
   const [modelPickerOpen, setModelPickerOpen] = useState(false)
@@ -513,12 +502,10 @@ export function ChatScreen({
   // Claude/ChatGPT: composeren viser "stop" mens serveren arbejder.
   const [serverBusy, setServerBusy] = useState(false)
   const [activeRunId, setActiveRunId] = useState('')
-  const [appState, setAppState] = useState(AppState.currentState)
   useRoutineUpdates(config, sessions.activeId, appState === 'active',
     (messages) => { if (sessions.activeId) sessions.mergeRoutineUpdates(sessions.activeId, messages) },
     () => sessions.newChat())
   const [batterySaver, setBatterySaver] = useState(false)
-  const [liveSamtale, setLiveSamtale] = useState(false)
   const serverBusyRef = useRef(false)
   const pollSidRef = useRef<string | null>(null)
   const keyboardHeight = useKeyboardHeight()
@@ -597,6 +584,7 @@ export function ChatScreen({
   const ensureSessionAndSend = async (text: string, requireReceipt = false) => {
     begin()
     if (!config) throw new Error('Log ind igen')
+    if (kodeLaast || changing) throw new Error('Vælg først en delt samtale i Code.')
     if (requireReceipt && (connectivity === 'offline' || stream.state.status === 'working' || serverBusy)) throw new Error('Indsat tekst er gemt. Send når forbindelsen og samtalen er klar.')
     setTilbagespolet(null) // fortryd lukker ved næste besked (Claude Desktop §8)
     setSpolFejl('')
@@ -619,7 +607,7 @@ export function ChatScreen({
     if (connectivity === 'offline') {
       if (!sessions.activeId) {
         Alert.alert('Offline', 'Åbn en eksisterende samtale før du køer en besked offline.')
-        return
+        throw new Error('Offline uden en aktiv samtale')
       }
       await enqueueOutboxItem({
         kind: 'chat_message',
@@ -628,19 +616,20 @@ export function ChatScreen({
         attachmentIds,
         attachmentBlocks,
         controls: tilStreamFelter(chatCfg, kodeTilstand),
-      })
-      setOutboxCount((await loadOutbox()).length)
+      }, config)
+      setOutboxCount((await loadOutbox(config)).length)
       setPendingAttachments([])
       return
     }
-    setPendingAttachments([])
     // Svarer han allerede, lægges beskeden i KØ og sendes når svaret er
     // færdigt (19/9-2026, som desk). Før kunne man slet ikke sende imens.
     if (stream.state.status === 'working' || serverBusy) {
+      setPendingAttachments([])
       followups.enqueue(text, attachmentIds, tilStreamFelter(chatCfg, kodeTilstand), attachmentBlocks)
       return
     }
     await sendNu(text, attachmentIds, undefined, attachmentBlocks, requireReceipt)
+    if (readyAttachments.length) setPendingAttachments(prev => prev.filter(a => !readyAttachments.some(sent => sent.id === a.id)))
   }
 
   const sendNu = async (
@@ -718,20 +707,27 @@ export function ChatScreen({
   const voice = useVoiceConversation(config, {
     status: stream.state.status,
     blocks: stream.state.blocks,
-    sendMessage: (t: string) => { void ensureSessionAndSend(t) },
+    sendMessage: (t: string) => ensureSessionAndSend(t),
     extractText: _voiceExtract,
     readAllResponses: chatCfg.stemme,
   })
   const dictation = useComposerDictation(config)
-  const dictationSequence = useRef(0)
+  const startConversation = async () => {
+    if (kodeLaast) return Alert.alert('Åbn en delt samtale i Code først')
+    if (changing || arbejder || serverBusy || sessions.loading) return Alert.alert('Vent til samtalen er klar')
+    if (pendingAttachments.length) return Alert.alert('Send eller fjern vedhæftningerne først')
+    if (!config || connectivity === 'offline') return Alert.alert('Tale kræver forbindelse til Jarvis')
+    await dictation.cancel()
+    begin()
+    voice.enter()
+  }
   const dictationCancelRef = useRef(dictation.cancel)
   const dictationSessionRef = useRef(sessions.activeId)
   useEffect(() => { dictationCancelRef.current = dictation.cancel }, [dictation.cancel])
 
   useEffect(() => {
     if (!dictation.text) return
-    dictationSequence.current += 1
-    setIndsaet({ tekst: dictation.text, n: dictationSequence.current })
+    setIndsaet(p => ({ tekst: dictation.text, n: p.n + 1 }))
     dictation.clearResult()
   }, [dictation.text, dictation.clearResult])
 
@@ -741,6 +737,10 @@ export function ChatScreen({
 
   useEffect(() => {
     if (dictationSessionRef.current !== sessions.activeId) {
+      if (dictationSessionRef.current) {
+        setPendingAttachments([])
+        if (voice.active) voice.exit()
+      }
       dictationSessionRef.current = sessions.activeId
       void dictationCancelRef.current()
     }
@@ -760,11 +760,22 @@ export function ChatScreen({
    * sikkert ud) uden at de andre er noget i vejen med. Brugeren får at vide
    * hvilke der ikke kom med, i stedet for en samlet «det gik galt».
    */
+  const draftTransfer = useRef<{ id: string; key: string } | null>(null)
+  const pasteWorkspace = JSON.stringify([kodeTilstand ? 'code' : 'chat', ws.kind, ws.root])
+  useEffect(() => {
+    if (draftTransfer.current?.id !== sessions.activeId) draftTransfer.current = null
+  }, [sessions.activeId])
   const stageAttachments = async (files: CapturedPhoto[]) => {
     if (!config || !files.length) return
-    const sessionId = sessions.activeId ?? (await opretSession()).id
+    if (kodeLaast || changing) return Alert.alert('Vælg en samtale først')
+    let sessionId: string
+    try { sessionId = sessions.activeId ?? (await opretSession(id => {
+      draftTransfer.current = { id, key: JSON.stringify([pasteWorkspace, '_new']) }
+    })).id }
+    catch { return Alert.alert('Kunne ikke oprette samtalen', 'Prøv at vedhæfte filen igen.') }
     const failed: string[] = []
     for (const f of files) {
+      if (dictationSessionRef.current && dictationSessionRef.current !== sessionId) return
       const localId = `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
       setPendingAttachments((prev) => [
         ...prev,
@@ -889,27 +900,12 @@ export function ChatScreen({
     setIndsaet((p) => ({ tekst: `Jeg er her: ${pos.label}`, n: p.n + 1 }))
   }
 
-  const handleSelectSession = (sessionId: string) => {
-    begin()
-    setPanelOpen(false)
-    const s = (sessions.sessions ?? []).find((x) => x.id === sessionId)
-    const count = s?.message_count ?? 0
-    setLastSeen((prev) => ({ ...prev, [sessionId]: count }))
-    void markSeen(sessionId, count)
-    routed.current = true
-    if (config) sessions.select(config, sessionId).catch(() => Alert.alert('Kunne ikke åbne samtalen', 'Prøv igen fra menuen.'))
-  }
-
   const handleNewSession = () => {
     begin()
     setPanelOpen(false)
-    // I code-fladen faar den desk's eget navn. Der findes INGEN markoer paa en
-    // code-session - hverken kolonne eller felt; maalt 12/9-2026 er «Kode-session»
-    // udelukkende den titel desk's CodeView giver ved oprettelse. Derfor kan
-    // listen ikke filtreres aerligt (et omdoebt navn ville forsvinde, og en
-    // chat med samme titel ville dukke op), men EN NY kan godt hedde det samme
-    // paa begge enheder.
-    if (config) opretSession().catch(() => undefined)
+    if (pendingAttachments.length) return Alert.alert('Send eller fjern vedhæftningerne først')
+    if (kodeTilstand && enhedsRegelLukker) return
+    if (config) opretSession().catch(() => Alert.alert('Kunne ikke oprette samtalen'))
   }
 
   const lastUserMessage = [...sessions.messages].reverse().find((message) => message.role === 'user')
@@ -951,7 +947,7 @@ export function ChatScreen({
     <View style={styles.root}>
       {!startside && <>
       {!companion && <OfflineNotice connectivity={connectivity} reconnecting={stream.reconnecting} outboxCount={outboxCount} />}
-      {sessions.sessionLoadError ? <Text accessibilityRole="alert">{sessions.sessionLoadError}</Text> : null}
+      {sessions.sessionLoadError && !(companion && kodeTilstand) ? <Text accessibilityRole="alert">{sessions.sessionLoadError}</Text> : null}
       </>}
       <View style={styles.flex}>
         {/* Svæver ligesom TopBar og komponisten. Som almindeligt søskende-
@@ -966,7 +962,8 @@ export function ChatScreen({
           onClose={() => setSoegAaben(false)}
         />
         </View>
-        <CompanionFrame nav={companion && { ...companion, browser: isOwner ? companion.browser : undefined }} context={kontekst} state={{...shell,back}} name={displayName} code={kodeTilstand}
+        <CompanionFrame
+          nav={companion && { ...companion, remoteOnly: remote.remoteOnly, browser: isOwner ? companion.browser : undefined }} context={kontekst} state={{...shell,back}} name={displayName} code={kodeTilstand}
           loading={changing || (sessions.loading && !sessions.activeId)}
           pending={kodeLaast || changing || sessions.loading || !!sessions.sessionLoadError || hasCard || stream.state.blocks.length > 0}
           bottom={composerHeight + liftPadding} busy={stream.state.status === 'working' || serverBusy}
@@ -987,12 +984,16 @@ export function ChatScreen({
             permissions:()=>setPermissionPickerOpen(true), workspace:()=>setWsAaben(true),
             gallery:()=>void handlePickGallery(), files:()=>void handlePickDocuments(),
             extras:()=>{opdaterKontekst();setAttachMenuOpen(true)},
-            call:()=>{void dictation.cancel();voice.exit();setLiveSamtale(true)},
+            call:()=>void startConversation(),
             activity:()=>{if(notifFejl)hentNotifikationerNu();openRoute('activity')},
             kamera:()=>setCameraOpen(true), lokation:()=>void handleKontekst('lokation'),
             mikrofon:()=>{voice.exit();void dictation.start()}, push:()=>companion?.push(),
           })[key]()}>
         <Animated.View style={{ flex: 1, opacity: sessionFade, marginTop: companion ? 34 : 0, overflow: 'hidden' }}>
+          {companion && kodeTilstand && !changing && (!sessions.loading || sessions.activeId) && (
+            <RemoteCodeBar rows={sessions.sessions ?? []} id={sessions.activeId} failed={remote.failed}
+              revoked={!!sessions.sessionLoadError} refresh={remote.refresh} select={handleSelectSession} />
+          )}
           {!companion && showGreeting ? (
             <GreetingHero userName={displayName} presence={presence} />
           ) : (
@@ -1147,7 +1148,7 @@ export function ChatScreen({
         <View style={[styles.komponistIndhold,companion && {paddingBottom:0,backgroundColor:tokens.color.bg0}]} pointerEvents="box-none">
         {!startside && <>
         <ResearchStatus research={stream.state.research} />
-        <KodeLaastBanner vis={kodeLaast && !changing && !sessions.loading} />
+        <KodeLaastBanner vis={!companion && kodeLaast && !changing && !sessions.loading} />
         <TilbagespolBanner
           fjernet={tilbagespolet?.fjernet ?? null}
           fejl={spolFejl}
@@ -1171,10 +1172,11 @@ export function ChatScreen({
             online:presence.state!=='unknown', network:{connectivity,reconnecting:!!stream.reconnecting,outboxCount}} : undefined}
         config={config}
           sessionId={sessions.activeId}
-          pasteWorkspace={JSON.stringify([kodeTilstand ? 'code' : 'chat', ws.kind, ws.root])}
+          pasteWorkspace={pasteWorkspace}
+          fromNewDraft={draftTransfer.current?.id === sessions.activeId ? draftTransfer.current?.key : undefined}
           pasteSendReady={connectivity !== 'offline' && !arbejder && !serverBusy}
           indsaet={indsaet}
-          disabled={!config || changing || kodeLaast || pendingAttachments.some((a) => a.status === 'uploading')}
+          disabled={!config || changing || sessions.loading || kodeLaast || pendingAttachments.some((a) => a.status === 'uploading')}
           working={stream.state.status === 'working' || serverBusy}
           modelLabel={chatCfg.model?.label ?? modelChoices[0]?.label}
           onSend={ensureSessionAndSend}
@@ -1194,14 +1196,7 @@ export function ChatScreen({
             voice.exit()
             void dictation.start()
           }}
-          onConversation={() => {
-            // Ægte samtale (prøvebygning 17/9-2026): opkald over WebRTC med
-            // naturlige afbrydelser. Den gamle `voice.enter()` bliver liggende
-            // til den nye er afprøvet.
-            void dictation.cancel()
-            voice.exit()
-            setLiveSamtale(true)
-          }}
+          onConversation={() => void startConversation()}
           dictationState={dictation.state}
           dictationElapsedMs={dictation.elapsedMs}
           dictationError={dictation.error}
@@ -1225,7 +1220,7 @@ export function ChatScreen({
           // et valg der kun giver mening naar man arbejder. I en samtale er
           // skjoldet et ikon man aldrig roerer, paa den plads hvor de faa
           // knapper man BRUGER skal staa.
-          onPressPermission={kodeTilstand ? () => setPermissionPickerOpen(true) : undefined}
+          onPressPermission={kodeTilstand && !remote.remoteOnly ? () => setPermissionPickerOpen(true) : undefined}
         />
         </View>
         </View>
@@ -1253,7 +1248,7 @@ export function ChatScreen({
       />
 
       <PermissionPicker
-        open={permissionPickerOpen}
+        open={permissionPickerOpen && !remote.remoteOnly}
         selected={chatCfg.spoergFoerst ? 'ask' : 'trust'}
         onSelect={(mode: ApprovalMode) => {
           const next = { spoergFoerst: mode === 'ask' }
@@ -1296,7 +1291,7 @@ export function ChatScreen({
           sessions={sessions.sessions}
           activeId={sessions.activeId}
           onSelectSession={handleSelectSession}
-          onNewSession={handleNewSession}
+          onNewSession={kodeTilstand && enhedsRegelLukker ? undefined : handleNewSession}
           workingIds={activeRunIds}
           unreadIds={unreadIds}
           onSessionAction={(h) => {
@@ -1305,18 +1300,19 @@ export function ChatScreen({
             // ville en fastgjort samtale blive staaende hvor den var, og en
             // slettet blive staaende helt — serveren er den der bestemmer
             // raekkefoelgen, ikke klienten.
-            const efter = () => { void sessions.refresh(config, art) }
+            const efter = () => { void sessions.refresh(config, art).catch(() => Alert.alert('Kunne ikke opdatere listen')) }
             if (h.slags === 'rename' && h.titel) {
-              void renameSession(config, h.id, h.titel).then(efter).catch(() => undefined)
+              void renameSession(config, h.id, h.titel).then(efter).catch(() => Alert.alert('Kunne ikke omdøbe samtalen'))
             } else if (h.slags === 'delete') {
+              if (sessions.activeId === h.id && pendingAttachments.length) return Alert.alert('Send eller fjern vedhæftningerne først')
               void deleteSession(config, h.id).then(() => {
                 // Slettede man den man stod i, skal skaermen ikke blive ved med
                 // at vise en samtale der ikke findes.
-                if (sessions.activeId === h.id) void sessions.refresh(config, art)
+                if (sessions.activeId === h.id) sessions.newChat()
                 efter()
-              }).catch(() => undefined)
+              }).catch(() => Alert.alert('Kunne ikke slette samtalen'))
             } else if (h.slags === 'flags' && h.flags) {
-              void setSessionFlags(config, h.id, h.flags).then(efter).catch(() => undefined)
+              void setSessionFlags(config, h.id, h.flags).then(efter).catch(() => Alert.alert('Kunne ikke ændre samtalen'))
             }
           }}
           isOwner={inHousehold}
@@ -1335,10 +1331,6 @@ export function ChatScreen({
           onOpenActivity={() => {
             setPanelOpen(false)
             openRoute('activity')
-            if (config) {
-              void getActiveRunSnapshot(config).then(setActivityRuns).catch(() => undefined)
-              void loadOutbox().then((items) => setOutboxCount(items.length))
-            }
           }}
           onOpenSettings={() => {
             setPanelOpen(false)
@@ -1363,10 +1355,15 @@ export function ChatScreen({
         onSearch={() => { begin();setSoegAaben(true) }}
         cfg={chatCfg}
         kodeFlade={kodeTilstand}
+        remoteOnly={remote.remoteOnly}
         modeller={modelChoices.filter((c) => c.model)}
         onChange={(next) => {
           const sid = sessions.activeId
           if (!sid) return
+          if (config && next.spoergFoerst !== undefined && !remote.remoteOnly) {
+            void saetSessionPermission(config, sid, next.spoergFoerst ? 'ask' : 'trust')
+              .catch(() => Alert.alert('Kunne ikke ændre tilladelserne i Desk'))
+          }
           // Optimistisk: kontakten skal føles øjeblikkelig, og et fejlet skriv
           // må ikke rulle UI'et tilbage midt under fingeren.
           setChatCfg((nu) => ({ ...nu, ...next }))
@@ -1426,7 +1423,7 @@ export function ChatScreen({
 
       {config ? (
         <WorkspacePicker
-          aaben={wsAaben}
+          aaben={wsAaben && !remote.remoteOnly}
           onClose={() => setWsAaben(false)}
           config={config}
           nuvaerende={ws}
@@ -1459,7 +1456,7 @@ export function ChatScreen({
           notifikationer={notifikationer}
           notifFejl={notifFejl}
           onAfgoer={afgoerNotif}
-          onGenhent={hentNotifikationerNu}
+          onGenhent={() => { hentNotifikationerNu(); setActivityReload(n => n + 1) }}
           onAabn={aabnNotif}
         />
       </Modal>
@@ -1468,12 +1465,6 @@ export function ChatScreen({
         <CameraCapture onCapture={handleCapture} onClose={() => setCameraOpen(false)} />
       </Modal>
 
-      <LiveSamtale
-        config={config ?? null}
-        sessionId={sessions.activeId ?? null}
-        aaben={liveSamtale}
-        onLuk={() => { setLiveSamtale(false); if (config && sessions.activeId) sessions.select(config, sessions.activeId).catch(() => undefined) }}
-      />
       <VoiceOverlay
         active={voice.active}
         state={voice.state}

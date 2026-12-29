@@ -35,6 +35,7 @@ import type { Tilladelse } from '../lib/onboarding'
 import { alleredeGivneTilladelser } from '../lib/permissionRequests'
 import { CompanionStage, ActionRow, Header } from './CompanionStage'
 import { Sheet, Choice, Access, useSheetStyles } from './Sheet'
+import { ImportantMail } from './ImportantMail'
 import { useHomeWeather } from './useHomeWeather'
 import { degrees, latestWeather, weatherIntro } from './weather'
 import { ConversationContext, Hours, Suggestions } from './Conversation'
@@ -42,6 +43,7 @@ import { latestNews, News } from './News'
 import { followUps } from './followUps'
 
 export type Navigation = {
+  remoteOnly?: boolean
   pendingWork?: number
   approvals?: () => void
   jobs?: () => void
@@ -219,6 +221,12 @@ function Weather({ p }: { p: Props }) {
             {forecast.city} · {degrees(forecast.now)} · {forecast.description}
           </Text>
           <Hours weather={forecast} />
+          {(forecast.wind != null || forecast.humidity != null) && (
+            <Text style={ui.body}>{[
+              forecast.wind != null && 'Vind ' + forecast.wind.toFixed(1).replace('.', ',') + ' m/s',
+              forecast.humidity != null && 'Luftfugtighed ' + forecast.humidity + '%',
+            ].filter(Boolean).join(' · ')}</Text>
+          )}
           {forecast.simple && !p.code && !p.state.home && (
             <Choice
               secondary
@@ -377,7 +385,7 @@ function Tools({ p, weatherCity }: { p: Props; weatherCity?: string }) {
       return (
         <Sheet title={p.name && p.name !== 'Jarvis' ? 'Hej, ' + p.name.split(' ')[0] : 'Profil'} close={close}>
           <ActionRow icon={MessagesSquare} title="Samtaler" detail={p.subject || ''} action={run('menu')} />
-          <ActionRow divider icon={SlidersHorizontal} title="Samtaleværktøjer" detail={p.code ? 'Model, arbejdsområde og godkendelser' : 'Søgning, model og visning'} action={() => show('options')} />
+          <ActionRow divider icon={SlidersHorizontal} title="Samtaleværktøjer" detail={p.code ? p.nav.remoteOnly ? 'Delt fra Desk · søgning og kontekst' : 'Model, arbejdsområde og godkendelser' : 'Søgning, model og visning'} action={() => show('options')} />
           <ActionRow divider icon={Briefcase} title="Arbejde" detail="Opgaver, godkendelser og ændringer" action={() => { close(); p.nav?.work() }} />
           {p.nav.browser && <ActionRow divider icon={Globe} title="Delt browser" detail="" action={() => { close(); p.nav?.browser?.() }} />}
           <ActionRow divider icon={Bell} title="Aktivitet" detail="" action={run('activity')} />
@@ -395,17 +403,19 @@ function Tools({ p, weatherCity }: { p: Props; weatherCity?: string }) {
           {p.code && (
             <>
               <ContextRing brug={p.context ?? null} />
+              {p.nav.remoteOnly ? <Text style={ui.body}>Arbejdsområde og godkendelser styres i Desk.</Text> : <>
               <ActionRow icon={Folder} title="Arbejdsområde" detail="" action={run('workspace')} />
               <ActionRow icon={Shield} title="Godkendelser" detail="" action={run('permissions')} />
+              </>}
             </>
           )}
-          <ActionRow
+          {p.hasSession !== false && <ActionRow
             divider
             icon={SlidersHorizontal}
             title="Samtaleindstillinger"
             detail=""
             action={run('conversation')}
-          />
+          />}
           <ActionRow
             divider
             icon={Ellipsis}
@@ -508,6 +518,8 @@ export function CompanionFrame(p: Props) {
         intro={weatherIntro(homeWeather ?? null, now, p.state.city) ?? greeting.line}
         city={p.state.city}
         weather={homeWeather ?? null}
+        mail={<ImportantMail active={home && p.nav.active && !p.code}
+          onDraft={text => { begin(); p.draft(text) }} />}
         weatherStatus={p.state.liveCity ? p.state.weather.failed ? 'Vejret er utilgængeligt · prøv igen' : 'Henter vejret …' : undefined}
         age={homeWeather ? Math.max(0, Math.floor((now - homeWeather.at) / 60000)) : undefined}
         onWeather={() => show('weather')}
@@ -528,14 +540,14 @@ export function CompanionFrame(p: Props) {
           p.state.setNewsId(news.id)
           show('news')
         }}
-        subject={p.subject || (p.hasSession === false ? 'Se forslag, eller skriv til Jarvis' : 'Åbn samtalen')}
+        subject={p.subject || (p.hasSession === false ? p.code ? 'Slå Remote Control til i Desk' : 'Se forslag, eller skriv til Jarvis' : 'Åbn samtalen')}
         work={p.nav.work}
         jobs={p.nav.jobs}
         browser={p.nav.browser}
         pendingWork={p.nav.pendingWork}
         approvals={p.nav.approvals}
-        newChat={!p.busy && p.canStart && p.hasSession ? () => { begin(); p.action('newChat') } : undefined}
-        resumeTitle={p.hasSession === false ? (p.code ? 'Ny kodeopgave' : 'Start en samtale') : p.busy ? 'Jarvis arbejder' : 'Fortsæt samtalen'}
+        newChat={!p.code && !p.busy && p.canStart && p.hasSession ? () => { begin(); p.action('newChat') } : undefined}
+        resumeTitle={p.hasSession === false ? (p.code ? 'Se delte sessioner' : 'Start en samtale') : p.busy ? 'Jarvis arbejder' : 'Fortsæt samtalen'}
         resume={begin}
       >
         <View
@@ -545,7 +557,7 @@ export function CompanionFrame(p: Props) {
           {!home && p.loading && !p.messages.length && (
             <ActivityIndicator accessibilityLabel="Henter samtale" style={{ position: 'absolute', top: '30%', alignSelf: 'center' }} color={theme.color.accent} />
           )}
-          {!home && !p.busy && !p.pending && p.messages.length === 0 && (
+          {!home && !p.loading && !p.busy && !p.pending && (!p.code || p.hasSession !== false) && p.messages.length === 0 && (
             <Suggestions code={p.code} bottom={p.bottom} city={p.state.city} draft={p.draft} />
           )}
         </View>

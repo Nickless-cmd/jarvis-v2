@@ -273,3 +273,10 @@ describe('widget-blokken fra produktionen', () => {
     expect(screen.queryByText(/widget-20261006T191914463821\.html/)).toBeNull()
   })
 })
+
+it('viser et billede fra den aktive stream i fuld skærm før referencen er gemt', async () => {
+  const uri = 'data:image/png;base64,AAAA'
+  const ui = await render(<MessageAttachments items={[{type:'image', filename:'ny.png', src:uri}]} />)
+  await fireEvent.press(ui.getByTestId('attachment-open-ny.png'))
+  expect(ui.getByTestId('attachment-fullscreen-image').props.source.uri).toBe(uri)
+})

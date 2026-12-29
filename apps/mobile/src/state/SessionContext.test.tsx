@@ -1,5 +1,5 @@
 jest.mock('expo-secure-store', () => { const data = new Map<string, string>(); return { getItemAsync: async (key: string) => data.get(key) ?? null, setItemAsync: async (key: string, value: string) => { data.set(key, value) } } })
-import { act, render, waitFor } from '@testing-library/react-native'
+import { act, render, renderHook, waitFor } from '@testing-library/react-native'
 import { Text } from 'react-native'
 import { SessionProvider, mergeServer, useSessions } from './SessionContext'
 import type { ChatMessage } from '../lib/types'
@@ -614,4 +614,24 @@ it('flytter aldrig en lokal svarhale fra en åben samtale til den næste', async
   await act(async () => { screen.getByText('select').props.onPress() })
   await waitFor(() => expect(screen.getByText('new-question')).toBeTruthy())
   expect(screen.queryByText(/local-assistant/)).toBeNull()
+})
+
+it('Desk 404 fjerner både transcript og binding. Netudfald bevarer dem.', async () => {
+  const { result } = await renderHook(useSessions, { wrapper: SessionProvider })
+  mockGetSession.mockResolvedValueOnce({
+    session: { id: 'desk', kind: 'code', workspace_kind: 'workstation', workspace_root: '/repo' },
+    messages: [{ id: 'm', role: 'user', content: 'Hej' }],
+  })
+  await act(async () => { await result.current.select(config, 'desk') })
+  mockGetSession.mockRejectedValueOnce(new Error('offline'))
+  await act(async () => { await result.current.select(config, 'desk', true).catch(() => undefined) })
+  expect(result.current.activeSession?.workspace_root).toBe('/repo')
+  expect(result.current.messages).toHaveLength(1)
+  mockGetSession.mockRejectedValueOnce({ statusCode: 404 })
+  await act(async () => { await result.current.select(config, 'desk', true).catch(() => undefined) })
+  expect(result.current.activeId).toBeNull()
+  expect(result.current.activeSession).toBeNull()
+  expect(result.current.messages).toEqual([])
+  expect(result.current.sessionLoadError).toBeTruthy()
+  await expect(result.current.select(config, 'desk', true)).rejects.toThrow('superseded')
 })

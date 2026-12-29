@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { planlaegPreview } from '../lib/filePreview'
 import { aabnUdgivetFil, blokUrl } from '../lib/aabnFil'
-import { FileText } from 'lucide-react-native'
+import { FileText, Play } from 'lucide-react-native'
 import { useAuth } from '../state/AuthContext'
 import { WidgetVedhaeftning, erWidget } from './WidgetVedhaeftning'
 import { AuthImage } from './AuthImage'
@@ -72,7 +72,7 @@ export function MessageAttachments({ items, side = 'right', kantlos = false }: {
         accessibilityLabel={miniature ? `Vælg ${b.filename || 'billede'}` : `Åbn ${b.filename || 'billede'}`}
         onPress={() => onSelect
           ? onSelect()
-          : setPreview({ uri: adresse, title: b.filename || 'Billede',
+          : setPreview({ uri: fraServer || adresse, title: b.filename || 'Billede',
               filnavn: String(b.filename || ''), mime: String(b.mime_type || '') })}
       >
         {direkte ? (
@@ -155,31 +155,33 @@ export function MessageAttachments({ items, side = 'right', kantlos = false }: {
         // TRYKBAR. Kortet viste foer navn og type og kunne ikke aabnes — en
         // fil man kan se og ikke naa. `/files` kraever token, saa et browser-
         // tryk ville give 401; appen henter den selv og viser telefonens kopi.
+        const isAudio = String(b.mime_type || '').startsWith('audio/') || /\.(mp3|wav|m4a|aac|ogg|opus|flac)$/i.test(String(b.filename || ''))
         const filUrl = config?.apiBaseUrl ? blokUrl(b, config.apiBaseUrl) : ''
         return (
           <Pressable
             key={id}
             testID={`attachment-file-${id}`}
             accessibilityRole={filUrl ? 'button' : undefined}
-            accessibilityLabel={filUrl ? `Åbn ${b.filename || 'fil'}` : undefined}
+            accessibilityLabel={filUrl ? `${isAudio ? 'Afspil' : 'Åbn'} ${b.filename || 'fil'}` : undefined}
             disabled={!filUrl}
             onPress={() => {
               if (!filUrl || !config) return
               void aabnUdgivetFil(
                 config, filUrl, String(b.filename || 'fil'),
                 String((b as { mime_type?: string }).mime_type || ''),
-              ).catch(() => undefined)
+              ).catch(() => Alert.alert('Kunne ikke åbne filen', 'Tjek forbindelsen og at telefonen har en app til denne filtype.'))
             }}
             style={styles.file}
           >
-            <FileText size={18} color={tokens.color.fg2} strokeWidth={1.8} />
+            {isAudio ? <Play size={18} color={tokens.color.accentText} strokeWidth={1.8} />
+              : <FileText size={18} color={tokens.color.fg2} strokeWidth={1.8} />}
             <View style={styles.fileMeta}>
               <Text style={styles.fileName} numberOfLines={1}>
                 {b.filename || 'fil'}
               </Text>
               <Text testID={`attachment-kind-${id}`} style={styles.fileKind}>
-                {plan.etiket}
-                {plan.slags === 'system' ? ' · åbnes i telefonen' : ''}
+                {isAudio ? 'Afspil lyd' : plan.etiket}
+                {!isAudio && plan.slags === 'system' ? ' · åbnes i telefonen' : ''}
               </Text>
             </View>
             {typeof b.size_bytes === 'number' && b.size_bytes > 0 ? (

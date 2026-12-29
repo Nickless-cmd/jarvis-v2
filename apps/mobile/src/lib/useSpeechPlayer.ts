@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createAudioPlayer } from 'expo-audio'
-import type { AudioPlayer } from 'expo-audio'
+import { playSpeech, forgetSpeech } from './speechPlayback'
 import * as Speech from 'expo-speech'
 import { clampForSpeech, stripForSpeech } from './speechText'
 import { synthesizeTtsToFile } from './voiceApi'
@@ -40,40 +39,18 @@ export function useSpeechPlayer(
   const queue = useRef<string[]>([])
   const busy = useRef(false)
   const noMore = useRef(false)
-  const player = useRef<AudioPlayer | null>(null)
+  const cancel = useRef<(() => void) | null>(null)
   // Stiger ved hver stop(). En syntese der var undervejs da han afbrød, må
   // ikke nå at spille bagefter — den tjekker sit eget nummer før den spiller.
   const epoch = useRef(0)
   const doneRef = useRef(onDone)
   useEffect(() => { doneRef.current = onDone }, [onDone])
 
-  const dropPlayer = useCallback(() => {
-    try { player.current?.remove() } catch { /* allerede væk */ }
-    player.current = null
-  }, [])
-
-  /** Spil én fil færdig. Resolver også ved fejl — en enkelt replik der ikke
-   *  kan spilles må ikke standse resten af svaret. */
-  const playFile = useCallback(async (uri: string) => {
-    await new Promise<void>((resolve) => {
-      let settled = false
-      const finish = () => { if (!settled) { settled = true; resolve() } }
-      try {
-        const p = createAudioPlayer({ uri })
-        player.current = p
-        p.addListener('playbackStatusUpdate', (s) => {
-          if (s.didJustFinish) { finish() }
-        })
-        p.play()
-      } catch { finish() }
-    })
-    dropPlayer()
-  }, [dropPlayer])
-
   const speakNative = useCallback(async (text: string) => {
     setProvider('device')
     await new Promise<void>((resolve) => {
-      try { Speech.speak(text, { language: 'da-DK', onDone: () => resolve(), onError: () => resolve() }) }
+      cancel.current = resolve
+      try { Speech.speak(text, { language: 'da-DK', onDone: resolve, onStopped: resolve, onError: () => resolve() }) }
       catch { resolve() }
     })
   }, [])
@@ -95,17 +72,30 @@ export function useSpeechPlayer(
     while (queue.current.length && epoch.current === mine) {
       const text = queue.current.shift() as string
       const got = ahead ? await ahead : await synth(text)
+      if (epoch.current !== mine) {
+        if (got) forgetSpeech(got.uri)
+        return
+      }
       ahead = queue.current.length ? synth(queue.current[0] as string) : null
-      if (epoch.current !== mine) break
-      if (got) { setProvider(got.provider); await playFile(got.uri) }
-      else { await speakNative(clampForSpeech(stripForSpeech(text))) }
+      let played = false
+      if (got) {
+        setProvider(got.provider)
+        const clip = playSpeech(got.uri)
+        cancel.current = clip.cancel
+        played = await clip.done
+      }
+      if (!played && epoch.current === mine) await speakNative(clampForSpeech(stripForSpeech(text)))
     }
 
+    if (epoch.current !== mine) {
+      if (ahead) void ahead.then(file => { if (file) forgetSpeech(file.uri) })
+      return
+    }
+    cancel.current = null
     busy.current = false
-    if (epoch.current !== mine) return
     setSpeaking(false)
     if (noMore.current && !queue.current.length) doneRef.current()
-  }, [config, playFile, speakNative])
+  }, [config, speakNative])
 
   const enqueue = useCallback((text: string) => {
     const t = (text || '').trim()
@@ -126,13 +116,13 @@ export function useSpeechPlayer(
     queue.current = []
     noMore.current = false
     busy.current = false
-    try { player.current?.pause() } catch { /* ligegyldigt */ }
-    dropPlayer()
-    try { Speech.stop() } catch { /* ligegyldigt */ }
+    cancel.current?.()
+    cancel.current = null
+    try { void Speech.stop().catch(() => undefined) } catch { /* ligegyldigt */ }
     setSpeaking(false)
-  }, [dropPlayer])
+  }, [])
 
-  useEffect(() => () => { epoch.current += 1; dropPlayer(); try { Speech.stop() } catch { /* unmount */ } }, [dropPlayer])
+  useEffect(() => stop, [stop])
 
   // En ny tur nulstilles gennem stop(), som samtalen kalder når den begynder
   // at lytte igen. Derfor er der ingen selvstændig reset her.

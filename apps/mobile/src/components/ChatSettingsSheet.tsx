@@ -24,6 +24,7 @@ export interface ChatSettingsSheetProps {
   modeller?: StoredModelChoice[]
   /** Kode-fladen har altid hele værktøjskassen — se `tilStreamFelter`. */
   kodeFlade?: boolean
+  remoteOnly?: boolean
   onChange: (next: Partial<ChatIndstillinger>) => void
   onClose: () => void
   /** Åbner søgning i den åbne tråd. Udeladt → rækken vises ikke. */
@@ -31,7 +32,7 @@ export interface ChatSettingsSheetProps {
 }
 
 export function ChatSettingsSheet({
-  visible, cfg, modeller = [], kodeFlade = false, onChange, onClose, onSearch,
+  visible, cfg, modeller = [], kodeFlade = false, remoteOnly = false, onChange, onClose, onSearch,
 }: ChatSettingsSheetProps) {
   const tokens = useTheme()
   const styles = useStyles(makestyles)
@@ -111,7 +112,7 @@ export function ChatSettingsSheet({
             'chatcfg-tools-row',
           )}
 
-          {raekke(
+          {!remoteOnly && raekke(
             'Spørg før ændringer',
             cfg.spoergFoerst
               ? 'Han beder om lov, før han ændrer noget.'

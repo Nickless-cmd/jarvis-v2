@@ -335,3 +335,47 @@ describe('hænderfri stopper af sig selv', () => {
     await act(async () => { await result.current.exit() })
   })
 })
+
+describe('luk samtalen uden at sende', () => {
+  it('kasserer den åbne mikrofon og uploader ikke en halv sætning', async () => {
+    const rec = slowRecorder(0)
+    const { result } = await renderHook(() => useVoiceConversation(config, deps))
+    await act(async () => { result.current.enter(); await result.current.startListening() })
+    await act(async () => { result.current.exit() })
+    expect(rec.stop).toHaveBeenCalledTimes(1)
+    expect(jest.requireMock('./voiceApi').transcribeAudio).not.toHaveBeenCalled()
+    expect(deps.sendMessage).not.toHaveBeenCalled()
+    expect(result.current.active).toBe(false)
+  })
+
+  it('starter ikke efter en afbrudt mikrofontilladelse', async () => {
+    const rec = slowRecorder(0)
+    const { result } = await renderHook(() => useVoiceConversation(config, deps))
+    await act(async () => {
+      const first = result.current.startListening()
+      const second = result.current.startListening()
+      result.current.exit()
+      await Promise.all([first, second])
+    })
+    expect(audio.requestRecordingPermissionsAsync).toHaveBeenCalledTimes(1)
+    expect(rec.record).not.toHaveBeenCalled()
+  })
+
+  it('sender ikke tekst, der ankommer efter lukning', async () => {
+    slowRecorder(0)
+    const api = jest.requireMock('./voiceApi')
+    let finish!: (value: {status:string; text:string}) => void
+    api.transcribeAudio.mockImplementationOnce(() => new Promise(resolve => {finish = resolve}))
+    const { result } = await renderHook(() => useVoiceConversation(config, deps))
+    await act(async () => { await result.current.startListening() })
+    let stop!: Promise<void>
+    await act(async () => { stop = result.current.stopListening() })
+    await act(async () => {
+      result.current.exit()
+      finish({status:'ok', text:'forsinket'})
+      await stop
+    })
+    expect(deps.sendMessage).not.toHaveBeenCalled()
+    expect(result.current.state).toBe('idle')
+  })
+})

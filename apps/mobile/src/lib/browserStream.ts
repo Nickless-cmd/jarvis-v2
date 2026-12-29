@@ -19,6 +19,7 @@ import type { ApiConfig } from './types'
 const SUBPROTOKOL = 'jarvis-bearer'
 
 export interface StreamFane {
+  tabsVersion?: number
   id: number
   url: string
   titel: string
@@ -34,8 +35,8 @@ export type StreamInput =
   | { t: 'key'; kind: 'down' | 'up'; key: string }
   | { t: 'text'; text: string }
   | { t: 'resize'; w: number; h: number }
-  | { t: 'nav'; action: 'back' | 'forward' | 'reload' | 'goto'; url?: string }
-  | { t: 'tab'; action: 'new' | 'switch' | 'close'; index?: number; url?: string }
+  | { t: 'nav'; tabsVersion?: number; action: 'back' | 'forward' | 'reload' | 'goto'; url?: string }
+  | { t: 'tab'; tabsVersion?: number; action: 'new' | 'switch' | 'close'; index?: number; url?: string }
 
 export type BrowserStatus = 'forbinder' | 'aaben' | 'lukket' | 'fejl'
 
@@ -242,4 +243,20 @@ export function tilSideKoord(
     x: Math.min(Math.max(0, x), frame.width),
     y: Math.min(Math.max(0, y), frame.height),
   }
+}
+
+export function displayAddress(value: string) {
+  const raw = value.trim()
+  if (!raw || raw.length > 4096 || /\s/.test(raw)) return null
+  if (raw === 'about:blank') return raw
+  if (!/^https?:\/\//i.test(raw) && !/^[^:/?#]+\.[^:/?#]+(:\d+)?([/?#]|$)/.test(raw)) return null
+  try {
+    const url = new URL(/^https?:\/\//i.test(raw) ? raw : 'https://' + raw)
+    return url.hostname && !url.username && !url.password ? url.toString() : null
+  } catch { return null }
+}
+
+export function previewSize(space: FrameMaal, frame: FrameMaal, zoom: boolean) {
+  const scale = Math.min(space.width / frame.width * (zoom ? 2 : 1), space.height / frame.height)
+  return { width: frame.width * scale, height: frame.height * scale }
 }

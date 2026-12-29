@@ -43,10 +43,11 @@ it('opdatér virker stadig — den bor bare i menuen nu', () => {
 
 it('code-fladen kan baade aabnes og forlades', () => {
   const app = kilde('App.tsx')
-  // Panelets felt fører begge veje, og menuens punkt fører UD. Headerens
-  // venstre pil aabner menuen — den er IKKE laengere en vej ud af code.
-  expect(app).toMatch(/onSkiftFlade=\{setKodeTilstand\}/)
-  expect(app).toMatch(/onTilbageTilChat=\{\(\) => setKodeTilstand\(false\)\}/)
+  expect(app).toContain('onSkiftFlade={setKodeTilstand}')
+  // Alle skift går gennem ChatScreen, hvor vedhæftninger beskyttes.
+  expect(app).not.toContain('onTilbageTilChat={() => setKodeTilstand(false)}')
+  expect(kilde('companion/CompanionStage.tsx')).toContain("['Chat', 'Code']")
+  expect(kilde('screens/ChatScreen.tsx')).toMatch(/mode=\{toCode=>\{\s*if \(pendingAttachments.length\)[\s\S]*?onSkiftFlade\?\.\(toCode\)/)
 })
 
 it('ChatScreen spørger faktisk serveren om kontekst-fyldet', () => {
@@ -73,7 +74,7 @@ it('en ny samtale i code-fladen faar BAADE desk\'s navn og arten', () => {
   // Navnet, saa den ser ens ud paa begge enheder. Arten, saa den ogsaa
   // HAVNER i code-listen - et navn alene er ikke en markoer.
   const cs = chatMedLivscyklus()
-  expect(cs).toMatch(/sessions\.create\(config!, kodeTilstand \? 'Kode-session' : 'Ny samtale', art\)/)
+  expect(cs).toMatch(/sessions\.create\(config!, kodeTilstand \? 'Kode-session' : 'Ny samtale', art, \.\.\.activate\)/)
 })
 
 it('ALLE veje til en ny samtale gaar gennem ÉN funktion der baerer arten', () => {
@@ -84,20 +85,20 @@ it('ALLE veje til en ny samtale gaar gennem ÉN funktion der baerer arten', () =
   // chat-listen uden at nogen havde valgt det. Nu er der én doer, og den
   // husker fladen.
   const cs = chatMedLivscyklus()
-  expect(cs).toMatch(/const opretSession = \(\) =>\s*\n\s*sessions\.create\(config!, kodeTilstand \? 'Kode-session' : 'Ny samtale', art\)/)
+  expect(cs).toMatch(/const opretSession = [^\n]+\n\s*sessions\.create\(config!, kodeTilstand \? 'Kode-session' : 'Ny samtale', art, \.\.\.activate\)/)
   // De tre kaldesteder maa ikke oprette direkte laengere - de skal gennem doen.
-  const direkte = cs.match(/sessions\.create\(config\)/g) || []
-  expect(direkte.length).toBe(0)
-  const gennemDoeren = cs.match(/opretSession\(\)/g) || []
+  const direkte = cs.match(/sessions\.create\(/g) || []
+  expect(direkte.length).toBe(1)
+  const gennemDoeren = cs.match(/opretSession\(/g) || []
   expect(gennemDoeren.length).toBeGreaterThanOrEqual(3)
 })
 
-it('en kode-opgave i WorkScreen opretter en CODE-samtale', () => {
-  // Foer blev sessionen ALTID oprettet som chat - ogsaa naar man valgte Code.
-  // Saa opgaven koerte som kode, men laa i chat-listen.
+it('Arbejde starter kun Cowork og viser vejen til delte Code-samtaler', () => {
   const ws = kilde('screens/WorkScreen.tsx')
-  expect(ws).toMatch(/const erKode = task\.mode === 'code'/)
-  expect(ws).toMatch(/erKode \? 'code' : 'chat'/)
+  expect(ws).toContain("task.mode !== 'cowork'")
+  expect(ws).toContain("createSession(config, 'Ny opgave', 'chat')")
+  expect(ws).toContain("mode: 'cowork'")
+  expect(kilde('components/NewWorkTaskSheet.tsx')).toContain('Remote Control')
 })
 
 it('ALLE fire hentninger spoerger om samme flade', () => {

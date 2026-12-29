@@ -25,7 +25,7 @@ export function DictationBar({ state, elapsedMs, error, level, onStop, onCancel 
   if (state === 'idle') return null
   return (
     <View testID="dictation-bar" style={styles.row}>
-      {state === 'transcribing' ? (
+      {state === 'transcribing' || state === 'starting' ? (
         <ActivityIndicator size="small" color={tokens.color.accent} />
       ) : (
         <Animated.View
@@ -37,8 +37,9 @@ export function DictationBar({ state, elapsedMs, error, level, onStop, onCancel 
           } : null]}
         />
       )}
-      <Text style={styles.status} numberOfLines={1}>
+      <Text style={styles.status} numberOfLines={state === 'error' ? 3 : 1}>
         {state === 'recording' ? duration(elapsedMs)
+          : state === 'starting' ? 'Åbner mikrofon…'
           : state === 'transcribing' ? 'Transskriberer...'
             : error || 'Diktering fejlede'}
       </Text>

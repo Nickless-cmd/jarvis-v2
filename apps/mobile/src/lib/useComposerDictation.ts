@@ -10,7 +10,7 @@ import type { ApiConfig } from './types'
 import { transcribeAudio } from './voiceApi'
 import { levelFromDb } from './voiceActivity'
 
-export type DictationState = 'idle' | 'recording' | 'transcribing' | 'error'
+export type DictationState = 'idle' | 'starting' | 'recording' | 'transcribing' | 'error'
 
 export function useComposerDictation(config: ApiConfig | null | undefined) {
   const [state, setState] = useState<DictationState>('idle')
@@ -19,6 +19,8 @@ export function useComposerDictation(config: ApiConfig | null | undefined) {
   const [error, setError] = useState('')
   const level = useRef(new Animated.Value(0)).current
   const recording = useRef(false)
+  const starting = useRef(false)
+  const upload = useRef<AbortController | null>(null)
   const startedAt = useRef(0)
   // Generation: bumpes ved annullering. En transskription der er i luften når
   // brugeren annullerer, må IKKE skrive sit resultat ind bagefter — den ville
@@ -39,18 +41,27 @@ export function useComposerDictation(config: ApiConfig | null | undefined) {
   }, [level])
 
   const start = useCallback(async () => {
-    if (!config || recording.current || state === 'transcribing') return
+    if (!config || recording.current || starting.current || state === 'transcribing') return
+    const turn = ++generation.current
+    starting.current = true
+    setState('starting')
     setText('')
     setError('')
-    const permission = await requestRecordingPermissionsAsync()
-    if (!permission.granted) {
-      setError('Mikrofonadgang er slået fra.')
-      setState('error')
-      return
-    }
     try {
+      const permission = await requestRecordingPermissionsAsync()
+      if (turn !== generation.current) return
+      if (!permission.granted) {
+        setError('Giv Jarvis mikrofonadgang i telefonens indstillinger.')
+        setState('error')
+        return
+      }
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true })
+      if (turn !== generation.current) return
       await recorder.prepareToRecordAsync()
+      if (turn !== generation.current) {
+        await recorder.stop()
+        return
+      }
       recorder.record()
       recording.current = true
       startedAt.current = Date.now()
@@ -63,10 +74,13 @@ export function useComposerDictation(config: ApiConfig | null | undefined) {
         level.setValue(levelFromDb(db))
       }, 120)
     } catch (cause) {
+      if (turn !== generation.current) return
       recording.current = false
       stopPoll()
       setError(`Kunne ikke starte diktering (${(cause as Error)?.message || 'ukendt fejl'}).`)
       setState('error')
+    } finally {
+      starting.current = false
     }
   }, [config, level, recorder, state, stopPoll])
 
@@ -78,13 +92,21 @@ export function useComposerDictation(config: ApiConfig | null | undefined) {
     const minGeneration = generation.current
     try {
       await recorder.stop()
+      if (generation.current !== minGeneration) return
       const uri = recorder.uri
       if (!uri) throw new Error('mangler lydfil')
-      const result = await transcribeAudio(config, uri)
+      upload.current = new AbortController()
+      const result = await transcribeAudio(config, uri, upload.current)
       // Annulleret (eller ny optagelse) mens vi ventede: resultatet er forældet.
       if (generation.current !== minGeneration) return
       if (result.status !== 'ok') throw new Error(result.error || 'transskription fejlede')
-      setText(String(result.text || '').trim())
+      const value = String(result.text || '').trim()
+      if (!value) {
+        setError('Jeg hørte ikke noget. Prøv at tale igen.')
+        setState('error')
+        return
+      }
+      setText(value)
       setState('idle')
     } catch (cause) {
       if (generation.current !== minGeneration) return
@@ -95,6 +117,8 @@ export function useComposerDictation(config: ApiConfig | null | undefined) {
 
   const cancel = useCallback(async () => {
     generation.current += 1
+    upload.current?.abort()
+    upload.current = null
     const wasRecording = recording.current
     recording.current = false
     stopPoll()
@@ -114,10 +138,12 @@ export function useComposerDictation(config: ApiConfig | null | undefined) {
   }, [])
 
   useEffect(() => () => {
+    generation.current += 1
+    upload.current?.abort()
     stopPoll()
     if (recording.current) {
       recording.current = false
-      try { void recorder.stop() } catch { /* native optager er allerede lukket */ }
+      try { void recorder.stop().catch(() => undefined) } catch { /* native optager er allerede lukket */ }
     }
   }, [recorder, stopPoll])
 

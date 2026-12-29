@@ -175,8 +175,8 @@ jest.mock('../lib/useConnectivity', () => ({
 // uden at have noget med den at goere - det er praecis hvad der skete da
 // kontekst-ringen kom til.
 jest.mock('../lib/apiClient', () => ({
-  // Enheds-reglen (19/9-2026): «ved ikke» — code mode låses ikke i testene.
-  hentKodeAdgang: jest.fn().mockResolvedValue(null),
+  // Registreret enhed med fuld adgang i de eksisterende tests.
+  hentKodeAdgang: jest.fn().mockResolvedValue({ kraevAktivt: true, kodeTilladt: true }),
   // Genoptagelses-varslet: standarden er «ingenting at fortaelle», saa de
   // oevrige tests ikke faar et banner de ikke har bedt om. Det skal staa her
   // — mocken er en HVIDLISTE, og uden linjen kaster skaermen paa et kald der
@@ -376,11 +376,12 @@ it('sender permission-valget og bruger samtalens værktøjs-mode', async () => {
     }
   }
 
+  require('react-native').AppState.currentState = 'active'
   // I CODE-fladen: det er dér knappen bor nu.
   const screen = await render(<ChatScreen kodeTilstand />)
 
   await waitFor(() => expect(screen.getByText('Composer permission ask')).toBeTruthy())
-  fireEvent.press(screen.getByText('Open permissions'))
+  fireEvent.press(await screen.findByText('Open permissions'))
   fireEvent.press(await screen.findByText('Choose full access'))
   await waitFor(() => expect(screen.getByText('Composer permission trust')).toBeTruthy())
   fireEvent.press(screen.getByText('Send mocked composer'))
@@ -435,10 +436,12 @@ describe('retur fra baggrund mens et run koerer', () => {
   const api = require('../lib/apiClient')
 
   it('kobler paa igen — samme vej som koldstart', async () => {
-    let handler: ((s: string) => void) | undefined
+    const listeners = new Set<(s: string) => void>()
+    const handler = (s: string) => [...listeners].forEach(listener => listener(s))
     const spy = jest.spyOn(AppState, 'addEventListener').mockImplementation((_t: unknown, h: unknown) => {
-      handler = h as (s: string) => void
-      return { remove: jest.fn() }
+      const listener = h as (s: string) => void
+      listeners.add(listener)
+      return { remove: () => { listeners.delete(listener) } }
     })
     AppState.currentState = 'active'
     const originalSnapshot = api.getActiveRunSnapshot
@@ -659,4 +662,17 @@ describe('genoptagelses-varslet', () => {
     // Skaermen staar: komponisten er der stadig, saa turen kan fortsaette.
     expect(s.getByText(/Composer permission/)).toBeTruthy()
   })
+})
+
+it('en delt Code-samtale kan bruges uden adgang til at ændre tilladelser', async () => {
+  const api = require('../lib/apiClient')
+  const spy = _appStateSpion()
+  api.hentKodeAdgang.mockResolvedValueOnce({ kraevAktivt: true, kodeTilladt: false })
+  mockStream = { ...mockStream, state: { status: 'idle', blocks: [] } }
+  const screen = await render(<ChatScreen kodeTilstand />)
+  expect(screen.queryByText('Open permissions')).toBeNull()
+  await fireEvent.press(screen.getByText('Send mocked composer'))
+  expect(mockSend).toHaveBeenCalledWith(config, 'session-1', 'ret remote delen', expect.objectContaining({ mode: 'code' }))
+  expect(mockCreate).not.toHaveBeenCalled()
+  spy.mockRestore()
 })

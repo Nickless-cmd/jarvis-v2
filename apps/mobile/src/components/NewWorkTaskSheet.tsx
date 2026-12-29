@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
-import { Code2, MessagesSquare } from 'lucide-react-native'
 import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
 
-export type NewWorkMode = 'code' | 'cowork'
+export type NewWorkMode = 'cowork'
 
 export interface NewWorkTaskDraft {
   instruction: string
@@ -33,7 +32,7 @@ export function NewWorkTaskSheet({
 }) {
   const tokens = useTheme()
   const styles = useStyles(makestyles)
-  const [mode, setMode] = useState<NewWorkMode>('code')
+  const mode = 'cowork'
   const [project, setProject] = useState('')
   const [branch, setBranch] = useState('')
   const [instruction, setInstruction] = useState('')
@@ -45,49 +44,36 @@ export function NewWorkTaskSheet({
       mode,
       prompt: buildNewWorkTaskPrompt({ instruction, project, branch, mode })
     })
-    setInstruction('')
   }
 
   return (
     <View style={styles.card}>
       <Text style={styles.title}>Ny opgave</Text>
-      <View style={styles.modeRow}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setMode('code')}
-          style={[styles.mode, mode === 'code' && styles.modeOn]}
-        >
-          <Code2 size={15} color={mode === 'code' ? tokens.color.bg0 : tokens.color.fg2} strokeWidth={2} />
-          <Text style={[styles.modeText, mode === 'code' && styles.modeTextOn]}>Code</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setMode('cowork')}
-          style={[styles.mode, mode === 'cowork' && styles.modeOn]}
-        >
-          <MessagesSquare size={15} color={mode === 'cowork' ? tokens.color.bg0 : tokens.color.fg2} strokeWidth={2} />
-          <Text style={[styles.modeText, mode === 'cowork' && styles.modeTextOn]}>Cowork</Text>
-        </Pressable>
-      </View>
+      <Text style={styles.hint}>
+        Start en selvstændig opgave her. Til Code skal du slå Remote Control til i Desk og åbne den delte samtale under Code på telefonen.
+      </Text>
       <TextInput
+        editable={!busy}
         testID="new-work-project"
         value={project}
         onChangeText={setProject}
-        placeholder="Projektsti"
+        placeholder="Projektsti (valgfri)"
         placeholderTextColor={tokens.color.fg3}
         autoCapitalize="none"
         style={styles.input}
       />
       <TextInput
+        editable={!busy}
         testID="new-work-branch"
         value={branch}
         onChangeText={setBranch}
-        placeholder="Branch"
+        placeholder="Branch (valgfri)"
         placeholderTextColor={tokens.color.fg3}
         autoCapitalize="none"
         style={styles.input}
       />
       <TextInput
+        editable={!busy}
         testID="new-work-instruction"
         value={instruction}
         onChangeText={setInstruction}
@@ -120,20 +106,7 @@ const makestyles = (tokens: Theme) => StyleSheet.create({
     gap: tokens.spacing.md
   },
   title: { color: tokens.color.fg1, fontSize: 17, fontWeight: '700' },
-  modeRow: { flexDirection: 'row', gap: tokens.spacing.sm },
-  mode: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    flex: 1,
-    minHeight: 40,
-    borderRadius: tokens.radius.md,
-    backgroundColor: tokens.color.bg2
-  },
-  modeOn: { backgroundColor: tokens.color.accent },
-  modeText: { color: tokens.color.fg2, fontWeight: '700' },
-  modeTextOn: { color: tokens.color.bg0 },
+  hint: { color: tokens.color.fg2, lineHeight: 21, fontSize: 14 },
   input: {
     color: tokens.color.fg1,
     backgroundColor: tokens.color.bg2,

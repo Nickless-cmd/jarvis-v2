@@ -10,7 +10,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native'
-import { Cloud, CloudRain, CloudSnow, Sun, ArrowUpRight } from 'lucide-react-native'
+import { Cloud, CloudRain, CloudSnow, Sun, Moon, ArrowUpRight } from 'lucide-react-native'
 import { forecastActions, type FollowUp, type Topic } from './followUps'
 import { degrees, type Forecast } from './weather'
 import { useReducedMotion } from '../lib/useReducedMotion'
@@ -91,7 +91,7 @@ export function Hours({ weather }: { weather: Forecast }) {
           : /sne|snow/i.test(h.description)
             ? CloudSnow
             : /sol|klar|clear/i.test(h.description)
-              ? Sun
+              ? h.night ? Moon : Sun
               : Cloud
         return (
           <Appear key={h.time + '-' + i} delay={100 + i * 88} cell>
@@ -103,6 +103,7 @@ export function Hours({ weather }: { weather: Forecast }) {
               accessibilityLabel={h.description || undefined}
             />
             <Text style={s.degree}>{degrees(h.value)}</Text>
+            {h.chance != null && <Text style={s.hour} accessibilityLabel={h.chance + ' procent risiko for nedbør'}>{h.chance}%</Text>}
           </Appear>
         )
       })}

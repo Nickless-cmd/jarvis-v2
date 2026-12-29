@@ -65,3 +65,18 @@ it('ignorerer et sent STT-resultat efter annullering', async () => {
   expect(result.current.text).toBe('')
   expect(result.current.state).toBe('idle')
 })
+
+it('ignorerer dobbelttryk og annullering mens tilladelsen afventes', async () => {
+  const recorder = { record: jest.fn(), prepareToRecordAsync: jest.fn() }
+  ;(audio.useAudioRecorder as jest.Mock).mockReturnValue(recorder)
+  const { result } = await renderHook(() => useComposerDictation(config))
+  await act(async () => {
+    const first = result.current.start()
+    const second = result.current.start()
+    await result.current.cancel()
+    await Promise.all([first, second])
+  })
+  expect(audio.requestRecordingPermissionsAsync).toHaveBeenCalledTimes(1)
+  expect(recorder.record).not.toHaveBeenCalled()
+  expect(result.current.state).toBe('idle')
+})

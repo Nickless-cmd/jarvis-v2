@@ -232,3 +232,21 @@ it("tilbagekaldt generation sendes ikke ved genoptaget flush", async () => {
   await flush
   expect(sendte).toEqual(["p1", "p3"])
 })
+
+it('isolates offline messages by verified identity and host across token renewal', async () => {
+  const values = new Map<string, string>()
+  store.getItemAsync.mockImplementation(async key => values.get(key) ?? null)
+  store.setItemAsync.mockImplementation(async (key, value) => { values.set(key, value) })
+  const a = { apiBaseUrl: 'https://one', localUserId: 'owner', authToken: 'secret' }
+  const b = { ...a, localUserId: 'other' }
+  const item = await enqueueOutboxItem({ kind: 'chat_message', sessionId: 's1', text: 'Hej' }, a)
+  const deliver = jest.fn(async () => {})
+  await flushOutbox(deliver, () => false, b)
+  expect(deliver).not.toHaveBeenCalled()
+  expect(await loadOutbox({ ...a, apiBaseUrl: 'https://two' })).toEqual([])
+  expect(await loadOutbox(null)).toEqual([])
+  expect(await loadOutbox({ ...a, authToken: 'new' })).toEqual([item])
+  await flushOutbox(deliver, () => false, a)
+  expect(deliver).toHaveBeenCalledTimes(1)
+  expect(await loadOutbox(a)).toEqual([])
+})

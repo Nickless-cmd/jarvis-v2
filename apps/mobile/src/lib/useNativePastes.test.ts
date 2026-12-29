@@ -7,6 +7,10 @@ jest.mock('./nativePasteDisk', () => {
   const texts = new Map<string, string>()
   const store = {
     draft: jest.fn(async () => []),
+    moveDraft: jest.fn(async (from: string, to: string) => {
+      texts.set(to, texts.get(from) ?? '')
+      texts.delete(from)
+    }),
     uncertain: jest.fn(async () => false),
     text: jest.fn(async (key: string) => texts.get(key) ?? ''),
     edit: jest.fn(async (key: string, text: string) => { texts.set(key, text) }),
@@ -85,4 +89,14 @@ it('lykket afsendelse forbruger kladden — den genopstaar ikke ved session-skif
   // skrevet den sendte tekst tilbage som kladde her.
   await act(async () => { await new Promise(r => setTimeout(r, 500)) })
   expect(texts.get('session-a')).toBe('')
+})
+
+it('flytter også en netop skrevet kladde før første vedhæftning', async () => {
+  const h = await renderHook((key: string) => useNativePastes(config, key, key === 'fresh' ? '_new' : undefined), { initialProps: '_new' })
+  await waitFor(() => expect(h.result.current.busy).toBe(false))
+  await act(async () => h.result.current.edit('Kan du se det her?'))
+  await h.rerender('fresh')
+  await waitFor(() => expect(h.result.current.document).toBe('Kan du se det her?'))
+  expect(texts.get('_new')).toBeUndefined()
+  await h.unmount()
 })

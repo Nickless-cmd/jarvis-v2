@@ -13,7 +13,7 @@ import {
   type Valg,
 } from '../lib/forslag'
 import type { ApiConfig } from '../lib/types'
-import { Animated, Image, useWindowDimensions, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Animated, Image, Modal, useWindowDimensions, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { haptik } from '../lib/haptics'
 import { ArrowUp, ChevronDown, FileText, Mic, Plus, ShieldCheck, Square } from 'lucide-react-native'
 import { PulsIkon } from './PulsIkon'
@@ -44,6 +44,7 @@ export function Composer({
   config,
   sessionId,
   pasteWorkspace = 'chat',
+  fromNewDraft,
   pasteSendReady = true,
   disabled,
   working,
@@ -76,6 +77,7 @@ export function Composer({
   config?: ApiConfig | null
   /** Sessionen forslaget bygges på. Udeladt = ingen forslag. */
   sessionId?: string | null
+  fromNewDraft?: string
   pasteWorkspace?: string
   pasteSendReady?: boolean
   disabled?: boolean
@@ -118,7 +120,7 @@ export function Composer({
   const companionStyles = useStyles(makeCompanionStyles)
   const tanke = thinkingMode ? TANKE_KORT[thinkingMode] : undefined
   const [text, setText] = useState('')
-  const pastes = useNativePastes(config, JSON.stringify([pasteWorkspace, sessionId || '_new']))
+  const pastes = useNativePastes(config, JSON.stringify([pasteWorkspace, sessionId || '_new']), fromNewDraft)
   useEffect(() => { if (pastes.document !== null) setText(pastes.document) }, [pastes.document])
   const captureLock = useRef(false)
   const pasteGeneration = useRef(0)
@@ -262,6 +264,13 @@ export function Composer({
   // null = ingen upload i gang. Vigtigt at kunne skelne fra 0 %, ellers
   // ville ringen staa tom paa skaermen naar der intet sker.
   const uploadAndel = samletUploadAndel(att)
+  const failedUpload = att.some(a => a.status === 'error')
+  const [previewId, setPreviewId] = useState<string | null>(null)
+  const preview = att.find(a => a.id === previewId)
+  const dictating = dictationState !== 'idle' && dictationState !== 'error'
+  const hasDraft = Boolean(text.trim() || att.length || pastes.rows.length)
+  const blocked = disabled || submitting || pastes.busy || pastes.uncertain || dictating
+  const sendBlocked = blocked || failedUpload || uploadAndel !== null || (pastes.rows.length > 0 && !pasteSendReady)
   const resting = !text && !pastes.rows.length && !pastes.busy && !pastes.error && !pastes.uncertain && !focused && !wantFocus && att.length === 0 && !working && dictationState === 'idle'
 
   // Arbejdsformen er lige monteret efter et tryk på hvilepillen → giv feltet
@@ -300,7 +309,7 @@ export function Composer({
     const value = text.trim()
     // Tillad send når der er en vedhæftning, selv uden tekst.
     // Under et svar er send tilladt: ChatScreen lægger beskeden i kø.
-    if ((!value && att.length === 0 && !pastes.rows.length) || disabled || submitting || pastes.busy || pastes.uncertain || (pastes.rows.length > 0 && !pasteSendReady)) return
+    if (!hasDraft || sendBlocked) return
 
     // Sender han sin EGEN besked mens et forslag stod der, er forslaget
     // vraget. Kun ét bit: at det ikke blev brugt. Hans tekst følger aldrig med.
@@ -344,7 +353,7 @@ export function Composer({
           </Pressable>
           <Text style={styles.restPlaceholder} numberOfLines={1}>Skriv til Jarvis</Text>
           {modelLabel ? <ModelPille navn={modelLabel} tanke={tanke} onPress={onPressModel} /> : null}
-          <Pressable testID="composer-dictate" accessibilityRole="button" accessibilityLabel="Dikter" onPress={onDictate} hitSlop={6} style={styles.iconBtn}>
+          <Pressable testID="composer-dictate" accessibilityRole="button" accessibilityLabel="Dikter" disabled={blocked} onPress={onDictate} hitSlop={6} style={styles.iconBtn}>
             <Mic size={21} color={tokens.color.fg1} strokeWidth={1.8} />
           </Pressable>
           {uploadAndel !== null ? (
@@ -382,7 +391,7 @@ export function Composer({
             {att.map((a) => (
               <View key={a.id} testID={`attach-chip-${a.id}`} style={styles.attachChip}>
                 {a.mime.startsWith('image/') ? (
-                  <View>
+                  <Pressable accessibilityRole="imagebutton" accessibilityLabel={`Vis ${a.name}`} onPress={() => setPreviewId(a.id)}>
                     <Image source={{ uri: a.uri }} style={styles.attachThumb} />
                     {a.status === 'uploading' ? (
                       <View style={styles.attachBadge}>
@@ -393,7 +402,7 @@ export function Composer({
                         <Text style={styles.attachBadgeText}>Fejl</Text>
                       </View>
                     ) : null}
-                  </View>
+                  </Pressable>
                 ) : (
                   <View style={styles.attachIcon}>
                     <FileText size={18} color={tokens.color.fg2} strokeWidth={1.8} />
@@ -428,6 +437,16 @@ export function Composer({
           <Pressable accessibilityRole="button" accessibilityLabel="Beskeden findes i samtalen" onPress={() => { void pastes.review(true).then(() => setText('')) }}><Text style={styles.attachName}>Beskeden findes i samtalen — ryd kladde</Text></Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Beskeden blev ikke sendt" onPress={() => { void pastes.review(false) }}><Text style={styles.attachName}>Beskeden blev ikke sendt — tillad nyt forsøg</Text></Pressable>
         </View> : null}
+        {failedUpload ? <Text accessibilityRole="alert" style={styles.attachName}>
+          Kunne ikke uploade {att.filter(a => a.status === 'error').map(a => a.name).join(', ')}. Fjern filen og vælg den igen.
+        </Text> : null}
+        {preview ? <Modal visible animationType="fade" onRequestClose={() => setPreviewId(null)}>
+          <Pressable style={{flex:1, backgroundColor:tokens.color.bg0}} accessibilityRole="button"
+            accessibilityLabel="Luk billedvisning" onPress={() => setPreviewId(null)}>
+            <Image source={{ uri: preview.uri }} style={{flex:1}} resizeMode="contain" />
+            <Text style={{color:tokens.color.fg1, textAlign:'center', padding:24}}>Luk billede</Text>
+          </Pressable>
+        </Modal> : null}
         <DictationBar
           state={dictationState}
           elapsedMs={dictationElapsedMs}
@@ -469,20 +488,28 @@ export function Composer({
           {showJumpToBottom && <Pressable accessibilityRole="button" accessibilityLabel="Rul til nyeste" onPress={onJumpToBottom} style={styles.iconBtn}>
             <ChevronDown size={20} color={tokens.color.accentText}/>
           </Pressable>}
-          <Pressable accessibilityRole="button" testID="composer-button"
-            disabled={(disabled&&!stopper)||submitting||pastes.busy||pastes.uncertain||(pastes.rows.length>0&&!pasteSendReady)}
-            accessibilityLabel={stopper?'Stop svar':koeer?'Læg i kø':text.trim()||att.length||pastes.rows.length?'Send':'Dikter'}
-            onPress={()=>{
-              if (stopper) {void haptik('stop');onStop();return}
-              if (text.trim()||att.length||pastes.rows.length) {companion.begin();void submit();return}
-              onDictate?.()
-            }}
-            style={({pressed})=>[companionStyles.send, pressed && styles.pressed]}>
-            {uploadAndel!==null ? <UploadRing andel={uploadAndel} size={38}/> :
-              stopper ? <Square size={15} color={tokens.color.onAccent} fill={tokens.color.onAccent}/> :
-              text.trim()||att.length||pastes.rows.length ? <ArrowUp size={21} color={tokens.color.onAccent}/> :
-              <Mic size={21} color={tokens.color.onAccent} strokeWidth={1.8}/>}
-          </Pressable>
+          {!dictating && !stopper && onDictate ? (
+            <Pressable testID="composer-dictate" accessibilityRole="button" accessibilityLabel="Dikter"
+              disabled={blocked} onPress={onDictate} style={companionStyles.add}>
+              <Mic size={21} color={tokens.color.fg2} strokeWidth={1.8} />
+            </Pressable>
+          ) : null}
+          {(!dictating || stopper) && (hasDraft || stopper || onConversation) ? (
+            <Pressable accessibilityRole="button" testID="composer-button"
+              disabled={!stopper && sendBlocked}
+              accessibilityLabel={stopper ? 'Stop svar' : koeer ? 'Læg i kø' : hasDraft ? 'Send' : 'Tal med Jarvis'}
+              onPress={() => {
+                if (stopper) { void haptik('stop'); onStop(); return }
+                if (hasDraft) { companion.begin(); void submit(); return }
+                onConversation?.()
+              }}
+              style={({pressed}) => [companionStyles.send, pressed && styles.pressed, !stopper && sendBlocked && styles.disabled]}>
+              {uploadAndel !== null ? <UploadRing andel={uploadAndel} size={38}/> :
+                stopper ? <Square size={15} color={tokens.color.onAccent} fill={tokens.color.onAccent}/> :
+                hasDraft ? <ArrowUp size={21} color={tokens.color.onAccent}/> :
+                <PulsIkon size={21} color={tokens.color.onAccent} />}
+            </Pressable>
+          ) : null}
         </View> : <>
         <TextInput
           ref={inputRef}
@@ -529,13 +556,13 @@ export function Composer({
               </Pressable>
             ) : null}
             {modelLabel ? <ModelPille navn={modelLabel} tanke={tanke} onPress={onPressModel} /> : null}
-            <Pressable testID="composer-dictate" accessibilityRole="button" accessibilityLabel="Dikter" onPress={onDictate} hitSlop={6} style={styles.iconBtn}>
+            <Pressable testID="composer-dictate" accessibilityRole="button" accessibilityLabel="Dikter" disabled={blocked} onPress={onDictate} hitSlop={6} style={styles.iconBtn}>
               <Mic size={21} color={tokens.color.fg1} strokeWidth={1.8} />
             </Pressable>
             <Pressable
               testID="composer-button"
               accessibilityRole="button"
-              disabled={(disabled && !stopper) || submitting || pastes.busy || pastes.uncertain || (pastes.rows.length > 0 && !pasteSendReady)}
+              disabled={!stopper && sendBlocked}
               accessibilityLabel={stopper ? 'Stop svar' : koeer ? 'Læg i kø' : text || att.length ? 'Send' : 'Start samtale'}
               onPress={stopper ? () => { void haptik('stop'); onStop() } : text || att.length ? submit : onConversation}
               style={({ pressed }) => [

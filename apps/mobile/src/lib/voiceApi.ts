@@ -27,15 +27,18 @@ import type { ApiConfig } from './types'
 export async function transcribeAudio(
   config: ApiConfig,
   fileUri: string,
+  controller = new AbortController(),
 ): Promise<{ status: string; text: string; error?: string }> {
   const url = new URL('/transcribe', config.apiBaseUrl).toString()
+  const timer = setTimeout(() => controller.abort(), 90000)
   const res = await new File(fileUri).upload(url, {
+    signal: controller.signal,
     uploadType: UploadType.MULTIPART,
     fieldName: 'file',
     mimeType: 'audio/m4a',
     parameters: { language: 'da' },
     headers: { Authorization: `Bearer ${config.authToken}` },
-  })
+  }).finally(() => clearTimeout(timer))
   if (res.status < 200 || res.status >= 300) throw new Error(`transcribe HTTP ${res.status}`)
   try {
     return JSON.parse(res.body) as { status: string; text: string; error?: string }
@@ -64,14 +67,18 @@ export async function synthesizeTtsToFile(
   text: string,
 ): Promise<{ uri: string; provider: string }> {
   const url = new URL('/api/tts/synthesize', config.apiBaseUrl).toString()
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 15000)
   const res = await fetch(url, {
+    signal: controller.signal,
     method: 'POST',
     headers: { Authorization: `Bearer ${config.authToken}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, provider: 'auto' }),
-  })
+    body: JSON.stringify({ text, provider: 'auto', openai_fallback: true }),
+  }).finally(() => clearTimeout(timer))
   if (!res.ok) throw new Error(`tts HTTP ${res.status}`)
   const provider = res.headers.get('X-TTS-Provider') || 'unknown'
   const buf = new Uint8Array(await res.arrayBuffer())
+  if (!buf.length) throw new Error('Tom lydfil')
   const dir = FileSystem.cacheDirectory || FileSystem.documentDirectory || ''
   const uri = `${dir}jarvis_tts_${Date.now()}.mp3`
   await FileSystem.writeAsStringAsync(uri, _b64(buf), { encoding: 'base64' })

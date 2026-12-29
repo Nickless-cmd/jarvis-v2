@@ -180,10 +180,11 @@ function AppBody() {
   // sikkerhedsnet hvis forbindelsen er nede.
   useEffect(() => {
     if (!config?.authToken) return
+    let active = true
     const installedVc = Number(Application.nativeBuildVersion ?? '0') || 0
     const run = () => {
       void checkForUpdate(config, installedVc).then((m) => {
-        if (m) setUpdate(m)
+        if (active && m) setUpdate(m)
       })
     }
     run()
@@ -195,7 +196,7 @@ function AppBody() {
       authToken: config.authToken,
       onRelease: run,
     })
-    return () => { sub.remove(); lytter.stop() }
+    return () => { active = false; sub.remove(); lytter.stop() }
   }, [config?.authToken])
 
   const onUpdate = () => {
@@ -263,7 +264,6 @@ function AppBody() {
           aaben={mereAaben}
           onClose={() => setMereAaben(false)}
           onSync={() => { setSyncing(true); setSyncSignal((n) => n + 1) }}
-          onBrowser={() => setBrowserAaben(true)}
           // Komprimér vises KUN når der er en ring at komprimere. Et punkt
           // der ikke kan gøre noget er værre end et der ikke er der.
           onCompact={mode === 'snak' && kodeTilstand && kontekst ? () => setCompactSignal((n) => n + 1) : undefined}
@@ -276,7 +276,6 @@ function AppBody() {
             setMode('arbejde')
             setJobsSignal((n) => n + 1)
           }}
-          onTilbageTilChat={() => setKodeTilstand(false)}
           visning={mode === 'snak' ? visning : undefined}
           onVisning={(v) => setVisningOenske({ v, n: Date.now() })}
         />
@@ -341,12 +340,13 @@ function AppBody() {
  * ville uret og batteriet forsvinde i lyst tema.
  */
 function Shell() {
+  const { config } = useAuth()
   const { scheme } = useTheme()
   const styles = useStyles(makestyles)
   return (
     <SafeAreaView style={styles.root}>
       <StatusBar barStyle={scheme === 'light' ? 'dark-content' : 'light-content'} />
-      <AppBody />
+      <AppBody key={JSON.stringify([config?.apiBaseUrl, config?.localUserId])} />
     </SafeAreaView>
   )
 }

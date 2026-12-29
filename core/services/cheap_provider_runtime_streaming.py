@@ -657,7 +657,8 @@ def _iter_openai_codex_chat_events(
       {"kind": "done", "input_tokens": N,
                        "output_tokens": M,
                        "model_used": "...",
-                       "full_text": "..."}            — final event
+                       "full_text": "...",
+                       "completed": bool}             — final event; True kun efter response.completed
 
     Uses httpx.stream() so deltas reach the consumer as the server
     emits them — the previous _execute_openai_codex_chat collects
@@ -718,6 +719,9 @@ def _iter_openai_codex_chat_events(
     # (reasoning models routinely answer a turn purely with a function_call and
     # NO output_text) is valid — we must surface it, not raise "no text content".
     tool_calls_emitted = False
+    # Providerens EGEN terminale markør (response.completed). En stream der blot slutter, [DONE] og response.incomplete er det ikke;
+    # kun den kan kvittere et wake-up (Continuity-v1 §5).
+    saw_completed = False
     assert_request_allowed()
 
     try:
@@ -830,6 +834,7 @@ def _iter_openai_codex_chat_events(
                                 "arguments": final_args,
                             }
                 elif event_type == "response.completed":
+                    saw_completed = True
                     response_obj = event.get("response") or event.get("result") or {}
                     usage = response_obj.get("usage") or {}
                     input_tokens = int(usage.get("input_tokens") or 0)
@@ -873,4 +878,5 @@ def _iter_openai_codex_chat_events(
         "output_tokens": output_tokens,
         "model_used": model_used,
         "full_text": full_text,
+        "completed": saw_completed,
     }

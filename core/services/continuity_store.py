@@ -82,6 +82,9 @@ CREATE TABLE IF NOT EXISTS current_revision (
 #: Særligt «ejer»-navn: summen af alle rettighedsgenerationer.
 PRIVACY_ALL = "ALL"
 READ_PAGE = 5_000  # rækker pr. side når hele historikken læses
+#: Ejerens samtykke og dets spor: DRIFTSSTATE som en gendannelse aldrig må sætte tilbage. Tabellerne oprettes af kontakt- og
+#: meddelelsesmodulerne (de hører ikke til skemaet her), så de læses generisk ud fra live-filens egen definition.
+CONSENT_TABLES = ("source_switches", "notice_settings", "switch_log", "notice_log")
 
 AddResult = Literal["added", "duplicate", "conflict", "tombstoned"]
 PublishResult = Literal["published", "stale_writer", "superseded_rights", "conflict"]
@@ -440,8 +443,10 @@ class ContinuityStore:
     def restore_snapshot(self, snapshot_path: Path) -> None:
         """Gendan en (ældre) snapshot UDEN at lade det slettede genopstå.
 
-        Tombstones, rettighedsgenerationer og lease-rækker er DRIFTSSTATE og må aldrig gå
-        baglæns: de læses før restore og lægges oven på snapshotten bagefter. Tombstonede
+        Tombstones, rettighedsgenerationer, lease-rækker og ejerens samtykke (kontakter, valgte meddelelser og
+        deres logs, ``CONSENT_TABLES``) er DRIFTSSTATE og må aldrig gå baglæns: de læses før restore og lægges oven på
+        snapshotten bagefter, så en gendannelse ikke tænder en kilde eller en meddelelse ejeren har slukket, og ikke
+        sender en meddelelse igen som nedkølingen holdt tilbage. Tombstonede
         observationer fjernes igen, afledte revisioner blankes, og den globale generation bumpes,
         så en visning bygget før restore er forældet."""
         # EKSKLUSIV vedligeholdelse på tværs af processer, også for læsere (Codex' fund på b119c7413):
@@ -457,6 +462,7 @@ class ContinuityStore:
                     tombstones = live.execute("SELECT obs_id, source, reason, at FROM tombstones").fetchall()
                     generations = live.execute("SELECT owner_id, privacy_generation FROM generations").fetchall()
                     leases = live.execute("SELECT partition, holder, generation, expires_at FROM leases").fetchall()
+                    consent = self._read_consent(live)
                 finally:
                     live.close()
                 if self._restore_hook is not None:
@@ -469,7 +475,7 @@ class ContinuityStore:
                 finally:
                     copy.close()
                     snap.close()
-                self._overlay_and_verify(temp, tombstones, generations, leases)
+                self._overlay_and_verify(temp, tombstones, generations, leases, consent)
                 for sidecar in ("-wal", "-shm"):  # intet andet har filen åben: vi holder den eksklusive lås
                     Path(str(self.path) + sidecar).unlink(missing_ok=True)
                 os.replace(temp, self.path)
@@ -477,7 +483,22 @@ class ContinuityStore:
                 temp.unlink(missing_ok=True)
                 raise
 
-    def _overlay_and_verify(self, path: Path, tombstones: list, generations: list, leases: list) -> None:
+    @staticmethod
+    def _read_consent(live: sqlite3.Connection) -> list[tuple[str, str, list[str], list[tuple]]]:
+        """(tabel, create-sql, index-sql, rækker) for hver samtykketabel live-filen HAR; en tabel der ikke findes har intet at bevare."""
+        out = []
+        for name in CONSENT_TABLES:
+            row = live.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone()
+            if row is None or not row[0]:
+                continue
+            indexes = [r[0] for r in live.execute(
+                "SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name=? AND sql IS NOT NULL", (name,)).fetchall()]
+            out.append((name, row[0], indexes, live.execute(f'SELECT * FROM "{name}"').fetchall()))
+        return out
+
+    def _overlay_and_verify(
+        self, path: Path, tombstones: list, generations: list, leases: list, consent: list | None = None,
+    ) -> None:
         conn = sqlite3.connect(path, isolation_level=None)
         try:
             conn.execute("PRAGMA journal_mode=DELETE")  # én fil, ingen sidevogne at skifte
@@ -496,6 +517,14 @@ class ContinuityStore:
             conn.executemany(
                 "INSERT INTO leases (partition, holder, generation, expires_at) VALUES (?,?,?,?)", leases,
             )
+            for name, create_sql, index_sql, rows in consent or []:
+                # Tabellen genskabes fra live-definitionen: snapshottens kan være ældre eller mangle helt, og live-rækkerne vinder.
+                conn.execute(f'DROP TABLE IF EXISTS "{name}"')
+                conn.execute(create_sql)
+                for statement in index_sql:
+                    conn.execute(statement)
+                if rows:
+                    conn.executemany(f'INSERT INTO "{name}" VALUES ({",".join("?" * len(rows[0]))})', rows)
             self._blank_revisions(conn)
             self._bump(conn, "*")
             conn.execute("COMMIT")

@@ -1013,6 +1013,9 @@ def _stream_openai_codex_model(
                         input_tokens=input_tokens,
                         output_tokens=output_tokens,
                         cost_usd=0.0,  # Codex via ChatGPT Plus has no per-token billing
+                        # Providerens egen markør (response.completed), ikke at streamen blot sluttede.
+                        provider_finish_reason="completed" if ev.get("completed") is True else "",
+                        completion_confirmed=ev.get("completed") is True,
                     )
                 )
                 return
@@ -1309,6 +1312,7 @@ def _stream_github_copilot_model(
 
     parts: list[str] = []
     tool_call_accumulator: dict[int, dict] = {}
+    provider_finish_reason = ""  # providerens egen terminale finish_reason; tom = streamen sluttede uden en
 
     assert_request_allowed(session_id=session_id)
     try:
@@ -1322,6 +1326,7 @@ def _stream_github_copilot_model(
                     yield VisibleModelDelta(delta=delta)
                 _merge_openai_tool_call_deltas(tool_call_accumulator, event)
                 if _chat_completion_stream_is_terminal(event):
+                    provider_finish_reason = str(event["choices"][0].get("finish_reason") or "").strip()
                     break
     except urllib_error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")
@@ -1363,6 +1368,9 @@ def _stream_github_copilot_model(
             input_tokens=_estimate_tokens(message),
             output_tokens=_estimate_tokens(text),
             cost_usd=0.0,
+            provider_finish_reason=provider_finish_reason,
+            # Kun en REN finish_reason kvitterer; length (afkortet) og en stream uden slutmarkør gør ikke.
+            completion_confirmed=provider_finish_reason in CLEAN_PROVIDER_FINISH_REASONS,
         )
     )
 

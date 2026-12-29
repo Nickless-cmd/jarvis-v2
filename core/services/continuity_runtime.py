@@ -146,13 +146,25 @@ class ContinuityRuntime:
             added += self._enroll()
             self.ingestor.drain()
             self._ticks += 1
-            due = added > 0 or plan_changed or self._ticks % self._refresh_every == 0 or self.store.current_revision("shared") is None
+            due = (
+                added > 0 or plan_changed or self.projector.needs_refresh or self._ticks % self._refresh_every == 0
+                or self.store.current_revision("shared") is None
+            )
+            refreshed = False
             if due:
                 self.projector.refresh(holder=HOLDER)
+                outcome = self.projector.last_outcome
+                if outcome == "storage_error":
+                    # Publiceringen mislykkedes: ingen revision, og Centralen må ikke se et sundt hjerteslag (en fejl der
+                    # bliver til en værdi man ikke kan skelne fra et lovligt svar).
+                    return {"status": "error", "added": added, "refreshed": False, "error": "storage_error"}
+                if outcome in ("stale_writer", "superseded_rights"):
+                    logger.warning("continuity-runtime: intet udgivet (%s); prøver igen", outcome)
+                refreshed = outcome in ("published", "unchanged")
         except Exception as exc:  # et tick må aldrig vælte jobbet; fejlen bliver en status og en logline
             logger.warning("continuity-runtime tick fejlede: %s", exc, exc_info=True)
             return {"status": "error", "added": added, "refreshed": False, "error": type(exc).__name__}
-        return {"status": "ok", "added": added, "refreshed": due, "error": None}
+        return {"status": "ok", "added": added, "refreshed": refreshed, "error": None}
 
 
 @dataclass

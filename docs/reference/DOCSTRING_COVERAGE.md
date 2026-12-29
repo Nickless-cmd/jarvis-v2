@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13404/24269 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13405/24270 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13404/24269 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1135 | 1977 | 57% |
-| `core.services` | 9191 | 16727 | 54% |
+| `core.services` | 9192 | 16728 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 172 | 266 | 64% |
@@ -1300,15 +1300,15 @@ Generated from source. 13404/24269 functions/methods documented (55%). The list 
 - `core/services/continuity_runtime_status.py` :: `RuntimeStatus.read` (L58)
 - `core/services/continuity_runtime_status.py` :: `RuntimeStatus.write` (L43)
 - `core/services/continuity_shadow.py` :: `shadow_compare` (L35)
-- `core/services/continuity_store.py` :: `ContinuityStore.add_observation` (L207)
-- `core/services/continuity_store.py` :: `ContinuityStore.bump_privacy_generation` (L549)
-- `core/services/continuity_store.py` :: `ContinuityStore.current_revision` (L372)
-- `core/services/continuity_store.py` :: `ContinuityStore.export_snapshot` (L429)
-- `core/services/continuity_store.py` :: `ContinuityStore.max_ingest_id` (L269)
-- `core/services/continuity_store.py` :: `ContinuityStore.now_iso` (L203)
-- `core/services/continuity_store.py` :: `ContinuityStore.observations` (L236)
-- `core/services/continuity_store.py` :: `ContinuityStore.reader` (L200)
-- `core/services/continuity_store.py` :: `ContinuityStore.renew_lease` (L304)
+- `core/services/continuity_store.py` :: `ContinuityStore.add_observation` (L210)
+- `core/services/continuity_store.py` :: `ContinuityStore.bump_privacy_generation` (L578)
+- `core/services/continuity_store.py` :: `ContinuityStore.current_revision` (L375)
+- `core/services/continuity_store.py` :: `ContinuityStore.export_snapshot` (L432)
+- `core/services/continuity_store.py` :: `ContinuityStore.max_ingest_id` (L272)
+- `core/services/continuity_store.py` :: `ContinuityStore.now_iso` (L206)
+- `core/services/continuity_store.py` :: `ContinuityStore.observations` (L239)
+- `core/services/continuity_store.py` :: `ContinuityStore.reader` (L203)
+- `core/services/continuity_store.py` :: `ContinuityStore.renew_lease` (L307)
 - `core/services/continuity_surface.py` :: `build_continuity_surface` (L16)
 - `core/services/continuity_switches.py` :: `Switches.is_on` (L105)
 - `core/services/continuity_switches.py` :: `Switches.log` (L154)

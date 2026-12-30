@@ -14,14 +14,16 @@ import { AgentWork } from '../AgentWork'
 import { Lektier } from '../Lektier'
 import { ReviewPanel } from '../ReviewPanel'
 import { CostPanel } from './CostPanel'
+import { TimelinePanel } from './TurnTimeline'
 import { EventStream } from './EventStream'
 import { StatusChip } from './StatusChip'
 
-export type Tab = 'oversigt' | 'runs' | 'agenter' | 'godkendelser' | 'opgaver' | 'planlagt' | 'cost' | 'review' | 'haendelser'
+export type Tab = 'oversigt' | 'runs' | 'svartid' | 'agenter' | 'godkendelser' | 'opgaver' | 'planlagt' | 'cost' | 'review' | 'haendelser'
 
 const TABS: { id: Tab; label: string; ownerOnly?: boolean }[] = [
   { id: 'oversigt', label: 'Oversigt' },
   { id: 'runs', label: 'Kørsler' },
+  { id: 'svartid', label: 'Svartid', ownerOnly: true },
   { id: 'agenter', label: 'Agenter', ownerOnly: true },
   { id: 'godkendelser', label: 'Godkendelser' },
   { id: 'opgaver', label: 'Opgaver' },
@@ -172,6 +174,7 @@ export function MissionControl({
             )}
           </div>
         )}
+        {tab === 'svartid' && isOwner && <TimelinePanel config={config} />}
         {tab === 'runs' && <RunsTable config={config} runs={runs} ukendt={udfald.includes('kørslerne')} />}
         {tab === 'agenter' && isOwner && (
           <div className="mc-overview">

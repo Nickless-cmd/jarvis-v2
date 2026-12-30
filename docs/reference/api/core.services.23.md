@@ -2,6 +2,26 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/media_artifact.py`
+_Fælles media-artifact-kontrakt for billede- og videoværktøjer + DIL/HTML-bro._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `generated_dir` | `()` | — | [src](../../../core/services/media_artifact.py#L53) |
+| function | `safe_filename` | `(prompt, gen_id, ext)` | — | [src](../../../core/services/media_artifact.py#L58) |
+| function | `detect_image_info` | `(raw, fallback_mime=…)` | Udled (width, height, mime_type) fra billedets header i ren Python. | [src](../../../core/services/media_artifact.py#L66) |
+| function | `_resolve_published_files_root` | `()` | Resolve aktiv brugers ``files/u/<workspace>`` (med owner-fallback kun når ingen bruger er sat). | [src](../../../core/services/media_artifact.py#L130) |
+| function | `_default_authorized_roots` | `()` | — | [src](../../../core/services/media_artifact.py#L158) |
+| function | `_forbidden_roots` | `()` | — | [src](../../../core/services/media_artifact.py#L205) |
+| function | `_is_under` | `(path, root)` | — | [src](../../../core/services/media_artifact.py#L231) |
+| function | `validate_authorized_media_path` | `(raw_path, *, allowed_media_prefix=…, extra_allowed_roots=…, max_bytes=…)` | Validér at ``raw_path`` er en autoriseret lokal mediefil (ingen SSRF/traversal/secrets). | [src](../../../core/services/media_artifact.py#L239) |
+| function | `write_sidecar` | `(media_path, metadata)` | — | [src](../../../core/services/media_artifact.py#L297) |
+| function | `save_media_artifact` | `(raw, *, prompt, gen_id, provider, model, mime_type, funding_source, cost_usd=…, job_id=…, duration_seconds=…, save_dir=…, extra=…, index=…, total_count=…, session_id=…)` | Gem mediebytes i artifact-lageret med hash, sidecar og attachment-registrering. | [src](../../../core/services/media_artifact.py#L308) |
+| function | `note_media_on_turn` | `(args, items)` | Læg genererede billeder/videoer på turen så Desk/PWA/mobil viser dem inline. | [src](../../../core/services/media_artifact.py#L443) |
+| function | `visibility_warning` | `(attached, total, *, noun=…)` | — | [src](../../../core/services/media_artifact.py#L475) |
+| function | `resolve_attachment_data_uri` | `(attachment_id, *, user_id=…, max_bytes=…)` | Opløs en autoriseret vedhæftning til en CSP-sikker ``data:``-URI til DIL/HTML. | [src](../../../core/services/media_artifact.py#L485) |
+| function | `build_media_html_fragment` | `(attachment_id, *, user_id=…, alt=…, caption=…, poster_attachment_id=…, max_bytes=…)` | Byg et sikkert HTML-fragment (``<img>`` eller ``<video controls muted>``) til DIL/HTML. | [src](../../../core/services/media_artifact.py#L545) |
+
 ## `core/services/media_observation.py`
 _Visuel observation af filer Jarvis selv har adgang til — uden upload._
 
@@ -263,24 +283,27 @@ _Semantic memory search — embeddings-based search over Jarvis's workspace memo
 | function | `_embed_corpus` | `(texts)` | — | [src](../../../core/services/memory_search.py#L433) |
 | function | `_embed_single_nomic` | `(text)` | — | [src](../../../core/services/memory_search.py#L438) |
 | function | `_cosine_sim` | `(query_vec, matrix)` | Cosine similarity between query (D,) and matrix (N, D). | [src](../../../core/services/memory_search.py#L450) |
-| function | `_tfidf_model` | `(texts)` | (vectorizer, matrix) for ``texts``; fittes kun naar korpus er nyt. | [src](../../../core/services/memory_search.py#L468) |
-| function | `_tfidf_search` | `(query, chunks, limit)` | Fallback TF-IDF search when Ollama is unavailable. | [src](../../../core/services/memory_search.py#L493) |
-| function | `_cache_path` | `(ws=…)` | — | [src](../../../core/services/memory_search.py#L523) |
-| function | `_chunk_all_files` | `(files, ws=…)` | Læs + chunk alle memory-filer. HURTIGT — kun fil-I/O, INGEN embedding. | [src](../../../core/services/memory_search.py#L534) |
-| function | `_load_cached_vectors` | `(ws=…)` | chunk-tekst → vektor fra den eksisterende cache, til INKREMENTEL reindex. | [src](../../../core/services/memory_search.py#L556) |
-| function | `_progress_path` | `(ws=…)` | Checkpoint-fil for en rebuild der ikke er færdig. Ligger ved siden af cachen, | [src](../../../core/services/memory_search.py#L579) |
-| function | `_load_progress_vectors` | `(ws=…)` | Vektorer fra en AFBRUDT rebuild, så den genoptages i stedet for at starte forfra. | [src](../../../core/services/memory_search.py#L586) |
-| function | `_save_progress_vectors` | `(vecs, ws=…)` | Atomisk checkpoint, så en afbrudt rebuild højst mister én portion. | [src](../../../core/services/memory_search.py#L610) |
-| function | `_clear_progress_vectors` | `(ws=…)` | Fjern checkpointet når cachen er skrevet — ellers vokser det ubrugt. | [src](../../../core/services/memory_search.py#L629) |
-| function | `_build_and_cache_index` | `(files, current_mtimes, ws=…)` | Byg indeks og skriv cache. Kaldes KUN fra baggrunds-tråden. | [src](../../../core/services/memory_search.py#L638) |
-| function | `_schedule_background_rebuild` | `(files, current_mtimes, ws=…)` | Kør en fuld re-embed i BAGGRUNDEN (fire-and-forget, kun én ad gangen). Så en bruger-søgning | [src](../../../core/services/memory_search.py#L744) |
-| function | `_load_or_build_index` | `(ws=…)` | Returnér (chunks, embeddings, mtimes). BLOKERER ALDRIG på et fuldt re-embed: | [src](../../../core/services/memory_search.py#L782) |
-| function | `_is_quarantined` | `(text)` | True if a chunk has been marked as retracted/false. | [src](../../../core/services/memory_search.py#L837) |
-| function | `_candidate_er_primaer` | `(text)` | True når `[CANDIDATE→`-markøren er chunkens PRIMÆRE indhold. | [src](../../../core/services/memory_search.py#L856) |
-| function | `_source_matches` | `(chunk_source, sources)` | — | [src](../../../core/services/memory_search.py#L893) |
-| function | `search_memory` | `(query, *, limit=…, sources=…, workspace_dir=…)` | Search workspace memory files by semantic similarity. | [src](../../../core/services/memory_search.py#L900) |
-| function | `invalidate_index` | `()` | Force index rebuild on next search (call after memory file writes). | [src](../../../core/services/memory_search.py#L981) |
-| function | `get_index_stats` | `()` | Return stats about the current index (without rebuilding). | [src](../../../core/services/memory_search.py#L990) |
+| function | `_normalized_rows` | `(matrix)` | — | [src](../../../core/services/memory_search.py#L456) |
+| function | `_fit_tfidf` | `(texts)` | — | [src](../../../core/services/memory_search.py#L471) |
+| function | `_tfidf_model` | `(texts)` | (vectorizer, matrix) for ``texts``; fittes kun naar korpus er nyt. | [src](../../../core/services/memory_search.py#L477) |
+| function | `_tfidf_search` | `(query, chunks, limit, *, prepared=…)` | Fallback TF-IDF search when Ollama is unavailable. | [src](../../../core/services/memory_search.py#L500) |
+| function | `_cache_path` | `(ws=…)` | — | [src](../../../core/services/memory_search.py#L530) |
+| function | `_chunk_all_files` | `(files, ws=…)` | Læs + chunk alle memory-filer. HURTIGT — kun fil-I/O, INGEN embedding. | [src](../../../core/services/memory_search.py#L541) |
+| function | `_load_cached_vectors` | `(ws=…)` | chunk-tekst → vektor fra den eksisterende cache, til INKREMENTEL reindex. | [src](../../../core/services/memory_search.py#L563) |
+| function | `_progress_path` | `(ws=…)` | Checkpoint-fil for en rebuild der ikke er færdig. Ligger ved siden af cachen, | [src](../../../core/services/memory_search.py#L586) |
+| function | `_load_progress_vectors` | `(ws=…)` | Vektorer fra en AFBRUDT rebuild, så den genoptages i stedet for at starte forfra. | [src](../../../core/services/memory_search.py#L593) |
+| function | `_save_progress_vectors` | `(vecs, ws=…)` | Atomisk checkpoint, så en afbrudt rebuild højst mister én portion. | [src](../../../core/services/memory_search.py#L617) |
+| function | `_clear_progress_vectors` | `(ws=…)` | Fjern checkpointet når cachen er skrevet — ellers vokser det ubrugt. | [src](../../../core/services/memory_search.py#L636) |
+| function | `_build_and_cache_index` | `(files, current_mtimes, ws=…)` | Byg indeks og skriv cache. Kaldes KUN fra baggrunds-tråden. | [src](../../../core/services/memory_search.py#L645) |
+| function | `_schedule_background_rebuild` | `(files, current_mtimes, ws=…)` | Kør en fuld re-embed i BAGGRUNDEN (fire-and-forget, kun én ad gangen). Så en bruger-søgning | [src](../../../core/services/memory_search.py#L751) |
+| function | `_index_version` | `(info)` | — | [src](../../../core/services/memory_search.py#L789) |
+| function | `_load_or_build_index` | `(ws=…)` | Returnér (chunks, embeddings, mtimes). BLOKERER ALDRIG på et fuldt re-embed: | [src](../../../core/services/memory_search.py#L793) |
+| function | `_is_quarantined` | `(text)` | True if a chunk has been marked as retracted/false. | [src](../../../core/services/memory_search.py#L849) |
+| function | `_candidate_er_primaer` | `(text)` | True når `[CANDIDATE→`-markøren er chunkens PRIMÆRE indhold. | [src](../../../core/services/memory_search.py#L868) |
+| function | `_source_matches` | `(chunk_source, sources)` | — | [src](../../../core/services/memory_search.py#L905) |
+| function | `search_memory` | `(query, *, limit=…, sources=…, workspace_dir=…)` | Search workspace memory files by semantic similarity. | [src](../../../core/services/memory_search.py#L912) |
+| function | `invalidate_index` | `()` | Force index rebuild on next search (call after memory file writes). | [src](../../../core/services/memory_search.py#L1000) |
+| function | `get_index_stats` | `()` | Return stats about the current index (without rebuilding). | [src](../../../core/services/memory_search.py#L1009) |
 
 ## `core/services/memory_state_surface.py`
 _Samlet flade for hukommelses-lagene — de build_*_surface ingen rute kaldte._
@@ -685,17 +708,4 @@ _Prøv én model: kan den kaldes, kan den bruge værktøjer, kan den kode._
 | function | `_score` | `(bestået, sprunget)` | Vægtene afspejler hvad agent-arbejde faktisk falder på. | [src](../../../core/services/model_probe.py#L150) |
 | function | `bedøm_kode` | `(tekst)` | True hvis svaret indeholder en Python-funktion der kan parses. | [src](../../../core/services/model_probe.py#L168) |
 | function | `probe_model` | `(*, provider, model, auth_profile=…, base_url=…, kald=…)` | Kør de fire prøver mod én model. Kaster aldrig. | [src](../../../core/services/model_probe.py#L199) |
-
-## `core/services/model_trust.py`
-_Central-governed EARNED model-trust (harness refactor Part 1 foundation)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_ensure` | `(conn)` | — | [src](../../../core/services/model_trust.py#L19) |
-| function | `_row` | `(conn, model)` | — | [src](../../../core/services/model_trust.py#L33) |
-| function | `record_run_outcome` | `(model, *, degenerated)` | Record one run's outcome. Clean -> +1 streak (promote at threshold); degeneration -> reset | [src](../../../core/services/model_trust.py#L43) |
-| function | `set_pin` | `(model, pin)` | Owner override: 'weak' | 'strong' | 'auto' (default). Self-safe. | [src](../../../core/services/model_trust.py#L75) |
-| function | `model_strength` | `(model)` | 'strong' | 'weak'. Pin wins; else earned strength. FAILS OPEN to 'weak'. | [src](../../../core/services/model_trust.py#L91) |
-| function | `earned_strength` | `(model)` | 'strong' | 'weak' — KUN optjent evidens; en ejer-pin ignoreres. | [src](../../../core/services/model_trust.py#L105) |
-| function | `build_model_trust_surface` | `()` | Central-CLI view: per-model trust state. Self-safe. | [src](../../../core/services/model_trust.py#L122) |
 

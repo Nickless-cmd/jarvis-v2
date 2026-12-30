@@ -2,6 +2,18 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/prompt_section_accounting.py`
+_Opt-in accounting of existing section decisions; never selects content._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Accounting` | `` | — | [src](../../../core/services/prompt_section_accounting.py#L12) |
+| function | `note` | `(name, stage, outcome, content=…, *, reason=…)` | — | [src](../../../core/services/prompt_section_accounting.py#L20) |
+| function | `collect` | `()` | — | [src](../../../core/services/prompt_section_accounting.py#L37) |
+| function | `final_parts` | `(parts)` | — | [src](../../../core/services/prompt_section_accounting.py#L47) |
+| function | `snapshot` | `(account)` | — | [src](../../../core/services/prompt_section_accounting.py#L53) |
+| function | `persist` | `(assembly, *, cache_hit, provider, model, session_id)` | — | [src](../../../core/services/prompt_section_accounting.py#L60) |
+
 ## `core/services/prompt_section_impact.py`
 _Lightweight prompt-section answer-impact telemetry._
 
@@ -625,13 +637,4 @@ _Offline-verifikation af signeret Radar-katalog (OmniRoute /v1/catalog/latest)._
 | function | `_parse_ts` | `(value)` | — | [src](../../../core/services/radar_catalog_verify.py#L40) |
 | function | `_fail` | `(reason, **details)` | — | [src](../../../core/services/radar_catalog_verify.py#L50) |
 | function | `verify_catalog` | `(envelope, *, trusted_keys, revoked_key_ids=…, last_good_generated_at=…, now=…, max_age_s=…)` | trusted_keys: key_id -> base64 rå Ed25519 public key (pinned, uafhængigt verificeret). | [src](../../../core/services/radar_catalog_verify.py#L54) |
-
-## `core/services/raesonnering_eksperiment.py`
-_A/B: raesonnerer han paa mellem-runderne, eller ikke?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_procent` | `()` | — | [src](../../../core/services/raesonnering_eksperiment.py#L59) |
-| function | `arm_for_run` | `(run_id, *, procent=…)` | "daempet" eller "fuld" — stabilt for et givet run_id, i enhver proces. | [src](../../../core/services/raesonnering_eksperiment.py#L71) |
-| function | `daemp_krop` | `(krop, run_id, *, thinking_mode=…, procent=…)` | Returnerer (krop, blev_daempet) for en FOELGE-runde. | [src](../../../core/services/raesonnering_eksperiment.py#L93) |
 

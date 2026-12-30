@@ -315,6 +315,27 @@ def _run_source(source, query, limit):
         close_pooled_connection()
 
 
+def _timed_source(source, query, limit, times, slot):
+    start = time.monotonic()
+    try:
+        return _run_source(source, query, limit)
+    finally:
+        times[slot] = round((time.monotonic() - start) * 1000)
+
+
+def _report_timings(futures, pending, times):
+    try:
+        from core.services.prompt_assembly_runtime import visible_prompt_assembly_active
+        if visible_prompt_assembly_active():
+            fields = [
+                f"{name}={'timeout' if future in pending else times[i]}"
+                for i, (future, name) in enumerate(futures.items()) if name in ALL_SOURCES
+            ]
+            logging.getLogger("uvicorn.error").info("prompt-recall-sources %s", " ".join(fields))
+    except Exception as exc:
+        logger.debug("recall timing skipped (%s)", type(exc).__name__)
+
+
 def recall(
     query: str,
     *,
@@ -362,9 +383,10 @@ def recall(
     futures = {}
     pending = set()
     try:
-        for name in wanted:
+        times = [None] * len(wanted)
+        for i, name in enumerate(wanted):
             ctx = contextvars.copy_context()
-            futures[pool.submit(ctx.run, _run_source, SOURCE_FUNCS[name], q, k)] = name
+            futures[pool.submit(ctx.run, _timed_source, SOURCE_FUNCS[name], q, k, times, i)] = name
         done, pending = wait(
             futures, timeout=max(0.01, min(float(deadline_s), 30.0))
         )
@@ -380,6 +402,7 @@ def recall(
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
 
+    _report_timings(futures, pending, times)
     missed_deadline = len(pending)
     completed_count = len(wanted) - missed_deadline
     if missed_deadline and completed_count == 0:

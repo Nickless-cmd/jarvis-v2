@@ -1,0 +1,176 @@
+"""Full workspace lookup and the two prepared paths, with no live model."""
+import logging
+import pickle
+import threading
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from core.identity import users, workspace_bootstrap, workspace_context as wc
+from core.services import assembly_prewarm, central_xproc, memory_search as ms, prompt_assembly_runtime
+from core.services import recall, visible_stream_gate
+
+
+@pytest.fixture
+def workspace(tmp_path, monkeypatch, isolated_runtime):
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    root = tmp_path / "desk"
+    cache = ms._cache_path(root)
+    cache.parent.mkdir(parents=True)
+    data = {"chunks": [ms.Chunk(text, "MEMORY.md", "memo") for text in
+            ["blå morgenkaffe", "grøn agurk", "[QUARANTINED] kaffe", "[CANDIDATE→] blå kaffe"]],
+            "embeddings": np.array([[1., 0.1], [0.2, 1.], [1., 0.], [0.92, 0.08]], dtype=np.float32),
+            "mtimes": {}, "model": "m"}
+    cache.write_bytes(pickle.dumps(data))
+    monkeypatch.setattr(ms, "_MEM_INDEX", {})
+    monkeypatch.setattr(ms, "_model_tag", lambda: "m")
+    monkeypatch.setattr(ms, "_workspace_dir", lambda: root)
+    monkeypatch.setattr(workspace_bootstrap, "WORKSPACES_DIR", tmp_path)
+    monkeypatch.setattr(users, "get_owner", lambda: SimpleNamespace(discord_id="uid", workspace="desk"))
+    monkeypatch.setattr(central_xproc, "process_role", lambda: "api")
+    monkeypatch.setattr(assembly_prewarm, "assembly_prewarm_enabled", lambda: True)
+    monkeypatch.setattr(visible_stream_gate, "visible_streaming", lambda: False)
+    monkeypatch.setattr(prompt_assembly_runtime, "visible_prompt_assembly_active", lambda: True)
+    monkeypatch.delenv("JARVIS_CENTRAL_WORKSPACE_RECALL", raising=False)
+    ms._TFIDF_CACHE.clear()
+    fits, scans = [], []
+    fit = TfidfVectorizer.fit_transform
+    cosine = ms._cosine_sim
+
+    def counted(self, texts, *a, **k):
+        fits.append(len(texts))
+        return fit(self, texts, *a, **k)
+
+    def scanned(query, matrix):
+        scans.append(len(matrix))
+        return cosine(query, matrix)
+
+    monkeypatch.setattr(TfidfVectorizer, "fit_transform", counted)
+    monkeypatch.setattr(ms, "_cosine_sim", scanned)
+    monkeypatch.setattr(ms, "_embed_single", lambda q: np.array([1., 0.], dtype=np.float32))
+    token = wc.set_context(workspace_name="desk", user_id="uid", role="owner")
+    try:
+        yield cache, fits, scans
+    finally:
+        wc.reset_context(token)
+        ms._TFIDF_CACHE.clear()
+
+
+def test_idle_worker_prepares_both_searches_without_changing_ranking(workspace, monkeypatch):
+    cache, fits, scans = workspace
+    baseline = ms.search_memory("blå")
+    assert baseline and scans == [4]
+    assert all("QUARANTINED" not in hit["text"] for hit in baseline)
+    assembly_prewarm._wait_and_prepare_inbox(0)
+    assert fits == [4]
+    assert ms.search_memory("blå") == baseline and scans == [4]
+    monkeypatch.setattr(ms, "_embed_single", lambda q: None)
+    prepared = ms.search_memory("blå")
+    assert prepared and fits == [4] and prepared[0]["method"] == "tfidf"
+    assert all("QUARANTINED" not in hit["text"] for hit in prepared)
+    monkeypatch.setenv("JARVIS_CENTRAL_WORKSPACE_RECALL", "0")
+    ms._TFIDF_CACHE.clear()
+    assert ms.search_memory("blå") == prepared and fits == [4, 4]
+
+
+def test_freshness_identity_and_role_are_checked_on_read(workspace, monkeypatch):
+    cache, fits, scans = workspace
+    before = ms.search_memory("blå")
+    assembly_prewarm._wait_and_prepare_inbox(0)
+    assert ms.search_memory("blå") == before and scans == [4]
+    for uid, role in [("someone", "owner"), ("uid", "member")]:
+        token = wc.set_context(workspace_name="desk", user_id=uid, role=role)
+        try:
+            assert ms.search_memory("blå") == before
+        finally:
+            wc.reset_context(token)
+    assert scans == [4, 4, 4]
+    loaded = ms._MEM_INDEX[str(cache)]["data"]
+    loaded["embeddings"][0] = [0., 1.]
+    assert ms.search_memory("blå") != before and len(scans) == 4
+    loaded["chunks"][0] = ms.Chunk("nye bønner", "MEMORY.md", "memo")
+    monkeypatch.setattr(ms, "_embed_single", lambda q: None)
+    assert ms.search_memory("bønner")[0]["text"] == "nye bønner"
+    assert fits == [4, 4]
+
+
+def test_generation_change_and_active_turn_do_not_take_background_lock(workspace, monkeypatch):
+    cache, fits, scans = workspace
+    ms.search_memory("blå")
+    monkeypatch.setattr(visible_stream_gate, "visible_streaming", lambda: True)
+    assembly_prewarm._wait_and_prepare_inbox(0)
+    assert not fits
+    monkeypatch.setattr(visible_stream_gate, "visible_streaming", lambda: False)
+    assembly_prewarm._wait_and_prepare_inbox(0)
+    assert fits == [4]
+    updated = pickle.loads(cache.read_bytes())
+    updated["embeddings"][0] = [0., 1.]
+    updated["chunks"][1] = ms.Chunk("friske noter", "MEMORY.md", "memo")
+    replacement = cache.with_suffix(".tmp")
+    replacement.write_bytes(pickle.dumps(updated))
+    replacement.replace(cache)
+    assert any(hit["text"] == "friske noter" for hit in ms.search_memory("blå"))
+    assert scans == [4, 4]
+
+
+def test_timeout_identifies_only_the_source_and_preserves_partial_result(monkeypatch, caplog):
+    release = threading.Event()
+    monkeypatch.setattr(recall, "recall_enabled", lambda: True)
+    monkeypatch.setattr(recall, "require_private_scope", lambda session_id: "uid")
+    monkeypatch.setattr(prompt_assembly_runtime, "visible_prompt_assembly_active", lambda: True)
+    monkeypatch.setattr(recall, "SOURCE_FUNCS", {
+        "brain": lambda q, n: [{"source": "brain", "text": "PRIVATE42", "ref": "r", "score": 1.}],
+        "workspace": lambda q, n: release.wait(2) and []})
+    try:
+        with caplog.at_level(logging.INFO):
+            result = recall.recall("PRIVATE42", sources=["brain", "workspace"], deadline_s=0.1)
+    finally:
+        release.set()
+    assert result["delivery_status"] == "partial" and result["results"][0]["ref"] == "r"
+    stats = [r.getMessage() for r in caplog.records if "prompt-recall-sources" in r.getMessage()]
+    assert len(stats) == 1 and "workspace=timeout" in stats[0] and "brain=" in stats[0]
+    assert "PRIVATE42" not in stats[0]
+
+
+def test_foreground_never_waits_for_a_fit_and_late_work_cannot_publish(workspace, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from core.services.prompt_sections import central_workspace_recall as central
+    cache, fits, scans = workspace
+    monkeypatch.setattr(central, "_ready", None)
+    baseline = ms.search_memory("blå")
+    started, release = threading.Event(), threading.Event()
+    real = ms._fit_tfidf
+
+    def slow(texts):
+        started.set()
+        assert release.wait(5)
+        return real(texts)
+
+    monkeypatch.setattr(ms, "_fit_tfidf", slow)
+    with ThreadPoolExecutor(1) as pool:
+        future = pool.submit(central.prepare)
+        try:
+            assert started.wait(5)
+            assert ms.search_memory("blå") == baseline
+            cache.touch()
+        finally:
+            release.set()
+        assert not future.result()
+    assert central.lexical_model(None, [c.text for c in ms._MEM_INDEX[str(cache)]["data"]["chunks"]]) is None
+
+
+def test_replacement_same_mtime_changes_workspace_results(workspace):
+    import os
+    cache, fits, scans = workspace
+    before = ms.search_memory("blå")
+    assembly_prewarm._wait_and_prepare_inbox(0)
+    stamp = cache.stat()
+    data = pickle.loads(cache.read_bytes())
+    data["chunks"][0] = ms.Chunk("helt ny kilde", "MEMORY.md", "memo")
+    replacement = cache.with_suffix(".other")
+    replacement.write_bytes(pickle.dumps(data))
+    os.utime(replacement, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+    replacement.replace(cache)
+    assert before[0]["text"] == "blå morgenkaffe"
+    assert ms.search_memory("blå")[0]["text"] == "helt ny kilde"

@@ -2,6 +2,17 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/prompt_sections/rule_conclusions.py`
+_Rule-engine conclusions — symbolic reasoning surfaced to the LLM._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_cached_signals` | `()` | — | [src](../../../core/services/prompt_sections/rule_conclusions.py#L55) |
+| function | `invalidate_section_cache` | `()` | Force next call to rebuild. Useful for tests + heartbeat-driven refresh. | [src](../../../core/services/prompt_sections/rule_conclusions.py#L66) |
+| function | `_format_conclusion` | `(c)` | One line per conclusion: '[urgency:domain ±Δ] suggestion (rule)'. | [src](../../../core/services/prompt_sections/rule_conclusions.py#L76) |
+| function | `_build_section_uncached` | `()` | Compute the section fresh. Slow path — should only run via cache miss. | [src](../../../core/services/prompt_sections/rule_conclusions.py#L89) |
+| function | `rule_conclusions_section` | `()` | Build the rule-engine conclusions section for prompt injection. | [src](../../../core/services/prompt_sections/rule_conclusions.py#L121) |
+
 ## `core/services/prompt_sections/runtime_self_report.py`
 _Runtime self-report + self-model prompt sections._
 

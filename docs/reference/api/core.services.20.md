@@ -332,7 +332,9 @@ _Proveniens og bogføring for indbakken._
 | function | `drop` | `(bruger_id, post_id, reason)` | Afvis en åben post med begrundelse gennem den bundne beslutningsgrænse. | [src](../../../core/services/inbox_state.py#L930) |
 | function | `afslut_efter_run` | `(bruger_id, post_id, *, udfald, run_id=…, error=…)` | Afregn en post automatisk når det run den vækkede er terminalt. | [src](../../../core/services/inbox_state.py#L936) |
 | function | `afregn_doede_vaekninger` | `(bruger_id=…, *, mindste_alder_s=…)` | Afregn vækninger hvis run døde med processen (12/11-2026). | [src](../../../core/services/inbox_state.py#L1036) |
-| function | `afregn_terminale_claims` | `(bruger_id=…)` | Afregn ``accepted``-claims hvis admitted run er terminalt i ``visible_runs``. | [src](../../../core/services/inbox_state.py#L1129) |
+| function | `_accepted_alder` | `(post)` | Sekunder siden posten blev vaekket; None hvis tiden ikke kan afgoeres. | [src](../../../core/services/inbox_state.py#L1134) |
+| function | `_afregn_manglende_run` | `(post, run_id)` | Luk en accepted-post hvis admitted run aldrig fandtes i visible_runs. | [src](../../../core/services/inbox_state.py#L1152) |
+| function | `afregn_terminale_claims` | `(bruger_id=…)` | Afregn ``accepted``-claims hvis admitted run er terminalt i ``visible_runs``. | [src](../../../core/services/inbox_state.py#L1186) |
 
 ## `core/services/inbox_verified_closure.py`
 _Reconcile owner's historical projections against terminal source evidence._

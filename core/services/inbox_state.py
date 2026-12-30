@@ -1126,6 +1126,63 @@ def afregn_doede_vaekninger(
     return {"status": "ok", "afregnet": len(afregnet), "poster": afregnet}
 
 
+#: Sekunder en accepted-post maa staa foer en helt manglende run-raekke lukker den.
+#: Run-raekken kan vaere forsinket i forhold til acceptance; en ung post roeres ikke.
+_RUN_MISSING_ALDER_S: Final[float] = 600.0
+
+
+def _accepted_alder(post: dict[str, Any]) -> float | None:
+    """Sekunder siden posten blev vaekket; None hvis tiden ikke kan afgoeres."""
+    from datetime import UTC, datetime
+
+    for felt in ("sidste_vaekning_at", "created_at"):
+        raw = str(post.get(felt) or "").strip()
+        if not raw:
+            continue
+        try:
+            tid = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except ValueError:  # utolkeligt tidsstempel: prøv næste felt frem for at gætte alderen
+            continue
+        if tid.tzinfo is None:
+            tid = tid.replace(tzinfo=UTC)
+        return (datetime.now(UTC) - tid).total_seconds()
+    return None
+
+
+def _afregn_manglende_run(post: dict[str, Any], run_id: str) -> bool:
+    """Luk en accepted-post hvis admitted run aldrig fandtes i visible_runs.
+
+    Samme betingede UPDATE som settle_claim, men grunden er den manglende
+    run-raekke. Kilden afregnes bagefter med en replaybar terminal-kvittering.
+    """
+    from core.runtime.db_inbox_admission import _authority_connection
+
+    claim = {name: post.get(name) for name in
+             ("bruger_id", "kilde_id", "binding_version", "claim_token", "claim_epoch")}
+    with _authority_connection() as conn:
+        db_inbox._ensure_skema(conn)
+        conn.execute("BEGIN IMMEDIATE")
+        cur = conn.execute(
+            "UPDATE inbox_items SET admission_state='terminal', status=?, "
+            "afgjort_at=?, afgjort_grund='admitted_run_missing', "
+            "admission_reason='admitted_run_missing' "
+            "WHERE bruger_id=? AND kilde_id=? AND binding_version=? "
+            "AND claim_token=? AND claim_epoch=? AND admitted_run_id=? "
+            "AND admission_state='accepted' AND status=?",
+            (STATUS_DROP, db_inbox._nu(), post.get("bruger_id"), post.get("kilde_id"),
+             post.get("binding_version"), post.get("claim_token"),
+             post.get("claim_epoch"), run_id, STATUS_AABEN),
+        )
+        if cur.rowcount != 1:
+            return False
+    try:
+        from core.runtime.db_inbox_source_lifecycle import deliver
+        deliver(claim, run_id=run_id, event="terminal")
+    except Exception as exc:  # noqa: BLE001 — kvitteringen kan gentages af reconcile
+        logger.debug("inbox_state: terminal-kvittering fejlede: %s", exc)
+    return True
+
+
 def afregn_terminale_claims(bruger_id: str = "") -> dict[str, Any]:
     """Afregn ``accepted``-claims hvis admitted run er terminalt i ``visible_runs``.
 
@@ -1135,7 +1192,10 @@ def afregn_terminale_claims(bruger_id: str = "") -> dict[str, Any]:
     findes — én tabt settle blokerer dermed hele samtalen for vækninger.
 
     Kun et run der står som terminalt i ``visible_runs`` afregnes. Et levende
-    eller ukendt run røres ikke: et gæt må ikke lukke en post.
+    run røres ikke: et gæt må ikke lukke en post. En accepted-post hvis
+    admitted_run_id slet ikke findes i ``visible_runs`` lukkes først efter
+    ``_RUN_MISSING_ALDER_S`` (``admitted_run_missing``): run-raekken kan vaere
+    forsinket, men ellers blokerer posten sessionen permanent.
     """
     from core.runtime import db_inbox_admission as admissions
 
@@ -1174,6 +1234,17 @@ def afregn_terminale_claims(bruger_id: str = "") -> dict[str, Any]:
             logger.debug("inbox_state: kunne ikke læse run-status for %s: %s", run_id, exc)
             continue
         status = str(row["status"] or "") if row is not None else ""
+        if row is None:
+            alder = _accepted_alder(post)
+            if alder is None or alder < _RUN_MISSING_ALDER_S:
+                continue
+            try:
+                if _afregn_manglende_run(post, run_id):
+                    afregnet.append(str(post.get("kilde_id") or ""))
+            except Exception as exc:  # noqa: BLE001 — én fejl må ikke stoppe resten
+                logger.warning("inbox_state: kunne ikke afregne manglende run %s: %s",
+                               post.get("kilde_id"), exc)
+            continue
         # settle_claim parks interruptions without closing or retrying them.
         if status not in ("completed", "failed", "cancelled") and not (
             status == "interrupted" and post.get("origin") == "self_wakeup"

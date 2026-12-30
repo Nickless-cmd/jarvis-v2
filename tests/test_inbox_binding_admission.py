@@ -137,6 +137,51 @@ def test_terminal_run_settles_stuck_accepted_claim_and_unblocks_session(world):
     assert claims.claim_item(second)['status'] == 'ok'
 
 
+def test_accepted_post_with_missing_run_settles_after_margin_and_unblocks_session(world):
+    """An accepted post whose admitted run never reached visible_runs must not block forever.
+
+    Measured 30/12-2026: a self-wakeup was accepted with admitted_run_id that
+    was absent from visible_runs; claim_item denied every new occurrence in the
+    session with session_claimed for ~13 hours.
+    """
+    from datetime import UTC, datetime, timedelta
+    from core.runtime import db_inbox_admission as claims
+    from core.services import inbox_state
+    db, storage, _, a, _, _, add = world
+    first = register(world, add(occurrence='one'))['post']
+    second = register(world, add(occurrence='two'))['post']
+    claim = claims.claim_item(first)['claim']
+    assert claims.start_claim(claim)
+    assert claims.accept_claim(claim, run_id='run-missing', session_id=a)
+    with db.connect() as conn:
+        conn.execute(
+            "UPDATE inbox_items SET sidste_vaekning_at=? WHERE bruger_id='owner' AND kilde_id=?",
+            ((datetime.now(UTC) - timedelta(minutes=20)).isoformat(), first['kilde_id']),
+        )
+    assert claims.claim_item(second)['reason'] == 'session_claimed'
+    result = inbox_state.afregn_terminale_claims('owner')
+    assert result['afregnet'] == 1, result
+    row = storage.hent(bruger_id='owner', kilde_id=first['kilde_id'])
+    assert row['admission_state'] == 'terminal' and row['status'] == 'drop'
+    assert row['afgjort_grund'] == 'admitted_run_missing'
+    assert claims.claim_item(second)['status'] == 'ok'
+
+
+def test_accepted_post_with_missing_run_is_not_touched_inside_margin(world):
+    """A fresh accepted post may still get its run row; the sweep must wait."""
+    from core.runtime import db_inbox_admission as claims
+    from core.services import inbox_state
+    _, storage, _, a, _, _, add = world
+    first = register(world, add(occurrence='one'))['post']
+    claim = claims.claim_item(first)['claim']
+    assert claims.start_claim(claim)
+    assert claims.accept_claim(claim, run_id='run-missing', session_id=a)
+    result = inbox_state.afregn_terminale_claims('owner')
+    assert result['afregnet'] == 0, result
+    row = storage.hent(bruger_id='owner', kilde_id=first['kilde_id'])
+    assert row['admission_state'] == 'accepted'
+
+
 def test_revocation_between_claim_and_start_denies(world):
     from dataclasses import replace
     from core.runtime import db_inbox_admission as claims

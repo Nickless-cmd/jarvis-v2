@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13436/24326 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13466/24373 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 13436/24326 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 70 | 88 | 79% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 848 | 1254 | 67% |
+| `apps.api.jarvis_api.routes` | 850 | 1256 | 67% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 72 | 175 | 41% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -28,7 +28,7 @@ Generated from source. 13436/24326 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1138 | 1981 | 57% |
-| `core.services` | 9217 | 16761 | 54% |
+| `core.services` | 9245 | 16806 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 173 | 267 | 64% |
@@ -47,7 +47,7 @@ Generated from source. 13436/24326 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3366)
+## Undocumented public functions (3372)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L242)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -1313,7 +1313,6 @@ Generated from source. 13436/24326 functions/methods documented (55%). The list 
 - `core/services/continuity_store.py` :: `ContinuityStore.observations` (L239)
 - `core/services/continuity_store.py` :: `ContinuityStore.reader` (L203)
 - `core/services/continuity_store.py` :: `ContinuityStore.renew_lease` (L322)
-- `core/services/continuity_surface.py` :: `build_continuity_surface` (L16)
 - `core/services/continuity_switches.py` :: `Switches.is_on` (L105)
 - `core/services/continuity_switches.py` :: `Switches.log` (L154)
 - `core/services/continuity_switches.py` :: `Switches.set` (L109)
@@ -2840,10 +2839,17 @@ Generated from source. 13436/24326 functions/methods documented (55%). The list 
 - `core/services/truth_gate_v2.py` :: `classify_severity` (L218)
 - `core/services/turn_changelog.py` :: `build_turn_changelog` (L67)
 - `core/services/turn_spans.py` :: `begin` (L55)
-- `core/services/turn_spans.py` :: `current` (L67)
-- `core/services/turn_spans.py` :: `note_event` (L90)
-- `core/services/turn_spans.py` :: `release` (L60)
+- `core/services/turn_spans.py` :: `current` (L72)
+- `core/services/turn_spans.py` :: `note_event` (L100)
+- `core/services/turn_spans.py` :: `release` (L65)
 - `core/services/turn_tail_timing.py` :: `start` (L47)
+- `core/services/turn_timeline.py` :: `Attempt.first` (L89)
+- `core/services/turn_timeline.py` :: `Attempt.last` (L92)
+- `core/services/turn_timeline.py` :: `Timeline.mark` (L117)
+- `core/services/turn_timeline.py` :: `Timeline.new_attempt` (L121)
+- `core/services/turn_timeline.py` :: `Timeline.to_doc` (L134)
+- `core/services/turn_timeline.py` :: `current_attempt` (L446)
+- `core/services/turn_timeline.py` :: `current_request` (L341)
 - `core/services/turn_trace.py` :: `active` (L36)
 - `core/services/ui_catalog_version.py` :: `mode_for_request` (L49)
 - `core/services/upload_sandbox.py` :: `ExtractResult.as_dict` (L55)

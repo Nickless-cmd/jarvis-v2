@@ -35,8 +35,12 @@ def _populate(path):
 
 
 def test_uden_et_lager_er_fladen_not_started_og_opretter_intet(state_dir):
-    assert build_continuity_surface() == {"status": "not_started", "reason": "no_store"}
+    out = build_continuity_surface()
+    # ``ttft`` følger med også uden kontinuitetslager (målingen er uafhængig af det), og er tom og slukket når intet er målt
+    assert out == {"status": "not_started", "reason": "no_store",
+                   "ttft": {"version": 1, "enabled": False, "lost": 0, "reports": []}}
     assert not (state_dir / DB_NAME).exists()  # en læsning opretter aldrig filen den læser
+    assert not (state_dir / "turn_timeline.db").exists()  # og heller ikke målingens egen fil
 
 
 def test_med_et_lager_viser_fladen_kilden_og_at_levering_er_umaalt(state_dir):

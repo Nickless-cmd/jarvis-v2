@@ -2,6 +2,20 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `apps/api/jarvis_api/routes/protected_attachment_stream.py`
+_Opt-in attachment delivery with bounded, repeated authority checks._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `StreamAuthorityLost` | `` | — | [src](../../../apps/api/jarvis_api/routes/protected_attachment_stream.py#L22) |
+| class | `_Binding` | `` | — | [src](../../../apps/api/jarvis_api/routes/protected_attachment_stream.py#L27) |
+| function | `_flag` | `(conn, name)` | — | [src](../../../apps/api/jarvis_api/routes/protected_attachment_stream.py#L42) |
+| function | `_principal` | `(bearer)` | — | [src](../../../apps/api/jarvis_api/routes/protected_attachment_stream.py#L47) |
+| function | `_binding` | `(attachment_id, bearer)` | — | [src](../../../apps/api/jarvis_api/routes/protected_attachment_stream.py#L62) |
+| function | `_chunks` | `(attachment_id, bearer, binding)` | — | [src](../../../apps/api/jarvis_api/routes/protected_attachment_stream.py#L96) |
+| function | `open_checked_chunks` | `(attachment_id, bearer)` | — | [src](../../../apps/api/jarvis_api/routes/protected_attachment_stream.py#L118) |
+| function | `protected_attachment` | `(attachment_id, request)` | — | [src](../../../apps/api/jarvis_api/routes/protected_attachment_stream.py#L124) |
+
 ## `apps/api/jarvis_api/routes/provider_registry.py`
 _Registret over udbydere og modeller — laesning OG skrivning. Owner-only._
 

@@ -873,8 +873,12 @@ class OpenAICompatFollowupAdapter:
 
         assert_request_allowed(session_id=_fence_sid)
 
+        from core.services import turn_timeline as _tt  # TTFT-måling; alle kald er no-ops uden en tidslinje
+        _tt.urllib_begin(history_count=len(messages), tool_count=len(tool_definitions or ()), body_bytes=len(req.data or b""))
         try:
+            _tt.note_attempt("s3_first")
             with urllib_request.urlopen(req, timeout=180) as response:
+                _tt.note_attempt("s4h")
                 # Maale-noeglen er sessionen — se `delta_trace.noter`. Uden den
                 # maaler laese-sporet ingenting.
                 for event in _iter_sse_events(
@@ -898,12 +902,17 @@ class OpenAICompatFollowupAdapter:
                             parts.append(safe)
                             if not private_provider_call.get():
                                 _dt_ind(session_id, safe)
+                            if safe.strip():
+                                _tt.note_first("s4x")  # blank tekst er ikke første synlige tekst
                             yield FollowupDelta(delta=safe)
                     reasoning_delta = _extract_chat_completion_reasoning(event)
                     if reasoning_delta:
                         reasoning_parts.append(reasoning_delta)
+                        _tt.note_first("s4t")
                         yield FollowupReasoningDelta(delta=reasoning_delta)
                     _merge_openai_tool_call_deltas(tool_call_accumulator, event)
+                    if tool_call_accumulator:
+                        _tt.note_first("s4f")
                     if _chat_completion_stream_is_terminal(event):
                         # Capture WHY the provider ended the stream before we
                         # throw it away (2026-08-04 rod-årsag: finish_reason was

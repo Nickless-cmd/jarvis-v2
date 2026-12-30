@@ -54,6 +54,11 @@ _CURRENT: contextvars.ContextVar[TurnAttempt | None] = contextvars.ContextVar(
 
 def begin() -> tuple[TurnAttempt, contextvars.Token]:
     attempt = TurnAttempt()
+    try:  # TTFT-målingens S1: arbejdstråden starter det første modelforsøg (no-op uden en tidslinje)
+        from core.services import turn_timeline
+        turn_timeline.on_model_attempt_begin()
+    except Exception:
+        logger.debug("turn_spans: TTFT-tidslinjen kunne ikke notere forsøgets start", exc_info=True)
     return attempt, _CURRENT.set(attempt)
 
 
@@ -85,6 +90,11 @@ def build_span() -> Iterator[None]:
         attempt.builds += 1
         attempt.build_total += t1 - t0
         attempt.build_ended = t1
+        try:  # samme interval til TTFT-tidslinjen (monotone sekunder; omregnes dér til ms efter S0)
+            from core.services import turn_timeline
+            turn_timeline.on_build(t0, t1)
+        except Exception:
+            logger.debug("turn_spans: TTFT-tidslinjen kunne ikke notere en build", exc_info=True)
 
 
 def note_event(attempt: TurnAttempt, *, has_text: bool) -> None:

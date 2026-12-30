@@ -223,8 +223,9 @@ _POST /chat/stream/v2 — Anthropic-style SSE protokol._
 | function | `_skipped_v2_response` | `(reason, reaction, *, session_id, model, provider, lane, message_id=…, reaction_registered=…)` | Protokol-korrekt v2-SSE-svar for en sprunget tur (ingen content-blok). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L415) |
 | function | `_klient_katalog` | `(http_request)` | Klientens annoncerede UI-katalogversion (None = ingen handshake). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L462) |
 | function | `_katalog_svar` | `(http_request)` | Handshake-svar til klienten (cards|text + understøttede versioner). | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L468) |
-| function | `chat_stream_v2` | `(request, http_request=…)` | Anthropic-style streaming alternative til /chat/stream. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L475) |
-| function | `_start_stream` | `(request, http_request, session_id, settings, post_key=…)` | — | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L512) |
+| function | `_start_tidslinje` | `(request, session_id)` | TTFT-målingens S0. Svælger alle fejl: et måleværktøj må aldrig kunne afvise eller forsinke en besked. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L474) |
+| function | `chat_stream_v2` | `(request, http_request=…)` | Anthropic-style streaming alternative til /chat/stream. | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L488) |
+| function | `_start_stream` | `(request, http_request, session_id, settings, post_key=…)` | — | [src](../../../apps/api/jarvis_api/routes/chat_stream_v2.py#L526) |
 
 ## `apps/api/jarvis_api/routes/chat_terminal_routes.py`
 _Chat terminal route._
@@ -234,6 +235,18 @@ _Chat terminal route._
 | class | `_TerminalRunBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_terminal_routes.py#L10) |
 | function | `_terminal_run_sync` | `(command, cwd)` | BLOKERENDE server-side kommando-kørsel — KØRES I TRÅD. cwd contained til | [src](../../../apps/api/jarvis_api/routes/chat_terminal_routes.py#L15) |
 | function | `chat_terminal_run` | `(body)` | Code-mode terminal-rude (§17), container-side: kør én kommando server-side | [src](../../../apps/api/jarvis_api/routes/chat_terminal_routes.py#L39) |
+
+## `apps/api/jarvis_api/routes/chat_turn_timeline.py`
+_Klientens egen del af TTFT-målingen: ``POST /chat/turn-timeline/client`` (jarvis-ttft-20261230)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `_Client` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_turn_timeline.py#L16) |
+| class | `_Marks` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_turn_timeline.py#L22) |
+| class | `_Matched` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_turn_timeline.py#L30) |
+| class | `_Flags` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_turn_timeline.py#L36) |
+| class | `TurnTimelineClientBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_turn_timeline.py#L44) |
+| function | `turn_timeline_client` | `(body)` | Flet klientens måling ind i ejerens egen post. 404 når posten ikke findes for DIG (også når målingen er slukket): ingen lækage. | [src](../../../apps/api/jarvis_api/routes/chat_turn_timeline.py#L55) |
 
 ## `apps/api/jarvis_api/routes/chat_workspace_trust.py`
 _Workspace-tillid som sin egen rute-flade — udskilt fra `chat.py` 3/10-2026._
@@ -573,13 +586,4 @@ _Internal loopback endpoint for canonical error reports (Fase 0)._
 | function | `_build_envelope` | `(*, kind, origin_cluster, run_id, detail, scope)` | Byg en ErrorEnvelope fra kind. Foretrækker Fase-0-udvidelsen envelope_from_kind | [src](../../../apps/api/jarvis_api/routes/internal_errors.py#L68) |
 | function | `_route_into_central` | `(report)` | Router én canonical fejl ind i eksisterende Central-maskineri. Returnerer | [src](../../../apps/api/jarvis_api/routes/internal_errors.py#L82) |
 | function | `report_error` | `(report, request)` | Modtag én canonical fejl og router den ind i Central. Returnerer 202. | [src](../../../apps/api/jarvis_api/routes/internal_errors.py#L168) |
-
-## `apps/api/jarvis_api/routes/internal_run_stream.py`
-_Loopback-only endpoint serving the current process' run frame log._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_bind_owner_context` | `(source, request, session_id)` | Giv ejerprocessens projektion samme bruger-/workspace-kontekst som en lokal abonnent. | [src](../../../apps/api/jarvis_api/routes/internal_run_stream.py#L23) |
-| function | `internal_render_ack` | `(request)` | Record only an authenticated owner's live, per-subscriber ticket. | [src](../../../apps/api/jarvis_api/routes/internal_run_stream.py#L61) |
-| function | `internal_run_stream` | `(request, run_id, from_idx=…)` | — | [src](../../../apps/api/jarvis_api/routes/internal_run_stream.py#L99) |
 

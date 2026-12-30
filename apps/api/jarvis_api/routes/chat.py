@@ -759,6 +759,9 @@ router.include_router(_git_router)
 class ChatStreamRequest(BaseModel):
     message: str = ""
     session_id: str = ""
+    #: Klientens spor-id for TTFT-målingen (``tt_`` + base64url). Måledata-nøgle og intet andet: styrer ingen rettigheder, indgår ikke i
+    #: deduplikeringen og sendes aldrig til udbyderen. Se core/services/turn_timeline.py.
+    trace_id: str = ""
     attachment_ids: list[str] = []
     approval_mode: str = "ask"  # "ask" | "trust"
     # Thinking mode for reasoning-capable models (deepseek-v4-flash et al.).

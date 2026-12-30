@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `apps/api/jarvis_api/routes/internal_run_stream.py`
+_Loopback-only endpoint serving the current process' run frame log._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_bind_owner_context` | `(source, request, session_id)` | Giv ejerprocessens projektion samme bruger-/workspace-kontekst som en lokal abonnent. | [src](../../../apps/api/jarvis_api/routes/internal_run_stream.py#L23) |
+| function | `internal_render_ack` | `(request)` | Record only an authenticated owner's live, per-subscriber ticket. | [src](../../../apps/api/jarvis_api/routes/internal_run_stream.py#L61) |
+| function | `internal_run_stream` | `(request, run_id, from_idx=…)` | — | [src](../../../apps/api/jarvis_api/routes/internal_run_stream.py#L99) |
+
 ## `apps/api/jarvis_api/routes/internal_runtime_surface.py`
 _Internal runtime-surface endpoint — proxy-mål for Centralens self/mind-flader._
 
@@ -721,18 +730,4 @@ _Device-presence + proaktive desktop-notifikationer. Scoper til auth'et bruger._
 | function | `presence_state` | `()` | Spec E / E0 — TILSTANDS-KONTRAKTEN: Centralens ægte valens + selv-tilstand → jarvis-desk kan | [src](../../../apps/api/jarvis_api/routes/presence.py#L176) |
 | class | `OpeningBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L206) |
 | function | `presence_opening` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L212) |
-
-## `apps/api/jarvis_api/routes/protected_attachment_stream.py`
-_Opt-in attachment delivery with bounded, repeated authority checks._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `StreamAuthorityLost` | `` | — | [src](../../../apps/api/jarvis_api/routes/protected_attachment_stream.py#L22) |
-| class | `_Binding` | `` | — | [src](../../../apps/api/jarvis_api/routes/protected_attachment_stream.py#L27) |
-| function | `_flag` | `(conn, name)` | — | [src](../../../apps/api/jarvis_api/routes/protected_attachment_stream.py#L42) |
-| function | `_principal` | `(bearer)` | — | [src](../../../apps/api/jarvis_api/routes/protected_attachment_stream.py#L47) |
-| function | `_binding` | `(attachment_id, bearer)` | — | [src](../../../apps/api/jarvis_api/routes/protected_attachment_stream.py#L62) |
-| function | `_chunks` | `(attachment_id, bearer, binding)` | — | [src](../../../apps/api/jarvis_api/routes/protected_attachment_stream.py#L96) |
-| function | `open_checked_chunks` | `(attachment_id, bearer)` | — | [src](../../../apps/api/jarvis_api/routes/protected_attachment_stream.py#L118) |
-| function | `protected_attachment` | `(attachment_id, request)` | — | [src](../../../apps/api/jarvis_api/routes/protected_attachment_stream.py#L124) |
 

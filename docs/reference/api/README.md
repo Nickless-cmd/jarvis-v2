@@ -32,9 +32,9 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 24441 functions/
 - [`core.memory`](core.memory.md)
 - [`core.plugins`](core.plugins.md)
 - [`core.runtime.01`](core.runtime.01.md) — `__init__` … `db_cheap_provider`
-- [`core.runtime.02`](core.runtime.02.md) — `db_claude_dispatch` … `db_routine_booking`
-- [`core.runtime.03`](core.runtime.03.md) — `db_routine_delivery` … `db_view_requests`
-- [`core.runtime.04`](core.runtime.04.md) — `db_visible` … `ws_auth`
+- [`core.runtime.02`](core.runtime.02.md) — `db_claude_dispatch` … `db_routine_activation`
+- [`core.runtime.03`](core.runtime.03.md) — `db_routine_booking` … `db_users`
+- [`core.runtime.04`](core.runtime.04.md) — `db_view_requests` … `ws_auth`
 - [`core.services.01`](core.services.01.md) — `__init__` … `agent_integration`
 - [`core.services.02`](core.services.02.md) — `agent_integration_policy` … `agent_worktrees`
 - [`core.services.03`](core.services.03.md) — `agentic_checkpoints` … `auto_continuation`

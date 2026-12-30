@@ -2,6 +2,22 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/runtime/db_routine_booking.py`
+_Atomic routine booking and definition creation, on the existing routine tables._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_id` | `(prefix)` | — | [src](../../../core/runtime/db_routine_booking.py#L16) |
+| function | `_now` | `()` | — | [src](../../../core/runtime/db_routine_booking.py#L20) |
+| function | `_json_bytes` | `(value)` | — | [src](../../../core/runtime/db_routine_booking.py#L24) |
+| function | `_definition_snapshot` | `(values)` | — | [src](../../../core/runtime/db_routine_booking.py#L28) |
+| function | `_routine_values` | `(row, decrypt_for=…)` | — | [src](../../../core/runtime/db_routine_booking.py#L32) |
+| function | `_insert_routine` | `(conn, *, owner_user_id, access_scope, name, instruction, capability_scope, trigger_kind, trigger_config, permission_policy, delivery_policy, inbox_policy, retention_policy, failure_policy, created_by=…, status=…, workspace_name=…, workspace_kind=…, workspace_root=…, jarvis_restart_allowed=…, routine_id=…)` | — | [src](../../../core/runtime/db_routine_booking.py#L36) |
+| function | `create_routine` | `(**values)` | — | [src](../../../core/runtime/db_routine_booking.py#L94) |
+| class | `BookingConflict` | `` | The owner already used this booking identity for a different payload. | [src](../../../core/runtime/db_routine_booking.py#L100) |
+| function | `create_booked_routine` | `(*, owner_user_id, booking_key, booking_payload_hash, values, prepare_home)` | — | [src](../../../core/runtime/db_routine_booking.py#L104) |
+| function | `mark_booking_projected` | `(routine_id, *, owner_user_id, booking_key, booking_payload_hash)` | Clear only the acknowledged booking's repair marker, never another owner's. | [src](../../../core/runtime/db_routine_booking.py#L133) |
+
 ## `core/runtime/db_routine_delivery.py`
 _Durable routine delivery and lease transitions._
 
@@ -949,17 +965,4 @@ _DB helpers for users-tabellen (spec 2026-06-15)._
 | function | `soft_delete_user_row` | `(user_id, *, deleted_at)` | — | [src](../../../core/runtime/db_users.py#L247) |
 | function | `hard_delete_user_row` | `(user_id)` | — | [src](../../../core/runtime/db_users.py#L251) |
 | function | `list_user_rows` | `(*, include_deleted=…)` | — | [src](../../../core/runtime/db_users.py#L259) |
-
-## `core/runtime/db_view_requests.py`
-_Visnings-forespørgsler: Jarvis spørger desk, desk SVARER._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_laes` | `()` | — | [src](../../../core/runtime/db_view_requests.py#L36) |
-| function | `_gem` | `(tilstand)` | — | [src](../../../core/runtime/db_view_requests.py#L44) |
-| function | `opret` | `(op, args, *, session_id)` | — | [src](../../../core/runtime/db_view_requests.py#L48) |
-| function | `ventende` | `()` | Ubesvarede, ikke-forældede forespørgsler. | [src](../../../core/runtime/db_view_requests.py#L66) |
-| function | `hent` | `(request_id)` | — | [src](../../../core/runtime/db_view_requests.py#L73) |
-| function | `svar` | `(request_id, resultat)` | Desk svarer. Kun én gang: et andet vindue må ikke overskrive svaret. | [src](../../../core/runtime/db_view_requests.py#L80) |
-| function | `vent_paa_svar` | `(request_id, *, frist_s, interval_s=…)` | — | [src](../../../core/runtime/db_view_requests.py#L94) |
 

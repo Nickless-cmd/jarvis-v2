@@ -552,9 +552,11 @@ _Heap-profil for runtime-processen: hvad der faktisk ligger i hukommelsen._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_kun_ejer` | `()` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L20) |
-| function | `_snapshot` | `(limit)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L32) |
-| function | `heap_snapshot` | `(limit=…)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L68) |
+| function | `_kun_ejer` | `()` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L35) |
+| function | `_snapshot` | `(limit)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L47) |
+| function | `_gc_snapshot` | `(limit=…, budget_s=…)` | Gruppér trackede objekter efter type — letvaegts, uden tracemalloc. | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L82) |
+| function | `heap_snapshot` | `(limit=…)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L149) |
+| function | `heap_gc` | `(limit=…, budget_s=…)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L154) |
 
 ## `apps/api/jarvis_api/routes/interlanguage_blind.py`
 _Interlanguage validation — Bjørn blind dommer UI route._

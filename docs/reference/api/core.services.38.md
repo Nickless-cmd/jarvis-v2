@@ -385,15 +385,15 @@ _Ydre timing-spans for ét modelforsøg (Continuity-v1 §9.2) og forsøgets bær
 |---|---|---|---|---|
 | class | `TurnAttempt` | `` | — | [src](../../../core/services/turn_spans.py#L38) |
 | function | `begin` | `()` | — | [src](../../../core/services/turn_spans.py#L55) |
-| function | `release` | `(token)` | — | [src](../../../core/services/turn_spans.py#L60) |
-| function | `current` | `()` | — | [src](../../../core/services/turn_spans.py#L67) |
-| function | `build_span` | `()` | Mål én assembly-build på det aktuelle forsøg. No-op uden forsøg. | [src](../../../core/services/turn_spans.py#L72) |
-| function | `note_event` | `(attempt, *, has_text)` | — | [src](../../../core/services/turn_spans.py#L90) |
-| function | `_flatten_text` | `(obj)` | Al tekst i en request-struktur (beskeder, indholdsblokke), nøgler udeladt. | [src](../../../core/services/turn_spans.py#L98) |
-| function | `note_request` | `(request)` | Mål om forsøgets wake-up-tekst FAKTISK står i den færdige request. | [src](../../../core/services/turn_spans.py#L109) |
-| function | `_ms` | `(seconds)` | — | [src](../../../core/services/turn_spans.py#L126) |
-| function | `spans_ms` | `(attempt)` | Spans, total, residual og navnene på det der ikke kunne måles. | [src](../../../core/services/turn_spans.py#L130) |
-| function | `finish` | `(attempt, *, outcome, session_id)` | Luk forsøget og meld det til Centralen. Kaster aldrig. | [src](../../../core/services/turn_spans.py#L162) |
+| function | `release` | `(token)` | — | [src](../../../core/services/turn_spans.py#L65) |
+| function | `current` | `()` | — | [src](../../../core/services/turn_spans.py#L72) |
+| function | `build_span` | `()` | Mål én assembly-build på det aktuelle forsøg. No-op uden forsøg. | [src](../../../core/services/turn_spans.py#L77) |
+| function | `note_event` | `(attempt, *, has_text)` | — | [src](../../../core/services/turn_spans.py#L100) |
+| function | `_flatten_text` | `(obj)` | Al tekst i en request-struktur (beskeder, indholdsblokke), nøgler udeladt. | [src](../../../core/services/turn_spans.py#L108) |
+| function | `note_request` | `(request)` | Mål om forsøgets wake-up-tekst FAKTISK står i den færdige request. | [src](../../../core/services/turn_spans.py#L119) |
+| function | `_ms` | `(seconds)` | — | [src](../../../core/services/turn_spans.py#L136) |
+| function | `spans_ms` | `(attempt)` | Spans, total, residual og navnene på det der ikke kunne måles. | [src](../../../core/services/turn_spans.py#L140) |
+| function | `finish` | `(attempt, *, outcome, session_id)` | Luk forsøget og meld det til Centralen. Kaster aldrig. | [src](../../../core/services/turn_spans.py#L172) |
 
 ## `core/services/turn_tail_timing.py`
 _Hvor bliver sekunderne af EFTER svaret er skrevet færdigt?_
@@ -406,6 +406,58 @@ _Hvor bliver sekunderne af EFTER svaret er skrevet færdigt?_
 | function | `_persistér` | `(rid, h, i_alt)` | Append én komplet tur. Self-safe: må aldrig vælte stream-stien. | [src](../../../core/services/turn_tail_timing.py#L76) |
 | function | `slut` | `(run_id)` | Afslut målingen. Returnerer halens længde i sekunder (0 hvis ukendt). | [src](../../../core/services/turn_tail_timing.py#L102) |
 | function | `_nulstil_for_tests` | `()` | — | [src](../../../core/services/turn_tail_timing.py#L123) |
+
+## `core/services/turn_timeline.py`
+_Én tidslinje for én besked: fra serverens modtagelse til første synlige svar (TTFT-måling, jarvis-ttft-20261230)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `enabled` | `()` | Flaget, læst højst hvert tredje sekund. Kan det ikke læses, er målingen SLUKKET. | [src](../../../core/services/turn_timeline.py#L54) |
+| function | `_ms` | `(t0, t)` | — | [src](../../../core/services/turn_timeline.py#L69) |
+| class | `Attempt` | `` | Ét FYSISK HTTP-forsøg mod udbyderen. Retries og følgerunder får hvert sit nummer. | [src](../../../core/services/turn_timeline.py#L73) |
+| method | `Attempt.__init__` | `(self, index, kind, round_key)` | — | [src](../../../core/services/turn_timeline.py#L76) |
+| method | `Attempt.first` | `(self, name, t)` | — | [src](../../../core/services/turn_timeline.py#L89) |
+| method | `Attempt.last` | `(self, name, t)` | — | [src](../../../core/services/turn_timeline.py#L92) |
+| class | `Timeline` | `` | — | [src](../../../core/services/turn_timeline.py#L96) |
+| method | `Timeline.__init__` | `(self, trace_id, owner, workspace, session_id, client_linked)` | — | [src](../../../core/services/turn_timeline.py#L97) |
+| method | `Timeline.mark` | `(self, name)` | — | [src](../../../core/services/turn_timeline.py#L116) |
+| method | `Timeline.new_attempt` | `(self, kind, round_key)` | — | [src](../../../core/services/turn_timeline.py#L120) |
+| method | `Timeline.to_doc` | `(self)` | — | [src](../../../core/services/turn_timeline.py#L133) |
+| function | `_db_path` | `()` | — | [src](../../../core/services/turn_timeline.py#L161) |
+| function | `_connect` | `(*, create=…)` | Åbn lageret. ``create=False`` for LÆSNINGER: en visning må aldrig oprette det den læser (kaster ``FileNotFoundError``). | [src](../../../core/services/turn_timeline.py#L166) |
+| function | `_immediate` | `(conn)` | Læs-og-skriv af en post som ÉN atomisk enhed. ``BEGIN IMMEDIATE`` tager skrivelåsen FØR læsningen, så en samtidig klientrapport og en | [src](../../../core/services/turn_timeline.py#L186) |
+| function | `_bump_lost` | `(conn, n=…)` | — | [src](../../../core/services/turn_timeline.py#L199) |
+| function | `_save` | `(tl, *, merge_client=…)` | Gem tidslinjen. En eksisterende klientdel bevares (en sen server-skrivning må aldrig slette den). | [src](../../../core/services/turn_timeline.py#L210) |
+| function | `turn_reports` | `(owner, limit=…)` | Posterne som ``turn_reports`` til overblikkets tidsvisning (``continuity_overview.summarize_spans``). Kun det MÅLTE; rest regnes, aldrig gættes. | [src](../../../core/services/turn_timeline.py#L253) |
+| function | `_save_soon` | `(tl)` | Gem i en tråd uden at vente på den: en skrivning til disken i svarstrømmens egen løkke ville være målingens eget bidrag til forsinkelsen. | [src](../../../core/services/turn_timeline.py#L280) |
+| function | `read_ttft` | `(owner, limit=…)` | Det Mission Control læser: ``{version, enabled, lost, reports}`` nyeste først. Kun ejerens egne poster. Kaster aldrig. | [src](../../../core/services/turn_timeline.py#L289) |
+| function | `begin_request` | `(raw_trace_id, *, owner, workspace, session_id)` | S0: kaldes først i rute-handleren. None når målingen er slukket eller ikke kan startes. | [src](../../../core/services/turn_timeline.py#L316) |
+| function | `current_request` | `()` | — | [src](../../../core/services/turn_timeline.py#L334) |
+| function | `mark` | `(name)` | Et navngivet server-stempel på den aktuelle forespørgsel (første gang vinder). | [src](../../../core/services/turn_timeline.py#L338) |
+| function | `bind_run` | `(run_id, *, attached)` | Knyt tidslinjen til det run forespørgslen startede. Et ``attached`` run ejer denne POST ikke: ingen binding. | [src](../../../core/services/turn_timeline.py#L348) |
+| function | `_for_run` | `()` | Tidslinjen for det run arbejdstråden kører under. | [src](../../../core/services/turn_timeline.py#L365) |
+| function | `_is_live` | `(tl)` | — | [src](../../../core/services/turn_timeline.py#L407) |
+| function | `on_model_attempt_begin` | `()` | Det logiske modelforsøg starter i arbejdstråden (S1): første gang pr. tidslinje. | [src](../../../core/services/turn_timeline.py#L412) |
+| function | `on_build` | `(t_start, t_end)` | En assembly-build er slut. Den første start og den sidste slut siden sidste fysiske forsøg bæres over på det næste. | [src](../../../core/services/turn_timeline.py#L425) |
+| function | `current_attempt` | `()` | — | [src](../../../core/services/turn_timeline.py#L439) |
+| function | `note_first` | `(kind)` | Første ikke-tomme tanke (``s4t``), værktøjsfragment (``s4f``) eller svartekst (``s4x``) i det aktuelle forsøg. | [src](../../../core/services/turn_timeline.py#L443) |
+| function | `_trace_hook` | `(att)` | — | [src](../../../core/services/turn_timeline.py#L453) |
+| function | `urllib_begin` | `(*, history_count, tool_count, body_bytes)` | Et fysisk urllib-forsøg (følgerunder) begynder; kaldes lige efter at request-bodyen er bygget (S2). | [src](../../../core/services/turn_timeline.py#L477) |
+| function | `note_attempt` | `(name)` | Første stempel med dette navn på det aktuelle forsøg (``s3_first``, ``s4h``). | [src](../../../core/services/turn_timeline.py#L499) |
+| function | `httpx_stream` | `(method, url, *, json=…, headers=…, timeout=…)` | Erstatning for ``httpx.stream`` der måler det fysiske forsøg. UDEN en aktiv tidslinje er det PRÆCIS ``httpx.stream``. | [src](../../../core/services/turn_timeline.py#L510) |
+| function | `_inject` | `(frame, tt)` | Læg ``jarvis_tt`` top-level i JSON-delen af en SSE-ramme. Kan det ikke, returneres rammen uændret. | [src](../../../core/services/turn_timeline.py#L553) |
+| function | `_text_delta_block` | `(frame)` | Blok-indekset hvis rammen er en ikke-tom svartekst-delta, ellers None. | [src](../../../core/services/turn_timeline.py#L570) |
+| class | `_Writer` | `` | — | [src](../../../core/services/turn_timeline.py#L586) |
+| method | `_Writer.__init__` | `(self, tl)` | — | [src](../../../core/services/turn_timeline.py#L587) |
+| method | `_Writer.out` | `(self, frame)` | Kaldes lige FØR en ramme afleveres til transporten. Returnerer rammen (evt. med jarvis_tt). | [src](../../../core/services/turn_timeline.py#L591) |
+| method | `_Writer.sent` | `(self)` | Kaldes da generatoren genoptages, altså da den forrige skrivning er færdig. Sand når en måleramme netop er afsluttet. | [src](../../../core/services/turn_timeline.py#L620) |
+| function | `wrap_stream` | `(source, run_id)` | Yderste led om svarstrømmen: injicerer ``jarvis_tt`` og stempler S5. | [src](../../../core/services/turn_timeline.py#L630) |
+| function | `_wrapped` | `(source, tl, run_id)` | — | [src](../../../core/services/turn_timeline.py#L642) |
+| function | `finish` | `(run_id)` | Runnet/strømmen er slut: gem tidslinjen og frigiv hukommelsen. Kaster aldrig. | [src](../../../core/services/turn_timeline.py#L659) |
+| function | `_clean_mark` | `(value)` | — | [src](../../../core/services/turn_timeline.py#L680) |
+| function | `merge_client_report` | `(owner, body)` | Flet klientens måling ind i ejerens egen post. Returnerer ``ok`` eller ``not_found``/``invalid``. Kaster aldrig. | [src](../../../core/services/turn_timeline.py#L686) |
+| function | `_validated_match` | `(claimed, doc)` | Klientens påstand om hvilken ramme den parrede, afprøvet mod det SERVEREN selv har stemplet: forsøget skal findes, og dets block og seq skal være | [src](../../../core/services/turn_timeline.py#L733) |
+| function | `_derive` | `(doc)` | (C2 - C1) - (S5 - S0) for det parrede forsøg: den samlede rest for begge transportretninger, proxyer og umålte overgange. Ellers None. | [src](../../../core/services/turn_timeline.py#L744) |
 
 ## `core/services/turn_trace.py`
 _core/services/turn_trace.py_
@@ -587,29 +639,4 @@ _Bruger-hensyn — handlingsrelevante hensyn med VARIG og SITUATIONEL levetid._
 | function | `_profil_linjer` | `(workspace_dir)` | (sektion, linje) fra de dele af USER.md der kan bære hensyn. | [src](../../../core/services/user_hensyn.py#L561) |
 | function | `tick_user_hensyn` | `(*, workspace_dir=…, llm=…, skip_cadence=…)` | Baggrunds-udledning: læs profilen, udled hensyn, anvend levetiderne. | [src](../../../core/services/user_hensyn.py#L579) |
 | function | `byg_hensyn_sektion` | `(*, max_chars=…, nu=…, taeller_injektion=…)` | Prompt-sektionen — "" når intet hensyn er aktivt. | [src](../../../core/services/user_hensyn.py#L654) |
-
-## `core/services/user_md_update_proposal_tracking.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `track_runtime_user_md_update_proposals_for_visible_turn` | `(*, session_id, run_id)` | — | [src](../../../core/services/user_md_update_proposal_tracking.py#L20) |
-| function | `refresh_runtime_user_md_update_proposal_statuses` | `()` | — | [src](../../../core/services/user_md_update_proposal_tracking.py#L42) |
-| function | `build_runtime_user_md_update_proposal_surface` | `(*, limit=…)` | — | [src](../../../core/services/user_md_update_proposal_tracking.py#L73) |
-| function | `_extract_user_md_update_proposals` | `()` | — | [src](../../../core/services/user_md_update_proposal_tracking.py#L101) |
-| function | `_persist_user_md_update_proposals` | `(*, proposals, session_id, run_id)` | — | [src](../../../core/services/user_md_update_proposal_tracking.py#L159) |
-| function | `_with_runtime_view` | `(item, proposal)` | — | [src](../../../core/services/user_md_update_proposal_tracking.py#L232) |
-| function | `_with_surface_view` | `(item)` | — | [src](../../../core/services/user_md_update_proposal_tracking.py#L242) |
-| function | `_build_proposal_type` | `(*, item)` | — | [src](../../../core/services/user_md_update_proposal_tracking.py#L252) |
-| function | `_build_user_dimension` | `(*, item, proposal_type)` | — | [src](../../../core/services/user_md_update_proposal_tracking.py#L265) |
-| function | `_build_proposed_update` | `(*, proposal_type)` | — | [src](../../../core/services/user_md_update_proposal_tracking.py#L278) |
-| function | `_build_proposal_reason` | `(*, proposal_type, proposal_confidence, signal_summary)` | — | [src](../../../core/services/user_md_update_proposal_tracking.py#L288) |
-| function | `_build_proposal_confidence` | `(*, signal_confidence, proposal_type)` | — | [src](../../../core/services/user_md_update_proposal_tracking.py#L300) |
-| function | `_build_source_anchor` | `(*, item)` | — | [src](../../../core/services/user_md_update_proposal_tracking.py#L308) |
-| function | `_build_status_reason` | `(*, proposal_type, signal_status)` | — | [src](../../../core/services/user_md_update_proposal_tracking.py#L318) |
-| function | `_title_suffix` | `(user_dimension)` | — | [src](../../../core/services/user_md_update_proposal_tracking.py#L329) |
-| function | `_dimension_from_canonical_key` | `(canonical_key)` | — | [src](../../../core/services/user_md_update_proposal_tracking.py#L334) |
-| function | `_source_anchor_from_support_summary` | `(summary)` | — | [src](../../../core/services/user_md_update_proposal_tracking.py#L339) |
-| function | `_stronger_confidence` | `(*values)` | — | [src](../../../core/services/user_md_update_proposal_tracking.py#L344) |
-| function | `_merge_fragments` | `(*parts)` | — | [src](../../../core/services/user_md_update_proposal_tracking.py#L353) |
-| function | `_parse_dt` | `(raw)` | — | [src](../../../core/services/user_md_update_proposal_tracking.py#L363) |
 

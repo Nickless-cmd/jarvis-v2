@@ -411,7 +411,8 @@ _Continuity-v1 inkrement 5: Centralens flade for kontinuitet (owner-view, skrive
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `build_continuity_surface` | `(*, now=…)` | — | [src](../../../core/services/continuity_surface.py#L16) |
+| function | `build_continuity_surface` | `(*, now=…)` | Kontinuitetsoverblikket PLUS ``ttft`` (TTFT-målingen, jarvis-ttft-20261230): ejerens egne tidslinjer, nyeste først. | [src](../../../core/services/continuity_surface.py#L16) |
+| function | `_continuity_overview` | `(*, now=…)` | — | [src](../../../core/services/continuity_surface.py#L31) |
 
 ## `core/services/continuity_switches.py`
 _Continuity-v1 inkrement 5: uafhængige afbrydere og rollback (spec §11)._

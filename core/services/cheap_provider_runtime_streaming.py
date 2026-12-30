@@ -178,8 +178,9 @@ def _iter_openai_compatible_chat_events(
     from core.services.visible_model_fence_seam import RoutineFenceDenied, assert_request_allowed
     assert_request_allowed()
 
+    from core.services import turn_timeline as _tt  # TTFT-måling: uden en tidslinje er httpx_stream PRÆCIS httpx.stream
     try:
-        with httpx.stream(
+        with _tt.httpx_stream(
             "POST", f"{root}/chat/completions",
             json=payload, headers=headers,
             timeout=httpx.Timeout(connect=15, read=60, write=15, pool=15),
@@ -271,6 +272,8 @@ def _iter_openai_compatible_chat_events(
                     )
                     if safe_chunk:
                         text_parts.append(safe_chunk)
+                        if safe_chunk.strip():
+                            _tt.note_first("s4x")  # første SYNLIGE svartekst efter DSML-filteret (blank tekst tæller ikke)
                         yield {"kind": "delta", "text": safe_chunk}
                 # Deepseek thinking-mode emits reasoning as separate stream
                 # field — capture but don't yield as user-visible delta
@@ -279,11 +282,13 @@ def _iter_openai_compatible_chat_events(
                 reasoning = delta.get("reasoning_content")
                 if reasoning:
                     reasoning_parts.append(str(reasoning))
+                    _tt.note_first("s4t")  # første ikke-tomme tanke
                     yield {"kind": "reasoning_delta", "text": str(reasoning)}
                 tc_fragments = delta.get("tool_calls") or []
                 for frag in tc_fragments:
                     if not isinstance(frag, dict):
                         continue
+                    _tt.note_first("s4f")  # første værktøjsfragment (kan komme længe før det færdigsamlede kald)
                     idx = int(frag.get("index") or 0)
                     slot = pending_tool_calls.setdefault(
                         idx, {"id": "", "name": "", "arguments": ""}

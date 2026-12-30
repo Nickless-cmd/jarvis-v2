@@ -14,6 +14,21 @@ DB_NAME = "continuity.db"
 
 
 def build_continuity_surface(*, now: datetime | None = None) -> dict[str, Any]:
+    """Kontinuitetsoverblikket PLUS ``ttft`` (TTFT-målingen, jarvis-ttft-20261230): ejerens egne tidslinjer, nyeste først.
+
+    ``ttft`` følger med OGSÅ når kontinuitetslageret ikke findes: målingen er uafhængig af det, og en klient der skal afvise aktivering mod en gammel
+    server læser netop nøglen."""
+    out = _continuity_overview(now=now)
+    try:
+        from core.identity.workspace_context import current_user_id
+        from core.services import turn_timeline
+        out["ttft"] = turn_timeline.read_ttft(str(current_user_id() or "").strip())
+    except Exception as exc:  # målingens fejl må aldrig vælte overblikket; den står som status
+        out["ttft"] = {"version": 1, "enabled": False, "lost": 0, "reports": [], "status": "unavailable", "reason": type(exc).__name__}
+    return out
+
+
+def _continuity_overview(*, now: datetime | None = None) -> dict[str, Any]:
     try:
         from core.identity.workspace_context import current_user_id, current_workspace_name
         from core.runtime import state_store
@@ -33,7 +48,8 @@ def build_continuity_surface(*, now: datetime | None = None) -> dict[str, Any]:
             mode="chat", destination="local",
         )
         runtime = RuntimeStatus(store, clock=clock, create=False).read()  # jobbets hjerteslag; None = jobbet har aldrig kørt
+        from core.services import turn_timeline
         return centralen_overview(store, Switches(store, clock=clock), audience, ingestor=None, now=clock(),
-                                  runtime=runtime)
+                                  runtime=runtime, turn_reports=turn_timeline.turn_reports(audience.owner_id))
     except Exception as exc:  # fladen må aldrig vælte Centralen; fejlen står som status, ikke som tomhed
         return {"status": "unavailable", "reason": type(exc).__name__}

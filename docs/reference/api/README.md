@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 24323 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 24369 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -9,9 +9,9 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 24323 functions/
 - [`apps.api.jarvis_api`](apps.api.jarvis_api.md)
 - [`apps.api.jarvis_api.middleware`](apps.api.jarvis_api.middleware.md)
 - [`apps.api.jarvis_api.routes.01`](apps.api.jarvis_api.routes.01.md) — `__init__` … `chat_artifacts`
-- [`apps.api.jarvis_api.routes.02`](apps.api.jarvis_api.routes.02.md) — `chat_context_usage` … `internal_run_stream`
-- [`apps.api.jarvis_api.routes.03`](apps.api.jarvis_api.routes.03.md) — `internal_runtime_surface` … `protected_attachment_stream`
-- [`apps.api.jarvis_api.routes.04`](apps.api.jarvis_api.routes.04.md) — `provider_registry` … `workbench`
+- [`apps.api.jarvis_api.routes.02`](apps.api.jarvis_api.routes.02.md) — `chat_context_usage` … `internal_errors`
+- [`apps.api.jarvis_api.routes.03`](apps.api.jarvis_api.routes.03.md) — `internal_run_stream` … `presence`
+- [`apps.api.jarvis_api.routes.04`](apps.api.jarvis_api.routes.04.md) — `protected_attachment_stream` … `workbench`
 - [`apps.api.jarvis_api.routes.routines`](apps.api.jarvis_api.routes.routines.md) — `routines` … `routines`
 - [`apps.api.jarvis_api.schemas`](apps.api.jarvis_api.schemas.md)
 - [`apps.central_cli.central_cli`](apps.central_cli.central_cli.md)
@@ -72,11 +72,11 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 24323 functions/
 - [`core.services.35`](core.services.35.md) — `session_persistence_flag` … `silence_patterns`
 - [`core.services.36`](core.services.36.md) — `silent_chain_break` … `task_continuation`
 - [`core.services.37`](core.services.37.md) — `task_continuation_inbox_adapter` … `tool_execution_trace`
-- [`core.services.38`](core.services.38.md) — `tool_failure_surface` … `user_md_update_proposal_tracking`
-- [`core.services.39`](core.services.39.md) — `user_model_daemon` … `visible_lifecycle_stream`
-- [`core.services.40`](core.services.40.md) — `visible_member_prompt` … `visible_runs_capabilities`
-- [`core.services.41`](core.services.41.md) — `visible_runs_cognitive` … `weighted_slot_health`
-- [`core.services.42`](core.services.42.md) — `widget_dokument` … `world_model_signal_tracking`
+- [`core.services.38`](core.services.38.md) — `tool_failure_surface` … `user_hensyn`
+- [`core.services.39`](core.services.39.md) — `user_md_update_proposal_tracking` … `visible_inner_life`
+- [`core.services.40`](core.services.40.md) — `visible_lifecycle_stream` … `visible_runs_approvals`
+- [`core.services.41`](core.services.41.md) — `visible_runs_capabilities` … `weekly_manifest`
+- [`core.services.42`](core.services.42.md) — `weighted_slot_health` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `shared_workflow`

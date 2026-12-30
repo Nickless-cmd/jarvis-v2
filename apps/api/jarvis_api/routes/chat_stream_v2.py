@@ -471,6 +471,19 @@ def _katalog_svar(http_request) -> dict[str, str]:
     return response_headers(http_request)
 
 
+def _start_tidslinje(request: "ChatStreamRequest", session_id: str) -> None:
+    """TTFT-målingens S0. Svælger alle fejl: et måleværktøj må aldrig kunne afvise eller forsinke en besked."""
+    try:
+        from core.identity.workspace_context import current_user_id, current_workspace_name
+        from core.services import turn_timeline
+        turn_timeline.begin_request(
+            getattr(request, "trace_id", ""), owner=str(current_user_id() or ""),
+            workspace=str(current_workspace_name() or ""), session_id=session_id,
+        )
+    except Exception:
+        logger.debug("chat/stream/v2: TTFT-tidslinjen kunne ikke startes", exc_info=True)
+
+
 @router.post("/stream/v2")
 async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = None) -> StreamingResponse:
     """Anthropic-style streaming alternative til /chat/stream.
@@ -481,6 +494,7 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
     hver 5 sek og system_event-wrappede Jarvis-specifikke events.
     """
     session_id = request.session_id.strip()
+    _start_tidslinje(request, session_id)  # S0: allerførste stempel (no-op når målingen er slukket)
     if not session_id:
         raise HTTPException(
             status_code=400, detail="session_id must be a non-empty string"
@@ -921,6 +935,8 @@ async def _start_stream(
         )
         _pause_token = _pause_run_scope.current.set(_pause_scope)
         try:
+            from core.services import turn_timeline as _ttft
+            _ttft.mark("s0a")  # adgang, lagring og kø er overstået; runnet startes nu
             run_id, _attached = start_or_attach_user_run(
                 reject_unaccepted=True,
                 message=model_message,
@@ -944,6 +960,7 @@ async def _start_stream(
             )
             if not _attached and post_key is not None:
                 rel.register_interactive_post(run_id, post_key)
+            _ttft.bind_run(run_id, attached=_attached)  # binder tidslinjen til runnet så arbejdstråden og skrivepunktet kan finde den
         except DeliveryRejected as exc:
             raise HTTPException(409, detail="message_not_delivered") from exc
         finally:
@@ -1101,12 +1118,14 @@ async def _start_stream(
         terminal_origin = detached_origin(run_id, session_id)
         terminal_subscriber = object() if terminal_origin is not None else None
         return StreamingResponse(
-            _render_offer_stream(project_sse_stream(with_progress(_subscribe(), run_id), trusted_run_id=run_id,
-                                                   trusted_session_id=session_id,
-                                                   terminal_origin=terminal_origin,
-                                                   terminal_subscriber=terminal_subscriber,
-                                                   client_catalog=_klient_katalog(http_request)),
-                                 http_request, session_id, run_id, terminal_subscriber=terminal_subscriber, terminal_origin=terminal_origin),
+            _ttft.wrap_stream(  # yderste led: her forlader rammen serveren (S5), og jarvis_tt lægges på
+                _render_offer_stream(project_sse_stream(with_progress(_subscribe(), run_id), trusted_run_id=run_id,
+                                                       trusted_session_id=session_id,
+                                                       terminal_origin=terminal_origin,
+                                                       terminal_subscriber=terminal_subscriber,
+                                                       client_catalog=_klient_katalog(http_request)),
+                                     http_request, session_id, run_id, terminal_subscriber=terminal_subscriber, terminal_origin=terminal_origin),
+                run_id),
             media_type="text/event-stream",
             headers={
                 "Cache-Control": "no-cache",

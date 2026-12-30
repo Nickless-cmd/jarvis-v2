@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-12-30 from app.routes (live) — 791 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-30 from app.routes (live) — 792 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|
@@ -392,6 +392,7 @@
 | POST | `/chat/terminal/run` | dict | chat_terminal_routes |
 | POST | `/chat/tool_results` | dict | chat_stream_v2 |
 | GET | `/chat/tree` | dict | chat_git_routes |
+| POST | `/chat/turn-timeline/client` |  | chat_turn_timeline |
 | GET | `/chat/visible-providers` | dict | chat_provider_routes |
 | POST | `/chat/warm` | dict | chat_stream_v2 |
 | GET | `/chat/workspace-trust` | dict | chat_workspace_trust |

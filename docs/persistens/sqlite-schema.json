@@ -11213,7 +11213,7 @@
       ]
     },
     "chat_sessions": {
-      "digest": "3b:f6:5d:4a:f7:0a:c6:88:ab:29:d3:c7:a9:b6:1b:ff:fe:3c:bf:b0:71:11:f3:ed:f2:7c:19:5d:11:61:66:62",
+      "digest": "55:cf:4e:b1:44:c5:c5:f4:b0:0e:d5:32:03:5a:1c:90:55:7e:1c:f6:8e:1c:17:0a:cd:01:fc:2d:12:01:67:8f",
       "schema": {
         "columns": [
           {
@@ -11403,6 +11403,25 @@
         ],
         "indexes": [
           {
+            "name": "idx_chat_session_recency",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "updated_at",
+                "descending": true,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_chat_session_recency ON chat_sessions(updated_at DESC)"
+          },
+          {
             "name": "sqlite_autoindex_chat_sessions_1",
             "unique": true,
             "origin": "u",
@@ -11522,7 +11541,7 @@
         ]
       },
       "created_at_formats": [
-        "iso_utc_offset"
+        "unobserved"
       ]
     },
     "cheap_lane_admission_state": {

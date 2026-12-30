@@ -128,9 +128,11 @@ def build_with_turn_cache(
     # The stream canonicalises the request model, while the run can still
     # carry its original spelling. Only borrow an existing first-pass snapshot.
     # A cold/unsafe lookup keeps the original build and its model unchanged.
+    # Opt-in only. Rebuilding can advance Matrix's voice lifecycle, so the
+    # cached pre-tool state is deliberately NOT the default for this alias.
     if (key is not None and caller_phase == "post_tool" and provider == "deepseek"
             and model == "deepseek-v4-flash" and lookup.outcome == "miss"
-            and os.environ.get("JARVIS_PROMPT_ALIAS_REUSE", "1") != "0"):
+            and os.environ.get("JARVIS_PROMPT_ALIAS_REUSE") == "1"):
         from core.services.deepseek_modelnavne import kanoniser_model
 
         canonical = (*key[:model_index], kanoniser_model(provider, model), *key[model_index + 1:])

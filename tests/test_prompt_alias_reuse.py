@@ -13,6 +13,8 @@ def turn(isolated_runtime, monkeypatch):
     monkeypatch.setattr(wc, "current_user_id", lambda: "test-owner")
     monkeypatch.setattr(wc, "current_role", lambda: "owner")
     cache.clear()
+    monkeypatch.setenv("JARVIS_PROMPT_ALIAS_REUSE", "1")
+
     def build(**kwargs):
         return dict(kwargs)
 
@@ -78,3 +80,8 @@ def test_readiness_and_owner_epoch_checked_again_before_alias_hit(turn, monkeypa
     epochs = iter(["", "new"])
     monkeypatch.setattr(runtime, "owner_prompt_cache_epoch", lambda uid: next(epochs, "new"))
     assert turn() is not first
+
+def test_dynamic_rebuild_remains_the_default_until_live_equivalence_is_known(turn, monkeypatch):
+    monkeypatch.delenv("JARVIS_PROMPT_ALIAS_REUSE", raising=False)
+    initial = turn("initial")
+    assert turn() is not initial

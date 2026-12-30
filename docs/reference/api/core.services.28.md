@@ -95,7 +95,7 @@ _Turn-cache orchestration for visible prompt assembly._
 | function | `latest_user_msg_id` | `(session_id)` | — | [src](../../../core/services/prompt_assembly_runtime.py#L48) |
 | function | `_input_stamp` | `(message, readiness)` | An id alone cannot distinguish overlapping sends or a changed execution gate. | [src](../../../core/services/prompt_assembly_runtime.py#L58) |
 | function | `build_with_turn_cache` | `(*, builder, latest_message_id, provider, model, user_message, session_id, name, runtime_self_report_context, caller_phase)` | — | [src](../../../core/services/prompt_assembly_runtime.py#L67) |
-| function | `submit_memory_reads` | `(submit, *, relevance, select_memory, recall, workspace_dir, compact, user_message, session_id)` | Start independent reads for this turn only, after the relevance decision. | [src](../../../core/services/prompt_assembly_runtime.py#L181) |
+| function | `submit_memory_reads` | `(submit, *, relevance, select_memory, recall, workspace_dir, compact, user_message, session_id)` | Start independent reads for this turn only, after the relevance decision. | [src](../../../core/services/prompt_assembly_runtime.py#L183) |
 
 ## `core/services/prompt_assembly_telemetri.py`
 _Telemetri for den synlige prompts assembly: hvad fylder, og hvad koster cache._

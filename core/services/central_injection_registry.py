@@ -145,14 +145,20 @@ def refresh_unit(unit: InjectionUnit, now: float) -> None:
     binding = _owner_binding(reader=False) if unit.key == "cognitive_state" else None
     if unit.key == "cognitive_state" and not binding:
         return
+    # Never label old text with newer input values. The cadence will retry
+    # a changed source, without making the foreground consume a mixed snapshot.
+    before = {n: _nerve_latest(n) for n in unit.source_nerves} if binding else {}
     text = unit.compose_fn() or ""
     if binding and _owner_binding(reader=False) != binding:
         return
-    snap = {}
-    for nerve in unit.source_nerves:
-        v = _nerve_latest(nerve)
-        if v is not None:
-            snap[nerve] = v
+    after = {n: _nerve_latest(n) for n in unit.source_nerves}
+    if binding:
+        if before != after or not text:
+            return
+        previous = _kv_get(_CACHE_PREFIX + unit.key, {})
+        if isinstance(previous, dict) and float(previous.get("composed_at") or 0) > now:
+            return
+    snap = {nerve: v for nerve, v in after.items() if v is not None}
     _kv_set(_CACHE_PREFIX + unit.key, {
         "text": str(text), "composed_at": float(now), "source_snapshot": snap,
         **({"owner_binding": binding} if binding else {}),

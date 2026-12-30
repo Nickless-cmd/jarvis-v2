@@ -1122,7 +1122,7 @@ Generated from source. 13470/24377 functions/methods documented (55%). The list 
 - `core/services/central_inbox_adapter.py` :: `wake_gate` (L55)
 - `core/services/central_injection_registry.py` :: `register` (L51)
 - `core/services/central_injection_registry.py` :: `registered_keys` (L55)
-- `core/services/central_injection_registry.py` :: `set_injection_live` (L184)
+- `core/services/central_injection_registry.py` :: `set_injection_live` (L190)
 - `core/services/central_injection_units.py` :: `register_default_units` (L44)
 - `core/services/central_instrument.py` :: `Finding.signature` (L118)
 - `core/services/central_keymaker.py` :: `list_keys` (L281)

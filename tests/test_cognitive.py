@@ -64,3 +64,25 @@ def test_cold_fallback_does_not_read_the_stale_section_cache(monkeypatch):
         assert _safe_build_cognitive_state_for_prompt(compact=False, session_id="s", fresh=True) == "fresh"
     finally:
         prompt_section_stale_cache.clear()
+
+
+def test_changed_nerve_during_build_does_not_certify_old_text(isolated_runtime, monkeypatch):
+    from core.identity import users, workspace_context as wc
+    from core.services import central_injection_registry as reg
+
+    monkeypatch.setattr(users, "get_owner", lambda: SimpleNamespace(discord_id="u", workspace="w"))
+    signal = {"x": 0.1}
+    monkeypatch.setattr(reg, "_nerve_latest", signal.get)
+
+    def compose():
+        signal["x"] = 0.9
+        return "[COGNITIVE STATE] before change"
+
+    unit = reg.InjectionUnit("cognitive_state", ("x",), 0.5, 180, compose)
+    token = wc.set_context(workspace_name="w", user_id="u", role="owner")
+    try:
+        reg.refresh_unit(unit, time.time())
+        assert reg.is_dirty(unit, time.time())
+        assert not reg.read_injection(unit.key)
+    finally:
+        wc.reset_context(token)

@@ -213,12 +213,25 @@ describe('EnvironmentPanel — 1:1 oversigt', () => {
     expect(tasks.querySelector('.miljoe-pil')).not.toBeNull()
   })
 
-  it('viser læsbare filnavne i Outputs uden at lange interne stier dominerer', async () => {
+  it('viser læsbare filnavne i Changes og Outputs uden at lange interne stier dominerer', async () => {
     vis()
-    expect(await screen.findByText('CHAT_MODE_AUDIT.md')).toBeInTheDocument()
+    // Filen vises i baade Changes (med +/−) og Outputs (Bjoern 30/12-2026).
+    expect((await screen.findAllByText('CHAT_MODE_AUDIT.md')).length).toBeGreaterThan(0)
     // Kun basename vises; fuld sti ligger i title-attributten.
-    const btn = screen.getByRole('button', { name: 'ChatView.tsx' })
+    const btn = screen.getAllByRole('button', { name: /ChatView\.tsx/ })[0]
     expect(btn).toHaveAttribute('title', 'apps/jarvis-desk/src/views/ChatView.tsx')
+  })
+
+  it('har en Changes-sektion med ændrede filer og +/− tal', async () => {
+    vis()
+    const changes = await screen.findByRole('button', { name: /^Changes/ })
+    expect(changes).toHaveAttribute('aria-expanded')
+    // Changes staar EFTER Tasks og FOER Kilder i DOM'en.
+    const tasks = screen.getByRole('button', { name: /^Tasks/ })
+    const kilder = screen.getByRole('button', { name: /^Kilder/ })
+    expect(tasks.compareDocumentPosition(changes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(changes.compareDocumentPosition(kilder) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(await screen.findAllByText(/^\+\d+ −\d+$/)).not.toHaveLength(0)
   })
 
   it('viser kompakt baggrundsstatus fra autoritative data og åbner panelet ved klik', async () => {

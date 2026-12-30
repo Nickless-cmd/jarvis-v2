@@ -372,6 +372,9 @@ export function EnvironmentPanel({
    *  kaldet kører, så et dobbeltklik ikke sender to stop. */
   const [busyId, setBusyId] = useState('')
   const [outputsOpen, setOutputsOpen] = useState(true)
+  /** Changes (aendrede filer) og Kilder er egne sektioner (Bjoern 30/12-2026). */
+  const [changesOpen, setChangesOpen] = useState(true)
+  const [kilderOpen, setKilderOpen] = useState(true)
   /** Background tasks foldet sammen som standard? Samme form som de fire
    * andre sektioner (Bjørn 5/12-2026): pilen skal vaere synlig i BEGGE
    * tilstande, ellers ser sektionen ikke ud som om den kan foldes. */
@@ -757,6 +760,266 @@ export function EnvironmentPanel({
         </div>
       </section>
 
+
+      <div className="miljoe-skel" />
+
+      {/* ── 3. Subagenter — kørende agenter med samme række-form som Tasks ──
+          Bjoern 4/12-2026: «connector i environment panelet skal beholde form og
+          funktion men laves om til subagenter og når den folde ud viser den så
+          kørende agenter osse med state ikon lige som tasks sectionen under».
+          Formen er derfor Tasks-rækkens egne klasser: samme status-ikon, samme
+          titel-felt, samme højre-meta. Kun indholdet er et andet. */}
+      <section className="miljoe-sec">
+        <button
+          type="button"
+          className="miljoe-sec-toggle"
+          aria-expanded={subAgenterOpen}
+          onClick={() => setSubAgenterOpen((o) => !o)}
+        >
+          <span className="miljoe-navn">Subagenter</span>
+          {subAgenterOpen
+            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
+            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
+          {!subAgenterOpen && (
+            <span className="miljoe-vaerdi">
+              {subAgenter.length === 0 ? '—' : `${subAgenter.length} aktiv${subAgenter.length === 1 ? '' : 'e'}`}
+            </span>
+          )}
+        </button>
+
+        {subAgenterOpen && (
+          <div className="miljoe-task-body">
+            {subAgenter.length === 0 ? (
+              <div className="miljoe-muted miljoe-tom">Ingen kørende agenter</div>
+            ) : (
+              <ul className="miljoe-task-list">
+                {subAgenter.map((a) => {
+                  // Klik aabner agentens eget panel i hoejre side. Uden klik var
+                  // `onOpenAgent` en DOED prop: CodeView OG ChatView sendte den
+                  // ind, men ingen raekke kaldte den — en koerende agent kunne
+                  // ses i listen, men aldrig foelges. (5/12-2026)
+                  const reference: AgentReference = {
+                    agentId: a.agent_id,
+                    role: a.role,
+                    goal: a.goal,
+                    status: a.lifecycle_status,
+                    dispatchToolUseId: a.run_id,
+                  }
+                  return (
+                    <li key={a.agent_id} className="miljoe-task-row">
+                      <AgentStatusIkon status={a.bucket} />
+                      {onOpenAgent ? (
+                        <button
+                          type="button"
+                          className="miljoe-task-title miljoe-agent-aabn"
+                          title={a.goal || a.role}
+                          onClick={() => onOpenAgent(reference)}
+                        >
+                          {a.goal || a.role || a.agent_id}
+                        </button>
+                      ) : (
+                        <span className="miljoe-task-title" title={a.goal || a.role}>
+                          {a.goal || a.role || a.agent_id}
+                        </span>
+                      )}
+                      <span className="miljoe-task-alder">{a.role}</span>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        )}
+      </section>
+
+      <div className="miljoe-skel" />
+
+      {/* ── 4. Tasks (sideopgaver) — flyttet herind fra chatview 4/12-2026 ── */}
+      <section className="miljoe-sec">
+        <button
+          type="button"
+          className="miljoe-sec-toggle"
+          aria-expanded={tasksOpen}
+          onClick={() => setTasksOpen((o) => !o)}
+        >
+          <span className="miljoe-navn">Tasks</span>
+          {tasksOpen
+            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
+            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
+          {aabneSideTasks.length > 0 && (
+            <span className="jobs-count miljoe-task-badge">{aabneSideTasks.length}</span>
+          )}
+        </button>
+
+        {tasksOpen && (
+          <div className="miljoe-task-body">
+            {aabneSideTasks.length === 0 ? (
+              <div className="miljoe-muted miljoe-tom">Ingen aabne sideopgaver</div>
+            ) : (
+              <ul className="miljoe-task-list">
+                {aabneSideTasks.slice(0, 5).map((t) => (
+                  <li key={t.side_task_id} className="miljoe-task-row">
+                    <TaskStatusIkon status={t.status} />
+                    {/* Rækken var død: et tryk på titlen gjorde intet, og den
+                        eneste vej til opgaven var at gætte at den lå bag «⋯».
+                        Bjørn 6/12-2026: «Jeg kan stadig ikk trykke på en side
+                        opgave i tasks sektionen? Intet kommer frem?» */}
+                    <button
+                      type="button"
+                      className="miljoe-task-title miljoe-task-aabn"
+                      title={t.tldr || t.title}
+                      onClick={() => setDetaljeOpgave(t)}
+                    >
+                      {t.title}
+                    </button>
+                    <span className="miljoe-task-alder">{alderKort(t.created_at)}</span>
+                    {sideHandlinger && (
+            <TaskHandlingsMenu
+              t={t}
+              handlinger={sideHandlinger}
+              onTildel={config ? setTildelOpgave : undefined}
+            />
+          )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {aabneSideTasks.length > 5 && onOpenSideopgaver && (
+              <button type="button" className="miljoe-show-more" onClick={onOpenSideopgaver}>
+                Vis alle {aabneSideTasks.length}
+              </button>
+            )}
+          </div>
+        )}
+      </section>
+
+      <div className="miljoe-skel" />
+
+      {/* ── Changes — ændrede filer i arbejdstræet ── */}
+      <section className="miljoe-sec">
+        <button
+          type="button"
+          className="miljoe-sec-toggle"
+          aria-expanded={changesOpen}
+          onClick={() => setChangesOpen((o) => !o)}
+        >
+          <span className="miljoe-navn">Changes</span>
+          {changesOpen
+            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
+            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
+          {!changesOpen && filer.length > 0 && (
+            <span className="miljoe-vaerdi">{filer.length}</span>
+          )}
+        </button>
+
+        {changesOpen && (
+          filer.length > 0 ? (
+            <ul className="miljoe-filer">
+              {filer.slice(0, SYNLIGE_OUTPUTS).map((f) => (
+                <li key={f.path}>
+                  <button
+                    type="button"
+                    className="miljoe-fil-btn"
+                    title={f.path}
+                    onClick={() => visAendring(f.path)}
+                  >
+                    <FileText size={14} className="miljoe-row-icon" aria-hidden="true" />
+                    <span className="miljoe-filnavn">{readableFileName(f.path)}</span>
+                    <span className="miljoe-fil-delta">+{f.added} −{f.removed}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="miljoe-muted miljoe-tom">Ingen ændringer</div>
+          )
+        )}
+      </section>
+
+      <div className="miljoe-skel" />
+
+      {/* ── Kilder — kilderne bag samtalens evidens ── */}
+      <section className="miljoe-sec">
+        <button
+          type="button"
+          className="miljoe-sec-toggle"
+          aria-expanded={kilderOpen}
+          onClick={() => setKilderOpen((o) => !o)}
+        >
+          <span className="miljoe-navn">Kilder</span>
+          {kilderOpen
+            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
+            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
+          {!kilderOpen && (
+            <span className="miljoe-vaerdi">{kilder.length === 0 ? '—' : kilder.length}</span>
+          )}
+        </button>
+
+        {kilderOpen && (
+          kilder.length === 0 ? (
+            <div className="miljoe-muted miljoe-tom">Ingen kilder endnu</div>
+          ) : (
+            <ul className="miljoe-filer">
+              {kilder.map((kilde) => (
+                <li key={kilde.url}>
+                  <button
+                    type="button"
+                    className="miljoe-fil-btn"
+                    title={kilde.url}
+                    onClick={() => onOpenSource?.(kilde)}
+                  >
+                    <span className="miljoe-filnavn">{kilde.domaene}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )
+        )}
+      </section>
+
+      <div className="miljoe-skel" />
+
+      {/* ── 4. Outputs ── */}
+      <section className="miljoe-sec">
+        <button
+          type="button"
+          className="miljoe-sec-toggle"
+          aria-expanded={outputsOpen}
+          onClick={() => setOutputsOpen((o) => !o)}
+        >
+          <span className="miljoe-navn">Outputs</span>
+          {outputsOpen
+            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
+            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
+          {!outputsOpen && filer.length > 0 && (
+            <span className="miljoe-vaerdi">{filer.length}</span>
+          )}
+        </button>
+
+        {outputsOpen && (
+          visteFiler.length > 0 ? (
+            <ul className="miljoe-filer">
+              {visteFiler.map((f) => (
+                <li key={f.path}>
+                  <button
+                    type="button"
+                    className="miljoe-fil-btn"
+                    title={f.path}
+                    onClick={() => visAendring(f.path)}
+                  >
+                    <FileText size={14} className="miljoe-row-icon" aria-hidden="true" />
+                    <span className="miljoe-filnavn">{readableFileName(f.path)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="miljoe-muted miljoe-tom">Ingen filer endnu</div>
+          )
+        )}
+
+      </section>
+
       <div className="miljoe-skel" />
 
       {/* ── 2. Context ── */}
@@ -912,200 +1175,6 @@ export function EnvironmentPanel({
             {lastCompactAt && (
               <div className="miljoe-ctx-compacted">Compacted {relativeTimeAgo(lastCompactAt)}</div>
             )}
-          </div>
-        )}
-      </section>
-
-      <div className="miljoe-skel" />
-
-      {/* ── 3. Subagenter — kørende agenter med samme række-form som Tasks ──
-          Bjoern 4/12-2026: «connector i environment panelet skal beholde form og
-          funktion men laves om til subagenter og når den folde ud viser den så
-          kørende agenter osse med state ikon lige som tasks sectionen under».
-          Formen er derfor Tasks-rækkens egne klasser: samme status-ikon, samme
-          titel-felt, samme højre-meta. Kun indholdet er et andet. */}
-      <section className="miljoe-sec">
-        <button
-          type="button"
-          className="miljoe-sec-toggle"
-          aria-expanded={subAgenterOpen}
-          onClick={() => setSubAgenterOpen((o) => !o)}
-        >
-          <span className="miljoe-navn">Subagenter</span>
-          {subAgenterOpen
-            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
-            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
-          {!subAgenterOpen && (
-            <span className="miljoe-vaerdi">
-              {subAgenter.length === 0 ? '—' : `${subAgenter.length} aktiv${subAgenter.length === 1 ? '' : 'e'}`}
-            </span>
-          )}
-        </button>
-
-        {subAgenterOpen && (
-          <div className="miljoe-task-body">
-            {subAgenter.length === 0 ? (
-              <div className="miljoe-muted miljoe-tom">Ingen kørende agenter</div>
-            ) : (
-              <ul className="miljoe-task-list">
-                {subAgenter.map((a) => {
-                  // Klik aabner agentens eget panel i hoejre side. Uden klik var
-                  // `onOpenAgent` en DOED prop: CodeView OG ChatView sendte den
-                  // ind, men ingen raekke kaldte den — en koerende agent kunne
-                  // ses i listen, men aldrig foelges. (5/12-2026)
-                  const reference: AgentReference = {
-                    agentId: a.agent_id,
-                    role: a.role,
-                    goal: a.goal,
-                    status: a.lifecycle_status,
-                    dispatchToolUseId: a.run_id,
-                  }
-                  return (
-                    <li key={a.agent_id} className="miljoe-task-row">
-                      <AgentStatusIkon status={a.bucket} />
-                      {onOpenAgent ? (
-                        <button
-                          type="button"
-                          className="miljoe-task-title miljoe-agent-aabn"
-                          title={a.goal || a.role}
-                          onClick={() => onOpenAgent(reference)}
-                        >
-                          {a.goal || a.role || a.agent_id}
-                        </button>
-                      ) : (
-                        <span className="miljoe-task-title" title={a.goal || a.role}>
-                          {a.goal || a.role || a.agent_id}
-                        </span>
-                      )}
-                      <span className="miljoe-task-alder">{a.role}</span>
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </div>
-        )}
-      </section>
-
-      <div className="miljoe-skel" />
-
-      {/* ── 4. Tasks (sideopgaver) — flyttet herind fra chatview 4/12-2026 ── */}
-      <section className="miljoe-sec">
-        <button
-          type="button"
-          className="miljoe-sec-toggle"
-          aria-expanded={tasksOpen}
-          onClick={() => setTasksOpen((o) => !o)}
-        >
-          <span className="miljoe-navn">Tasks</span>
-          {tasksOpen
-            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
-            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
-          {aabneSideTasks.length > 0 && (
-            <span className="jobs-count miljoe-task-badge">{aabneSideTasks.length}</span>
-          )}
-        </button>
-
-        {tasksOpen && (
-          <div className="miljoe-task-body">
-            {aabneSideTasks.length === 0 ? (
-              <div className="miljoe-muted miljoe-tom">Ingen aabne sideopgaver</div>
-            ) : (
-              <ul className="miljoe-task-list">
-                {aabneSideTasks.slice(0, 5).map((t) => (
-                  <li key={t.side_task_id} className="miljoe-task-row">
-                    <TaskStatusIkon status={t.status} />
-                    {/* Rækken var død: et tryk på titlen gjorde intet, og den
-                        eneste vej til opgaven var at gætte at den lå bag «⋯».
-                        Bjørn 6/12-2026: «Jeg kan stadig ikk trykke på en side
-                        opgave i tasks sektionen? Intet kommer frem?» */}
-                    <button
-                      type="button"
-                      className="miljoe-task-title miljoe-task-aabn"
-                      title={t.tldr || t.title}
-                      onClick={() => setDetaljeOpgave(t)}
-                    >
-                      {t.title}
-                    </button>
-                    <span className="miljoe-task-alder">{alderKort(t.created_at)}</span>
-                    {sideHandlinger && (
-            <TaskHandlingsMenu
-              t={t}
-              handlinger={sideHandlinger}
-              onTildel={config ? setTildelOpgave : undefined}
-            />
-          )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {aabneSideTasks.length > 5 && onOpenSideopgaver && (
-              <button type="button" className="miljoe-show-more" onClick={onOpenSideopgaver}>
-                Vis alle {aabneSideTasks.length}
-              </button>
-            )}
-          </div>
-        )}
-      </section>
-
-      <div className="miljoe-skel" />
-
-      {/* ── 4. Outputs ── */}
-      <section className="miljoe-sec">
-        <button
-          type="button"
-          className="miljoe-sec-toggle"
-          aria-expanded={outputsOpen}
-          onClick={() => setOutputsOpen((o) => !o)}
-        >
-          <span className="miljoe-navn">Outputs</span>
-          {outputsOpen
-            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
-            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
-          {!outputsOpen && filer.length > 0 && (
-            <span className="miljoe-vaerdi">{filer.length}</span>
-          )}
-        </button>
-
-        {outputsOpen && (
-          visteFiler.length > 0 ? (
-            <ul className="miljoe-filer">
-              {visteFiler.map((f) => (
-                <li key={f.path}>
-                  <button
-                    type="button"
-                    className="miljoe-fil-btn"
-                    title={f.path}
-                    onClick={() => visAendring(f.path)}
-                  >
-                    <FileText size={14} className="miljoe-row-icon" aria-hidden="true" />
-                    <span className="miljoe-filnavn">{readableFileName(f.path)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="miljoe-muted miljoe-tom">Ingen filer endnu</div>
-          )
-        )}
-
-        {kilder.length > 0 && (
-          <div className="miljoe-kilder-blok">
-            <div className="miljoe-head">Kilder</div>
-            <ul className="miljoe-filer">
-              {kilder.map((kilde) => (
-                <li key={kilde.url}>
-                  <button
-                    type="button"
-                    className="miljoe-fil-btn"
-                    title={kilde.url}
-                    onClick={() => onOpenSource?.(kilde)}
-                  >
-                    <span className="miljoe-filnavn">{kilde.domaene}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
           </div>
         )}
       </section>

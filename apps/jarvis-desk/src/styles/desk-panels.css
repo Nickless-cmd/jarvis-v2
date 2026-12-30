@@ -1022,6 +1022,16 @@ body.desk-resizing-row { cursor: row-resize !important; user-select: none !impor
   white-space: nowrap;
   min-width: 0;
 }
+/* +added −removed i Changes-sektionen (Bjoern 30/12-2026). Tallet er en
+   oplysning, ikke pynt: derfor dæmpet, ikke accent. */
+.miljoe-fil-delta {
+  margin-left: auto;
+  padding-left: 8px;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--fg-3);
+}
 .miljoe-kilder-blok {
   margin-top: 12px;
 }

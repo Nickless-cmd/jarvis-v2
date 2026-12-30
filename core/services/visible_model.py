@@ -621,10 +621,14 @@ def _build_visible_input(
                         content = project_paste_for_model(content)
                     except Exception:
                         pass
-                items.append({
+                item = {
                     "role": role,
                     "content": [{"type": "input_text", "text": content}],
-                })
+                }
+                if caller_phase == "post_tool" and role == "assistant":
+                    from core.services.post_tool_history import bind_history
+                    item = bind_history(item, tmsg, provider=actual_provider, model=actual_model)
+                items.append(item)
 
     # The user message is persisted to DB before the run starts, so it is
     # already the last entry in transcript_messages. Only append explicitly

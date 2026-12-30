@@ -2,6 +2,17 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/session_owner.py`
+_Kanonisk ejeridentitet ved session-persistens — ÉN invariant for alle producenter af ``chat_sessions``._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `SessionEjerAfvist` | `` | Ejeren kan ikke afgøres som præcis én aktiv kanonisk bruger. ``aarsag``: ``tom`` | ``ukendt_eller_tvetydig``. | [src](../../../core/services/session_owner.py#L33) |
+| method | `SessionEjerAfvist.__init__` | `(self, aarsag, raa=…)` | — | [src](../../../core/services/session_owner.py#L36) |
+| function | `_afgoer` | `(raa)` | — | [src](../../../core/services/session_owner.py#L43) |
+| function | `kanonisk_session_ejer` | `(raa, *, tillad_system=…)` | Det kanoniske ``users.user_id`` for ``raa`` (kanonisk id eller verificeret ekstern id), ellers ``SessionEjerAfvist``. | [src](../../../core/services/session_owner.py#L49) |
+| function | `intern_ejer` | `()` | Rå ejer-id til INTERNE kaldere uden request-kontekst (gateways, start_session fra et autonomt run). Tom hvis ejeren ikke kan læses | [src](../../../core/services/session_owner.py#L63) |
+
 ## `core/services/session_permission.py`
 _Samtalens tilladelses-niveau — én sandhed, på serveren (Bjørn 20/9-2026)._
 
@@ -573,18 +584,4 @@ _Silence Detector — what is the user NOT saying?_
 |---|---|---|---|---|
 | function | `detect_silence_signals` | `(*, recent_topics, expected_topics, conversation_length=…, user_corrections=…)` | Detect what's missing from the conversation. | [src](../../../core/services/silence_detector.py#L17) |
 | function | `build_silence_surface` | `()` | — | [src](../../../core/services/silence_detector.py#L62) |
-
-## `core/services/silence_listener.py`
-_Silence Listener — experience of empty space._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_load` | `()` | — | [src](../../../core/services/silence_listener.py#L47) |
-| function | `_save` | `(oplevelser)` | — | [src](../../../core/services/silence_listener.py#L57) |
-| function | `_tekstur` | `(duration_seconds)` | (ord, grundlag) for hvordan stilheden var. | [src](../../../core/services/silence_listener.py#L61) |
-| function | `experience_silence` | `(duration_seconds)` | Optag en stilhed. Kaster aldrig. Returnerer posten, eller None. | [src](../../../core/services/silence_listener.py#L85) |
-| function | `describe_silence` | `()` | — | [src](../../../core/services/silence_listener.py#L109) |
-| function | `format_silence_for_prompt` | `()` | — | [src](../../../core/services/silence_listener.py#L118) |
-| function | `reset_silence_listener` | `()` | Nulstil. Rydder OGSÅ disken — ellers ville næste læsning hente det | [src](../../../core/services/silence_listener.py#L125) |
-| function | `build_silence_listener_surface` | `()` | — | [src](../../../core/services/silence_listener.py#L131) |
 

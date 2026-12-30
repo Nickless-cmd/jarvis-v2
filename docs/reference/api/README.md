@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 24427 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 24431 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -61,22 +61,22 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 24427 functions/
 - [`core.services.24`](core.services.24.md) — `mood_oscillator` … `nexus_ops_grants`
 - [`core.services.25`](core.services.25.md) — `nexus_ops_inbox` … `nudge_broend`
 - [`core.services.26`](core.services.26.md) — `oauth_expiry_watch` … `personality_drift`
-- [`core.services.27`](core.services.27.md) — `personality_vector` … `projected_history_attachments`
-- [`core.services.28`](core.services.28.md) — `projected_sse_output` … `prompt_self_signals`
-- [`core.services.29`](core.services.29.md) — `prompt_sensory_state` … `reasoning_classifier`
-- [`core.services.30`](core.services.30.md) — `reasoning_continuity` … `report_claim_guard`
-- [`core.services.31`](core.services.31.md) — `research_contract` … `routine_identity_readonly`
-- [`core.services.32`](core.services.32.md) — `routine_inbox` … `runtime_hook_runtime`
-- [`core.services.33`](core.services.33.md) — `runtime_hooks` … `self_model_distiller`
-- [`core.services.34`](core.services.34.md) — `self_model_history` … `session_owner`
-- [`core.services.35`](core.services.35.md) — `session_permission` … `silence_listener`
-- [`core.services.36`](core.services.36.md) — `silence_patterns` … `tanke_resume`
-- [`core.services.37`](core.services.37.md) — `task_continuation` … `tool_embeddings`
-- [`core.services.38`](core.services.38.md) — `tool_execution_trace` … `user_erasure_jobs`
-- [`core.services.39`](core.services.39.md) — `user_hensyn` … `visible_followup_results`
-- [`core.services.40`](core.services.40.md) — `visible_inner_life` … `visible_runs`
-- [`core.services.41`](core.services.41.md) — `visible_runs_approvals` … `web_push_subscriptions`
-- [`core.services.42`](core.services.42.md) — `weekly_manifest` … `world_model_signal_tracking`
+- [`core.services.27`](core.services.27.md) — `personality_vector` … `projected_frame_provenance`
+- [`core.services.28`](core.services.28.md) — `projected_history_attachments` … `prompt_section_stale_cache`
+- [`core.services.29`](core.services.29.md) — `prompt_self_signals` … `read_before_write_guard`
+- [`core.services.30`](core.services.30.md) — `reasoning_classifier` … `repo_index`
+- [`core.services.31`](core.services.31.md) — `report_claim_guard` … `routine_identity_migration`
+- [`core.services.32`](core.services.32.md) — `routine_identity_readonly` … `runtime_guard`
+- [`core.services.33`](core.services.33.md) — `runtime_hook_runtime` … `self_model_blind_spots`
+- [`core.services.34`](core.services.34.md) — `self_model_distiller` … `session_model_pin`
+- [`core.services.35`](core.services.35.md) — `session_owner` … `silence_detector`
+- [`core.services.36`](core.services.36.md) — `silence_listener` … `system_cartographer`
+- [`core.services.37`](core.services.37.md) — `tanke_resume` … `tool_dansk_bro`
+- [`core.services.38`](core.services.38.md) — `tool_embeddings` … `user_emotional_resonance`
+- [`core.services.39`](core.services.39.md) — `user_erasure_jobs` … `visible_followup_request`
+- [`core.services.40`](core.services.40.md) — `visible_followup_results` … `visible_run_wire`
+- [`core.services.41`](core.services.41.md) — `visible_runs` … `web_push_gateway`
+- [`core.services.42`](core.services.42.md) — `web_push_subscriptions` … `world_model_signal_tracking`
 - [`core.services.brain_search`](core.services.brain_search.md)
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)

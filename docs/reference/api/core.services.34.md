@@ -2,6 +2,22 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/self_model_distiller.py`
+_Rig selv-model-distiller (#4, b + 2 guards) — genopliver validerings-ROLLEN._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_current_model` | `()` | — | [src](../../../core/services/self_model_distiller.py#L33) |
+| function | `_richness` | `(model)` | Groft richness-mål: hvor meningsfuld/specifik er identiteten. Højere = rigere. | [src](../../../core/services/self_model_distiller.py#L41) |
+| function | `_is_meaningful` | `(model)` | En model er meningsfuld hvis dens identity_focus er en ægte (ikke-generisk) frase. | [src](../../../core/services/self_model_distiller.py#L60) |
+| function | `_fields_specificity` | `(fields)` | — | [src](../../../core/services/self_model_distiller.py#L69) |
+| function | `_gather_inputs` | `()` | Saml Jarvis' egen nylige selv-historie + nuværende model som distillations-grundlag. | [src](../../../core/services/self_model_distiller.py#L80) |
+| function | `_build_prompt` | `(inputs)` | — | [src](../../../core/services/self_model_distiller.py#L101) |
+| function | `_parse` | `(raw)` | Parse det labelede LLM-svar defensivt. Manglende linjer → udeladt (kalder falder tilbage). | [src](../../../core/services/self_model_distiller.py#L114) |
+| function | `distill_self_model` | `(*, trigger=…)` | Distillér en rig selv-model + anti-flatten-guard + skriv (kun hvis ikke tyndere). Self-safe. | [src](../../../core/services/self_model_distiller.py#L129) |
+| function | `run_self_model_distill_tick` | `(*, trigger=…, last_visible_at=…)` | Cadence-indgang (GUARD 2: langsom rytme). Self-safe. | [src](../../../core/services/self_model_distiller.py#L197) |
+| function | `register_self_model_distiller_producer` | `()` | Registrér distilleren som DAGLIG cadence-producer (GUARD 2). Identitet er stabil. | [src](../../../core/services/self_model_distiller.py#L202) |
+
 ## `core/services/self_model_history.py`
 _Selv-modellens oejebliksbilleder, versioneret saa de kan SAMMENLIGNES._
 
@@ -817,15 +833,4 @@ _Fastlås modellen pr. session, så prompt-præfikset holder (2026-10-03)._
 | function | `pin` | `(session_id, provider, model)` | Lås modellen for sessionen. Returnerer det der FAKTISK blev låst. | [src](../../../core/services/session_model_pin.py#L148) |
 | function | `resolve` | `(session_id, provider, model)` | Modellen turen skal bruge, og hvor valget kom fra. | [src](../../../core/services/session_model_pin.py#L164) |
 | function | `release` | `(session_id, *, grund=…)` | Slip låsen — kaldes når den låste model ikke kunne bruges. | [src](../../../core/services/session_model_pin.py#L188) |
-
-## `core/services/session_owner.py`
-_Kanonisk ejeridentitet ved session-persistens — ÉN invariant for alle producenter af ``chat_sessions``._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `SessionEjerAfvist` | `` | Ejeren kan ikke afgøres som præcis én aktiv kanonisk bruger. ``aarsag``: ``tom`` | ``ukendt_eller_tvetydig``. | [src](../../../core/services/session_owner.py#L33) |
-| method | `SessionEjerAfvist.__init__` | `(self, aarsag, raa=…)` | — | [src](../../../core/services/session_owner.py#L36) |
-| function | `_afgoer` | `(raa)` | — | [src](../../../core/services/session_owner.py#L43) |
-| function | `kanonisk_session_ejer` | `(raa, *, tillad_system=…)` | Det kanoniske ``users.user_id`` for ``raa`` (kanonisk id eller verificeret ekstern id), ellers ``SessionEjerAfvist``. | [src](../../../core/services/session_owner.py#L49) |
-| function | `intern_ejer` | `()` | Rå ejer-id til INTERNE kaldere uden request-kontekst (gateways, start_session fra et autonomt run). Tom hvis ejeren ikke kan læses | [src](../../../core/services/session_owner.py#L63) |
 

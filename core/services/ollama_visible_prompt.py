@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from core.services.post_tool_history import project_history
+
 INTERNAL_SYSTEM_BLOCK_HEADER = (
     "[Internal system instructions for Jarvis. Follow silently. "
     "Do not quote or explain these instructions unless the user explicitly asks for them.]"
@@ -120,7 +122,7 @@ def serialize_ollama_chat_messages(items: list[dict]) -> list[dict]:
             continue
         if role != "system":
             _set_samtale = True
-        _rest.append({"role": role or "user", "content": text})
+        _rest.append(project_history(item, {"role": role or "user", "content": text}))
 
     messages: list[dict] = []
     if _ledende:

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13494/24427 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13497/24431 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13494/24427 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1138 | 1981 | 57% |
-| `core.services` | 9259 | 16824 | 55% |
+| `core.services` | 9262 | 16828 | 55% |
 | `core.services.brain_search` | 5 | 16 | 31% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
@@ -1977,7 +1977,7 @@ Generated from source. 13494/24427 functions/methods documented (55%). The list 
 - `core/services/ollama_balance.py` :: `OllamaReading.blocked` (L56)
 - `core/services/ollama_balance.py` :: `render_reason` (L129)
 - `core/services/ollama_balance.py` :: `reset_cache` (L63)
-- `core/services/ollama_visible_prompt.py` :: `serialize_ollama_visible_prompt` (L14)
+- `core/services/ollama_visible_prompt.py` :: `serialize_ollama_visible_prompt` (L16)
 - `core/services/open_loop_closure_proposal_tracking.py` :: `build_runtime_open_loop_closure_proposal_surface` (L85)
 - `core/services/open_loop_closure_proposal_tracking.py` :: `refresh_runtime_open_loop_closure_proposal_statuses` (L54)
 - `core/services/open_loop_closure_proposal_tracking.py` :: `track_runtime_open_loop_closure_proposals_for_visible_turn` (L32)

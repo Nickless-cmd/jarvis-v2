@@ -2,6 +2,19 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/user_erasure_jobs.py`
+_Durable, fail-closed account erasure state for unresolved key provenance._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_alias_tabel` | `(conn)` | — | [src](../../../core/services/user_erasure_jobs.py#L10) |
+| function | `_inbox_fence` | `(conn)` | Fence mod producenter (``opret_eller_hent``, ``register_occurrence``, pause-reconciliation, migrering): ingen række kan skrives eller | [src](../../../core/services/user_erasure_jobs.py#L18) |
+| function | `sikr_indbakke_fence` | `(conn)` | Kaldes når ``inbox_items`` oprettes/sikres (skemaoprettelse, genoprettelse fra backup, eksisterende tombstones): installér fencen og | [src](../../../core/services/user_erasure_jobs.py#L43) |
+| function | `frigiv_alias` | `(alias, *, til_bruger)` | LEGITIM overdragelse: frigiv et frosset alias så en ANDEN aktiv bruger kan bruge det. Kræver at ``alias`` NU opløses friskt og | [src](../../../core/services/user_erasure_jobs.py#L62) |
+| function | `block_for_unknown_keys` | `(user_id, aliases=…, aliases_fn=…)` | Tombstone + durabelt erasure-job + frossen aliasmængde i ÉN ``BEGIN IMMEDIATE``-transaktion. | [src](../../../core/services/user_erasure_jobs.py#L82) |
+| function | `account_blocked` | `(user_id)` | Fresh read of account tombstone and durable erasure job. | [src](../../../core/services/user_erasure_jobs.py#L122) |
+| function | `cleanup_explicit_owner_rows` | `(user_id)` | Remove two explicitly scoped stores, without attesting total erasure. | [src](../../../core/services/user_erasure_jobs.py#L143) |
+
 ## `core/services/user_hensyn.py`
 _Bruger-hensyn — handlingsrelevante hensyn med VARIG og SITUATIONEL levetid._
 
@@ -609,16 +622,4 @@ _OpenAI-compatible followup request construction, extracted without layout chang
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `build_request` | `(self, *, model, messages, tool_definitions, temperature=…, top_p=…, tool_choice=…, extra_body=…, spor=…)` | — | [src](../../../core/services/visible_followup_request.py#L6) |
-
-## `core/services/visible_followup_results.py`
-_Runde-resultater → `ToolResult` til modellens naeste runde og til den gemte tur._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_nudge` | `()` | The runtime nudge, worded from the SAME numbers as the workflow contract. | [src](../../../core/services/visible_followup_results.py#L29) |
-| function | `_billede` | `(result)` | — | [src](../../../core/services/visible_followup_results.py#L51) |
-| function | `to_followup_results` | `(tool_calls, round_results, resolved_texts, *, source_run_id=…, source_session_id=…)` | — | [src](../../../core/services/visible_followup_results.py#L56) |
-| function | `_model_projection` | `(result)` | Modelkanalen ved klassificeret eller ukendt kilde: ALTID afvisning. | [src](../../../core/services/visible_followup_results.py#L134) |
-| function | `_empty_output` | `(result)` | Match the runtime marker, including cached and fenced web results. | [src](../../../core/services/visible_followup_results.py#L156) |
-| function | `med_react_nudge` | `(results)` | PROMPT-kopien: samme resultater, men det sidste baerer ReAct-nudgen. | [src](../../../core/services/visible_followup_results.py#L168) |
 

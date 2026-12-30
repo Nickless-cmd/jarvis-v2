@@ -161,6 +161,17 @@ _Guards for tool turns that end in hollow final prose._
 | function | `is_hollow_post_tool_answer` | `(answer_text, exchanges)` | — | [src](../../../core/services/post_tool_answer_guard.py#L17) |
 | function | `should_replace_with_synthesis` | `(current_text, candidate_text)` | — | [src](../../../core/services/post_tool_answer_guard.py#L26) |
 
+## `core/services/post_tool_history.py`
+_Preserve bounded transcript fields across the two text projections after tools._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `_AssistantHistory` | `` | — | [src](../../../core/services/post_tool_history.py#L12) |
+| method | `_AssistantHistory.__init__` | `(self, message, model, text, replay)` | — | [src](../../../core/services/post_tool_history.py#L15) |
+| function | `bind_history` | `(item, row, *, provider, model)` | Bind only the assistant fields already allowed by the transcript builder. | [src](../../../core/services/post_tool_history.py#L22) |
+| function | `project_history` | `(item, message)` | Keep the binding when converting typed content to the same chat text. | [src](../../../core/services/post_tool_history.py#L36) |
+| function | `for_target` | `(message, target)` | Unwrap only for the original DeepSeek chat model with required replay. | [src](../../../core/services/post_tool_history.py#L44) |
+
 ## `core/services/precision_bias.py`
 _Precision Bias — emotional color-mapping for action style._
 
@@ -674,11 +685,4 @@ _One-use, process-local evidence for a translator-created frame object._
 | class | `_ProvenFrame` | `` | — | [src](../../../core/services/projected_frame_provenance.py#L17) |
 | function | `remember_frame` | `(frame, *, run_id)` | — | [src](../../../core/services/projected_frame_provenance.py#L26) |
 | function | `verify_frame` | `(frame, *, run_id, capability)` | — | [src](../../../core/services/projected_frame_provenance.py#L40) |
-
-## `core/services/projected_history_attachments.py`
-_Narrow projection of user-uploaded image references in owned sessions._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `project_image` | `(block, session_id)` | Return a scoped image reference or a neutral, visible fallback. | [src](../../../core/services/projected_history_attachments.py#L5) |
 

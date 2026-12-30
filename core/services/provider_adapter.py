@@ -450,7 +450,8 @@ def adapt_messages_for_profile(
       med :class:`CapabilityDecisionError` når ``strict=True``, eller rapporterer
       ``unresolved_capabilities`` når ``strict=False``.
     """
-    raw_list = [dict(m) for m in messages]
+    from core.services.post_tool_history import for_target
+    raw_list = [for_target(m, target_profile) if source_profile is None else dict(m) for m in messages]
     has_exchanges = any(
         m.get("role") == "tool"
         or bool(m.get("tool_calls"))

@@ -27,6 +27,8 @@ from core.runtime.db import (
 )
 from core.runtime.provider_router import load_provider_router_registry
 
+from core.services import cheap_lane_timing as probe
+from core.services.cheap_lane_candidates import build_candidates
 from core.services.cheap_provider_runtime_adapters import (
     CHEAP_PROVIDER_DEFAULTS,
     CheapProviderError,
@@ -471,7 +473,7 @@ def _maybe_shadow_compare(old_target: dict) -> None:
         return
     try:
         from core.services import central_route
-        new = central_route.route(lane="cheap")
+        new = probe.call("shadow_route", central_route.route, lane="cheap")
         _record_route_divergence(old_target, new)
     except Exception:
         pass
@@ -493,7 +495,8 @@ def _maybe_central_route_live(
         return old_target
     try:
         from core.services import central_route
-        r = central_route.route(
+        r = probe.call(
+            "live_route", central_route.route,
             lane="cheap", task={"kind": kind, "latency_sensitive": latency_sensitive},
             exclude=skip_providers,
         )
@@ -544,41 +547,43 @@ def select_cheap_lane_target(
         include_public_proxy=True, skip_providers=skip_providers
     )
 
-    # Cost-filter (15. jul): den DIREKTE cheap/daemon-selection er gratis-only —
-    # betalte providers (copilot-premium) må ALDRIG vælges her (inderlivet brænder
-    # ikke premium-kvote). Betalt kun via central_route(allow_paid) på agent-lanen.
-    from core.services.cheap_provider_runtime_adapters import provider_cost_class
-    candidates = [c for c in candidates
-                  if provider_cost_class(str(c.get("provider") or "")) != "paid"]
+    with probe.span("filter"):
+        # Cost-filter (15. jul): den DIREKTE cheap/daemon-selection er gratis-only —
+        # betalte providers (copilot-premium) må ALDRIG vælges her (inderlivet brænder
+        # ikke premium-kvote). Betalt kun via central_route(allow_paid) på agent-lanen.
+        from core.services.cheap_provider_runtime_adapters import provider_cost_class
+        candidates = [c for c in candidates
+                      if provider_cost_class(str(c.get("provider") or "")) != "paid"]
 
-    # For "important" calls, drop public proxies entirely.
-    if kind == "important":
-        candidates = [c for c in candidates if not _is_public_proxy(c.get("provider", ""))]
+        # For "important" calls, drop public proxies entirely.
+        if kind == "important":
+            candidates = [c for c in candidates if not _is_public_proxy(c.get("provider", ""))]
 
-    # For "default" calls, honour the documented contract ("paid first, public
-    # as fallback"): keep credentialed / non-public-proxy providers ahead of the
-    # anonymous public proxies, which serve only as graceful last resort.
-    # Candidates arrive already priority-sorted, so a stable split preserves the
-    # relative order within each group (quota / adaptive state still matters).
-    if kind == "default" and candidates:
-        non_public = [c for c in candidates if not _is_public_proxy(c.get("provider", ""))]
-        public = [c for c in candidates if _is_public_proxy(c.get("provider", ""))]
-        candidates = non_public + public
+        # For "default" calls, honour the documented contract ("paid first, public
+        # as fallback"): keep credentialed / non-public-proxy providers ahead of the
+        # anonymous public proxies, which serve only as graceful last resort.
+        # Candidates arrive already priority-sorted, so a stable split preserves the
+        # relative order within each group (quota / adaptive state still matters).
+        if kind == "default" and candidates:
+            non_public = [c for c in candidates if not _is_public_proxy(c.get("provider", ""))]
+            public = [c for c in candidates if _is_public_proxy(c.get("provider", ""))]
+            candidates = non_public + public
 
-    # For "background" calls, reorder so public proxies come first and rotate
-    # which one is preferred this call.
-    if kind == "background" and candidates:
-        preferred_first = next(_BACKGROUND_ROTATOR)
-        public = [c for c in candidates if _is_public_proxy(c.get("provider", ""))]
-        paid = [c for c in candidates if not _is_public_proxy(c.get("provider", ""))]
-        # Within the public group, put the rotator's choice first; keep the
-        # rest in their stable priority order so quota state still matters.
-        public.sort(key=lambda c: (
-            0 if str(c.get("provider", "")).lower() == preferred_first else 1,
-            int(c.get("priority") or 9999),
-        ))
-        candidates = public + paid
+        # For "background" calls, reorder so public proxies come first and rotate
+        # which one is preferred this call.
+        if kind == "background" and candidates:
+            preferred_first = next(_BACKGROUND_ROTATOR)
+            public = [c for c in candidates if _is_public_proxy(c.get("provider", ""))]
+            paid = [c for c in candidates if not _is_public_proxy(c.get("provider", ""))]
+            # Within the public group, put the rotator's choice first; keep the
+            # rest in their stable priority order so quota state still matters.
+            public.sort(key=lambda c: (
+                0 if str(c.get("provider", "")).lower() == preferred_first else 1,
+                int(c.get("priority") or 9999),
+            ))
+            candidates = public + paid
 
+    probe.count("candidates", len(candidates))
     trace_context = CheapLaneTraceContext.create(
         correlation_id=correlation_id, daemon=daemon, task_kind=kind
     )
@@ -587,101 +592,106 @@ def select_cheap_lane_target(
     # uden række får `{}`, og adaptive_snapshot springer nu genkaldet over.
     _runtime_states = {
         (str(_it["provider"]), str(_it["model"])): _it
-        for _it in list_cheap_provider_runtime_states(lane="cheap")
+        for _it in probe.call("runtime_states", list_cheap_provider_runtime_states, lane="cheap")
     }
     evaluated: list[tuple[dict[str, object], dict[str, object]]] = []
     blocked: list[dict[str, object]] = []
-    for candidate in candidates:
-        trace: dict[str, object] = {
-            "slot_id": candidate_slot_id(candidate),
-            "provider": str(candidate.get("provider") or ""),
-            "model": str(candidate.get("model") or ""),
-            "auth_profile": str(candidate.get("auth_profile") or "default"),
-            "egress": str(candidate.get("egress") or ""),
-            "base_priority": int(candidate.get("priority") or 9999),
-            "manual_bias": float(candidate.get("routing_bias") or 0.0),
-        }
-        if not bool(candidate.get("credentials_ready")):
-            trace.update({"eligible": False, "eligibility_reason": "auth-not-ready"})
-            evaluated.append((candidate, trace))
-            blocked.append({
-                "provider": candidate["provider"], "model": candidate["model"],
-                "reason": "auth-not-ready",
-            })
-            continue
-        quota = _candidate_quota_snapshot(candidate)
-        trace["quota"] = dict(quota)
-        if quota["blocked"]:
-            reason = str(quota["status"])
-            trace.update({"eligible": False, "eligibility_reason": reason})
-            evaluated.append((candidate, trace))
-            blocked.append({
-                "provider": candidate["provider"], "model": candidate["model"],
-                "reason": reason,
-            })
-            continue
-        adaptive = _candidate_adaptive_snapshot(
-            candidate,
-            state=_runtime_states.get(
-                (str(candidate.get("provider") or ""), str(candidate.get("model") or "")),
-                {},
-            ),
-        )
-        trace.update({
-            "eligible": True,
-            "eligibility_reason": "eligible",
-            "effective_priority": adaptive["effective_priority"],
-            "adaptive_penalty": adaptive["adaptive_penalty"],
-            "avg_latency_ms": adaptive.get("avg_latency_ms", 0),
-            "success_count": adaptive.get("success_count", 0),
-        })
-        evaluated.append((candidate, trace))
-
-    eligible = [pair for pair in evaluated if pair[1]["eligible"]]
-    from core.services.weighted_slot_health import latency_rank_multiplier
-    for _candidate, trace in eligible:
-        bias = max(-0.9, min(float(trace.get("manual_bias") or 0.0), 2.0))
-        multiplier = 1.0
-        if latency_sensitive:
-            multiplier = latency_rank_multiplier(
-                float(trace.get("avg_latency_ms") or 0),
-                int(trace.get("success_count") or 0),
+    with probe.span("evaluate"):
+        for candidate in candidates:
+            trace: dict[str, object] = {
+                "slot_id": candidate_slot_id(candidate),
+                "provider": str(candidate.get("provider") or ""),
+                "model": str(candidate.get("model") or ""),
+                "auth_profile": str(candidate.get("auth_profile") or "default"),
+                "egress": str(candidate.get("egress") or ""),
+                "base_priority": int(candidate.get("priority") or 9999),
+                "manual_bias": float(candidate.get("routing_bias") or 0.0),
+            }
+            if not bool(candidate.get("credentials_ready")):
+                probe.count("no_auth")
+                trace.update({"eligible": False, "eligibility_reason": "auth-not-ready"})
+                evaluated.append((candidate, trace))
+                blocked.append({
+                    "provider": candidate["provider"], "model": candidate["model"],
+                    "reason": "auth-not-ready",
+                })
+                continue
+            quota = _candidate_quota_snapshot(candidate)
+            trace["quota"] = dict(quota)
+            if quota["blocked"]:
+                probe.count("blocked")
+                reason = str(quota["status"])
+                trace.update({"eligible": False, "eligibility_reason": reason})
+                evaluated.append((candidate, trace))
+                blocked.append({
+                    "provider": candidate["provider"], "model": candidate["model"],
+                    "reason": reason,
+                })
+                continue
+            adaptive = probe.call(
+                "adaptive", _candidate_adaptive_snapshot, candidate,
+                state=_runtime_states.get(
+                    (str(candidate.get("provider") or ""), str(candidate.get("model") or "")),
+                    {},
+                ),
             )
-        trace["final_weight"] = round(
-            float(trace.get("effective_priority") or 9999) * multiplier / (1.0 + bias), 4
+            trace.update({
+                "eligible": True,
+                "eligibility_reason": "eligible",
+                "effective_priority": adaptive["effective_priority"],
+                "adaptive_penalty": adaptive["adaptive_penalty"],
+                "avg_latency_ms": adaptive.get("avg_latency_ms", 0),
+                "success_count": adaptive.get("success_count", 0),
+            })
+            evaluated.append((candidate, trace))
+
+    with probe.span("rank"):
+        eligible = [pair for pair in evaluated if pair[1]["eligible"]]
+        from core.services.weighted_slot_health import latency_rank_multiplier
+        for _candidate, trace in eligible:
+            bias = max(-0.9, min(float(trace.get("manual_bias") or 0.0), 2.0))
+            multiplier = 1.0
+            if latency_sensitive:
+                multiplier = latency_rank_multiplier(
+                    float(trace.get("avg_latency_ms") or 0),
+                    int(trace.get("success_count") or 0),
+                )
+            trace["final_weight"] = round(
+                float(trace.get("effective_priority") or 9999) * multiplier / (1.0 + bias), 4
+            )
+        # RAEKKEFOELGEN OVENFOR ER EN BESLUTNING, IKKE EN TILFAELDIGHED (18/9-2026).
+        #
+        # Listen er allerede sorteret: betalte er filtreret fra, «default» laegger
+        # legitimerede udbydere FOER de anonyme offentlige proxyer, og «background»
+        # roterer bevidst mellem proxyerne. Et rent `min()` over vaegten kasserede
+        # alt det arbejde og valgte kun paa tal.
+        #
+        # Maalt: efter at mistral fejlede, valgte den `kilo` — en noegleloes proxy —
+        # frem for `groq`, som havde legitimation og stod foerst.
+        # test_execute_cheap_lane_fails_over_to_next_provider fangede det.
+        #
+        # Derfor: gruppen (legitimeret foer proxy, i den raekkefoelge listen ER
+        # bygget i) er det foerste kriterium, vaegten det andet, og pladsen i
+        # listen det tredje. Bias kan flytte en kandidat inden for sin gruppe —
+        # det er dens formaal — men den kan ikke ophaeve kontrakten om at en
+        # anonym proxy er sidste udvej.
+        plads = {id(pair[0]): nr for nr, pair in enumerate(evaluated)}
+        gruppe = {id(pair[0]): (1 if _is_public_proxy(pair[0].get("provider", "")) else 0)
+                  for pair in evaluated}
+        if kind == "background":
+            # Her ER proxyerne det foretrukne — rotationen har allerede lagt dem
+            # forrest, saa gruppen maa ikke skubbe dem bagud igen.
+            gruppe = {n: 0 for n in gruppe}
+        selected = min(
+            eligible,
+            key=lambda pair: (
+                gruppe[id(pair[0])],
+                float(pair[1].get("final_weight") or 9999),
+                plads[id(pair[0])],
+            ),
+            default=None,
         )
-    # RAEKKEFOELGEN OVENFOR ER EN BESLUTNING, IKKE EN TILFAELDIGHED (18/9-2026).
-    #
-    # Listen er allerede sorteret: betalte er filtreret fra, «default» laegger
-    # legitimerede udbydere FOER de anonyme offentlige proxyer, og «background»
-    # roterer bevidst mellem proxyerne. Et rent `min()` over vaegten kasserede
-    # alt det arbejde og valgte kun paa tal.
-    #
-    # Maalt: efter at mistral fejlede, valgte den `kilo` — en noegleloes proxy —
-    # frem for `groq`, som havde legitimation og stod foerst.
-    # test_execute_cheap_lane_fails_over_to_next_provider fangede det.
-    #
-    # Derfor: gruppen (legitimeret foer proxy, i den raekkefoelge listen ER
-    # bygget i) er det foerste kriterium, vaegten det andet, og pladsen i
-    # listen det tredje. Bias kan flytte en kandidat inden for sin gruppe —
-    # det er dens formaal — men den kan ikke ophaeve kontrakten om at en
-    # anonym proxy er sidste udvej.
-    plads = {id(pair[0]): nr for nr, pair in enumerate(evaluated)}
-    gruppe = {id(pair[0]): (1 if _is_public_proxy(pair[0].get("provider", "")) else 0)
-              for pair in evaluated}
-    if kind == "background":
-        # Her ER proxyerne det foretrukne — rotationen har allerede lagt dem
-        # forrest, saa gruppen maa ikke skubbe dem bagud igen.
-        gruppe = {n: 0 for n in gruppe}
-    selected = min(
-        eligible,
-        key=lambda pair: (
-            gruppe[id(pair[0])],
-            float(pair[1].get("final_weight") or 9999),
-            plads[id(pair[0])],
-        ),
-        default=None,
-    )
+    probe.count("eligible", len(eligible))
     if selected is not None:
         candidate, selected_trace = selected
         _target = {
@@ -693,8 +703,9 @@ def select_cheap_lane_target(
             "blocked_candidates": blocked,
             "correlation_id": trace_context.correlation_id,
         }
-        _maybe_shadow_compare(_target)
-        final = _maybe_central_route_live(
+        probe.call("shadow", _maybe_shadow_compare, _target)
+        final = probe.call(
+            "live", _maybe_central_route_live,
             _target, candidates, kind, skip_providers, latency_sensitive,
         )
         route_id = ""
@@ -1196,193 +1207,17 @@ def _execute_public_safe_cheap_lane_impl(*, message: str) -> dict[str, object]:
 def _configured_cheap_candidates(
     *, include_public_proxy: bool, skip_providers: frozenset[str] = frozenset()
 ) -> list[dict[str, object]]:
-    registry = load_provider_router_registry()
-    provider_entries = {
-        str(item.get("provider") or "").strip(): item
-        for item in registry.get("providers") or []
-        if bool(item.get("enabled", True))
-    }
-    # Slået fra i registret. Løkken over katalogets static_models nedenfor slog
-    # op i `provider_entries` (kun de TÆNDTE) og fik {} for en slukket udbyder —
-    # og tilføjede den så alligevel. `enabled: false` virkede altså kun for
-    # modeller registreret i selve registret (fundet 17/9-2026 da cerebras,
-    # cline og requesty skulle slukkes).
-    deaktiverede = {
-        str(item.get("provider") or "").strip()
-        for item in registry.get("providers") or []
-        if not bool(item.get("enabled", True))
-    }
-    candidates: list[dict[str, object]] = []
-    seen: set[tuple[str, str]] = set()
-    emitted: set[tuple[str, str, str]] = set()
-    multiprofile = _flag_multiprofile()
-    roundrobin = multiprofile and _flag_profile_roundrobin()
-    # A (2026-07-24): rotate profile emit-order per provider ONCE per call (shared
-    # across the model loop and the static-models loop) so the account split is
-    # consistent within a call and advances between calls.
-    call_rr: dict[str, list[str]] = {}
-    if multiprofile:
-        from core.services.auth_profile_scan import ready_profiles_for
-
-    # 24/10-2026: memoizér readiness per unik (provider, profile)-slot INDE for
-    # ét kald. Målt før: tre modeller hos samme provider læste de samme
-    # credentials tre gange, og hvert `provider_auth_ready()` læser både
-    # state.json og credentials.json. Ét svar skal ikke koste seks fil-læsninger.
-    _slot_ready: dict[tuple[str, str], bool] = {}
-
-    def _ready_for(prov: str, prof: str) -> bool:
-        key = (prov, prof)
-        if key not in _slot_ready:
-            _slot_ready[key] = provider_auth_ready(provider=prov, auth_profile=prof)
-        return _slot_ready[key]
-
-    def _profiles_for(prov: str, fallback_profile: str) -> list[str]:
-        if not multiprofile:
-            return [fallback_profile]
-        if roundrobin:
-            if prov not in call_rr:
-                call_rr[prov] = _roundrobin_profiles(prov, list(ready_profiles_for(prov)))
-            return call_rr[prov]
-        return list(ready_profiles_for(prov))
-    for item in registry.get("models") or []:
-        if not bool(item.get("enabled", True)):
-            # Samme hul på modelniveau: `continue` FØR `seen.add` lod løkken over
-            # katalogets static_models tilføje modellen igen. Ugeprøven slog
-            # hy3-free, laguna og copilots sonnet-4.6 fra 14/9 — og de blev
-            # kaldt videre (fundet 17/9-2026).
-            if str(item.get("lane") or "").strip() == "cheap":
-                seen.add((str(item.get("provider") or "").strip(), str(item.get("model") or "").strip()))
-            continue
-        if str(item.get("lane") or "").strip() != "cheap":
-            continue
-        provider = str(item.get("provider") or "").strip()
-        model = str(item.get("model") or "").strip()
-        if provider in ("ollamafreeapi", "arko") and not include_public_proxy:
-            # Both are third-party public-proxy lanes — only enabled when
-            # callers explicitly opt in (e.g. final-fallback chains).
-            continue
-        if skip_providers and provider in skip_providers:
-            continue
-        if not provider or not model:
-            continue
-        key = (provider, model)
-        if key in seen:
-            continue
-        seen.add(key)
-        provider_entry = provider_entries.get(provider, {})
-        defaults = provider_runtime_defaults(provider)
-        registry_profile = str(provider_entry.get("auth_profile") or "").strip()
-        # Multiprofil (flag ON): én kandidat pr. klar auth-profil for provideren.
-        # Flag OFF (default): uændret — kun registry-entry'ens egen auth_profile.
-        # roundrobin (flag ON): profil-rækkefølgen roteres pr. kald (se _profiles_for).
-        auth_profiles = _profiles_for(provider, registry_profile)
-        for auth_profile in auth_profiles:
-            triple = (provider, model, auth_profile)
-            if triple in emitted:
-                continue
-            emitted.add(triple)
-            candidates.append(
-                {
-                    "active": True,
-                    "lane": "cheap",
-                    "provider": provider,
-                    "model": model,
-                    "auth_profile": auth_profile,
-                    "auth_mode": str(provider_entry.get("auth_mode") or "").strip(),
-                    "base_url": str(provider_entry.get("base_url") or defaults.get("base_url") or "").strip(),
-                    "credentials_ready": _ready_for(provider, auth_profile),
-                    "priority": int(defaults.get("priority") or 9999),
-                    "rpm_limit": defaults.get("rpm_limit"),
-                    "daily_limit": defaults.get("daily_limit"),
-                    "daily_neurons": defaults.get("daily_neurons"),
-                    "routing_bias": float(item.get("routing_bias") or 0.0),
-                    "source": "provider-router-registry",
-                    "updated_at": str(item.get("updated_at") or ""),
-                }
-            )
-    # Phase D (2026-05-14): also inject models from provider defaults' static_models
-    # for providers that have no explicit model entries in the registry.
-    # This lets us remove redundant model entries for providers like opencode
-    # whose models are already declared in CHEAP_PROVIDER_DEFAULTS.
-    for provider_name, provider_cfg in CHEAP_PROVIDER_DEFAULTS.items():
-        static_models = provider_cfg.get("static_models") or []
-        if not static_models or provider_name in deaktiverede:
-            continue
-        provider_entry = provider_entries.get(provider_name, {})
-        registry_profile = str(provider_entry.get("auth_profile") or "").strip()
-        # Multiprofil (flag ON): iterér klare auth-profiler; OFF: kun entry-profilen.
-        # roundrobin deler samme call_rr så profil-splittet er konsistent i kaldet.
-        static_profiles = _profiles_for(provider_name, registry_profile)
-        for sm in static_models:
-            key = (provider_name, sm)
-            if key in seen:
-                continue
-            if skip_providers and provider_name in skip_providers:
-                continue
-            if provider_name in ("ollamafreeapi", "arko") and not include_public_proxy:
-                continue
-            seen.add(key)
-            for auth_profile in static_profiles:
-                triple = (provider_name, sm, auth_profile)
-                if triple in emitted:
-                    continue
-                emitted.add(triple)
-                candidates.append(
-                    {
-                        "active": True,
-                        "lane": "cheap",
-                        "provider": provider_name,
-                        "model": sm,
-                        "auth_profile": auth_profile,
-                        "auth_mode": str(provider_entry.get("auth_mode") or "").strip(),
-                        "base_url": str(
-                            provider_entry.get("base_url")
-                            or provider_cfg.get("base_url")
-                            or ""
-                        ).strip(),
-                        "credentials_ready": _ready_for(provider_name, auth_profile),
-                        "priority": int(provider_cfg.get("priority") or 9999),
-                        "rpm_limit": provider_cfg.get("rpm_limit"),
-                        "daily_limit": provider_cfg.get("daily_limit"),
-                        "daily_neurons": provider_cfg.get("daily_neurons"),
-                        "source": "provider-defaults-static-models",
-                        "updated_at": "",
-                    }
-                )
-    # 2026-10-12: batch-læs runtime-states ÉN gang før sorteringen. Før kaldte
-    # sort-nøglen _candidate_adaptive_snapshot pr. kandidat, og hver af dem
-    # hentede sin egen state med sit eget SQLite-opslag (målt: 245 kald pr.
-    # central_route.route(lane="cheap")). Rækkerne er unikke pr.
-    # (provider, model, lane), så batch-opslaget giver samme svar som enkeltkaldet.
-    _runtime_states = {
-        (str(_it["provider"]), str(_it["model"])): _it
-        for _it in list_cheap_provider_runtime_states(lane="cheap")
-    }
-
-    def _adaptive_sort_key(item: dict[str, object]) -> tuple[int, str]:
-        _state = _runtime_states.get(
-            (str(item.get("provider") or ""), str(item.get("model") or "")), {}
-        )
-        return (
-            int(_candidate_adaptive_snapshot(item, state=_state)["effective_priority"]),
-            str(item.get("updated_at") or ""),
-        )
-
-    candidates.sort(key=_adaptive_sort_key)
-    # Routable-filter (2026-07-14): hold betalte providers (deepseek routable=False)
-    # ude af den routbare cheap-pool — kun de gratis modeller tager last. deepseek
-    # bevares som nød-bund (cheap_lane_floor), ikke i normal routing.
-    from core.services.cheap_provider_runtime_adapters import is_routable_provider
-    candidates = [c for c in candidates
-                  if is_routable_provider(str(c.get("provider") or ""))]
-    return candidates
+    return probe.call(
+        "candidates", build_candidates,
+        include_public_proxy=include_public_proxy, skip_providers=skip_providers,
+    )
 
 
 def _candidate_quota_snapshot(candidate: dict[str, object]) -> dict[str, object]:
     from core.services.weighted_slot_health import quota_snapshot
 
-    return quota_snapshot(
-        candidate,
+    return probe.call(
+        "quota", quota_snapshot, candidate,
         get_state=get_cheap_provider_runtime_state,
         count_invocations=count_cheap_provider_invocations,
         decode_metadata=_decode_state_metadata,

@@ -2,6 +2,24 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/flade_html_authority.py`
+_Kontrol af fladetyper og dokumenter til klientens sandkasse._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `contains_dynamic_type` | `(value)` | Kun type-udtryk med skabelon-placeholdere (`{kind}`) — ikke `html`. | [src](../../../core/services/flade_html_authority.py#L4) |
+| function | `contains_html_or_dynamic_type` | `(value)` | — | [src](../../../core/services/flade_html_authority.py#L31) |
+| function | `pack_surface_documents` | `(root, *, max_chars)` | Pak HTML på en nyparset flade og dens renderbare børn. Rør ikke vilkårlige datafelter. | [src](../../../core/services/flade_html_authority.py#L51) |
+
+## `core/services/flade_korrektion.py`
+_Ret en ødelagt ``jarvis-ui``-blok FØR svaret vises — ikke efter._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_mekanisk_reparation` | `(tekst)` | Ret det der kan rettes uden at spørge en model. | [src](../../../core/services/flade_korrektion.py#L72) |
+| function | `_blok_vinduer` | `(tekst)` | Uddrag af teksten omkring hver ``jarvis-ui``-blok. | [src](../../../core/services/flade_korrektion.py#L110) |
+| function | `korriger_flader` | `(tekst, fejl, *, stream_followup, provider, model, base_messages, run_id=…, session_id=…, skema=…)` | Bed modellen rette defekte ``jarvis-ui``-blokke. Returnerer ny tekst. | [src](../../../core/services/flade_korrektion.py#L129) |
+
 ## `core/services/flade_late_followup.py`
 _Conservative atomic persistence for a scoped late render failure._
 
@@ -478,18 +496,20 @@ _Content-free prompt-frame timings, one worker record and one wait per build._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_clock` | `()` | — | [src](../../../core/services/frame_timing.py#L23) |
-| function | `_elapsed` | `(start)` | — | [src](../../../core/services/frame_timing.py#L30) |
-| function | `_emit` | `(fields, prefix=…)` | — | [src](../../../core/services/frame_timing.py#L37) |
-| function | `assembly` | `(phase)` | The executor copies this context. Never use session or message as a label. | [src](../../../core/services/frame_timing.py#L46) |
-| function | `worker` | `(mode)` | Measure a full or micro frame on the thread doing the work. | [src](../../../core/services/frame_timing.py#L66) |
-| function | `outer` | `(outcome)` | Record the prompt section cache decision, including hits after locking. | [src](../../../core/services/frame_timing.py#L85) |
-| function | `inner` | `(outcome)` | Keep the conductor cache decision for each owner epoch attempt. | [src](../../../core/services/frame_timing.py#L91) |
-| function | `before_lock` | `()` | Start the lock timer only when measuring a prompt frame. | [src](../../../core/services/frame_timing.py#L97) |
-| function | `acquired` | `(start)` | Record contention separately from the time spent reading inputs. | [src](../../../core/services/frame_timing.py#L102) |
-| function | `timed` | `(label, read, **kwargs)` | Call one input reader exactly once, recording only its fixed label and times. | [src](../../../core/services/frame_timing.py#L108) |
-| function | `knowledge_step` | `(label, *, group=…)` | Measure fixed map groups and their real reads inside the frame only. | [src](../../../core/services/frame_timing.py#L133) |
-| function | `wait_for_frame` | `(future, timeout)` | Measure just the blocking result call, preserving its original deadline. | [src](../../../core/services/frame_timing.py#L159) |
+| function | `_clock` | `()` | — | [src](../../../core/services/frame_timing.py#L26) |
+| function | `_duration` | `(start, end)` | — | [src](../../../core/services/frame_timing.py#L33) |
+| function | `_elapsed` | `(start)` | — | [src](../../../core/services/frame_timing.py#L39) |
+| function | `_interval` | `(start, end)` | — | [src](../../../core/services/frame_timing.py#L43) |
+| function | `_emit` | `(fields, prefix=…)` | — | [src](../../../core/services/frame_timing.py#L53) |
+| function | `assembly` | `(phase)` | The executor copies this context. Never use session or message as a label. | [src](../../../core/services/frame_timing.py#L62) |
+| function | `worker` | `(mode)` | Measure a full or micro frame on the thread doing the work. | [src](../../../core/services/frame_timing.py#L84) |
+| function | `outer` | `(outcome)` | Record the prompt section cache decision, including hits after locking. | [src](../../../core/services/frame_timing.py#L112) |
+| function | `inner` | `(outcome)` | Keep the conductor cache decision for each owner epoch attempt. | [src](../../../core/services/frame_timing.py#L118) |
+| function | `before_lock` | `()` | Start the lock timer only when measuring a prompt frame. | [src](../../../core/services/frame_timing.py#L124) |
+| function | `acquired` | `(start)` | Record contention separately from the time spent reading inputs. | [src](../../../core/services/frame_timing.py#L129) |
+| function | `timed` | `(label, read, **kwargs)` | Call one input reader exactly once, recording only its fixed label and times. | [src](../../../core/services/frame_timing.py#L135) |
+| function | `knowledge_step` | `(label, *, group=…)` | Measure fixed map groups and their real reads inside the frame only. | [src](../../../core/services/frame_timing.py#L160) |
+| function | `wait_for_frame` | `(future, timeout)` | Measure just the blocking result call, preserving its original deadline. | [src](../../../core/services/frame_timing.py#L197) |
 
 ## `core/services/gate_adapters.py`
 _Gate-adaptere (unified-gate A.5) — wrapper EKSISTERENDE gates som Verdict-returnerende._
@@ -503,19 +523,4 @@ _Gate-adaptere (unified-gate A.5) — wrapper EKSISTERENDE gates som Verdict-ret
 | function | `diagnosis_adapter` | `(ctx)` | Uverificeret completion-claim ELLER diagnose → YELLOW 'warn'. | [src](../../../core/services/gate_adapters.py#L141) |
 | function | `register_truthgate_adapters` | `(k)` | Registrér TruthGate-cluster-adapterne i kernen (post_output, kognitiv). | [src](../../../core/services/gate_adapters.py#L183) |
 | function | `register_truthgate_adapters_once` | `(k)` | Idempotent — registrér KUN hvis ikke allerede registreret (kaldes pr. run i | [src](../../../core/services/gate_adapters.py#L190) |
-
-## `core/services/gate_auth.py`
-_Auth-cluster gate 🔒 — tool-access (rolle-håndhævelse), SECURITY fail-CLOSED._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `auth_gate` | `(ctx)` | ctx: {role, scope, name}. Returnér ét SECURITY-Verdict for tool-access. | [src](../../../core/services/gate_auth.py#L25) |
-
-## `core/services/gate_commit.py`
-_Commit-cluster gate (beslutnings-disciplin)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `commit_gate` | `(ctx)` | Kør Commit-clusterens decision-conflict-check og returnér ét GRADERET Verdict. | [src](../../../core/services/gate_commit.py#L18) |
-| function | `veto_gate` | `(ctx)` | Commit-cluster: affektiv bruger-pushback gater tool-eksekvering. | [src](../../../core/services/gate_commit.py#L44) |
 

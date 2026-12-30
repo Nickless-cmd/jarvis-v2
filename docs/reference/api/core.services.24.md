@@ -2,6 +2,36 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/monitor_streams.py`
+_Pinned monitors — Jarvis' equivalent of Claude Code's Monitor tool._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_load` | `()` | — | [src](../../../core/services/monitor_streams.py#L40) |
+| function | `_save` | `(monitors)` | — | [src](../../../core/services/monitor_streams.py#L47) |
+| function | `_session_monitors` | `(session_id)` | — | [src](../../../core/services/monitor_streams.py#L51) |
+| function | `open_monitor` | `(*, session_id, source, label=…, pattern=…)` | — | [src](../../../core/services/monitor_streams.py#L56) |
+| function | `close_monitor` | `(monitor_id)` | — | [src](../../../core/services/monitor_streams.py#L115) |
+| function | `list_monitors` | `(session_id)` | — | [src](../../../core/services/monitor_streams.py#L124) |
+| function | `_drain_eventbus` | `(rec)` | — | [src](../../../core/services/monitor_streams.py#L128) |
+| function | `_drain_file` | `(rec)` | — | [src](../../../core/services/monitor_streams.py#L166) |
+| function | `monitor_digest_section` | `(session_id)` | Format new matches across all this session's monitors. Side effect: | [src](../../../core/services/monitor_streams.py#L196) |
+
+## `core/services/mood_dialer.py`
+_Mood Dialer — humør til gradueret initiativ-parametre._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `MoodDialerParams` | `` | — | [src](../../../core/services/mood_dialer.py#L24) |
+| method | `MoodDialerParams.as_dict` | `(self)` | — | [src](../../../core/services/mood_dialer.py#L36) |
+| function | `clamp_mood_level` | `(value)` | — | [src](../../../core/services/mood_dialer.py#L51) |
+| function | `mood_name_to_level` | `(mood_name, intensity=…)` | Convert v2 mood oscillator name + intensity to 0-4 level. | [src](../../../core/services/mood_dialer.py#L69) |
+| function | `derive_mood_dialer_params` | `(mood_level)` | Derive concrete params from a 0-4 mood level. | [src](../../../core/services/mood_dialer.py#L128) |
+| function | `derive_from_v2_mood` | `()` | Pull current mood from mood_oscillator and derive params. | [src](../../../core/services/mood_dialer.py#L134) |
+| function | `build_mood_dialer_surface` | `()` | MC surface — current dialed params. | [src](../../../core/services/mood_dialer.py#L150) |
+| function | `_interpret_dialer` | `(params)` | Mechanism description of what the active preset gates. | [src](../../../core/services/mood_dialer.py#L166) |
+| function | `_emit_mood_dialer_event` | `(kind, payload=…)` | Emit a scoped event for cartographer observability. | [src](../../../core/services/mood_dialer.py#L184) |
+
 ## `core/services/mood_oscillator.py`
 _Mood Oscillator — sinusoidal mood waves with event-driven bumps._
 
@@ -668,26 +698,4 @@ _Evidence and proposal handlers for Nexus — §7 evidence/proposal domains._
 | function | `_evidence_submit` | `(mandate, params)` | Submit evidence as external data via the inbox (which re-checks its own gate). | [src](../../../core/services/nexus_ops_evidence_review.py#L90) |
 | function | `_proposal_submit` | `(mandate, params)` | File a proposal. No operational effect; hand-over needs owner approval. | [src](../../../core/services/nexus_ops_evidence_review.py#L103) |
 | function | `_build_operations` | `()` | Contracts copied verbatim from `nexus_operations._declared_operations`. | [src](../../../core/services/nexus_ops_evidence_review.py#L112) |
-
-## `core/services/nexus_ops_exec.py`
-_Exec-operationer (fase 2) — sandkassede kommandoer på Nexus._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_worker` | `()` | — | [src](../../../core/services/nexus_ops_exec.py#L33) |
-| function | `_principal` | `(mandate)` | — | [src](../../../core/services/nexus_ops_exec.py#L40) |
-| function | `_run` | `(mandate, operation, params)` | — | [src](../../../core/services/nexus_ops_exec.py#L46) |
-| function | `_op_run` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_exec.py#L70) |
-| function | `_op_patch_proposal` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_exec.py#L74) |
-| function | `_op_patch_read` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_exec.py#L78) |
-| function | `_op_start` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_exec.py#L82) |
-| function | `_op_status` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_exec.py#L86) |
-| function | `_op_output` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_exec.py#L90) |
-| function | `_op_cancel` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_exec.py#L94) |
-| function | `_op_list` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_exec.py#L98) |
-
-## `core/services/nexus_ops_grants.py`
-_Nexus delegated authority grant operations in the closed operation registry._
-
-_(no top-level classes or functions)_
 

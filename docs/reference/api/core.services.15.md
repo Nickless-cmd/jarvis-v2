@@ -2,6 +2,34 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/dreaming_session.py`
+_D4 — Dreaming Session: dedicated full-model session during prolonged idle._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_storage_path` | `()` | — | [src](../../../core/services/dreaming_session.py#L32) |
+| function | `_load_state` | `()` | — | [src](../../../core/services/dreaming_session.py#L36) |
+| function | `_save_state` | `(data)` | — | [src](../../../core/services/dreaming_session.py#L51) |
+| function | `_check_triggers` | `()` | Check if the dreaming session should fire. | [src](../../../core/services/dreaming_session.py#L62) |
+| function | `_collect_dream_material` | `()` | Collect all dream infrastructure output for the prompt. | [src](../../../core/services/dreaming_session.py#L101) |
+| function | `_conf` | `(value, default=…)` | Confidence som float — carry-over bærer historisk BÅDE ``0.8`` og ``"0.8"``. | [src](../../../core/services/dreaming_session.py#L209) |
+| function | `_build_dream_prompt` | `(material)` | Build the full dream prompt from collected material. | [src](../../../core/services/dreaming_session.py#L224) |
+| function | `_registrer_dream_i_indbakken` | `(session_id, content_keys)` | Læg drømmesessionen i indbakken som en SYNLIG, ikke-gatende post. | [src](../../../core/services/dreaming_session.py#L330) |
+| function | `_record_session` | `(material, dream_prompt_preview)` | Record the dream session metadata and return the session identifier. | [src](../../../core/services/dreaming_session.py#L366) |
+| function | `trigger_dream_session` | `()` | Check triggers and fire a dream session if conditions are met. | [src](../../../core/services/dreaming_session.py#L392) |
+| function | `list_dream_sessions` | `(*, limit=…)` | List recent dream session records. | [src](../../../core/services/dreaming_session.py#L466) |
+| function | `build_dreaming_session_surface` | `()` | Build Mission Control surface for the dreaming session module. | [src](../../../core/services/dreaming_session.py#L472) |
+
+## `core/services/drive_arbitration_engine.py`
+_Desire/value arbitration as a compact drive system._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `arbitrate_drives` | `(*, user_message=…, context=…)` | — | [src](../../../core/services/drive_arbitration_engine.py#L14) |
+| function | `build_drive_arbitration_surface` | `()` | — | [src](../../../core/services/drive_arbitration_engine.py#L56) |
+| function | `build_drive_arbitration_prompt_section` | `()` | — | [src](../../../core/services/drive_arbitration_engine.py#L69) |
+| function | `_policy_for_top` | `(top)` | — | [src](../../../core/services/drive_arbitration_engine.py#L84) |
+
 ## `core/services/edit_checkpoint.py`
 _Git-checkpoint pr. redigeringsrunde — en dårlig runde kan rulles tilbage samlet._
 
@@ -618,25 +646,4 @@ _Describe native execution waves without promising a fixed round size._
 | function | `max_calls_per_wave` | `()` | Return the native wave capacity when the execution budget is readable. | [src](../../../core/services/execution_limits.py#L13) |
 | function | `round_limit_sentence` | `()` | Describe native scheduling without imposing a second cap on the model. | [src](../../../core/services/execution_limits.py#L28) |
 | function | `round_limit_short` | `()` | Compact scheduling guidance for chat mode. | [src](../../../core/services/execution_limits.py#L37) |
-
-## `core/services/execution_outcome.py`
-_De fem udfald et værktøjskald kan ende i — og hvad man må gøre ved hvert._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `Evidens` | `` | Hvad vi FAKTISK ved om kaldets virkning — ikke hvad status-strengen antyder. | [src](../../../core/services/execution_outcome.py#L75) |
-| class | `Udfald` | `` | — | [src](../../../core/services/execution_outcome.py#L104) |
-| function | `_kommando_er_læsende` | `(kommando)` | Er HELE kommandoen beviseligt en læsning? Konservativ: tvivl = nej. | [src](../../../core/services/execution_outcome.py#L194) |
-| function | `_effekt` | `(tool_name, arguments=…)` | Værktøjets effekt-klasse — udledt af kontrakt og argumenter. | [src](../../../core/services/execution_outcome.py#L214) |
-| function | `_er_beviseligt_uskadeligt` | `(tool_name, arguments=…)` | Kun `read_only` — og kun når den er ERKLÆRET eller argument-bevist. | [src](../../../core/services/execution_outcome.py#L240) |
-| function | `klassificér` | `(*, tool_name, status, dispatched, client_reported_error=…, arguments=…, evidens=…)` | Oversæt en rå eksekveringsstatus til en af de fem tilstande. | [src](../../../core/services/execution_outcome.py#L245) |
-| function | `maa_gentages_automatisk` | `(udfald, *, tool_name)` | Kan dette udfald gentages uden at et menneske ser på VIRKNINGEN? | [src](../../../core/services/execution_outcome.py#L371) |
-| function | `beskriv` | `(udfald)` | Én linje til modellen — hvad skete der, og hvad må jeg gøre. | [src](../../../core/services/execution_outcome.py#L413) |
-
-## `core/services/execution_receipt_context.py`
-_Runtime-owned binding carried from execution-ledger to ``tool.completed``._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `stamp_receipt_context` | `(arguments, *, call_id, operation_key, owner, workspace, execution_target, mandate, run_id, round_key)` | Return a copy carrying the exact authorized execution binding. | [src](../../../core/services/execution_receipt_context.py#L13) |
 

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13503/24441 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13510/24453 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13503/24441 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1138 | 1981 | 57% |
-| `core.services` | 9264 | 16833 | 55% |
+| `core.services` | 9271 | 16845 | 55% |
 | `core.services.brain_search` | 5 | 16 | 31% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
@@ -1209,11 +1209,11 @@ Generated from source. 13503/24441 functions/methods documented (55%). The list 
 - `core/services/cheap_provider_runtime_adapters.py` :: `provider_auth_ready` (L142)
 - `core/services/cheap_provider_runtime_adapters.py` :: `provider_runtime_defaults` (L109)
 - `core/services/cheap_provider_runtime_adapters.py` :: `supported_cheap_providers` (L99)
-- `core/services/cheap_provider_runtime_selection.py` :: `cheap_lane_status_surface` (L88)
-- `core/services/cheap_provider_runtime_selection.py` :: `provider_runtime_defaults` (L62)
-- `core/services/cheap_provider_runtime_selection.py` :: `record_cheap_provider_invocation` (L66)
-- `core/services/cheap_provider_runtime_selection.py` :: `smoke_cheap_lane` (L180)
-- `core/services/cheap_provider_runtime_selection.py` :: `test_provider_target` (L152)
+- `core/services/cheap_provider_runtime_selection.py` :: `cheap_lane_status_surface` (L90)
+- `core/services/cheap_provider_runtime_selection.py` :: `provider_runtime_defaults` (L64)
+- `core/services/cheap_provider_runtime_selection.py` :: `record_cheap_provider_invocation` (L68)
+- `core/services/cheap_provider_runtime_selection.py` :: `smoke_cheap_lane` (L182)
+- `core/services/cheap_provider_runtime_selection.py` :: `test_provider_target` (L154)
 - `core/services/chronicle_consolidation_brief_tracking.py` :: `build_runtime_chronicle_consolidation_brief_surface` (L84)
 - `core/services/chronicle_consolidation_brief_tracking.py` :: `refresh_runtime_chronicle_consolidation_brief_statuses` (L53)
 - `core/services/chronicle_consolidation_brief_tracking.py` :: `track_runtime_chronicle_consolidation_briefs_for_visible_turn` (L30)
@@ -1952,11 +1952,11 @@ Generated from source. 13503/24441 functions/methods documented (55%). The list 
 - `core/services/nexus_shared_store.py` :: `parse_file_ref` (L427)
 - `core/services/nexus_worker_audit.py` :: `audit_path` (L80)
 - `core/services/nexus_worker_binding.py` :: `list_bindings` (L122)
-- `core/services/non_visible_lane_execution.py` :: `cheap_lane_execution_truth` (L50)
-- `core/services/non_visible_lane_execution.py` :: `coding_lane_execution_truth` (L452)
-- `core/services/non_visible_lane_execution.py` :: `execute_coding_lane` (L483)
-- `core/services/non_visible_lane_execution.py` :: `fetch_github_copilot_models` (L1395)
-- `core/services/non_visible_lane_execution.py` :: `local_lane_execution_truth` (L431)
+- `core/services/non_visible_lane_execution.py` :: `cheap_lane_execution_truth` (L52)
+- `core/services/non_visible_lane_execution.py` :: `coding_lane_execution_truth` (L454)
+- `core/services/non_visible_lane_execution.py` :: `execute_coding_lane` (L485)
+- `core/services/non_visible_lane_execution.py` :: `fetch_github_copilot_models` (L1397)
+- `core/services/non_visible_lane_execution.py` :: `local_lane_execution_truth` (L433)
 - `core/services/notes_connector.py` :: `add_note` (L84)
 - `core/services/notes_connector.py` :: `delete_note` (L114)
 - `core/services/notes_connector.py` :: `list_notes` (L96)
@@ -2974,12 +2974,12 @@ Generated from source. 13503/24441 functions/methods documented (55%). The list 
 - `core/services/wakeup_ticker.py` :: `stop_wakeup_ticker` (L105)
 - `core/services/web_push_subscriptions.py` :: `delete` (L72)
 - `core/services/web_push_subscriptions.py` :: `save` (L38)
-- `core/services/weighted_slot_health.py` :: `adaptive_snapshot` (L147)
-- `core/services/weighted_slot_health.py` :: `decode_state_metadata` (L202)
-- `core/services/weighted_slot_health.py` :: `normalize_probe_text` (L219)
-- `core/services/weighted_slot_health.py` :: `quota_snapshot` (L69)
-- `core/services/weighted_slot_health.py` :: `rolling_average` (L213)
-- `core/services/weighted_slot_health.py` :: `smoke_quality_score` (L224)
+- `core/services/weighted_slot_health.py` :: `adaptive_snapshot` (L152)
+- `core/services/weighted_slot_health.py` :: `decode_state_metadata` (L207)
+- `core/services/weighted_slot_health.py` :: `normalize_probe_text` (L224)
+- `core/services/weighted_slot_health.py` :: `quota_snapshot` (L71)
+- `core/services/weighted_slot_health.py` :: `rolling_average` (L218)
+- `core/services/weighted_slot_health.py` :: `smoke_quality_score` (L229)
 - `core/services/widget_dokument.py` :: `maerke` (L78)
 - `core/services/widget_live_authority.py` :: `enabled` (L8)
 - `core/services/widget_live_authority.py` :: `register` (L36)

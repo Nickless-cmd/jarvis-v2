@@ -263,7 +263,9 @@ class ContinuityStore:
 
     #: Observationer der stammer fra eventbussen: skift (``bus:<id>``) og målinger (``sample:<kilde>:<minut>``). Begge bærer bussens id i ``seq``.
     #: Andre observationer (proben, tilmeldinger, tab) har deres egne nøgler og må aldrig tælle med i positionen.
-    _BUS_ORIGIN = "(substr(dedupe_key, 1, 4) = 'bus:' OR substr(dedupe_key, 1, 7) = 'sample:')"
+    #: ``seq IS NOT NULL`` er det der afgør det: bridge-probens målinger hedder OGSÅ ``sample:...`` (``sample:bridge:<proces>:<ejer>:<klient>``) men
+    #: har ingen bus-id. Nøglepræfikset alene lod dem tælle med, og et oversprunget bagkatalog fik et hul på 20 sekunder i stedet for tolv dage.
+    _BUS_ORIGIN = "(seq IS NOT NULL AND (substr(dedupe_key, 1, 4) = 'bus:' OR substr(dedupe_key, 1, 7) = 'sample:'))"
 
     def max_bus_seq(self) -> int:
         """Højeste eventbus-position der er indtaget (0 hvis ingen). Slået op direkte, ikke ud fra en afkortet læsning.

@@ -73,6 +73,18 @@ def test_positionen_er_den_hoejeste_af_baade_bus_og_sample_noegler(tmp_path):
     assert store.max_bus_seq() == 12_484_171
 
 
+def test_en_bridge_probe_med_sample_noegle_er_ikke_en_bus_observation(tmp_path):
+    """Målt på CT105 30/12: probens målinger hedder ``sample:bridge:<proces>:<ejer>:<klient>`` (samme præfiks som heartbeat-målinger) og har INGEN
+    seq. De talte med i ``last_bus_time``, så et overset bagkatalog fik et hul på 20 sekunder i stedet for cirka tolv dage."""
+    store = ContinuityStore(tmp_path / "c.db", clock=_clock)
+    store.add_observation(O("heartbeat.sample", "sample:heartbeat:2026-12-18T20:58", seq=12_484_171, at="2026-12-18T20:58:03Z"))
+    for i, at in enumerate(("2026-12-30T09:24:21Z", "2026-12-30T09:28:39Z")):
+        key = f"sample:bridge:api:f117fb9c:jarvisx:{i}"
+        assert store.add_observation(O("bridge.sample", key, source="bridge", seq=None, at=at)) == "added"
+    assert store.last_bus_time() == "2026-12-18T20:58:03Z"  # den sidste RIGTIGE bus-observation, ikke probens
+    assert store.max_bus_seq() == 12_484_171
+
+
 def test_tidspunktet_for_sidste_bus_observation_ignorerer_alt_andet(tmp_path):
     store = ContinuityStore(tmp_path / "c.db", clock=_clock)
     assert store.last_bus_time() is None

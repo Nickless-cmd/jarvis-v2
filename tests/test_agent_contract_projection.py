@@ -150,6 +150,22 @@ def test_failure_stays_until_acknowledged_open_work_can_never_be_acknowledged_aw
     assert pj.proj_.acknowledge(A, bad["assignment_id"])["acknowledged"] is True          # idempotent
 
 
+def test_outbox_acknowledged_without_feed_ack_does_not_hold_the_post_in_the_panel(pj):
+    """Outbox og feed-ref skrives atomisk af acknowledge_agent_result, men en aeldre vej
+    kunne flytte outbox til acknowledged uden feed-ack. Projektionen skal regne BEGGE med,
+    ellers holder divergensen en terminal fejl fast i Miljoe-panelet (maalt 30/12-2026:
+    71 raekker i den levende base)."""
+    pj.agent("bad", run="failed", terminal="failed", err=("AGENT_FAILED", "model"))
+    assert pj.proj_.overview(A)["counts"]["attention"] == 1
+    msg = pj.c_._conn().execute("SELECT message_id FROM agent_result_outbox").fetchone()[0]
+    pj.c_.advance_delivery(message_id=msg, owner_user_id=A, to_status="acknowledged")
+    pj.proj_.invalidate_feed_cache(A)
+    out = pj.proj_.overview(A)
+    assert out["counts"]["attention"] == 0
+    assert out["agents"] == []
+    assert pj.proj_.feed(A)["cards"] == []
+
+
 def test_a_council_is_a_grouping_of_ordinary_runs_with_member_status_and_synthesis(pj):
     pj.agent("m1", council="c1", role="member", run="completed", terminal="completed")
     pj.agent("m2", council="c1", role="member", run="failed", terminal="failed", err=("AGENT_FAILED", "model"))

@@ -98,6 +98,18 @@ def _needs_attention(bucket: str, acknowledged: bool) -> bool:
     return bucket in ATTENTION_WHEN_OPEN
 
 
+def _acked(ref: dict[str, Any], outbox_status: str) -> bool:
+    """Kvitteret hvis enten feed-referencen eller outbox-leveringskaeden siger det.
+
+    acknowledge_agent_result saetter begge atomisk, men en aeldre vej
+    (_acknowledge_results kaldt ubetinget fra acknowledge) kunne flytte outbox
+    til acknowledged uden feed-ack. Uden OR'et holdt divergensen en terminal
+    post fast i Miljoe-panelet permanent (maalt 30/12-2026: 71 raekker i den
+    levende base).
+    """
+    return bool(ref.get("acknowledged_at")) or str(outbox_status or "") == "acknowledged"
+
+
 def _clean_owner(owner_user_id: str) -> str:
     owner = str(owner_user_id or "").strip()
     return "" if owner == LEGACY_UNSCOPED else owner
@@ -302,7 +314,7 @@ def _row(g: dict[str, Any], *, facts: dict, leases: dict, routes: dict, outbox: 
     a_status = g.get("assignment_status") or ""
     bucket = classify(a_status, (last or {}).get("status", "")) if aid else "idle"
     ref = refs.get(("agent", aid), {})
-    acked = bool(ref.get("acknowledged_at"))
+    acked = _acked(ref, outbox.get(aid, ""))
     err = _error(last, outcome, g.get("last_error") or "", bucket)
     lease = leases.get(aid)
     hb = None
@@ -347,10 +359,12 @@ def _build_rows(owner: str, agent_id: str = "", *, panel: bool = False, session_
     if not candidates:
         return []
     refs = feed_db.refs_for_owner(owner)
+    outbox = _outbox(owner)
     if for_feed:
         # Feed cards have no last_message and never include idle or acknowledged agents.
         candidates = [g for g in candidates if g["assignment_id"] and
-                      not refs.get(("agent", g["assignment_id"]), {}).get("acknowledged_at")]
+                      not _acked(refs.get(("agent", g["assignment_id"]), {}),
+                                 outbox.get(g["assignment_id"], ""))]
         if not candidates:
             return []
     facts = _run_facts(owner, [g["assignment_id"] for g in candidates if g["assignment_id"]])
@@ -361,7 +375,7 @@ def _build_rows(owner: str, agent_id: str = "", *, panel: bool = False, session_
             status = g.get("assignment_status") or ""
             last = facts.get(aid, {}).get("last") or {}
             bucket = classify(status, last.get("status", "")) if aid else "idle"
-            acknowledged = bool(refs.get(("agent", aid), {}).get("acknowledged_at"))
+            acknowledged = _acked(refs.get(("agent", aid), {}), outbox.get(aid, ""))
             if status not in ("queued", "active", "waiting") and not _needs_attention(bucket, acknowledged):
                 continue
         selected.append(g)
@@ -371,7 +385,7 @@ def _build_rows(owner: str, agent_id: str = "", *, panel: bool = False, session_
     for r in _all("SELECT parent_agent_id, COUNT(*) AS n FROM agent_registry WHERE owner_user_id = ? "
                   "AND parent_agent_id != '' GROUP BY parent_agent_id", [owner]):
         kids[r["parent_agent_id"]] = int(r["n"])
-    ctx = dict(facts=facts, leases=_leases(owner), routes=_routes(owner), outbox=_outbox(owner),
+    ctx = dict(facts=facts, leases=_leases(owner), routes=_routes(owner), outbox=outbox,
                pend=_pending_approvals(owner), msgs={} if for_feed else _last_messages(owner, [g["agent_id"] for g in selected]),
                refs=refs, now=now, children=kids)
     return [_row(g, **ctx) for g in selected]

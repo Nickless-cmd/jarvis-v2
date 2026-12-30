@@ -34,7 +34,7 @@ def test_provider_block_applies_to_all_models_on_one_profile(isolated_runtime, m
         active_account_block, clear_account_block, quota_snapshot, record_account_block,
     )
 
-    monkeypatch.setattr(cache, "get", lambda _key: None)
+    monkeypatch.setattr(cache, "get", lambda _key, *, delete_expired=True: None)
     monkeypatch.setattr(cache, "set", lambda *_args, **_kw: None)
     record_account_block("chatanywhere", "account2", "provider-blocked", 0)
     import time

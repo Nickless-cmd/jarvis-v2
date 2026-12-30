@@ -7,7 +7,7 @@ def test_quota_snapshot_is_scoped_to_auth_profile(monkeypatch):
     import core.services.shared_cache as cache
 
     stored = {}
-    monkeypatch.setattr(cache, "get", lambda key: stored.get(key))
+    monkeypatch.setattr(cache, "get", lambda key, *, delete_expired=True: stored.get(key))
     monkeypatch.setattr(cache, "set", lambda key, value, **_kw: stored.__setitem__(key, value))
     monkeypatch.setattr(sel, "get_cheap_provider_runtime_state", lambda **_kw: None)
     monkeypatch.setattr(sel, "count_cheap_provider_invocations",
@@ -30,7 +30,7 @@ def test_account_cooldown_does_not_block_other_account(monkeypatch):
     future = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
     state = {"cooldown_until": None,
              "metadata_json": json.dumps({"profile_cooldowns": {"account2": future}})}
-    monkeypatch.setattr(cache, "get", lambda _key: None)
+    monkeypatch.setattr(cache, "get", lambda _key, *, delete_expired=True: None)
     monkeypatch.setattr(cache, "set", lambda *_args, **_kw: None)
     monkeypatch.setattr(sel, "get_cheap_provider_runtime_state", lambda **_kw: state)
     monkeypatch.setattr(sel, "count_cheap_provider_invocations", lambda **_kw: 0)
@@ -85,7 +85,7 @@ def test_provider_blocking_failure_pauses_sibling_model_until_success(isolated_r
     import core.services.shared_cache as cache
     from core.services.cheap_provider_runtime_adapters import CheapProviderError
 
-    monkeypatch.setattr(cache, "get", lambda _key: None)
+    monkeypatch.setattr(cache, "get", lambda _key, *, delete_expired=True: None)
     monkeypatch.setattr(cache, "set", lambda *_args, **_kw: None)
     monkeypatch.setattr(sel.event_bus, "publish", lambda *_args, **_kw: None)
     monkeypatch.setattr(sel, "count_cheap_provider_invocations", lambda **_kw: 0)

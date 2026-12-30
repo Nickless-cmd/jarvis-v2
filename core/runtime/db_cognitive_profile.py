@@ -28,6 +28,12 @@ def _ensure_cognitive_personality_vector_table(conn: sqlite3.Connection) -> None
         )
         """
     )
+    # DESC preserves the old rowid-ascending tie order for equal versions.
+    # Avoid sorting the vector's large payloads just to find the newest one.
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_personality_version "
+        "ON cognitive_personality_vectors(version DESC)"
+    )
 
 
 def upsert_cognitive_personality_vector(
@@ -466,6 +472,12 @@ def _ensure_cognitive_user_emotional_states_table(conn: sqlite3.Connection) -> N
         )
         """
     )
+    # A reverse scan gives the prompt both created_at DESC and rowid DESC.
+    # Unscoped readers below retain their old rowid-ascending tie order.
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_mood_created "
+        "ON cognitive_user_emotional_states(created_at)"
+    )
 
 
 def insert_cognitive_user_emotional_state(
@@ -502,7 +514,7 @@ def get_latest_cognitive_user_emotional_state() -> dict[str, object] | None:
     with connect() as conn:
         _ensure_cognitive_user_emotional_states_table(conn)
         row = conn.execute(
-            "SELECT * FROM cognitive_user_emotional_states ORDER BY created_at DESC LIMIT 1"
+            "SELECT * FROM cognitive_user_emotional_states ORDER BY created_at DESC, rowid ASC LIMIT 1"
         ).fetchone()
     if row is None:
         return None
@@ -523,7 +535,7 @@ def list_cognitive_user_emotional_states(*, limit: int = 20) -> list[dict[str, o
     with connect() as conn:
         _ensure_cognitive_user_emotional_states_table(conn)
         rows = conn.execute(
-            "SELECT * FROM cognitive_user_emotional_states ORDER BY created_at DESC LIMIT ?",
+            "SELECT * FROM cognitive_user_emotional_states ORDER BY created_at DESC, rowid ASC LIMIT ?",
             (limit,),
         ).fetchall()
     return [

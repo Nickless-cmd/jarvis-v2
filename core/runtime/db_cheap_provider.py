@@ -105,6 +105,12 @@ def _create_invocation_schema(conn) -> None:
         "CREATE INDEX IF NOT EXISTS idx_cheap_invocation_correlation "
         "ON cheap_provider_invocations(correlation_id, created_at DESC)"
     )
+    # Both quota windows count all models on exactly this profile. Constrain
+    # the profile before the time range and count directly in the index.
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_cheap_invocation_profile_window "
+        "ON cheap_provider_invocations(provider, lane, auth_profile, created_at DESC)"
+    )
 
 
 def upsert_cheap_provider_runtime_state(

@@ -85,11 +85,11 @@ def _ensure_table() -> None:
             logger.debug("shared_cache: ensure_table failed: %s", exc)
 
 
-def get(key: str) -> Any | None:
+def get(key: str, *, delete_expired: bool = True) -> Any | None:
     """Return cached value, or None if missing/expired/invalid.
 
-    Lazy-expires: if a row exists past its expires_at, treat as missing
-    (and remove on a best-effort basis). Never raises.
+    Expired rows always miss. A caller about to upsert the same key can
+    skip the separate deletion. Ordinary reads still clean up. Never raises.
     """
     key = str(key or "")
     if not key:
@@ -107,6 +107,8 @@ def get(key: str) -> Any | None:
             return None
         expires_at = float(row[1])
         if expires_at <= now:
+            if not delete_expired:
+                return None
             # Lazy delete — best effort, don't block on it
             try:
                 with connect() as conn:

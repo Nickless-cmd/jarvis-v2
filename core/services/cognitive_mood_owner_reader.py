@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 
-from core.services.run_owner_proof import _has_columns, proven_owner_runs_sql
+from core.services.run_owner_proof import _has_columns, prompt_owner_predicate
 
 
 def recent_owner_mood_states(user_id: str, *, limit: int = 20) -> list[dict[str, object]]:
@@ -20,15 +20,17 @@ def recent_owner_mood_states(user_id: str, *, limit: int = 20) -> list[dict[str,
         }
         if not _has_columns(conn, "cognitive_user_emotional_states", mood_columns):
             return []
-        proven_runs = proven_owner_runs_sql(conn)
+        # Check both sources in the same statement, newest first. The proof
+        # falls back to the full ledger when a run-id index is missing.
+        owner_check = prompt_owner_predicate(conn)
         rows = conn.execute(
             f"""
-            SELECT mood.state_id, mood.detected_mood, mood.confidence,
-                   mood.evidence, mood.user_message_preview,
-                   mood.response_adjustment, mood.run_id, mood.created_at
-            FROM cognitive_user_emotional_states AS mood
-            WHERE mood.run_id IN ({proven_runs})
-            ORDER BY mood.created_at DESC, mood.rowid DESC LIMIT :limit
+            SELECT r.state_id, r.detected_mood, r.confidence,
+                   r.evidence, r.user_message_preview,
+                   r.response_adjustment, r.run_id, r.created_at
+            FROM cognitive_user_emotional_states AS r
+            WHERE {owner_check}
+            ORDER BY r.created_at DESC, r.rowid DESC LIMIT :limit
             """,
             {"owner": owner, "limit": max(1, min(int(limit), 100))},
         ).fetchall()

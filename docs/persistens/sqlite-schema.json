@@ -12068,7 +12068,7 @@
       ]
     },
     "cheap_provider_invocations": {
-      "digest": "37:78:75:b5:d4:6b:56:c3:67:08:87:38:b4:ca:59:f6:f5:53:6a:a5:7f:8c:c4:6a:0a:42:0a:03:da:8d:d3:4a",
+      "digest": "5c:59:9e:cd:7f:f9:3a:1a:78:22:69:b0:88:b8:99:d1:74:cd:ff:7e:ea:df:b0:e0:0a:fd:ae:3c:42:d9:f9:7a",
       "schema": {
         "columns": [
           {
@@ -12341,6 +12341,40 @@
               }
             ],
             "sql": "CREATE INDEX idx_cheap_invocation_created ON cheap_provider_invocations(lane, created_at DESC, id DESC)"
+          },
+          {
+            "name": "idx_cheap_invocation_profile_window",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "provider",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "lane",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "auth_profile",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "created_at",
+                "descending": true,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_cheap_invocation_profile_window ON cheap_provider_invocations(provider, lane, auth_profile, created_at DESC)"
           },
           {
             "name": "idx_cheap_invocation_public_id",
@@ -15858,7 +15892,7 @@
       ]
     },
     "cognitive_personality_vectors": {
-      "digest": "91:a2:4b:34:dc:98:0b:ad:37:67:a7:43:53:c7:c2:53:af:f2:7f:41:2a:6e:51:4a:85:88:77:0e:95:3d:ca:eb",
+      "digest": "69:37:be:b9:02:9d:38:17:e2:da:40:fd:12:a5:4a:43:c5:5d:45:a5:ad:91:27:21:26:8f:81:86:de:10:4b:1d",
       "schema": {
         "columns": [
           {
@@ -15943,6 +15977,25 @@
           }
         ],
         "indexes": [
+          {
+            "name": "idx_personality_version",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "version",
+                "descending": true,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_personality_version ON cognitive_personality_vectors(version DESC)"
+          },
           {
             "name": "sqlite_autoindex_cognitive_personality_vectors_1",
             "unique": true,
@@ -17739,7 +17792,7 @@
       "created_at_formats": []
     },
     "cognitive_user_emotional_states": {
-      "digest": "c8:ae:00:d0:19:90:e1:04:c4:78:de:aa:39:66:42:62:4f:33:17:6f:b8:dd:bf:ae:f2:76:23:78:5c:5e:0b:19",
+      "digest": "03:1d:bd:51:f7:ba:38:e3:ef:29:6f:8e:44:84:22:93:97:6b:73:31:c8:41:3e:4f:e8:f8:55:ed:26:f0:d2:08",
       "schema": {
         "columns": [
           {
@@ -17808,6 +17861,25 @@
           }
         ],
         "indexes": [
+          {
+            "name": "idx_mood_created",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "created_at",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_mood_created ON cognitive_user_emotional_states(created_at)"
+          },
           {
             "name": "sqlite_autoindex_cognitive_user_emotional_states_1",
             "unique": true,

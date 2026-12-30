@@ -81,7 +81,9 @@ def quota_snapshot(
     model = str(candidate["model"])
     auth_profile = str(candidate.get("auth_profile") or "default")
     cache_key = f"{cache_prefix}{provider}/{model}/{auth_profile}"
-    cached = shared_cache.get(cache_key)
+    # A miss below upserts this exact key. Avoid a separate DELETE/commit
+    # per expired model, which could also delete a concurrent refresh.
+    cached = shared_cache.get(cache_key, delete_expired=False)
     if isinstance(cached, dict):
         return cached
 

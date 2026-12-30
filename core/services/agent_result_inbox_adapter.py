@@ -410,22 +410,15 @@ def pending_agent_results(scope: inbox_binding.InboxScope | None = None, *, with
     return result
 
 
-#: Roller der aldrig leverer kode. Uden worktree er der intet at integrere, og en
-#: ack'et followup ville hænge for altid (målt 30/12-2026: 708 terminale
-#: assignments uden worktree, heraf 464 researcher og 127 reviewer).
+# Reviewers often have no tree of their own. Keep their follow-up until
+# without_integrated_reviews proves that the reviewed change actually landed.
 _NO_WORKTREE_ROLES = frozenset({
-    "researcher", "critic", "planner", "watcher", "reviewer", "synthesizer",
+    "researcher", "critic", "planner", "watcher", "synthesizer",
 })
 
 
 def _settled(row):
-    """Only a worktree decision made after the assignment ended settles this projection.
-
-    completed work is settled by an affirmative integration. A run that ended
-    without delivered work (failed, cancelled, declined, timed out) is settled when
-    its worktree is discarded - there is nothing to integrate. En ikke-kode-rolle
-    uden worktree har intet at integrere: der findes intet bevis at vente på.
-    """
+    """Check independent worktree evidence, except for pure advisory roles without a tree."""
     if "tree_status" not in row.keys():
         return False
     if row["tree_status"] is None and str(row["agent_role"] or "") in _NO_WORKTREE_ROLES:

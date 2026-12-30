@@ -1,8 +1,9 @@
 """One version-checked metadata scan within a visible prompt build.
 
 The query still goes through visibility, tag, vector and ranking logic every
-time. Only the unfiltered SQL rows can be shared. No connection is kept open
-across builds. Concurrent workers never wait for another worker's scan.
+time. Only the unfiltered SQL rows and identical vector products can be
+shared. No connection is kept open across builds. Concurrent workers never
+wait for another worker's scan.
 """
 from __future__ import annotations
 
@@ -21,11 +22,13 @@ class _Read:
         self.identity = None
         self.stamp = None
         self.rows = None
+        self.products = {}
 
     def close(self):
         with self.lock:
             self.closed = True
             self.rows = None
+            self.products.clear()
             if self.observer is not None:
                 with suppress(sqlite3.Error):
                     self.observer.close()
@@ -46,6 +49,57 @@ def assembly_index_reads():
     finally:
         _current.reset(token)
         scope.close()
+
+
+def _product_key(matrix, count, query):
+    from core.identity import workspace_context as wc
+    from core.services.prompt_owner_cache_epoch import owner_prompt_cache_epoch
+    from core.tools.tool_scoping import current_tool_scope
+
+    user = wc.current_user_id()
+    binding = (user, wc.current_workspace_name(), wc.current_session_id(), wc.current_role())
+    if not all(binding):
+        return None
+    epoch = owner_prompt_cache_epoch(user)
+    if epoch is None:
+        return None
+    stamp = None
+    if path := getattr(matrix, "filename", None):
+        st = os.stat(path)
+        stamp = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+    return (binding, epoch, current_tool_scope(), stamp, count, matrix.shape, matrix.strides,
+            query.dtype.str, query.shape, query.strides, query.tobytes())
+
+
+def _checked_product_key(matrix, count, query):
+    try:
+        return _product_key(matrix, count, query)
+    except Exception:  # No permission/version proof means no reuse.
+        return None
+
+
+def matrix_product(source, matrix, count, query):
+    """Reuse only arithmetic on the immutable base for this one prompt.
+
+    Delta rows, visibility, owner masks, deletions, status, top-k and record
+    retrieval are all evaluated anew. Never keep results across assemblies.
+    """
+    scope = _current.get()
+    if scope is None or matrix.flags.writeable or source not in ("semantic", "brain"):
+        return matrix[:count] @ query
+    key = _checked_product_key(matrix, count, query)
+    if key is not None:
+        with scope.lock:
+            item = scope.products.get(source)
+            if not scope.closed and item and item[0] is matrix and item[1] == key:
+                return item[2]
+    result = matrix[:count] @ query
+    if key is not None and key == _checked_product_key(matrix, count, query):
+        with scope.lock:
+            if not scope.closed:
+                result.flags.writeable = False
+                scope.products[source] = (matrix, key, result)
+    return result
 
 
 def _version(conn):

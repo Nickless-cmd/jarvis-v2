@@ -75,11 +75,120 @@ _MAKS_RAEKKER = 100_000
 #: temporal-boosten sad i (`IN (...)` med 27.068 parametre, 426 ms pr. søgning).
 _FULD_HENTNING_GRAENSE = 500
 
+# A background read must never hold the live lookup lock while scanning blobs.
+# Only the API process uses this one-shot handoff, before its first cold fill.
+_PENDING = None
+_GENERATION = 0
+_PREPARING = threading.Lock()
+_MAX_WARM_BYTES = 384 * 1024**2
+
+
+def _identity(path):
+    stat = path.stat()
+    return path, stat.st_dev, stat.st_ino
+
+
+def _stamp(conn, path):
+    row = conn.execute("PRAGMA main.data_version").fetchone()
+    if not row or type(row[0]) is not int:
+        raise ValueError("unavailable index version")
+    return _identity(path), row[0]
+
+
+def _read_base(conn, generation):
+    """Build the same row order as the cold full scan, in bounded chunks."""
+    count, dim, largest = conn.execute(
+        "SELECT count(*), min(embedding_dim), max(embedding_dim) FROM brain_index "
+        "WHERE embedding IS NOT NULL"
+    ).fetchone()
+    if (not _FULD_HENTNING_GRAENSE < count <= _MAKS_RAEKKER or type(dim) is not int
+            or not 0 < dim == largest or count * dim * 4 > _MAX_WARM_BYTES):
+        return None
+    matrix = np.empty((count, dim), np.float32)
+    norms = np.empty(count, np.float32)
+    positions = {}
+    cursor = conn.execute("SELECT id, indexed_at, embedding, embedding_dim FROM brain_index "
+                          "WHERE embedding IS NOT NULL")
+    while chunk := cursor.fetchmany(256):
+        if generation != _GENERATION or _M is not None or _LAAS.locked():
+            return None
+        start = len(positions)
+        if start + len(chunk) > count:
+            return None
+        for i, (eid, stamp, blob, size) in enumerate(chunk, start):
+            if size != dim or len(blob) != dim * 4 or (eid, stamp) in positions:
+                return None
+            positions[eid, stamp] = i
+            matrix[i] = np.frombuffer(blob, dtype=np.float32)
+        norms[start:len(positions)] = np.linalg.norm(matrix[start:len(positions)], axis=1)
+    if len(positions) == count:
+        matrix.flags.writeable = False
+        return positions, matrix, norms
+    return None
+
+
+def prepare_base() -> bool:
+    """Stage only numeric index data. Never load a model, prompt, or conversation."""
+    global _PENDING
+    import sqlite3
+    from core.services import central_injection_registry as central, jarvis_brain
+
+    if not _PREPARING.acquire(False):
+        return False
+    conn = None
+    try:
+        if _M is not None or _PENDING is not None:
+            return False
+        generation = _GENERATION
+        binding = central._owner_binding(reader=False)
+        if not binding:
+            return False
+        path = jarvis_brain.index_db_path().resolve(strict=True)
+        identity = _identity(path)
+        conn = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=0, check_same_thread=False)
+        before = _stamp(conn, path)
+        if identity != before[0]:
+            return False
+        base = _read_base(conn, generation)
+        if (base is None or before != _stamp(conn, path)
+                or binding != central._owner_binding(reader=False)):
+            return False
+        with _LAAS:
+            if _M is not None or generation != _GENERATION:
+                return False
+            _PENDING = conn, before, binding, base
+            conn = None
+            return True
+    finally:
+        _PREPARING.release()
+        if conn is not None:
+            conn.close()
+
+
+def _take_prepared(dim, binding):
+    """Adopt once under _LAAS, or fall back to the original database lookup."""
+    global _PENDING, _M, _NORMER, _RAEKKE
+    conn, before, owner, (positions, matrix, norms) = _PENDING
+    _PENDING = None
+    try:
+        from pathlib import Path
+        if (binding == owner and matrix.shape[1] == dim and _M is None
+                and before == _stamp(conn, Path(_DB).resolve(strict=True))):
+            _RAEKKE, _M, _NORMER = positions, matrix, norms
+    except Exception as exc:
+        logger.debug("Prepared brain index unavailable (%s)", type(exc).__name__)
+    finally:
+        conn.close()
+
 
 def ryd() -> None:
     """Smid alt væk. Bruges af tests og af en eksplicit genopbygning."""
-    global _M, _NORMER, _DB
+    global _M, _NORMER, _DB, _GENERATION, _PENDING
     with _LAAS:
+        _GENERATION += 1
+        if _PENDING is not None:
+            _PENDING[0].close()
+            _PENDING = None
         _RAEKKE.clear()
         _M = None
         _NORMER = None
@@ -116,8 +225,18 @@ def cosinus(
         return np.zeros(0, dtype=np.float32)
 
     dim = int(qv.shape[0])
+    binding = None
+    if _PENDING is not None and _FULD_HENTNING_GRAENSE < len(noegler) <= _MAKS_RAEKKER:
+        try:
+            from core.services import assembly_prewarm, central_injection_registry as central
+            if assembly_prewarm.brain_index_prewarm_enabled():
+                binding = central._owner_binding(reader=True)
+        except Exception as exc:
+            logger.debug("Index prewarm fallback (%s)", type(exc).__name__)
     with _LAAS:
         _nulstil_hvis_anden_db()
+        if _PENDING is not None:
+            _take_prepared(dim, binding)
         mangler = [nk for nk in noegler if nk not in _RAEKKE]
         if mangler:
             _hent_ind(mangler, dim)
@@ -136,7 +255,8 @@ def cosinus(
     # spare en matmul der tager 2,6 ms.
     naevner = normer * qn
     naevner = np.where(naevner == 0.0, 1e-9, naevner)
-    alle = (M @ qv) / naevner
+    from core.services.brain_search.index_rows import matrix_product
+    alle = matrix_product("brain", M, len(M), qv) / naevner
 
     ud = np.where(idx >= 0, alle[np.clip(idx, 0, len(alle) - 1)], 0.0)
     return ud.astype(np.float32, copy=False)
@@ -231,5 +351,6 @@ def _hent_ind(mangler: list[tuple[str, str]], dim: int) -> None:
         start = _M.shape[0]
         _M = np.concatenate([_M, ny])
         _NORMER = np.concatenate([_NORMER, ny_normer])
+    _M.flags.writeable = False
     for i, nk in enumerate(nye_noegler):
         _RAEKKE[nk] = start + i

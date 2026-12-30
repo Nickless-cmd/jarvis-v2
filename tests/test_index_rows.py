@@ -130,3 +130,105 @@ def test_visibility_checked_again_even_when_scan_is_reused(source, monkeypatch):
         source.execute("UPDATE brain_index SET status='archived'")
         source.commit()
         assert hits("public_safe") == []
+
+
+def test_only_the_same_matrix_and_same_authority_can_share_work(source, monkeypatch):
+    import numpy as np
+    from core.services import prompt_owner_cache_epoch as epoch
+    from core.tools.tool_scoping import tool_scope
+
+    products = []
+
+    class Matrix(np.ndarray):
+        def __matmul__(self, vector):
+            products.append(self.shape)
+            return np.asarray(self) @ vector
+
+    base = np.array([[1., 0.], [0., 1.], [2., 3.]], np.float32).view(Matrix)
+    base.flags.writeable = False
+    q = np.array([3., 1.], np.float32)
+
+    def get(x=base, n=3):
+        return rows.matrix_product("semantic", x, n, q)
+
+    with rows.assembly_index_reads(), tool_scope("code"):
+        np.testing.assert_array_equal(get(), [3., 1., 9.])
+        np.testing.assert_array_equal(get(), [3., 1., 9.])
+        assert len(products) == 1
+        q[:] = [1., 4.]
+        np.testing.assert_array_equal(get(), [1., 4., 14.])
+        np.testing.assert_array_equal(get(n=2), [1., 4.])
+        assert len(products) == 3
+        new = base.copy()
+        new[0, 0] = 9.
+        new.flags.writeable = False
+        np.testing.assert_array_equal(get(new), [9., 4., 14.])
+        with tool_scope("chat"):
+            get(new)
+        assert len(products) == 5
+        for change in (dict(session_id="two"), dict(user_id="z"), dict(role="user"), dict(workspace_name="w2")):
+            token = wc.set_context(**dict(dict(workspace_name="w", session_id="s", role="owner", user_id="u"), **change))
+            try:
+                get(new)
+            finally:
+                wc.reset_context(token)
+        assert len(products) == 9
+        get(new)
+        epoch.bump_owner_prompt_cache_epoch("u")
+        get(new)
+        monkeypatch.setattr(epoch, "owner_prompt_cache_epoch", lambda uid: None)
+        get(new)
+        get(new)
+        assert len(products) == 13
+        late = copy_context()
+    late.run(get)
+    get()
+    assert len(products) == 15
+
+
+def test_writable_data_and_updated_permissions_are_always_checked(source):
+    import numpy as np
+    from core.services import semantic_vector_index as vi
+    idx = vi.SemanticVectorIndex(version="test", dim=2)
+    table = "private_brain_records"
+    idx.tables = {table: 0}
+    idx.owners = {"u": 0, "other": 1}
+    vectors = np.eye(2, dtype=np.float32)
+    idx.base = vi._Segment(vectors, [(table, "a"), (table, "b")], np.zeros(2, np.int16),
+                           np.array([0, 0]), np.zeros(2, np.int16), ["t", "t"], np.zeros(2, bool), 2)
+    def hits():
+        return [(h[2], h[0]) for h in idx.search(np.array([1., 0.]), owner_ids=["u"],
+                                                source_tables=[table], modalities=None, keep=2)]
+
+    with rows.assembly_index_reads():
+        assert hits() == [("a", 1.), ("b", 0.)]
+        vectors[0, 0] = .25
+        assert hits() == [("a", .25), ("b", 0.)]
+        vectors.flags.writeable = False
+        assert hits() == [("a", .25), ("b", 0.)]
+        idx.base.owner[0] = 1
+        assert hits() == [("b", 0.)]
+        idx.base.dead[1] = True
+        assert hits() == []
+
+
+def test_mapped_base_version_and_query_layout_must_match(source, tmp_path):
+    import numpy as np
+
+    path = tmp_path / "vectors.npy"
+    np.save(path, np.eye(2, dtype=np.float32))
+    matrix = np.load(path, mmap_mode="r")
+    flat = np.ones(2, dtype=np.float32)
+    strided = np.ones(4, dtype=np.float32)[::2]
+    with rows.assembly_index_reads():
+        first = rows.matrix_product("semantic", matrix, 2, flat)
+        assert rows.matrix_product("semantic", matrix, 2, flat) is first
+        other = rows.matrix_product("semantic", matrix, 2, strided)
+        assert other is not first
+        np.testing.assert_array_equal(other, first)
+        path.rename(tmp_path / "old.npy")
+        # A detached mapping can still be read but cannot prove freshness.
+        assert rows.matrix_product("semantic", matrix, 2, strided) is not other
+        np.save(path, np.array([[0., 2.], [1., 3.]], np.float32))
+        current = np.load(path, mmap_mode="r")
+        np.testing.assert_array_equal(rows.matrix_product("semantic", current, 2, flat), [2., 4.])

@@ -262,7 +262,7 @@ export function Sidebar({
 
   return (
     <aside className="sidebar">
-      <SidebarGreb />
+      <SidebarGreb onLuk={onFold} />
       {/* Mode-vaelger + de to handlinger man bruger oftest. Slideren brugte hele
           bredden paa at vise tre valg; dropdown'en viser det aktive og frigoer
           plads ved siden af. */}

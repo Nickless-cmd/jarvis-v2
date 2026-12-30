@@ -191,7 +191,7 @@ export function JobsPanel({
         setUspecificeret(svar.uspecificeret ?? 0)
       })
       .catch(() => setFejl('kunne ikke hente jobs'))
-    const kontraktKald = getKontraktOverblik(config, 'panel')
+    const kontraktKald = getKontraktOverblik(config, 'panel', sessionId ?? '')
       .then((svar) => { setKontrakt(svar); setKontraktFejl(false) })
       .catch(() => setKontraktFejl(true))
     // Rutiner og wakeups må aldrig blokere `undervejs`-låsen for jobs/kontrakt-pollet.

@@ -1271,6 +1271,13 @@ export function ChatView({
       toolPanels={toolPanels}
       fuldRude={fuldRude}
       containerRef={workspaceBodyRef}
+      onCloseEnv={() => { setEnvOpen(false); setFuldRude((v) => v === 'env' ? '' : v) }}
+      onCloseTools={() => {
+        setTerminalOpen(false); setFilesOpen(false); setChangesOpen(false)
+        setJobsOpen(false); setBrowserOpen(false); setDesktopOpen(false)
+        setSideOpgaveOpen(false); setArtifactsOpen(false); setPlansOpen(false); setPrOpen(false)
+        setFuldRude('')
+      }}
     />
   ) : null
 

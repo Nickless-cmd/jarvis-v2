@@ -196,8 +196,13 @@ export interface ArtifactContent {
 const BASE = '/agents/contract'
 const enc = encodeURIComponent
 
-export async function getKontraktOverblik(config: ApiConfig, scope: 'panel' | 'all' = 'panel'): Promise<ContractOverview> {
-  return apiFetch(config, `${BASE}/overview?scope=${scope}`)
+export async function getKontraktOverblik(
+  config: ApiConfig, scope: 'panel' | 'all' = 'panel', session = '',
+): Promise<ContractOverview> {
+  const q = new URLSearchParams({ scope })
+  // Samtalen sendes med (Bjorn 30/12-2026): uden den viste panelets agentraekker ALLE samtaler.
+  if (session) q.set('session', session)
+  return apiFetch(config, `${BASE}/overview?${q.toString()}`)
 }
 
 /** `null` = agenten er ikke en kontrakt-agent for denne bruger (404). Det er IKKE en fejl: en gammel

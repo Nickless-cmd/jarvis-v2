@@ -77,11 +77,16 @@ export function DeskDock({
   toolPanels,
   fuldRude,
   containerRef,
+  onCloseEnv,
+  onCloseTools,
 }: {
   envPanel?: ReactNode
   toolPanels: DockToolPanel[]
   fuldRude: string
   containerRef?: RefObject<HTMLElement | null>
+  /** Træk kolonnen ud til kanten og slip → luk panelet (Bjørn 30/12-2026). */
+  onCloseEnv?: () => void
+  onCloseTools?: () => void
 }) {
   const hasEnv = Boolean(envPanel)
   const hasTools = toolPanels.length > 0
@@ -157,6 +162,9 @@ export function DeskDock({
   }, [effEnvW, effToolsW, fuldRude])
 
   // ── Horisontal kolonne-resizing (Miljø-kolonne eller Tools-kolonne) ──
+  // Træk kolonnen ud til kanten (under LUK_TAERSKEL px) og slip → luk panelet.
+  // Bjørn 30/12-2026: «jeg mangler de kan tækkes helt ud til siden og lukkes».
+  const LUK_TAERSKEL = 120
   const startColDrag = useCallback((col: 'env' | 'tools', startX: number) => {
     const startW = col === 'env' ? effEnvW : effToolsW
     setDragging(col)
@@ -180,8 +188,15 @@ export function DeskDock({
     const onEnd = () => {
       setDragging('')
       document.body.classList.remove('desk-resizing-col')
-      if (col === 'env') saveStoredWidth(ENV_BREDDE_NOEGLE, envWRef.current)
-      else saveStoredWidth(BREDDE_NOEGLE, toolsWRef.current)
+      const slutW = col === 'env' ? envWRef.current : toolsWRef.current
+      if (slutW <= LUK_TAERSKEL) {
+        if (col === 'env') onCloseEnv?.()
+        else onCloseTools?.()
+      } else if (col === 'env') {
+        saveStoredWidth(ENV_BREDDE_NOEGLE, envWRef.current)
+      } else {
+        saveStoredWidth(BREDDE_NOEGLE, toolsWRef.current)
+      }
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onEnd)
       window.removeEventListener('pointercancel', onEnd)
@@ -191,7 +206,7 @@ export function DeskDock({
     window.addEventListener('pointerup', onEnd)
     window.addEventListener('pointercancel', onEnd)
     window.addEventListener('blur', onEnd)
-  }, [effEnvW, effToolsW, hasEnv, maxDockW])
+  }, [effEnvW, effToolsW, hasEnv, maxDockW, onCloseEnv, onCloseTools])
 
   const onColKeyDown = (col: 'env' | 'tools') => (e: KeyboardEvent) => {
     const step = e.shiftKey ? 32 : 12

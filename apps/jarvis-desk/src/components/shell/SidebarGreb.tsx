@@ -21,9 +21,17 @@ import {
  *  3. DER GEMMES FØRST VED SLIP. Et `localStorage`-skriv pr. musebevægelse er
  *     hundredvis af skrivninger for ét træk.
  */
-export function SidebarGreb() {
+/** Under denne bredde ved slip lukkes panelet i stedet for at blive staaende
+ *  som en strimmel (Bjørn 30/12-2026: «jeg mangler de kan tækkes helt ud til
+ *  siden og lukkes»). Graensen ligger under MIN_BREDDE med vilje: panelet
+ *  skal kunne TRÆKKES ind i luk-omraadet, ikke klemme ved minimum og se ud
+ *  som om det ikke kan komme laengere. */
+export const LUK_TAERSKEL = 120
+
+export function SidebarGreb({ onLuk }: { onLuk?: () => void } = {}) {
   const [traekker, setTraekker] = useState(false)
   const bredde = useRef(laesBredde())
+  const vilLukke = useRef(false)
 
   // Den gemte bredde skal sidde FØR første maling, ellers ser man panelet
   // hoppe fra standarden til sin egen bredde.
@@ -31,14 +39,26 @@ export function SidebarGreb() {
 
   const flyt = useCallback((x: number) => {
     // Sidepanelet starter i vinduets venstre kant, så musens x ER bredden.
+    vilLukke.current = Boolean(onLuk) && x < LUK_TAERSKEL
     bredde.current = klem(x)
     anvendBredde(bredde.current)
-  }, [])
+  }, [onLuk])
 
   useEffect(() => {
     if (!traekker) return
     const paaFlyt = (e: PointerEvent) => { e.preventDefault(); flyt(e.clientX) }
-    const slip = () => { setTraekker(false); gemBredde(bredde.current) }
+    const slip = () => {
+      setTraekker(false)
+      if (vilLukke.current && onLuk) {
+        // Bredden gemmes IKKE: panelet er lukket, og næste åbning skal have
+        // den bredde det havde før trækket — ikke den strimmel det blev
+        // trukket ned til.
+        vilLukke.current = false
+        onLuk()
+        return
+      }
+      gemBredde(bredde.current)
+    }
     window.addEventListener('pointermove', paaFlyt)
     window.addEventListener('pointerup', slip)
     // Mister vinduet musen (ud af appen, alt-tab), skal trækket slutte —
@@ -51,7 +71,7 @@ export function SidebarGreb() {
       window.removeEventListener('pointercancel', slip)
       window.removeEventListener('blur', slip)
     }
-  }, [traekker, flyt])
+  }, [traekker, flyt, onLuk])
 
   const tast = (e: React.KeyboardEvent) => {
     const skridt = e.shiftKey ? 32 : 8

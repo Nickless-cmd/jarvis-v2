@@ -20,9 +20,21 @@ Design constraints:
 """
 from __future__ import annotations
 
+from functools import cache
+
 from core.identity.workspace_bootstrap import workspace_memory_paths
 
 from core.services.runtime_surface_cache import runtime_surface_cache
+
+
+def _brain_input():
+    from core.services.session_distillation import build_private_brain_context
+    return build_private_brain_context(limit=4)
+
+
+def _capabilities_input():
+    from core.tools.workspace_capabilities import load_workspace_capabilities
+    return load_workspace_capabilities()
 
 
 def build_runtime_self_knowledge_map(
@@ -32,12 +44,16 @@ def build_runtime_self_knowledge_map(
 
     Returns a dict with five categories and a compact prompt-ready summary.
     """
+    # One consistent read per map. These two local callables never leave this
+    # invocation. A failed read is retried by the next consumer as before.
+    brain = cache(_brain_input)
+    capabilities = cache(_capabilities_input)
     with runtime_surface_cache():
-        active = _build_active_capabilities(heartbeat_state=heartbeat_state)
-        gated = _build_approval_gated()
-        inner = _build_passive_inner_forces()
+        active = _build_active_capabilities(heartbeat_state=heartbeat_state, read_brain=brain)
+        gated = _build_approval_gated(read_caps=capabilities)
+        inner = _build_passive_inner_forces(read_brain=brain)
         constraints = _build_structural_constraints()
-        inactive = _build_unavailable_or_inactive()
+        inactive = _build_unavailable_or_inactive(read_caps=capabilities)
 
     # Compact prompt-ready summary
     summary_parts = []
@@ -73,7 +89,7 @@ def build_runtime_self_knowledge_map(
 
 
 def _build_active_capabilities(
-    *, heartbeat_state: dict[str, object] | None = None
+    *, heartbeat_state: dict[str, object] | None = None, read_brain=_brain_input,
 ) -> dict[str, object]:
     """Things Jarvis can actively use right now."""
     items: list[dict[str, str]] = []
@@ -112,8 +128,7 @@ def _build_active_capabilities(
 
     # Private brain / distillation
     try:
-        from core.services.session_distillation import build_private_brain_context
-        brain = build_private_brain_context(limit=4)
+        brain = read_brain()
         if brain.get("active"):
             items.append({
                 "id": "private-brain-continuity",
@@ -183,9 +198,8 @@ def _build_active_capabilities(
 
     # Internal fallback lane
     try:
-        from core.services.non_visible_lane_execution import cheap_lane_execution_truth
-        cheap = cheap_lane_execution_truth()
-        if cheap.get("can_execute"):
+        from core.services.non_visible_lane_execution import cheap_lane_can_execute
+        if cheap_lane_can_execute():
             items.append({
                 "id": "internal-fallback-lane",
                 "label": "Internal fallback model lane",
@@ -214,14 +228,13 @@ def _build_active_capabilities(
     return {"items": items, "label": "Active capabilities — things I can use right now"}
 
 
-def _build_approval_gated() -> dict[str, object]:
+def _build_approval_gated(*, read_caps=_capabilities_input) -> dict[str, object]:
     """Things that exist but require user approval."""
     items: list[dict[str, str]] = []
 
     # Workspace capabilities requiring approval
     try:
-        from core.tools.workspace_capabilities import load_workspace_capabilities
-        caps = load_workspace_capabilities()
+        caps = read_caps()
         for cap in caps.get("runtime_capabilities", []):
             if str(cap.get("runtime_status") or "") == "approval-required":
                 items.append({
@@ -262,14 +275,13 @@ def _build_approval_gated() -> dict[str, object]:
     return {"items": items, "label": "Approval-gated — exists but requires permission"}
 
 
-def _build_passive_inner_forces() -> dict[str, object]:
+def _build_passive_inner_forces(*, read_brain=_brain_input) -> dict[str, object]:
     """Things that influence Jarvis but are not directly actionable tools."""
     items: list[dict[str, str]] = []
 
     # Private brain carry
     try:
-        from core.services.session_distillation import build_private_brain_context
-        brain = build_private_brain_context(limit=4)
+        brain = read_brain()
         if brain.get("active"):
             for excerpt in (brain.get("excerpts") or [])[:3]:
                 items.append({
@@ -616,7 +628,7 @@ def _build_structural_constraints() -> dict[str, object]:
     return {"items": items, "label": "Structural constraints — part of my nature and boundaries"}
 
 
-def _build_unavailable_or_inactive() -> dict[str, object]:
+def _build_unavailable_or_inactive(*, read_caps=_capabilities_input) -> dict[str, object]:
     """Things in the system that are currently not active."""
     items: list[dict[str, str]] = []
 
@@ -637,8 +649,7 @@ def _build_unavailable_or_inactive() -> dict[str, object]:
 
     # Capabilities that are unavailable
     try:
-        from core.tools.workspace_capabilities import load_workspace_capabilities
-        caps = load_workspace_capabilities()
+        caps = read_caps()
         for cap in caps.get("runtime_capabilities", []):
             if str(cap.get("runtime_status") or "") == "unavailable":
                 items.append({

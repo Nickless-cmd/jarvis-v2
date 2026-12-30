@@ -36,13 +36,22 @@ AGENT_MODEL_TIMEOUT_SECONDS = 120.0
 logger = logging.getLogger(__name__)
 
 
+def _target_ready(target: dict[str, object]) -> bool:
+    selected_provider = str(target.get("provider") or "").strip()
+    selected_model = str(target.get("model") or "").strip()
+    return bool(selected_provider and selected_model and target.get("active", True))
+
+
+def cheap_lane_can_execute() -> bool:
+    """Run the same selection without rendering the per-provider operator report."""
+    return _target_ready(select_cheap_lane_target(persist_trace=False))
+
+
 def cheap_lane_execution_truth() -> dict[str, object]:
     lane = "cheap"
     target = select_cheap_lane_target(persist_trace=False)
     status_surface = cheap_lane_status_surface()
-    selected_provider = str(target.get("provider") or "").strip()
-    selected_model = str(target.get("model") or "").strip()
-    active = bool(selected_provider and selected_model and bool(target.get("active", True)))
+    active = _target_ready(target)
     status = str(target.get("status") or target.get("selection_reason") or "no-healthy-provider")
     return {
         "active": True,

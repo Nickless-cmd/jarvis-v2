@@ -69,3 +69,32 @@ def test_gc_snapshot_budget_afbryder_og_melder_trunkeret():
     assert svar["truncated"] is True
     assert svar["scanned"] == 0
     assert svar["by_type"] == []
+
+
+def test_bytes_snapshot_taeller_bytes_og_str():
+    """Bytes og str er ikke gc-trackede — de skal findes via referenter."""
+    hold = ["x" * 5000, b"y" * 7000]
+    svar = hp._bytes_snapshot(limit=10, budget_s=10.0)
+    assert len(hold) == 2
+    assert svar["active"] is True
+    assert svar["total_mb"] > 0
+    typer = {r["type"] for r in svar["by_type"]}
+    assert "str" in typer or "bytes" in typer
+    assert all({"type", "count", "mb"} <= set(r) for r in svar["by_type"])
+
+
+def test_bytes_snapshot_native_blok_har_tal():
+    """Native-blokken skal baere numpy og cgroup-anon — og ikke skjule resten."""
+    svar = hp._bytes_snapshot(limit=5, budget_s=10.0)
+    assert "native" in svar
+    assert "numpy_mb" in svar["native"]
+    assert "unexplained_mb" in svar["native"]
+    assert "proc" in svar["native"]
+
+
+def test_bytes_snapshot_budget_afbryder_og_melder_trunkeret():
+    """Et afbrudt scan maa ikke ligne et komplet billede."""
+    svar = hp._bytes_snapshot(limit=5, budget_s=-1.0)
+    assert svar["truncated"] is True
+    assert svar["scanned"] == 0
+    assert svar["by_type"] == []

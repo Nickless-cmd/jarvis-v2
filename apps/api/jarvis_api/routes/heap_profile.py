@@ -1,6 +1,6 @@
 """Heap-profil for runtime-processen: hvad der faktisk ligger i hukommelsen.
 
-To veje, hver sin pris:
+Tre veje, hver sin pris:
 
 - ``/mc/heap/snapshot`` — tracemalloc. Kraever PYTHONTRACEMALLOC ved
   processtart (drop-in ``tracemalloc.conf``, 25 frames). Ruten taender det
@@ -15,9 +15,16 @@ To veje, hver sin pris:
   ``sys.getsizeof``. Ingen processtart-omkostning, intet tracemalloc, og et
   tidsbudget saa kaldet ikke holder GIL'en i minutter. Størrelserne er
   SHALLOW: en dicts egen størrelse, ikke dens indhold (indholdet er separate
-  objekter og taelles under deres egen type).
+  objekter og taelles under deres egen type). Maalt 30/12-2026: 449.480
+  trackede objekter = 68 MB — ca. 4 % af anon. Resten er usynlig for gc.
 
-Owner-only: begge afsloerer processens interne allokeringer.
+- ``/mc/heap/bytes`` — det gc ikke kan se. bytes/str/bytearray/memoryview er
+  ikke gc-trackede, saa de findes ved at walke trackede objekters referenter
+  (``gc.get_referents``) og deduplicere paa id. Native-buffere (numpy-arrayers
+  raa data) er ikke Python-objekter og taelles via ``nbytes``. Resten af
+  cgroup-anon rapporteres som ``unexplained_mb`` i stedet for at blive skjult.
+
+Owner-only: alle tre afsloerer processens interne allokeringer.
 """
 from __future__ import annotations
 
@@ -145,6 +152,156 @@ def _gc_snapshot(limit: int = 25, budget_s: float = 10.0) -> dict[str, Any]:
     }
 
 
+def _native_memory() -> dict[str, Any]:
+    """Processens egne native-tal fra /proc og cgroup — uden at gætte."""
+    out: dict[str, Any] = {}
+    try:
+        with open("/proc/self/status", encoding="utf-8") as fh:
+            for line in fh:
+                if line.startswith(("VmRSS:", "RssAnon:", "VmSize:")):
+                    key, val = line.split(":", 1)
+                    out[key.strip().lower()] = val.strip()
+    except OSError:
+        # /proc findes ikke (fx ikke-Linux): maalingen fortsætter uden proc-tal.
+        pass
+    try:
+        with open("/proc/self/smaps_rollup", encoding="utf-8") as fh:
+            for line in fh:
+                if line.startswith(("Anonymous:", "Rss:", "Pss_Anon:")):
+                    key, val = line.split(":", 1)
+                    out["rollup_" + key.strip().lower()] = val.strip()
+    except OSError:
+        # smaps_rollup er valgfri; uden den bruges cgroup-tallet alene.
+        pass
+    try:
+        with open("/sys/fs/cgroup/memory.stat", encoding="utf-8") as fh:
+            for line in fh:
+                if line.startswith("anon "):
+                    out["cgroup_anon_bytes"] = int(line.split()[1])
+                    break
+    except (OSError, ValueError, IndexError):
+        # cgroup v2 findes ikke i alle miljoer; saa mangler kun det ene tal.
+        pass
+    return out
+
+
+def _bytes_snapshot(limit: int = 25, budget_s: float = 10.0) -> dict[str, Any]:
+    """Størrelsen paa bytes/str-buffere der hænger paa trackede objekter.
+
+    ``gc.get_objects`` ser kun containere — bytes og str er ikke gc-trackede,
+    saa ``/mc/heap/gc`` kan ikke se deres indhold. Her walkes trackede
+    objekters referenter og de untracked buffer-typer (bytes/str/bytearray/
+    memoryview) tælles med, dedupliceret paa id, saa et objekt der refereres
+    fra to steder kun tælles én gang.
+
+    Native-buffere (numpy-arrayers raa data) er ikke Python-objekter og kan
+    ikke maales med getsizeof; de summeres via ``nbytes``. Resten af cgroup-
+    anon (anon minus gc-shallow, bytes og numpy) rapporteres som
+    ``unexplained_mb`` i stedet for at blive skjult.
+    """
+    started = time.monotonic()
+    gc.collect()
+    objs = gc.get_objects()
+    tracked = len(objs)
+    seen: set[int] = set()
+    by_type: dict[str, list[int]] = {}
+    largest: list[tuple[int, str]] = []
+    scanned = 0
+    truncated = False
+    gc_shallow = 0
+    native_nbytes = 0
+    native_arrays = 0
+    np = None
+    try:
+        import numpy as np  # type: ignore[import-not-found]
+    except Exception:
+        # numpy er ikke et krav for maalingen; uden det springes array-scan over.
+        np = None
+
+    for obj in objs:
+        if (scanned & 0x3FF) == 0 and time.monotonic() - started > budget_s:
+            truncated = True
+            break
+        scanned += 1
+        try:
+            gc_shallow += sys.getsizeof(obj)
+        except Exception:
+            # getsizeof kan fejle paa brugerdefineret __sizeof__; springes over.
+            pass
+        if np is not None and isinstance(obj, np.ndarray):
+            nb = int(getattr(obj, "nbytes", 0) or 0)
+            if nb:
+                native_nbytes += nb
+                native_arrays += 1
+        try:
+            refs = gc.get_referents(obj)
+        except Exception:
+            # Nogle C-objekter naegter at oplyse referenter; de springes over
+            # i stedet for at afbryde hele scanet.
+            continue
+        for ref in refs:
+            cls = type(ref)
+            if cls not in (bytes, bytearray, str, memoryview):
+                continue
+            rid = id(ref)
+            if rid in seen:
+                continue
+            seen.add(rid)
+            try:
+                size = sys.getsizeof(ref)
+            except Exception:
+                # getsizeof kan fejle paa brugerdefineret __sizeof__.
+                size = -1
+            if size < 0:
+                continue
+            key = cls.__name__
+            slot = by_type.get(key)
+            if slot is None:
+                by_type[key] = [1, size]
+            else:
+                slot[0] += 1
+                slot[1] += size
+            if limit > 0:
+                if len(largest) < limit:
+                    heapq.heappush(largest, (size, key))
+                elif size > largest[0][0]:
+                    heapq.heapreplace(largest, (size, key))
+
+    native = _native_memory()
+    bytes_total = sum(v[1] for v in by_type.values())
+    cgroup_anon = native.get("cgroup_anon_bytes")
+    unexplained = None
+    if isinstance(cgroup_anon, int):
+        explained = gc_shallow + bytes_total + native_nbytes
+        unexplained = round(max(0, cgroup_anon - explained) / _MB, 1)
+    return {
+        "active": True,
+        "method": (
+            "gc.get_referents -> bytes/str/bytearray/memoryview (dedupe by id) "
+            "+ numpy nbytes"
+        ),
+        "tracked": tracked,
+        "scanned": scanned,
+        "truncated": truncated,
+        "elapsed_ms": round((time.monotonic() - started) * 1000, 1),
+        "total_mb": round(bytes_total / _MB, 2),
+        "gc_shallow_mb": round(gc_shallow / _MB, 1),
+        "by_type": [
+            {"type": k, "count": v[0], "mb": round(v[1] / _MB, 2)}
+            for k, v in sorted(by_type.items(), key=lambda kv: kv[1][1], reverse=True)[:limit]
+        ],
+        "largest": [
+            {"type": k, "mb": round(s / _MB, 2)} for s, k in sorted(largest, reverse=True)
+        ],
+        "native": {
+            "numpy_arrays": native_arrays,
+            "numpy_mb": round(native_nbytes / _MB, 1),
+            "unexplained_mb": unexplained,
+            "proc": native,
+        },
+    }
+
+
 @router.get("/snapshot")
 async def heap_snapshot(limit: int = Query(default=25, ge=1, le=200)) -> dict[str, Any]:
     return await asyncio.to_thread(_snapshot, limit)
@@ -156,3 +313,11 @@ async def heap_gc(
     budget_s: float = Query(default=10.0, ge=1.0, le=60.0),
 ) -> dict[str, Any]:
     return await asyncio.to_thread(_gc_snapshot, limit, budget_s)
+
+
+@router.get("/bytes")
+async def heap_bytes(
+    limit: int = Query(default=25, ge=1, le=200),
+    budget_s: float = Query(default=10.0, ge=1.0, le=60.0),
+) -> dict[str, Any]:
+    return await asyncio.to_thread(_bytes_snapshot, limit, budget_s)

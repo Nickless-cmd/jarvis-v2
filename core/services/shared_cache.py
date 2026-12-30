@@ -47,6 +47,8 @@ import threading
 import time
 from typing import Any
 
+from core.services import cheap_lane_timing as probe
+
 logger = logging.getLogger(__name__)
 
 
@@ -94,20 +96,24 @@ def get(key: str, *, delete_expired: bool = True) -> Any | None:
     key = str(key or "")
     if not key:
         return None
-    _ensure_table()
+    probe.call("cache_read_schema", _ensure_table)
     try:
         from core.runtime.db import connect
         now = time.time()
         with connect() as conn:
-            row = conn.execute(
-                "SELECT value_json, expires_at FROM shared_cache WHERE cache_key = ?",
-                (key,),
-            ).fetchone()
+            with probe.span("cache_select"):
+                row = conn.execute(
+                    "SELECT value_json, expires_at FROM shared_cache WHERE cache_key = ?",
+                    (key,),
+                ).fetchone()
         if not row:
+            if not delete_expired:
+                probe.count("quota_absent")
             return None
         expires_at = float(row[1])
         if expires_at <= now:
             if not delete_expired:
+                probe.count("quota_expired")
                 return None
             # Lazy delete — best effort, don't block on it
             try:
@@ -141,7 +147,7 @@ def set(key: str, value: Any, *, ttl_seconds: float) -> None:
         return
     if ttl <= 0:
         return
-    _ensure_table()
+    probe.call("cache_write_schema", _ensure_table)
     now = time.time()
     expires_at = now + ttl
     try:
@@ -152,7 +158,8 @@ def set(key: str, value: Any, *, ttl_seconds: float) -> None:
     try:
         from core.runtime.db import connect
         with connect() as conn:
-            conn.execute(
+            probe.call(
+                "quota_upsert", conn.execute,
                 """
                 INSERT INTO shared_cache(cache_key, value_json, expires_at, created_at)
                 VALUES (?, ?, ?, ?)
@@ -163,7 +170,7 @@ def set(key: str, value: Any, *, ttl_seconds: float) -> None:
                 """,
                 (key, value_json, expires_at, now),
             )
-            conn.commit()
+            probe.call("quota_commit", conn.commit)
     except Exception as exc:
         logger.debug("shared_cache: set failed for %s: %s", key, exc)
 

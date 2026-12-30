@@ -2,6 +2,52 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/ci_status_watch.py`
+_CI-status — set, ikke gættet._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_nu` | `()` | — | [src](../../../core/services/ci_status_watch.py#L111) |
+| class | `ApiUkendt` | `` | Vi kunne ikke se CI. | [src](../../../core/services/ci_status_watch.py#L115) |
+| function | `_rapporterede` | `()` | {run_id: iso-tidsstempel} for det vi allerede har set. | [src](../../../core/services/ci_status_watch.py#L125) |
+| function | `_husk` | `(ids)` | Skriv id'erne som sete — atomisk, så api og runtime ikke overskriver | [src](../../../core/services/ci_status_watch.py#L148) |
+| function | `_grundlinje` | `()` | Tidsstemplet for hvornår vagtposten vågnede. Sættes én gang. | [src](../../../core/services/ci_status_watch.py#L164) |
+| function | `_hent_url` | `(url)` | Kørslerne bag én Actions-URL. Rejser `ApiUkendt` når vi ikke kunne se dem. | [src](../../../core/services/ci_status_watch.py#L180) |
+| function | `_hent_runs` | `()` | Kørslerne vi holder øje med — på `main` OG desk-release (tag-styret). | [src](../../../core/services/ci_status_watch.py#L204) |
+| function | `scan_roede` | `()` | Nye røde kørsler på `main` siden sidst — efter grundlinjen. | [src](../../../core/services/ci_status_watch.py#L226) |
+| function | `_abonnementer` | `()` | {sha: {oprettet, note, workflow, set_ved}} for de ventende abonnementer. | [src](../../../core/services/ci_status_watch.py#L276) |
+| function | `_gem_abonnementer` | `(post)` | — | [src](../../../core/services/ci_status_watch.py#L286) |
+| function | `abonner` | `(sha, *, note=…, workflow=…)` | Vent paa at kørslen for `sha` bliver afgjort — grøn ELLER rød. | [src](../../../core/services/ci_status_watch.py#L293) |
+| function | `_hent_sha_runs` | `(sha)` | Alle kørsler for én SHA. ET kald — derfor kan abonnementet køre oftere | [src](../../../core/services/ci_status_watch.py#L327) |
+| function | `_afgoer` | `(runs, workflow)` | ('venter'|'groen'|'roed'|'afbrudt'|'intet_run', de afgørende kørsler). | [src](../../../core/services/ci_status_watch.py#L350) |
+| function | `scan_abonnementer` | `()` | De abonnementer der er afgjort NU — og fjern dem fra listen. | [src](../../../core/services/ci_status_watch.py#L376) |
+| function | `_beskriv_svar` | `(a)` | Én linje pr. abonnement — udfaldet FØRST, for det er hele ærindet. | [src](../../../core/services/ci_status_watch.py#L431) |
+| function | `_beskriv` | `(run)` | — | [src](../../../core/services/ci_status_watch.py#L450) |
+| function | `_sekunder_siden` | `(sidste)` | Sekunder siden forrige tjek — eller None når stemplet mangler eller er | [src](../../../core/services/ci_status_watch.py#L460) |
+| function | `_scan_abonnementer_hvis_klar` | `()` | — | [src](../../../core/services/ci_status_watch.py#L472) |
+| function | `tik` | `()` | Tjek CI og indfri afgjorte abonnementer. | [src](../../../core/services/ci_status_watch.py#L486) |
+
+## `core/services/citation_markorer.py`
+_Citation-markører — kontrolsyntaks der aldrig må nå skærmen._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Kilder` | `` | Turens kilder — det eneste en ``cite``/``url``-ref kan pege på. | [src](../../../core/services/citation_markorer.py#L69) |
+| method | `Kilder.url_for` | `(self, ref)` | — | [src](../../../core/services/citation_markorer.py#L94) |
+| method | `Kilder.memory_i_kontekst` | `(self)` | Var der memory i den prompt turen faktisk fik? Fail-closed. | [src](../../../core/services/citation_markorer.py#L97) |
+| method | `Kilder.tilfoej` | `(self, ref, url)` | Registrér én kilde — mens turen kører. | [src](../../../core/services/citation_markorer.py#L108) |
+| class | `Fund` | `` | Én markør der blev fundet — godkendt eller afvist. | [src](../../../core/services/citation_markorer.py#L121) |
+| method | `Fund.til_metadata` | `(self, kilder=…)` | JSON-egnet form til UI/observability. | [src](../../../core/services/citation_markorer.py#L143) |
+| function | `_gyldig_url` | `(url)` | Kun absolutte HTTP(S)-URL'er med et host. Alt andet afvises. | [src](../../../core/services/citation_markorer.py#L167) |
+| function | `_find_lukker` | `(tekst, start)` | Indeks for den LUKKENDE klamme der hører til åbneren ved ``start``. | [src](../../../core/services/citation_markorer.py#L180) |
+| function | `_tyd` | `(raa, kilder)` | Fortolk én markørs indhold. ``None`` = ikke en markør vi kender. | [src](../../../core/services/citation_markorer.py#L198) |
+| function | `_render` | `(fund)` | Markørens tekstfallback — hvad der står hvis den ikke kan blive et link. | [src](../../../core/services/citation_markorer.py#L243) |
+| function | `parse_markorer` | `(tekst, kilder)` | Fjern alle markører fra ``tekst`` og returnér (ren tekst, fundne). | [src](../../../core/services/citation_markorer.py#L259) |
+| class | `CitationKontrakt` | `` | Strøm-sikker markør-fjerner — samme form som ``StroemSkrubber``. | [src](../../../core/services/citation_markorer.py#L299) |
+| method | `CitationKontrakt.__init__` | `(self, kilder=…)` | — | [src](../../../core/services/citation_markorer.py#L307) |
+| method | `CitationKontrakt.feed` | `(self, tekst)` | — | [src](../../../core/services/citation_markorer.py#L312) |
+| method | `CitationKontrakt.flush` | `(self)` | — | [src](../../../core/services/citation_markorer.py#L337) |
+
 ## `core/services/claim_scanner.py`
 _Claim Scanner — output gate for the Lying Engine (Layer 2)._
 
@@ -683,43 +729,4 @@ _Consent Registry — user preferences and boundaries that persist across sessio
 | function | `build_consent_prompt_section` | `(user_id=…)` | Return a prompt section with injectable consent entries, or None. | [src](../../../core/services/consent_registry.py#L525) |
 | function | `review_existing_entries` | `(entries=…)` | READ-ONLY audit of stored entries. Deletes/changes nothing. | [src](../../../core/services/consent_registry.py#L618) |
 | function | `build_consent_registry_surface` | `()` | — | [src](../../../core/services/consent_registry.py#L657) |
-
-## `core/services/consolidation_judge_daemon.py`
-_Consolidation Judge Daemon — nightly reckoning, not observation._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `tick_consolidation_judge_daemon` | `()` | Run the nightly consolidation judge if cadence allows. | [src](../../../core/services/consolidation_judge_daemon.py#L29) |
-| function | `_gather_evidence` | `()` | Collect today's operational data for judgment. | [src](../../../core/services/consolidation_judge_daemon.py#L74) |
-| function | `_build_stillingtagen` | `(evidence)` | Construct 3-5 concrete stillingtagen (items requiring judgment). | [src](../../../core/services/consolidation_judge_daemon.py#L131) |
-| function | `_render_judgments` | `(items, evidence)` | Present each stillingtagen to the LLM and force a verdict. | [src](../../../core/services/consolidation_judge_daemon.py#L215) |
-| function | `_parse_judgment` | `(raw, item)` | Parse the LLM's judgment response. | [src](../../../core/services/consolidation_judge_daemon.py#L261) |
-| function | `_enforce_judgments` | `(judgments)` | Carry out the concrete actions from judgments. | [src](../../../core/services/consolidation_judge_daemon.py#L292) |
-| function | `_enforce_reject` | `(j)` | Handle rejected items — typically revoke or pause. | [src](../../../core/services/consolidation_judge_daemon.py#L302) |
-| function | `_enforce_accept` | `(j)` | Handle accepted items — typically recommit or flag. | [src](../../../core/services/consolidation_judge_daemon.py#L359) |
-| function | `_record_judgment_session` | `(judgments, evidence)` | Write the full judgment session as a private brain record. | [src](../../../core/services/consolidation_judge_daemon.py#L380) |
-| function | `build_consolidation_judge_surface` | `()` | Build surface data for prompt injection. | [src](../../../core/services/consolidation_judge_daemon.py#L434) |
-| function | `now_date_str` | `()` | — | [src](../../../core/services/consolidation_judge_daemon.py#L442) |
-
-## `core/services/consolidation_target_signal_tracking.py`
-_Consolidation-target signal tracking — migrated onto signal_tracking_framework._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `track_runtime_consolidation_target_signals_for_visible_turn` | `(*, session_id, run_id)` | — | [src](../../../core/services/consolidation_target_signal_tracking.py#L41) |
-| function | `refresh_runtime_consolidation_target_signal_statuses` | `()` | — | [src](../../../core/services/consolidation_target_signal_tracking.py#L51) |
-| function | `build_runtime_consolidation_target_signal_surface` | `(*, limit=…)` | — | [src](../../../core/services/consolidation_target_signal_tracking.py#L55) |
-| function | `_extract_consolidation_target_candidates` | `(*, run_id)` | — | [src](../../../core/services/consolidation_target_signal_tracking.py#L59) |
-| function | `_build_candidate` | `(*, domain_key, metabolism, witness, chronicle, chronicle_brief, meaning, temperament, self_narrative, relation_continuity)` | — | [src](../../../core/services/consolidation_target_signal_tracking.py#L185) |
-| function | `_with_surface_view` | `(item)` | — | [src](../../../core/services/consolidation_target_signal_tracking.py#L312) |
-| function | `_consolidation_target_surface_extra` | `(summary, latest)` | — | [src](../../../core/services/consolidation_target_signal_tracking.py#L337) |
-| function | `_derive_consolidation_state` | `(*, witness_status, chronicle_status, brief_status, active_like_count, session_count)` | — | [src](../../../core/services/consolidation_target_signal_tracking.py#L359) |
-| function | `_derive_consolidation_focus` | `(*, domain_key, chronicle, chronicle_brief)` | — | [src](../../../core/services/consolidation_target_signal_tracking.py#L374) |
-| function | `_derive_consolidation_weight` | `(*, active_like_count, support_count, session_count, brief_status)` | — | [src](../../../core/services/consolidation_target_signal_tracking.py#L392) |
-| function | `_consolidation_summary` | `(*, focus, consolidation_state, consolidation_weight)` | — | [src](../../../core/services/consolidation_target_signal_tracking.py#L409) |
-| function | `_domain_key` | `(canonical_key)` | — | [src](../../../core/services/consolidation_target_signal_tracking.py#L429) |
-| function | `_anchor` | `(item)` | — | [src](../../../core/services/consolidation_target_signal_tracking.py#L436) |
-| function | `_merge_fragments` | `(*parts)` | — | [src](../../../core/services/consolidation_target_signal_tracking.py#L448) |
-| function | `_find_support_value` | `(support_summary, key, default)` | — | [src](../../../core/services/consolidation_target_signal_tracking.py#L460) |
-| function | `_stronger_confidence` | `(*values)` | — | [src](../../../core/services/consolidation_target_signal_tracking.py#L471) |
 

@@ -25,6 +25,7 @@ from functools import cache
 from core.identity.workspace_bootstrap import workspace_memory_paths
 
 from core.services.frame_timing import knowledge_step as _measure
+from core.services import cheap_lane_timing
 from core.services.runtime_surface_cache import runtime_surface_cache
 
 
@@ -211,7 +212,8 @@ def _build_active_capabilities(
     # Internal fallback lane
     try:
         with _measure("cheap_lane_can_execute"):
-            from core.services.non_visible_lane_execution import cheap_lane_can_execute
+            with cheap_lane_timing.span("lane_import"):
+                from core.services.non_visible_lane_execution import cheap_lane_can_execute
             ready = cheap_lane_can_execute()
         if ready:
             items.append({

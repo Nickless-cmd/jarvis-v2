@@ -2,6 +2,23 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/visible_followup_recovery.py`
+_Recovery and final observation of empty post-tool completions._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `real_answer` | `(text)` | Strip protocol placeholders before assessing a visible answer. | [src](../../../core/services/visible_followup_recovery.py#L4) |
+| function | `record_empty_completion` | `(run, exchanges, rounds)` | Observe the exhausted run and choose its existing user-facing fallback. | [src](../../../core/services/visible_followup_recovery.py#L10) |
+| function | `empty_completion_fallback` | `(run, exchanges, rounds, *, pending_ask, answer, status)` | Observe exhausted work and reserve the note for an empty interactive delivery. | [src](../../../core/services/visible_followup_recovery.py#L40) |
+| function | `empty_reply_nudge` | `(*, text, after_tools, already_tried, last_round, pending, finish_reason)` | One model opportunity, never a tool replay or extension of the run budget. | [src](../../../core/services/visible_followup_recovery.py#L48) |
+
+## `core/services/visible_followup_request.py`
+_OpenAI-compatible followup request construction, extracted without layout changes._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `build_request` | `(self, *, model, messages, tool_definitions, temperature=…, top_p=…, tool_choice=…, extra_body=…, spor=…)` | — | [src](../../../core/services/visible_followup_request.py#L6) |
+
 ## `core/services/visible_followup_results.py`
 _Runde-resultater → `ToolResult` til modellens naeste runde og til den gemte tur._
 
@@ -528,22 +545,4 @@ _Per-run model-trust evidence, independent of loop control and presentation._
 | method | `RunTrustEvidence.hollow_outcome` | `(self, *, tool_calls)` | A subsequent tool call resolves only the pending hollow-promise nudge. | [src](../../../core/services/visible_run_trust.py#L14) |
 | method | `RunTrustEvidence.degenerated` | `(self, status)` | — | [src](../../../core/services/visible_run_trust.py#L19) |
 | method | `RunTrustEvidence.record` | `(self, model, *, status)` | Record earned trust using the existing store and owner-pin contract. | [src](../../../core/services/visible_run_trust.py#L22) |
-
-## `core/services/visible_run_types.py`
-_Visible-run request identity, shared with the runtime orchestrator._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `VisibleRun` | `` | — | [src](../../../core/services/visible_run_types.py#L8) |
-
-## `core/services/visible_run_wire.py`
-_Legacy visible-run SSE encoding, extracted from visible_runs.py._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_sse` | `(event, data)` | — | [src](../../../core/services/visible_run_wire.py#L14) |
-| function | `round_complete` | `(run_id, calls)` | Close one executed tool batch without closing the agentic run. | [src](../../../core/services/visible_run_wire.py#L18) |
-| function | `round_start` | `(run_id, round_key, index)` | Runtime-ejet fødsel af en runde (se `visible_round_identity`). | [src](../../../core/services/visible_run_wire.py#L33) |
-| function | `_flyt_release` | `(source_text, parts, releases)` | ``flade_release`` omregnet til den tekst der faktisk sendes videre, eller ``None`` hvis det ikke kan gøres sikkert. | [src](../../../core/services/visible_run_wire.py#L43) |
-| function | `explicit_answer_stream` | `(function)` | Turn the model's marker into one boundary event for every channel. | [src](../../../core/services/visible_run_wire.py#L80) |
 

@@ -22,6 +22,7 @@ from core.auth.copilot_session import (
 )
 from core.auth.openai_oauth import get_openai_bearer_token, get_openai_oauth_truth
 from core.runtime.provider_router import resolve_provider_router_target
+from core.services import cheap_lane_timing
 from core.services.cheap_provider_runtime import (
     CheapProviderError,
     cheap_lane_status_surface,
@@ -44,7 +45,8 @@ def _target_ready(target: dict[str, object]) -> bool:
 
 def cheap_lane_can_execute() -> bool:
     """Run the same selection without rendering the per-provider operator report."""
-    return _target_ready(select_cheap_lane_target(persist_trace=False))
+    target = cheap_lane_timing.call("select_target", select_cheap_lane_target, persist_trace=False)
+    return cheap_lane_timing.call("target_ready", _target_ready, target)
 
 
 def cheap_lane_execution_truth() -> dict[str, object]:

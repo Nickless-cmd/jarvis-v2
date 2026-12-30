@@ -5,6 +5,8 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import Callable
 
+from core.services import cheap_lane_timing as probe
+
 
 _ACCOUNT_BLOCK_CODES = frozenset({"credits-exhausted", "provider-blocked"})
 _ACCOUNT_BLOCK_SECONDS = 6 * 3600
@@ -83,12 +85,13 @@ def quota_snapshot(
     cache_key = f"{cache_prefix}{provider}/{model}/{auth_profile}"
     # A miss below upserts this exact key. Avoid a separate DELETE/commit
     # per expired model, which could also delete a concurrent refresh.
-    cached = shared_cache.get(cache_key, delete_expired=False)
+    cached = probe.call("quota_read", shared_cache.get, cache_key, delete_expired=False)
     if isinstance(cached, dict):
+        probe.count("quota_hit")
         return cached
-
-    state = get_state(provider=provider, model=model) or {}
-    metadata = decode_metadata(state)
+    probe.count("quota_miss")
+    state = probe.call("quota_state", get_state, provider=provider, model=model) or {}
+    metadata = probe.call("quota_metadata", decode_metadata, state)
     profile_cooldowns = metadata.get("profile_cooldowns") or {}
     profile_until = (profile_cooldowns.get(auth_profile) if isinstance(profile_cooldowns, dict)
                      else None)
@@ -106,18 +109,20 @@ def quota_snapshot(
             continue
 
     account_cooldown_active = False
-    account_until = _account_block_until(provider, auth_profile)
+    account_until = probe.call("account_block", _account_block_until, provider, auth_profile)
     if account_until:
         try:
             account_cooldown_active = datetime.fromisoformat(account_until) > now
         except ValueError:  # Ignore malformed account block and keep routing.
             pass
 
-    requests_last_minute = count_invocations(
+    requests_last_minute = probe.call(
+        "count_minute", count_invocations,
         provider=provider, since=(now - timedelta(minutes=1)).isoformat(),
         auth_profile=auth_profile,
     )
-    requests_last_day = count_invocations(
+    requests_last_day = probe.call(
+        "count_day", count_invocations,
         provider=provider, since=(now - timedelta(hours=reset_hours)).isoformat(),
         auth_profile=auth_profile,
     )
@@ -140,7 +145,7 @@ def quota_snapshot(
         "daily_limit": daily_limit,
         "daily_neurons": candidate.get("daily_neurons"),
     }
-    shared_cache.set(cache_key, snapshot, ttl_seconds=cache_ttl_seconds)
+    probe.call("quota_write", shared_cache.set, cache_key, snapshot, ttl_seconds=cache_ttl_seconds)
     return snapshot
 
 

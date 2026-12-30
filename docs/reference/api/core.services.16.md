@@ -2,6 +2,27 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/execution_outcome.py`
+_De fem udfald et værktøjskald kan ende i — og hvad man må gøre ved hvert._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Evidens` | `` | Hvad vi FAKTISK ved om kaldets virkning — ikke hvad status-strengen antyder. | [src](../../../core/services/execution_outcome.py#L75) |
+| class | `Udfald` | `` | — | [src](../../../core/services/execution_outcome.py#L104) |
+| function | `_kommando_er_læsende` | `(kommando)` | Er HELE kommandoen beviseligt en læsning? Konservativ: tvivl = nej. | [src](../../../core/services/execution_outcome.py#L194) |
+| function | `_effekt` | `(tool_name, arguments=…)` | Værktøjets effekt-klasse — udledt af kontrakt og argumenter. | [src](../../../core/services/execution_outcome.py#L214) |
+| function | `_er_beviseligt_uskadeligt` | `(tool_name, arguments=…)` | Kun `read_only` — og kun når den er ERKLÆRET eller argument-bevist. | [src](../../../core/services/execution_outcome.py#L240) |
+| function | `klassificér` | `(*, tool_name, status, dispatched, client_reported_error=…, arguments=…, evidens=…)` | Oversæt en rå eksekveringsstatus til en af de fem tilstande. | [src](../../../core/services/execution_outcome.py#L245) |
+| function | `maa_gentages_automatisk` | `(udfald, *, tool_name)` | Kan dette udfald gentages uden at et menneske ser på VIRKNINGEN? | [src](../../../core/services/execution_outcome.py#L371) |
+| function | `beskriv` | `(udfald)` | Én linje til modellen — hvad skete der, og hvad må jeg gøre. | [src](../../../core/services/execution_outcome.py#L413) |
+
+## `core/services/execution_receipt_context.py`
+_Runtime-owned binding carried from execution-ledger to ``tool.completed``._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `stamp_receipt_context` | `(arguments, *, call_id, operation_key, owner, workspace, execution_target, mandate, run_id, round_key)` | Return a copy carrying the exact authorized execution binding. | [src](../../../core/services/execution_receipt_context.py#L13) |
+
 ## `core/services/execution_receipts.py`
 _Validation helpers for receipts stored in the existing event source._
 
@@ -628,22 +649,4 @@ _Incident registration for UI guard changes._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_registrér` | `(aendringer, *, run_id)` | — | [src](../../../core/services/flade_guard_incidents.py#L9) |
-
-## `core/services/flade_html_authority.py`
-_Kontrol af fladetyper og dokumenter til klientens sandkasse._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `contains_dynamic_type` | `(value)` | Kun type-udtryk med skabelon-placeholdere (`{kind}`) — ikke `html`. | [src](../../../core/services/flade_html_authority.py#L4) |
-| function | `contains_html_or_dynamic_type` | `(value)` | — | [src](../../../core/services/flade_html_authority.py#L31) |
-| function | `pack_surface_documents` | `(root, *, max_chars)` | Pak HTML på en nyparset flade og dens renderbare børn. Rør ikke vilkårlige datafelter. | [src](../../../core/services/flade_html_authority.py#L51) |
-
-## `core/services/flade_korrektion.py`
-_Ret en ødelagt ``jarvis-ui``-blok FØR svaret vises — ikke efter._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_mekanisk_reparation` | `(tekst)` | Ret det der kan rettes uden at spørge en model. | [src](../../../core/services/flade_korrektion.py#L72) |
-| function | `_blok_vinduer` | `(tekst)` | Uddrag af teksten omkring hver ``jarvis-ui``-blok. | [src](../../../core/services/flade_korrektion.py#L110) |
-| function | `korriger_flader` | `(tekst, fejl, *, stream_followup, provider, model, base_messages, run_id=…, session_id=…, skema=…)` | Bed modellen rette defekte ``jarvis-ui``-blokke. Returnerer ny tekst. | [src](../../../core/services/flade_korrektion.py#L129) |
 

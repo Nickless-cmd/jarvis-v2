@@ -15,7 +15,10 @@ import secrets
 import sys
 import time
 
+from core.services import cheap_lane_timing
+
 _build: ContextVar[dict | None] = ContextVar("prompt_frame_build", default=None)
+_origin: ContextVar[tuple | None] = ContextVar("prompt_frame_origin", default=None)
 _worker: ContextVar[dict | None] = ContextVar("prompt_frame_worker", default=None)
 _knowledge: ContextVar[list | None] = ContextVar("self_knowledge_groups", default=None)
 
@@ -27,11 +30,24 @@ def _clock():
         return None
 
 
-def _elapsed(start):
-    end = _clock()
+def _duration(start, end):
     if start is None or end is None:
         return None, None
     return (round((end[0] - start[0]) / 1e6, 3), round((end[1] - start[1]) / 1e6, 3))
+
+
+def _elapsed(start):
+    return _duration(start, _clock())
+
+
+def _interval(start, end):
+    # One monotonic origin, copied to the worker. Use wall time only across
+    # threads. This describes work and blocking, not time queued before work.
+    origin = _origin.get()
+    return {
+        "start_ms": round((start[0] - origin[0]) / 1e6, 3) if start and origin else None,
+        "end_ms": round((end[0] - origin[0]) / 1e6, 3) if end and origin else None,
+    }
 
 
 def _emit(fields, prefix="prompt-frame-timing"):
@@ -56,9 +72,11 @@ def assembly(phase: str):
     except Exception:  # Skip measurement if a correlation id is unavailable.
         fields = None
     token = _build.set(fields)
+    origin = _origin.set(_clock())
     try:
         yield
     finally:
+        _origin.reset(origin)
         _build.reset(token)
 
 
@@ -75,11 +93,20 @@ def worker(mode: str):
         yield
     finally:
         _worker.reset(token)
-        fields["wall_ms"], fields["cpu_ms"] = _elapsed(start)
+        end = _clock()
+        fields["wall_ms"], fields["cpu_ms"] = _duration(start, end)
+        fields.update(_interval(start, end))
         details = fields.pop("_knowledge", ())
+        lanes = fields.pop("_lanes", ())
         _emit(fields)
         for detail in details:
             _emit(detail, "prompt-self-knowledge-timing")
+        for parent, sample in lanes:
+            try:
+                _emit({**parent, "steps": sample.rows(), "counts": sample.counts},
+                      "prompt-cheap-lane-timing")
+            except Exception:  # Telemetry conversion must never override the frame.
+                continue
 
 
 def outer(outcome: str) -> None:
@@ -144,15 +171,26 @@ def knowledge_step(label: str, *, group: bool = False):
         groups.append({"name": label, "reads": []})
     current = groups[-1]
     start = _clock()
+    lane = cheap_lane_timing.begin() if not group and label == "cheap_lane_can_execute" else None
     ok = False
     try:
         yield
         ok = True
     finally:
-        wall, cpu = _elapsed(start)
+        end = _clock()
+        wall, cpu = _duration(start, end)
         if group:
             current.update(wall_ms=wall, cpu_ms=cpu, ok=ok)
         else:
+            if lane is not None:
+                sample = cheap_lane_timing.finish(lane)
+                fields = _worker.get()
+                parent = {
+                    **_interval(start, end),
+                    "call_index": len(fields["calls"]), "group_index": len(groups) - 1,
+                    "read_index": len(current["reads"]), "wall_ms": wall, "cpu_ms": cpu, "ok": ok,
+                }
+                fields.setdefault("_lanes", []).append((parent, sample))
             current["reads"].append((label, wall, cpu, ok))
 
 
@@ -170,4 +208,5 @@ def wait_for_frame(future, timeout):
         outcome = "timeout"
         raise
     finally:
-        _emit({"wait_ms": _elapsed(start)[0], "result": outcome})
+        end = _clock()
+        _emit({**_interval(start, end), "wait_ms": _duration(start, end)[0], "result": outcome})

@@ -311,6 +311,12 @@ def warm_session_prefix(
         out["elapsed_ms"] = int((time.monotonic() - t0) * 1000)
 
 
+# Reopening several tabs after a restart can start four complete builds
+# before the user's first message. A busy worker leaves the other scopes
+# eligible at their next focus event. No pending queue holds old permissions.
+_AUTOMATIC_WARM = threading.Lock()
+
+
 def warm_session_prefix_async(
     session_id: str,
     **kwargs: Any,
@@ -333,15 +339,19 @@ def warm_session_prefix_async(
     """
     def _run() -> None:
         try:
-            # Session history can be fetched for multiple tabs immediately
-            # after /chat/stream starts. Only the worker checks activity. Do
-            # not queue captured permissions or consume a scope's cooldown.
-            if not kwargs.get("force"):
-                from core.services import in_flight_runs, run_event_log
-                if run_event_log.live_run_ids() or in_flight_runs.levende_koersler(max_alder_s=0):
-                    logger.debug("session_prewarm: skipped during live turn")
+            if kwargs.get("force"):
+                res = warm_session_prefix(session_id, **kwargs)
+            else:
+                if not _AUTOMATIC_WARM.acquire(blocking=False):
                     return
-            res = warm_session_prefix(session_id, **kwargs)
+                try:
+                    from core.services import in_flight_runs, run_event_log
+                    if run_event_log.live_run_ids() or in_flight_runs.levende_koersler(max_alder_s=0):
+                        logger.debug("session_prewarm: skipped during live turn")
+                        return
+                    res = warm_session_prefix(session_id, **kwargs)
+                finally:
+                    _AUTOMATIC_WARM.release()
             if res.get("status") == "ok":
                 logger.info(
                     "session_prewarm: session=%s hit=%s miss=%s in=%s %dms",

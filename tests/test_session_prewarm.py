@@ -432,3 +432,42 @@ def test_warm_skips_on_unknown_activity_and_preserves_explicit_force(monkeypatch
     assert not calls
     sp.warm_session_prefix_async("explicit", force=True)
     assert calls == ["explicit"]
+
+def test_one_automatic_warm_at_a_time_before_a_turn_and_retry_when_free(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from core.services import in_flight_runs, run_event_log
+
+    monkeypatch.setattr(run_event_log, "live_run_ids", lambda: [])
+    monkeypatch.setattr(in_flight_runs, "levende_koersler", lambda **kw: [])
+    monkeypatch.setattr(sp, "_last_warm", {})
+    entered, release = _threading.Event(), _threading.Event()
+    calls = []
+
+    def warm(sid, **options):
+        mode = options["tool_scope"]
+        if sp._should_warm(sid, mode):
+            calls.append((sid, mode))
+        if (sid, mode) == ("desk-a", "chat"):
+            entered.set()
+            release.wait(5)
+            raise RuntimeError("simulated failure")
+        return {"status": "ok"}
+
+    monkeypatch.setattr(sp, "warm_session_prefix", warm)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures = []
+        monkeypatch.setattr(sp, "_dispatch", lambda job: futures.append(pool.submit(job)))
+        sp.warm_session_prefix_async("desk-a", tool_scope="chat")
+        try:
+            assert entered.wait(3)
+            for sid, scope in [("desk-a", "code"), ("desk-b", "chat"), ("desk-b", "code")]:
+                sp.warm_session_prefix_async(sid, tool_scope=scope)
+            for job in futures[1:]:
+                job.result(timeout=2)
+            assert calls == [("desk-a", "chat")]
+        finally:
+            release.set()
+        futures[0].result(timeout=3)
+        sp.warm_session_prefix_async("desk-b", tool_scope="code")
+        futures[-1].result(timeout=3)
+    assert calls == [("desk-a", "chat"), ("desk-b", "code")]

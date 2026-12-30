@@ -288,10 +288,12 @@ def _sweep_stale_signals(spec: SignalTrackingSpec) -> dict[str, int] | None:
     return {"stale_marked": marked}
 
 
-def _stale_candidates(table: str, placeholders: str) -> str:
+def _stale_candidates(table: str, placeholders: str, *, age_key: str = "") -> str:
     """Shared predicate for the read probe and the atomic bounded update."""
+    prefilter = f"AND {age_key} < datetime(?) " if age_key else ""
     return (
         f"SELECT rowid FROM {table} WHERE status IN ({placeholders}) "
+        f"{prefilter}"
         "AND datetime(COALESCE(NULLIF(updated_at, ''), created_at)) < datetime(?) "
         "ORDER BY rowid LIMIT ?"
     )
@@ -371,7 +373,15 @@ def sweep_stale_rows(
         return 0
     now = datetime.now(UTC)
     placeholders = ", ".join("?" for _ in wanted)
-    candidates = _stale_candidates(table, placeholders)
+    cutoff = (now - timedelta(days=stale_after_days)).isoformat()
+    cutoffs = (cutoff,)
+    age_key = ""
+    if table == "runtime_self_review_outcomes":
+        from core.runtime.db_self_review_outcome_schema import AGE_KEY
+        # Index range first, then the original predicate, row order and batch.
+        age_key = AGE_KEY
+        cutoffs = (cutoff, cutoff)
+    candidates = _stale_candidates(table, placeholders, age_key=age_key)
     sql = (
         f"UPDATE {table} SET status = ?, status_reason = ?, updated_at = ? "
         f"WHERE rowid IN ({candidates})"
@@ -381,7 +391,7 @@ def sweep_stale_rows(
         stale_reason,
         now.isoformat(),
         *wanted,
-        (now - timedelta(days=stale_after_days)).isoformat(),
+        *cutoffs,
         max(int(batch), 1),
     ]
     try:

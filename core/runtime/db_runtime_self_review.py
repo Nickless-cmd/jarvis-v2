@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import sqlite3
 
+from core.runtime.db_self_review_outcome_schema import _ensure_runtime_self_review_outcome_table
 from core.runtime.db_core import (
     connect,
     _upsert_signal,
@@ -138,47 +139,6 @@ def _ensure_runtime_self_review_run_table(conn: sqlite3.Connection) -> None:
         """
         CREATE INDEX IF NOT EXISTS idx_runtime_self_review_runs_canonical_key
         ON runtime_self_review_runs(canonical_key, id DESC)
-        """
-    )
-
-
-def _ensure_runtime_self_review_outcome_table(conn: sqlite3.Connection) -> None:
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS runtime_self_review_outcomes (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            outcome_id TEXT NOT NULL UNIQUE,
-            outcome_type TEXT NOT NULL,
-            canonical_key TEXT NOT NULL DEFAULT '',
-            status TEXT NOT NULL DEFAULT 'fresh',
-            title TEXT NOT NULL DEFAULT '',
-            summary TEXT NOT NULL DEFAULT '',
-            rationale TEXT NOT NULL DEFAULT '',
-            source_kind TEXT NOT NULL DEFAULT '',
-            confidence TEXT NOT NULL DEFAULT '',
-            evidence_summary TEXT NOT NULL DEFAULT '',
-            support_summary TEXT NOT NULL DEFAULT '',
-            status_reason TEXT NOT NULL DEFAULT '',
-            review_run_id TEXT NOT NULL DEFAULT '',
-            session_id TEXT NOT NULL DEFAULT '',
-            support_count INTEGER NOT NULL DEFAULT 1,
-            session_count INTEGER NOT NULL DEFAULT 1,
-            merge_count INTEGER NOT NULL DEFAULT 0,
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL
-        )
-        """
-    )
-    conn.execute(
-        """
-        CREATE INDEX IF NOT EXISTS idx_runtime_self_review_outcomes_status
-        ON runtime_self_review_outcomes(status, id DESC)
-        """
-    )
-    conn.execute(
-        """
-        CREATE INDEX IF NOT EXISTS idx_runtime_self_review_outcomes_canonical_key
-        ON runtime_self_review_outcomes(canonical_key, id DESC)
         """
     )
 

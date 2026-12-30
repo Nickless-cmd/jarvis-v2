@@ -388,7 +388,7 @@ def pending_agent_results(scope: inbox_binding.InboxScope | None = None, *, with
         if auth.scope != target_scope:
             continue
         if not auth.active:
-            if not with_followups or _integrated(r):
+            if not with_followups or _settled(r):
                 continue
         target = items if auth.active else followups
         target.append({
@@ -409,10 +409,19 @@ def pending_agent_results(scope: inbox_binding.InboxScope | None = None, *, with
     return result
 
 
-def _integrated(row):
-    """Only independent, affirmative worktree decisions settle this projection."""
-    if (row["status"] != "completed" or "tree_status" not in row.keys()
-            or row["tree_status"] not in {"decided", "removed"} or row["decision"] != "integrated"):
+def _settled(row):
+    """Only a worktree decision made after the assignment ended settles this projection.
+
+    completed work is settled by an affirmative integration. A run that ended
+    without delivered work (failed, cancelled, declined, timed out) is settled when
+    its worktree is discarded - there is nothing to integrate.
+    """
+    if "tree_status" not in row.keys() or row["tree_status"] not in {"decided", "removed"}:
+        return False
+    if row["status"] == "completed":
+        if row["decision"] != "integrated":
+            return False
+    elif row["decision"] != "discarded":
         return False
     try:
         decided, terminal = (datetime.fromisoformat(row[k]) for k in ("decided_at", "terminal_at"))

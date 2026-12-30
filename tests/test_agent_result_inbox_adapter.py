@@ -45,7 +45,9 @@ def test_followup_requires_independent_source_evidence(home, outcome, tree_statu
     result = read_agent_results(scope)
     assert result.coverage.complete
     after = result.authorized
-    if outcome == "completed" and decision == "integrated":
+    settled = (outcome == "completed" and decision == "integrated") or (
+        outcome != "completed" and decision == "discarded")
+    if settled:
         assert not after
     else:
         [(row, auth)] = after
@@ -88,3 +90,16 @@ def test_legacy_marker_alone_is_not_source_evidence(home):
         assert c.execute(
             "SELECT resolved_at FROM agent_result_outbox WHERE message_id=?", (message,)
         ).fetchone()[0]
+
+
+def test_failed_assignment_is_settled_by_discarded_worktree(home):
+    aid, _ = _make_assignment("owner", home[0], terminal_status="failed")
+    scope = inbox_binding.capture_authenticated_scope()
+    assert agent.acknowledge_agent_result(aid)["status"] == "ok"
+    with db_core.connect() as c:
+        c.execute("""INSERT INTO agent_worktrees(worktree_id,assignment_id,status,decision,
+            decided_at,owner_user_id,agent_id,repo_path,base_commit,branch,path,created_at,updated_at)
+            SELECT 'tree', assignment_id, 'decided', 'discarded', terminal_at, owner_user_id, agent_id,
+                   'repo','base','branch','worktree',created_at,updated_at FROM agent_assignments
+            WHERE assignment_id=?""", (aid,))
+    assert not agent.pending_agent_results(scope, with_followups=True)["followups"]

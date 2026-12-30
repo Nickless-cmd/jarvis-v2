@@ -137,7 +137,12 @@ class SemanticVectorIndex:
             n = seg.n
             if n == 0:
                 continue
-            scores = (seg.vecs[:n] @ q).astype(np.float32, copy=False)
+            if si == 0:
+                from core.services.brain_search.index_rows import matrix_product
+                scores = matrix_product("semantic", seg.vecs, n, q)
+            else:
+                scores = seg.vecs[:n] @ q
+            scores = scores.astype(np.float32, copy=False)
             ok = ~seg.dead[:n]
             if tcodes:
                 ok &= np.isin(seg.table[:n], tcodes)

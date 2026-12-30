@@ -251,10 +251,31 @@ def prewarm_once() -> float | None:
         _local.prewarm_active = False
 
 
+def brain_index_prewarm_enabled() -> bool:
+    """Require the API process and both opt-outs to permit numeric staging."""
+    from core.services import central_xproc
+    return (central_xproc.process_role() == "api"
+            and os.getenv("JARVIS_ASSEMBLY_INDEX_READS", "1") != "0"
+            and assembly_prewarm_enabled())
+
+
+def prepare_brain_index() -> bool:
+    """Prepare numeric input in the process that will do the visible lookup."""
+    try:
+        if not brain_index_prewarm_enabled():
+            return False
+        from core.services import brain_vector_cache
+        return brain_vector_cache.prepare_base()
+    except Exception as exc:
+        logger.debug("Brain index prewarm skipped (%s)", type(exc).__name__)
+        return False
+
+
 def _loop() -> None:
     logger.info("assembly_prewarm: loop started")
     while True:
         try:
+            prepare_brain_index()
             interval = _interval_s()
             time.sleep(interval)
             if assembly_prewarm_enabled():

@@ -310,3 +310,115 @@ class TestLoftet:
                     np.ones(3, dtype=np.float32))
         bvc.ryd()
         assert bvc.status() == {"raekker": 0, "dim": 0, "bytes": 0, "db": None}
+
+
+@pytest.fixture
+def prepared_owner(brain_db, monkeypatch, isolated_runtime):
+    from core.identity import users, workspace_context as wc
+    from core.services import assembly_prewarm as warm
+    from types import SimpleNamespace
+    monkeypatch.setenv("JARVIS_ENABLE_RUNTIME_SERVICES", "0")
+    monkeypatch.setattr(users, "get_owner", lambda: SimpleNamespace(discord_id="u", workspace="w"))
+    monkeypatch.setattr(warm, "assembly_prewarm_enabled", lambda: True)
+    vals = {"i" + str(i): np.array([i + 1., 1., 0., 0.]) for i in range(520)}
+    _indsaet(vals, indexed_at="original")
+    token = wc.set_context(workspace_name="w", user_id="u", role="owner", session_id="s")
+    try:
+        yield warm
+    finally:
+        wc.reset_context(token)
+
+
+def test_api_preparation_serves_only_numeric_work_and_preserves_every_score(prepared_owner, monkeypatch):
+    keys = [(f"i{i}", "original") for i in range(520)]
+    q = np.array([1., 2., 3., 4.], np.float32)
+    expected = bvc.cosinus(keys, q)
+    bvc.ryd()
+    assert prepared_owner.prepare_brain_index()
+    assert not prepared_owner.prepare_brain_index()
+    # Reading an already prepared matrix must not need a second blob scan.
+    monkeypatch.setattr(bvc, "_hent_ind", lambda *a: pytest.fail("redundant query"))
+    np.testing.assert_array_equal(expected, bvc.cosinus(keys, q))
+    np.testing.assert_array_equal(expected[::-1], bvc.cosinus(keys[::-1], q))
+
+
+@pytest.mark.parametrize("event", [
+    "rewrite", "delete", "owner_epoch", "member", "replace", "reset", "disabled",
+    "index_off", "daemon", "subset",
+])
+def test_warm_source_change_falls_back_to_live_index(prepared_owner, brain_db, monkeypatch, event):
+    from core.identity import workspace_context as wc
+    from core.services.prompt_owner_cache_epoch import bump_owner_prompt_cache_epoch
+
+    assert prepared_owner.prepare_brain_index()
+    if event == "owner_epoch":
+        bump_owner_prompt_cache_epoch("u")
+    elif event == "member":
+        monkeypatch.setattr(wc, "current_role", lambda: "member")
+    elif event == "reset":
+        bvc.ryd()
+    elif event == "disabled":
+        monkeypatch.setattr(prepared_owner, "assembly_prewarm_enabled", lambda: False)
+    elif event == "index_off":
+        monkeypatch.setenv("JARVIS_ASSEMBLY_INDEX_READS", "0")
+    elif event == "daemon":
+        monkeypatch.setenv("JARVIS_ENABLE_RUNTIME_SERVICES", "1")
+    elif event == "subset":
+        pass
+    else:
+        if event == "replace":
+            brain_db.rename(brain_db.with_suffix(".old"))
+        if event == "delete":
+            c = jb.connect_index()
+            c.execute("DELETE FROM brain_index WHERE id='i0'")
+            c.commit()
+            c.close()
+        else:
+            _indsaet({"i0": np.array([0., 1., 0., 0.])}, indexed_at="original")
+    actual = bvc._hent_ind
+    seen = []
+    def fetch(keys, dim):
+        seen.append(len(keys))
+        return actual(keys, dim)
+    monkeypatch.setattr(bvc, "_hent_ind", fetch)
+    keys = [(f"i{i}", "original") for i in range(1 if event == "subset" else 520)]
+    value = bvc.cosinus(keys, np.array([1., 0., 0., 0.], np.float32))
+    assert seen == [len(keys)]
+    assert value[0] == pytest.approx(0. if event in ("delete", "rewrite", "replace") else 2**-0.5)
+
+
+def test_preparation_does_not_run_on_daemon_or_when_disabled(prepared_owner, monkeypatch):
+    monkeypatch.setenv("JARVIS_ENABLE_RUNTIME_SERVICES", "1")
+    assert not prepared_owner.prepare_brain_index()
+    monkeypatch.setenv("JARVIS_ENABLE_RUNTIME_SERVICES", "0")
+    monkeypatch.setattr(prepared_owner, "assembly_prewarm_enabled", lambda: False)
+    assert not prepared_owner.prepare_brain_index()
+    assert bvc.status()["bytes"] == 0
+
+
+@pytest.mark.parametrize("change", ["write", "reset", "revoke", "foreground"])
+def test_concurrent_change_never_publishes_old_scan(prepared_owner, monkeypatch, change):
+    from core.services.prompt_owner_cache_epoch import bump_owner_prompt_cache_epoch
+
+    read = bvc._read_base
+    keys = [(f"i{i}", "original") for i in range(520)]
+    q = np.array([1., 0., 0., 0.], np.float32)
+
+    def competing(*args):
+        result = read(*args)
+        assert result is not None
+        assert not bvc._LAAS.locked()
+        if change == "write":
+            _indsaet({"i0": np.array([0., 1., 0., 0.])}, indexed_at="original")
+        elif change == "reset":
+            bvc.ryd()
+        elif change == "revoke":
+            bump_owner_prompt_cache_epoch("u")
+        else:
+            assert bvc.cosinus(keys, q)[0] == pytest.approx(2**-0.5)
+        return result
+
+    monkeypatch.setattr(bvc, "_read_base", competing)
+    assert not bvc.prepare_base()
+    assert bvc._PENDING is None
+    assert bvc.cosinus(keys, q)[0] == pytest.approx(0. if change == "write" else 2**-0.5)

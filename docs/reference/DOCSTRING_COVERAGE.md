@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13480/24405 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13486/24416 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,8 +28,8 @@ Generated from source. 13480/24405 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1138 | 1981 | 57% |
-| `core.services` | 9246 | 16805 | 55% |
-| `core.services.brain_search` | 4 | 13 | 30% |
+| `core.services` | 9251 | 16813 | 55% |
+| `core.services.brain_search` | 5 | 16 | 31% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 173 | 269 | 64% |
@@ -1076,8 +1076,8 @@ Generated from source. 13480/24405 functions/methods documented (55%). The list 
 - `core/services/bounded_mutation_intent_runtime.py` :: `build_bounded_mutation_intent_surface` (L25)
 - `core/services/bounded_repo_tools_runtime.py` :: `build_bounded_repo_tool_execution_surface` (L14)
 - `core/services/bounded_workspace_write_runtime.py` :: `build_bounded_workspace_write_execution_surface` (L7)
-- `core/services/brain_search/index_rows.py` :: `assembly_index_reads` (L38)
-- `core/services/brain_search/index_rows.py` :: `read_index_rows` (L95)
+- `core/services/brain_search/index_rows.py` :: `assembly_index_reads` (L41)
+- `core/services/brain_search/index_rows.py` :: `read_index_rows` (L149)
 - `core/services/bridge_state_events.py` :: `publish_offline` (L103)
 - `core/services/bridge_state_events.py` :: `publish_online` (L116)
 - `core/services/bridge_state_events.py` :: `publish_recovered` (L109)
@@ -1125,9 +1125,9 @@ Generated from source. 13480/24405 functions/methods documented (55%). The list 
 - `core/services/central_inbox_adapter.py` :: `resolve_authority` (L43)
 - `core/services/central_inbox_adapter.py` :: `source_event` (L59)
 - `core/services/central_inbox_adapter.py` :: `wake_gate` (L55)
-- `core/services/central_injection_registry.py` :: `register` (L51)
-- `core/services/central_injection_registry.py` :: `registered_keys` (L55)
-- `core/services/central_injection_registry.py` :: `set_injection_live` (L193)
+- `core/services/central_injection_registry.py` :: `register` (L52)
+- `core/services/central_injection_registry.py` :: `registered_keys` (L56)
+- `core/services/central_injection_registry.py` :: `set_injection_live` (L218)
 - `core/services/central_injection_units.py` :: `register_default_units` (L47)
 - `core/services/central_instrument.py` :: `Finding.signature` (L118)
 - `core/services/central_keymaker.py` :: `list_keys` (L281)
@@ -2611,8 +2611,8 @@ Generated from source. 13480/24405 functions/methods documented (55%). The list 
 - `core/services/semantic_memory.py` :: `get_stats` (L895)
 - `core/services/semantic_vector_index.py` :: `SemanticVectorIndex.live_count` (L116)
 - `core/services/semantic_vector_index.py` :: `enabled` (L63)
-- `core/services/semantic_vector_index.py` :: `load_snapshot` (L329)
-- `core/services/semantic_vector_index.py` :: `reset_for_tests` (L536)
+- `core/services/semantic_vector_index.py` :: `load_snapshot` (L334)
+- `core/services/semantic_vector_index.py` :: `reset_for_tests` (L541)
 - `core/services/sensory_archive.py` :: `count` (L616)
 - `core/services/sensory_archive.py` :: `get` (L612)
 - `core/services/sensory_archive.py` :: `list_recent` (L591)

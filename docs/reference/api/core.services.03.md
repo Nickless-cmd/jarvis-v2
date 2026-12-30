@@ -400,8 +400,10 @@ _core/services/assembly_prewarm.py_
 | function | `_try_acquire_prewarm_lease` | `(interval_s)` | Atomisk cross-process: kun ÉN proces vinder retten til at warme pr. interval. | [src](../../../core/services/assembly_prewarm.py#L190) |
 | function | `_record_stats` | `(elapsed_s, error=…)` | — | [src](../../../core/services/assembly_prewarm.py#L209) |
 | function | `prewarm_once` | `()` | Byg én throwaway-assembly for at varme alle sektions-caches. Returnerer | [src](../../../core/services/assembly_prewarm.py#L224) |
-| function | `_loop` | `()` | — | [src](../../../core/services/assembly_prewarm.py#L254) |
-| function | `start_prewarm_loop` | `()` | Start baggrunds-pre-warm-loopet én gang pr. proces. Idempotent. Loopet kører | [src](../../../core/services/assembly_prewarm.py#L270) |
+| function | `brain_index_prewarm_enabled` | `()` | Require the API process and both opt-outs to permit numeric staging. | [src](../../../core/services/assembly_prewarm.py#L254) |
+| function | `prepare_brain_index` | `()` | Prepare numeric input in the process that will do the visible lookup. | [src](../../../core/services/assembly_prewarm.py#L262) |
+| function | `_loop` | `()` | — | [src](../../../core/services/assembly_prewarm.py#L274) |
+| function | `start_prewarm_loop` | `()` | Start baggrunds-pre-warm-loopet én gang pr. proces. Idempotent. Loopet kører | [src](../../../core/services/assembly_prewarm.py#L291) |
 
 ## `core/services/associative_recall.py`
 _Associative Recall — dormant memories triggered by context._

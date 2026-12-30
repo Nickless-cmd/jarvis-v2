@@ -92,3 +92,29 @@ def test_injection_live_flag_defaults_off(monkeypatch):
     assert store[reg._LIVE_PREFIX + "rule_conclusions"] is True
     reg.set_injection_live("rule_conclusions", False)
     assert reg.injection_live("rule_conclusions") is False
+
+
+def test_visible_cognitive_snapshot_timing_never_contains_identity_or_text(monkeypatch, caplog):
+    import logging
+    from core.services import prompt_assembly_runtime as runtime
+
+    store = _use_store(monkeypatch)
+    key = "cognitive_state"
+    caplog.set_level(logging.INFO, logger=reg.__name__)
+    monkeypatch.setattr(reg, "_owner_binding", lambda **kw: "private-binding")
+    assert reg.read_injection(key) == ""
+    assert not caplog.messages
+    monkeypatch.setattr(runtime, "visible_prompt_assembly_active", lambda: True)
+    blob = {"owner_binding": "private-binding", "text": "hidden state", "composed_at": reg.time.time()}
+    for data, reason in [
+        ({}, "missing"),
+        (dict(blob, composed_at=10.), "expired"),
+        (dict(blob, owner_binding="different"), "binding_changed"),
+        (dict(blob, text=""), "invalid"),
+        (blob, "hit"),
+    ]:
+        store[reg._CACHE_PREFIX + key] = data
+        assert reg.read_injection(key) == ("hidden state" if reason == "hit" else "")
+        assert caplog.messages[-1].startswith("prompt-cognitive-read outcome=" + reason + " ms=")
+    assert len(caplog.messages) == 5
+    assert "private-binding" not in caplog.text and "hidden state" not in caplog.text

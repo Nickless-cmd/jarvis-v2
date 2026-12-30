@@ -10,6 +10,7 @@ Self-safe: kaster ALDRIG. read_injection falder tilbage til tom streng.
 from __future__ import annotations
 
 import hashlib
+import logging
 import time
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -84,20 +85,44 @@ def _owner_binding(*, reader: bool) -> str | None:
         return None
 
 
+def _cognitive_read(blob: Any) -> tuple[str, str]:
+    if not blob:
+        return "", "missing"
+    if not isinstance(blob, dict):
+        return "", "invalid"
+    stamp = blob.get("composed_at")
+    if not isinstance(stamp, (float, int)):
+        return "", "invalid"
+    if not 0 <= time.time() - stamp <= COGNITIVE_MAX_AGE_S:
+        return "", "expired"
+    binding = _owner_binding(reader=True) if blob.get("owner_binding") else None
+    if not binding:
+        return "", "unverified"
+    if blob["owner_binding"] != binding:
+        return "", "binding_changed"
+    if not isinstance(blob.get("text"), str) or not blob["text"].strip():
+        return "", "invalid"
+    return blob["text"], "hit"
+
+
 def read_injection(key: str) -> str:
     """Hot-path (api-proces): læs den cachede injektions-tekst. ALDRIG et compose-kald.
     Tom streng hvis aldrig komponeret → assembly blokerer aldrig på et indre-livs-kald."""
+    if key == "cognitive_state":
+        start = time.perf_counter()
+        text, outcome = _cognitive_read(_kv_get(_CACHE_PREFIX + key, {}))
+        try:
+            from core.services.prompt_assembly_runtime import visible_prompt_assembly_active
+            if visible_prompt_assembly_active():
+                logging.getLogger(__name__).info(
+                    "prompt-cognitive-read outcome=%s ms=%.2f", outcome, 1000 * (time.perf_counter() - start),
+                )
+        except Exception:  # Telemetry cannot suppress an authorized read.
+            return text
+        return text
     blob = _kv_get(_CACHE_PREFIX + key, {})
     if not isinstance(blob, dict):
         return ""
-    if key == "cognitive_state":
-        stamp = blob.get("composed_at")
-        if not isinstance(stamp, (float, int)) or not 0 <= time.time() - stamp <= COGNITIVE_MAX_AGE_S:
-            return ""
-        if not blob.get("owner_binding") or blob["owner_binding"] != _owner_binding(reader=True):
-            return ""
-        if not isinstance(blob.get("text"), str) or not blob["text"].strip():
-            return ""
     return str(blob.get("text") or "")
 
 

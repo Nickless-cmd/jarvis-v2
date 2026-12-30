@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13472/24379 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13472/24382 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -34,7 +34,7 @@ Generated from source. 13472/24379 functions/methods documented (55%). The list 
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 173 | 269 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
-| `core.services.visible_runs_sections` | 40 | 66 | 60% |
+| `core.services.visible_runs_sections` | 40 | 69 | 57% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
 | `core.tools` | 760 | 1440 | 52% |
@@ -48,7 +48,7 @@ Generated from source. 13472/24379 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3372)
+## Undocumented public functions (3375)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L242)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -2939,6 +2939,9 @@ Generated from source. 13472/24379 functions/methods documented (55%). The list 
 - `core/services/visible_runs_sections/run_control_state.py` :: `append_visible_run_steer` (L224)
 - `core/services/visible_runs_sections/run_control_state.py` :: `consume_visible_run_steers` (L234)
 - `core/services/visible_runs_sections/run_control_state.py` :: `visible_steer_session` (L220)
+- `core/services/visible_runs_sections/silent_progress.py` :: `PauseText.feed` (L58)
+- `core/services/visible_runs_sections/silent_progress.py` :: `SilentProgress.observe` (L28)
+- `core/services/visible_runs_sections/silent_progress.py` :: `SilentProgress.step` (L37)
 - `core/services/visible_runs_sections/steer_queue.py` :: `append` (L75)
 - `core/services/visible_runs_sections/steer_queue.py` :: `consume` (L113)
 - `core/services/visible_stream_gate.py` :: `enter_visible_stream` (L38)

@@ -110,6 +110,17 @@ _Stuck-run liveness and cross-process activity checks for visible runs._
 | function | `_stuck_run_dom` | `(*, age_s, stilhed_s, still_alive, relay_open, levende_ude)` | Skal den aktive kørsel ryddes? ``(bool, grund)``. | [src](../../../core/services/visible_runs_sections/run_liveness.py#L43) |
 | function | `_lever_i_anden_proces` | `(run_id, session_id)` | Kører DETTE run stadig — set fra en proces der ikke ejer det? (27/10-2026) | [src](../../../core/services/visible_runs_sections/run_liveness.py#L70) |
 
+## `core/services/visible_runs_sections/silent_progress.py`
+_Vis kun optællinger i Desk. Modellens egne ord bliver på tekstkanalen._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `SilentProgress` | `` | Tæl reelle resultater én gang, uafhængigt af løkkens budget og promptens historik. | [src](../../../core/services/visible_runs_sections/silent_progress.py#L20) |
+| method | `SilentProgress.observe` | `(self, text, results)` | — | [src](../../../core/services/visible_runs_sections/silent_progress.py#L28) |
+| method | `SilentProgress.step` | `(self, round_number, step)` | — | [src](../../../core/services/visible_runs_sections/silent_progress.py#L37) |
+| class | `PauseText` | `` | Vent på første synlige tegn i en statuspause. Bevar indrykning og metadata. | [src](../../../core/services/visible_runs_sections/silent_progress.py#L52) |
+| method | `PauseText.feed` | `(self, event)` | — | [src](../../../core/services/visible_runs_sections/silent_progress.py#L58) |
+
 ## `core/services/visible_runs_sections/steer_queue.py`
 _Atomic delivery of mid-run steers in the existing per-run control row._
 

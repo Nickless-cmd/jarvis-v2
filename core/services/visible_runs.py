@@ -2531,6 +2531,9 @@ async def _stream_visible_run(
                 # round may have a sliver of text that resets the empty-text
                 # counter. The threshold chars are deliberately low to only
                 # suppress truly tool-only rounds, not rounds with real prose.
+                from core.services.visible_runs_sections.silent_progress import PAUSE_NOTE, PauseText, SilentProgress
+                _progress = SilentProgress(run.run_id)
+                _progress.observe(result.text, _fp_followup_results)
                 _consecutive_tool_only_rounds = 0
                 # Bumped 8 → 15 (2026-05-07): genuine safety-net, not daily
                 # blocker. Soft loop_nudge (at round 8) carries attention-
@@ -2797,23 +2800,11 @@ async def _stream_visible_run(
                         touch_active_visible_run(run.run_id)
                     except Exception:
                         pass
-                    # ── Synlig runde-progress (2026-06-30, #4) ─────────────────
-                    # Tidligere så brugeren KUN tool-trin — de agentiske runder
-                    # selv var usynlige, så lange loops føltes som tavshed ("den
-                    # forsvinder"). Emit et let working_step pr. runde (fra runde 2,
-                    # så korte 1-runde-svar ikke klyttes) så klienten ser at loopet
-                    # lever og skrider frem. Kun interaktive runs; self-safe.
+                    # Hold synlig status adskilt fra modeltekst og afslutningssignaler.
                     if not run.autonomous and _agentic_round >= 1:
                         try:
                             _step_counter += 1
-                            yield _sse("working_step", {
-                                "type": "working_step",
-                                "run_id": run.run_id,
-                                "action": "thinking",
-                                "detail": f"Tænker videre · runde {_agentic_round + 1}",
-                                "step": _step_counter,
-                                "status": "running",
-                            })
+                            yield _sse("working_step", _progress.step(_agentic_round + 1, _step_counter))
                         except Exception:
                             pass
                     # ── Rundeskille (1/10-2026) ──────────────────────────────
@@ -3074,6 +3065,8 @@ async def _stream_visible_run(
                     # (Boy Scout-udskillelse 6/12-2026).
                     if not _is_last_round:
                         from core.services.round_advisory_notes import laeg_rundens_noter
+                        if _round_was_synth_pause and not run.autonomous:
+                            _tur_hale.tilfoej_runde(PAUSE_NOTE)
                         laeg_rundens_noter(
                             _tur_hale, round_index=_agentic_round,
                             max_rounds=_AGENTIC_MAX_ROUNDS, run_id=run.run_id,
@@ -3152,6 +3145,7 @@ async def _stream_visible_run(
                         # _a_tool_calls / _a_round_reasoning are reset so the re-run
                         # streams from scratch (paired with the C11 truncate below).
                         _a_parts = []
+                        _pause_text = PauseText() if _round_was_synth_pause and not run.autonomous else None
                         _a_tool_calls = []
                         _a_round_reasoning = ""
                         _a_queue = asyncio.Queue()
@@ -3435,6 +3429,10 @@ async def _stream_visible_run(
                             if _a_item is _a_sentinel:
                                 break
                             _last_provider_progress_t = time.monotonic()
+                            if _pause_text is not None:
+                                _a_item = _pause_text.feed(_a_item)
+                                if _a_item is None:
+                                    continue
                             if isinstance(_a_item, _vf.FollowupDelta):
                                 if _a_item.delta:
                                     _a_parts.append(_a_item.delta)
@@ -4216,6 +4214,7 @@ async def _stream_visible_run(
                         # pausen, nulstil spiral-tælleren og fortsæt med tools igen, så
                         # han kan grave videre hvis opgaven kræver det.
                         if _round_was_synth_pause and not _is_last_round:
+                            _progress.observe("".join(_a_parts), [])
                             _tool_pause_active = False
                             _consecutive_tool_only_rounds = 0
                             _consecutive_empty_text_rounds = 0
@@ -5328,6 +5327,7 @@ async def _stream_visible_run(
                     # 369 fyringer tvang et kald, overvejende bash/edit_file).
                     # Den gemte tur faar den RENE liste; nudgen hoerer i
                     # prompt-kopien nedenfor (16/10-2026).
+                    _progress.observe("".join(_a_parts), _a_followup_results)
                     _turn.add_tools(
                         _a_tool_calls, _a_followup_results,
                         forced=bool(_hollow_forced_this_round),

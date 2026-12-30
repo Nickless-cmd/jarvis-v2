@@ -18,6 +18,7 @@ from scripts import deferred_restart as dr
 def test_deploy_aborts_if_checkout_changes_while_waiting(monkeypatch, tmp_path):
     import subprocess
 
+    monkeypatch.setattr(dr.coordinator, "STATE", tmp_path)
     oid = "a" * 40
     monkeypatch.setenv("JARVIS_DEPLOY_REPO", str(tmp_path))
     monkeypatch.setenv("JARVIS_DEPLOY_EXPECTED_OID", oid)
@@ -263,7 +264,10 @@ class TestMain:
         assert not kaldt, "genstarten blev koert alligevel — en tur blev draebt"
         assert afbrudt and afbrudt[0][2] == "visible-min"
 
-    def test_genstarter_naar_alt_er_doedt(self, monkeypatch):
+    def test_genstarter_naar_alt_er_doedt(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(dr.coordinator, "STATE", tmp_path)
+        monkeypatch.setattr(dr, "_run_is_alive", lambda _: False)
+        monkeypatch.setattr(dr, "_andre_lever", lambda _: "")
         monkeypatch.setattr(dr, "wait_for_idle",
                             lambda rid, margin_s=0.0: (1.0, ""))
         kaldt: list = []
@@ -273,7 +277,7 @@ class TestMain:
         )
         rc = dr.main(["deferred_restart.py", "visible-min", "jarvis-api"])
         assert rc == 0
-        assert kaldt and "jarvis-api" in kaldt[0]
+        assert kaldt == [["sudo", "systemctl", "restart", "jarvis-api"]]
 
     def test_fejlende_genstart_rydder_op(self, monkeypatch, tmp_path):
         """En FEJLET genstart maa ikke efterlade en bekræftelse der lyver.

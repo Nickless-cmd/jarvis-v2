@@ -2,6 +2,20 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/db_sentinel.py`
+_DB-cluster — observabilitet + flag for jarvis.db's helbred. IKKE en blokerende gate og_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_list_tables` | `()` | — | [src](../../../core/services/db_sentinel.py#L27) |
+| function | `census` | `()` | Row-count pr. tabel. Best-effort; en fejlende tabel udelades. | [src](../../../core/services/db_sentinel.py#L40) |
+| function | `dead_table_candidates` | `()` | Tabeller med 0 rækker = KANDIDATER til oprydning. KUN til menneskelig review — | [src](../../../core/services/db_sentinel.py#L57) |
+| function | `_load_prev` | `()` | — | [src](../../../core/services/db_sentinel.py#L64) |
+| function | `_save` | `(c)` | — | [src](../../../core/services/db_sentinel.py#L73) |
+| function | `scan` | `()` | Census + vækst-delta vs forrige snapshot + flag egregious vækst. Returnér rapport. | [src](../../../core/services/db_sentinel.py#L81) |
+| function | `observe` | `()` | Kør scan + central.observe(summary) + flag egregious vækst som incident (review). | [src](../../../core/services/db_sentinel.py#L105) |
+| function | `build_db_health_surface` | `()` | MC-surface — read-only meta-projektion af DB-helbred + kandidat-død-liste til review. | [src](../../../core/services/db_sentinel.py#L131) |
+
 ## `core/services/decision_action_gate.py`
 _Current-turn opportunities for three low-adherence behavioral decisions._
 
@@ -634,14 +648,4 @@ _Device-presence pr. bruger. Lever i hukommelsen — og OVERLEVER en genstart._
 | function | `summary` | `(user_id)` | — | [src](../../../core/services/device_presence.py#L353) |
 | function | `location_for` | `(user_id)` | Bedst-kendte lokation for en bruger på tværs af enheder (til geo-tools). | [src](../../../core/services/device_presence.py#L395) |
 | function | `debug_snapshot` | `(user_id)` | Diagnostik: live presence-tilstande + rank-resultat for én bruger. | [src](../../../core/services/device_presence.py#L415) |
-
-## `core/services/device_tokens.py`
-_Per-bruger FCM device-tokens. Egen tabel — rører ikke db.py's 33k linjer._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_ensure_table` | `()` | — | [src](../../../core/services/device_tokens.py#L11) |
-| function | `register` | `(user_id, token, platform=…)` | — | [src](../../../core/services/device_tokens.py#L28) |
-| function | `list_for_user` | `(user_id)` | — | [src](../../../core/services/device_tokens.py#L45) |
-| function | `delete` | `(token)` | — | [src](../../../core/services/device_tokens.py#L57) |
 

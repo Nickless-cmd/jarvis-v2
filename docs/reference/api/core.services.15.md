@@ -2,6 +2,21 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/dream_session_lessons.py`
+_Drømme-sessionerne skal blive til læring._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Afsnit` | `` | — | [src](../../../core/services/dream_session_lessons.py#L68) |
+| method | `Afsnit.kilde_maerke` | `(self)` | Hvilken NOTE afsnittet kom fra. | [src](../../../core/services/dream_session_lessons.py#L73) |
+| method | `Afsnit.signatur` | `(self)` | Første sætning, kortet ned — nok til at genkende det samme igen. | [src](../../../core/services/dream_session_lessons.py#L85) |
+| function | `_afsnit_fra` | `(sti)` | — | [src](../../../core/services/dream_session_lessons.py#L107) |
+| function | `laes_noter` | `(mappe=…, *, antal=…)` | Afsnit fra de nyeste drømme-noter, nyeste først. | [src](../../../core/services/dream_session_lessons.py#L124) |
+| function | `er_en_lektie` | `(a)` | Fejler lukket: uden en dom er svaret nej. | [src](../../../core/services/dream_session_lessons.py#L144) |
+| function | `gem` | `(a)` | Skriv lektien. Returnerer udfaldet fra ``upsert_lesson`` ('' ved fejl). | [src](../../../core/services/dream_session_lessons.py#L154) |
+| function | `_allerede_hoestet` | `(a)` | Er dette afsnit hoestet fra den SAMME note foer? | [src](../../../core/services/dream_session_lessons.py#L178) |
+| function | `koer_hoest` | `(*, mappe=…, antal=…)` | Læs de nyeste drømme-noter og gem det der er lektier. | [src](../../../core/services/dream_session_lessons.py#L199) |
+
 ## `core/services/dreaming_session.py`
 _D4 — Dreaming Session: dedicated full-model session during prolonged idle._
 
@@ -637,13 +652,4 @@ _ExecutionBudgetProjection — kompakt, flag-styret budget-awareness (fase 2)._
 | function | `format_note` | `(proj)` | Kompakt, dansk note — én linje tal, og knapheds-politikken kun når det gælder. | [src](../../../core/services/execution_budget_projection.py#L134) |
 | function | `_signatur` | `(proj)` | — | [src](../../../core/services/execution_budget_projection.py#L153) |
 | function | `note_for_round` | `(*, run_id, round_index, max_rounds)` | Noten til denne runde, eller "" når flaget er off eller tallene er uændrede. | [src](../../../core/services/execution_budget_projection.py#L164) |
-
-## `core/services/execution_limits.py`
-_Describe native execution waves without promising a fixed round size._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `max_calls_per_wave` | `()` | Return the native wave capacity when the execution budget is readable. | [src](../../../core/services/execution_limits.py#L13) |
-| function | `round_limit_sentence` | `()` | Describe native scheduling without imposing a second cap on the model. | [src](../../../core/services/execution_limits.py#L28) |
-| function | `round_limit_short` | `()` | Compact scheduling guidance for chat mode. | [src](../../../core/services/execution_limits.py#L37) |
 

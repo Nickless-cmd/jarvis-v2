@@ -2,6 +2,19 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/ci_inbox_adapter.py`
+_Durable CI results and the exact session that subscribed to them._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `results` | `()` | — | [src](../../../core/services/ci_inbox_adapter.py#L14) |
+| function | `remember` | `(source_id, outcome)` | — | [src](../../../core/services/ci_inbox_adapter.py#L18) |
+| function | `resolve_authority` | `(source_id, occurrence_id)` | — | [src](../../../core/services/ci_inbox_adapter.py#L26) |
+| function | `source_event` | `(post, event)` | — | [src](../../../core/services/ci_inbox_adapter.py#L37) |
+| function | `_register` | `(source_id, occurrence, owner, text)` | — | [src](../../../core/services/ci_inbox_adapter.py#L47) |
+| function | `_deliver` | `(source_id, result)` | — | [src](../../../core/services/ci_inbox_adapter.py#L60) |
+| function | `deliver_pending` | `()` | — | [src](../../../core/services/ci_inbox_adapter.py#L73) |
+
 ## `core/services/ci_status_watch.py`
 _CI-status — set, ikke gættet._
 
@@ -701,32 +714,4 @@ _Connector-registret — hvad brugeren har forbundet, og hvad det laaser op._
 | function | `list_for_user` | `(user_id)` | Hele kataloget beriget med per-bruger `connected` + `enabled`. | [src](../../../core/services/connectors.py#L304) |
 | function | `_audit` | `(event, user_id, connector_id)` | — | [src](../../../core/services/connectors.py#L327) |
 | function | `delete_for_user` | `(user_id, connector_id)` | Afbryd & slet: revoke hos provider (best-effort) + lokal token-wipe + ryd flag. | [src](../../../core/services/connectors.py#L335) |
-
-## `core/services/consent_registry.py`
-_Consent Registry — user preferences and boundaries that persist across sessions._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_persist_file` | `()` | — | [src](../../../core/services/consent_registry.py#L75) |
-| function | `_ensure_loaded` | `()` | — | [src](../../../core/services/consent_registry.py#L82) |
-| function | `_load` | `()` | — | [src](../../../core/services/consent_registry.py#L93) |
-| function | `_save` | `()` | — | [src](../../../core/services/consent_registry.py#L104) |
-| function | `_looks_like_data` | `(text)` | — | [src](../../../core/services/consent_registry.py#L183) |
-| function | `_sentences` | `(text)` | — | [src](../../../core/services/consent_registry.py#L194) |
-| function | `classify_user_message` | `(message)` | Classify a user message. Pure function. | [src](../../../core/services/consent_registry.py#L198) |
-| function | `_clip` | `(text, limit=…)` | Clip at a word boundary and say so explicitly. Never a silent cut. | [src](../../../core/services/consent_registry.py#L255) |
-| function | `_norm` | `(text)` | — | [src](../../../core/services/consent_registry.py#L267) |
-| function | `_content_words` | `(text)` | — | [src](../../../core/services/consent_registry.py#L275) |
-| function | `_overlap` | `(a, b)` | — | [src](../../../core/services/consent_registry.py#L279) |
-| function | `_now` | `()` | — | [src](../../../core/services/consent_registry.py#L286) |
-| function | `_is_injectable` | `(e)` | — | [src](../../../core/services/consent_registry.py#L290) |
-| function | `_archive_file` | `()` | — | [src](../../../core/services/consent_registry.py#L311) |
-| function | `_evict_locked` | `()` | Respect the cap without losing data: overflow goes to an archive file. | [src](../../../core/services/consent_registry.py#L315) |
-| function | `register_consent` | `(*, kind, statement, source_session_id=…, confidence=…, user_id=…, message_id=…, session_id=…, scope=…, context=…, revokes_consent_id=…)` | Register a user preference, boundary or revocation. | [src](../../../core/services/consent_registry.py#L356) |
-| function | `register_from_message` | `(message, *, user_id=…, session_id=…, run_id=…, message_id=…)` | Classify a user message and register only what is genuinely a rule. | [src](../../../core/services/consent_registry.py#L439) |
-| function | `revoke_consent` | `(consent_id)` | Mark a consent entry as inactive (kept on file, never deleted). | [src](../../../core/services/consent_registry.py#L509) |
-| function | `get_active_consents` | `()` | — | [src](../../../core/services/consent_registry.py#L520) |
-| function | `build_consent_prompt_section` | `(user_id=…)` | Return a prompt section with injectable consent entries, or None. | [src](../../../core/services/consent_registry.py#L525) |
-| function | `review_existing_entries` | `(entries=…)` | READ-ONLY audit of stored entries. Deletes/changes nothing. | [src](../../../core/services/consent_registry.py#L618) |
-| function | `build_consent_registry_surface` | `()` | — | [src](../../../core/services/consent_registry.py#L657) |
 

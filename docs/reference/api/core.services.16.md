@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/execution_limits.py`
+_Describe native execution waves without promising a fixed round size._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `max_calls_per_wave` | `()` | Return the native wave capacity when the execution budget is readable. | [src](../../../core/services/execution_limits.py#L13) |
+| function | `round_limit_sentence` | `()` | Describe native scheduling without imposing a second cap on the model. | [src](../../../core/services/execution_limits.py#L28) |
+| function | `round_limit_short` | `()` | Compact scheduling guidance for chat mode. | [src](../../../core/services/execution_limits.py#L37) |
+
 ## `core/services/execution_outcome.py`
 _De fem udfald et værktøjskald kan ende i — og hvad man må gøre ved hvert._
 
@@ -642,11 +651,4 @@ _Leveranceprojektion mellem modelrunder (P2, 23/12-2026)._
 | function | `_flade_tekst` | `(f)` | — | [src](../../../core/services/flade_delivery_projection.py#L309) |
 | function | `render_text` | `(proj)` | Kompakt tekstform til modellen, altid ≤ ``_MAX_TEGN``. Tom når intet er leveret. | [src](../../../core/services/flade_delivery_projection.py#L334) |
 | function | `opdater_hale` | `(tur_hale, turn, run=…, *, round_index=…)` | Byg projektionen og læg den på turens hale som vedvarende RAADGIVNING. | [src](../../../core/services/flade_delivery_projection.py#L399) |
-
-## `core/services/flade_guard_incidents.py`
-_Incident registration for UI guard changes._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_registrér` | `(aendringer, *, run_id)` | — | [src](../../../core/services/flade_guard_incidents.py#L9) |
 

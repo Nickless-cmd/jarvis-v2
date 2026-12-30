@@ -2,6 +2,18 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/import_head_guard.py`
+_Import-divergens-vagt — opdager hybrid-import efter checkout/branch-skift._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_run_git` | `(repo, *args)` | — | [src](../../../core/services/import_head_guard.py#L51) |
+| function | `_load_state` | `(key, *, db_path=…, state_path=…)` | Læs en state-nøgle. state_path (JSON-fil) bruges i tests; ellers | [src](../../../core/services/import_head_guard.py#L59) |
+| function | `_save_state` | `(key, value_json, *, db_path=…, state_path=…)` | Skriv en state-nøgle (runtime_state_kv, eller JSON-fil i tests). | [src](../../../core/services/import_head_guard.py#L91) |
+| function | `snapshot_boot_head` | `(*, repo_path=…, db_path=…, state_path=…)` | Gem træets HEAD + dirty-note som boot-markør ('import_head_at_boot'). | [src](../../../core/services/import_head_guard.py#L133) |
+| function | `_alert` | `(boot_head, live_head, dirty)` | Alarm ved divergens: ntfy + central-nerve + durable attention + log. | [src](../../../core/services/import_head_guard.py#L157) |
+| function | `check_import_head_divergence` | `(*, repo_path=…, db_path=…, state_path=…, force=…, alert=…)` | Sammenlign live HEAD med boot-HEAD. Divergens → alarm ÉN gang + flag. | [src](../../../core/services/import_head_guard.py#L201) |
+
 ## `core/services/impulse_executor.py`
 _Impulse Executor — konverterer impulser til konkrete handlinger._
 
@@ -511,15 +523,15 @@ _Scope-before-count read boundary for the unified inbox view (M4)._
 | function | `_read_injected_poster` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L514) |
 | function | `_read_vaekninger` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L579) |
 | function | `_read_side_opgaver` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L622) |
-| function | `_read_jobs` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L664) |
-| function | `_read_godkendelser` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L724) |
-| function | `_read_optional_list_source` | `(source, scope, reader, *, default_kind)` | — | [src](../../../core/services/inbox_view_scope.py#L764) |
-| function | `_read_gentagende` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L795) |
-| class | `ScopedInboxSnapshot` | `` | — | [src](../../../core/services/inbox_view_scope.py#L809) |
-| function | `_unknown_snapshot` | `(*, reason, nu_ts)` | — | [src](../../../core/services/inbox_view_scope.py#L836) |
-| function | `collect_scoped_inbox` | `(bruger_id, *, nu_ts=…, kilder=…)` | Canonical M4 collector: reads each source once, scoped before count/limit. | [src](../../../core/services/inbox_view_scope.py#L855) |
-| function | `project_bounded_view` | `(snapshot)` | Project canonical uncapped snapshot into the bounded public inbox view. | [src](../../../core/services/inbox_view_scope.py#L1089) |
-| function | `byg_scoped_indbakke` | `(bruger_id, *, nu_ts=…, kilder=…)` | Public M4 scope-before-count unified inbox read entrypoint. | [src](../../../core/services/inbox_view_scope.py#L1152) |
+| function | `_read_jobs` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L666) |
+| function | `_read_godkendelser` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L726) |
+| function | `_read_optional_list_source` | `(source, scope, reader, *, default_kind)` | — | [src](../../../core/services/inbox_view_scope.py#L766) |
+| function | `_read_gentagende` | `(scope, reader)` | — | [src](../../../core/services/inbox_view_scope.py#L797) |
+| class | `ScopedInboxSnapshot` | `` | — | [src](../../../core/services/inbox_view_scope.py#L811) |
+| function | `_unknown_snapshot` | `(*, reason, nu_ts)` | — | [src](../../../core/services/inbox_view_scope.py#L838) |
+| function | `collect_scoped_inbox` | `(bruger_id, *, nu_ts=…, kilder=…)` | Canonical M4 collector: reads each source once, scoped before count/limit. | [src](../../../core/services/inbox_view_scope.py#L857) |
+| function | `project_bounded_view` | `(snapshot)` | Project canonical uncapped snapshot into the bounded public inbox view. | [src](../../../core/services/inbox_view_scope.py#L1091) |
+| function | `byg_scoped_indbakke` | `(bruger_id, *, nu_ts=…, kilder=…)` | Public M4 scope-before-count unified inbox read entrypoint. | [src](../../../core/services/inbox_view_scope.py#L1154) |
 
 ## `core/services/inbox_vist.py`
 _«Vist» = posten stod i en prompt der blev AFSENDT til modeludbyderen. Hverken mere eller mindre._
@@ -716,14 +728,4 @@ _Compact inner critic / ally / synthesizer dialectic._
 | function | `_critic` | `(lower)` | — | [src](../../../core/services/inner_dialectic_engine.py#L54) |
 | function | `_ally` | `(lower)` | — | [src](../../../core/services/inner_dialectic_engine.py#L65) |
 | function | `_synthesize` | `(critic, ally, context)` | — | [src](../../../core/services/inner_dialectic_engine.py#L76) |
-
-## `core/services/inner_state_surface.py`
-_Samlet flade for de indre tilstands-lag — de build_*_surface ingen læser havde._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `producer_names` | `()` | Navnene i kald-raekkefoelge, paa tvaers af grupperne — til test. | [src](../../../core/services/inner_state_surface.py#L75) |
-| function | `group_names` | `()` | Gruppe-navnene i definitions-raekkefoelge. | [src](../../../core/services/inner_state_surface.py#L80) |
-| function | `_call` | `(name, mod_path, fn_attr)` | Kald én producent. En defekt maa ikke skjule de oevrige. | [src](../../../core/services/inner_state_surface.py#L85) |
-| function | `build_inner_state_surface` | `()` | Kald alle producenter og returnér deres egne signaler, grupperet. Kaster ALDRIG. | [src](../../../core/services/inner_state_surface.py#L99) |
 

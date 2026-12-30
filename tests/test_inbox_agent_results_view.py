@@ -9,6 +9,8 @@ def test_ack_releases_mutation_but_keeps_failed_agent_visible(home):
     assert ack({"id": aid})["settled"] is False
     assert not mutate("two")["blokeret"]
     result = detail(aid)
-    assert result["status"] == "ok" and "Fortsat åben" in result["tekst"]
-    assert result["item"]["status"] == "aaben"
+    assert result["status"] == "ok"
+    assert "Kvitteret. Afventer bevis fra kilden. inbox_done kan ikke afslutte et agentresultat." in result["tekst"]
+    assert result["item"]["status"] == "venter"
+    assert result["item"]["source_id"] == aid
     assert not result["item"]["blocker"]

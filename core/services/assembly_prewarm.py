@@ -271,13 +271,27 @@ def prepare_brain_index() -> bool:
         return False
 
 
+def _wait_and_prepare_inbox(interval: float) -> None:
+    """Track source changes on the existing worker without triggering extra prompts."""
+    from core.services import central_inbox_sources
+    deadline = time.monotonic() + interval
+    while True:
+        central_inbox_sources.prepare()
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return
+        time.sleep(min(10.0, remaining))
+        if time.monotonic() >= deadline:
+            return
+
+
 def _loop() -> None:
     logger.info("assembly_prewarm: loop started")
     while True:
         try:
             prepare_brain_index()
             interval = _interval_s()
-            time.sleep(interval)
+            _wait_and_prepare_inbox(interval)
             if assembly_prewarm_enabled():
                 prewarm_once()
         except Exception:

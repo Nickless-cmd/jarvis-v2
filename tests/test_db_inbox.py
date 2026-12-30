@@ -885,3 +885,19 @@ def test_ukendt_fremtidig_type_falder_ikke_gennem_en_denylist(db):
                   (_i(-48 * 3600), "future-1"))
     assert db_inbox.luk_forældede_informerende()["opryddet"] == 0
     assert db_inbox.hent(bruger_id=BRUGER, kilde_id="future-1")["status"] == db_inbox.STATUS_AABEN
+
+
+def test_scoped_open_index_tracks_rebinding_and_closed_items(db):
+    _opret("a", session_id="s")
+    _opret("b", session_id="other")
+    with sqlite3.connect(db) as con:
+        query = ("SELECT * FROM inbox_items WHERE bruger_id IN (?) "
+                 "AND status='aaben' AND session_id=? ORDER BY id")
+        args = (BRUGER, "s")
+        plan = list(con.execute("EXPLAIN QUERY PLAN " + query, args))
+        assert any("idx_inbox_open_session" in r[-1] for r in plan)
+        con.row_factory = sqlite3.Row
+        assert [r["kilde_id"] for r in con.execute(query, args)] == ["a"]
+        con.execute("UPDATE inbox_items SET status='done' WHERE kilde_id='a'")
+        con.execute("UPDATE inbox_items SET session_id='s' WHERE kilde_id='b'")
+        assert [r["kilde_id"] for r in con.execute(query, args)] == ["b"]

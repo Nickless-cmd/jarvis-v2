@@ -82,67 +82,56 @@ def _kort_titel(titel: object, session_id: str) -> str:
     return t
 
 
-def _aktive_kandidater() -> list[tuple[str, dict]]:
-    """(run_id, control-payload) for hvert flag der står ``active``.
+_CURRENT_RUNS = """
+    SELECT v.run_id, v.user_id, v.started_at, v.session_id, k.value_json,
+           c.owner_user_id, c.title
+    FROM visible_runs AS v
+    CROSS JOIN runtime_state_kv AS k
+    LEFT JOIN chat_sessions AS c ON c.session_id = v.session_id
+    WHERE v.status = 'running' AND v.run_id <> ''
+      AND k.key = ? || v.run_id
+    ORDER BY k.rowid
+"""
 
-    Læser hele ``visible_runs.%`` og filtrerer i Python: ``_`` er wildcard i
-    LIKE, så et mønster med ``visible_runs.control.`` i ville matche mere end
-    tilsigtet.
+
+def _aktive_kandidater() -> list[tuple[str, dict, str]]:
+    """SQLite vedligeholder den aktive del af indekset i samme transaktion.
+
+    Start på de kørende rækker, slå kontrolpost og titel op i samme læsning.
+    Bevar kontrolposternes rækkefølge ved ens tidsstempler. Som i
+    session_access.maa_laese_session har ejerrollen overblik på tværs.
+    Andre skal kunne læse både opgaven og den tilknyttede samtale.
     """
+    from core.identity.session_access import arbejdsrum_for
+    from core.identity.workspace_context import current_role, current_user_id, current_workspace_name
+
+    owner = current_role() == "owner"
+    workspace = current_workspace_name()
+    if not owner:
+        user = current_user_id()
+        if not user or not workspace or arbejdsrum_for(user) != workspace:
+            return []
     with connect() as conn:
-        rows = conn.execute(
-            "SELECT key, value_json FROM runtime_state_kv "
-            "WHERE key LIKE 'visible_runs.%'"
-        ).fetchall()
-    ud: list[tuple[str, dict]] = []
-    for r in rows:
-        key = str(r["key"] or "")
-        if not key.startswith(_CONTROL_PREFIX):
-            continue
+        rows = conn.execute(_CURRENT_RUNS, (_CONTROL_PREFIX,)).fetchall()
+    ud: list[tuple[str, dict, str]] = []
+    for row in rows:
         try:
-            payload = json.loads(r["value_json"])
-        except (TypeError, ValueError):  # self-safe: én rå værdi må ikke skjule de øvrige runs
+            payload = json.loads(row["value_json"])
+        except (TypeError, ValueError):  # En ulæselig kontrolpost må ikke skjule andre gyldige opgaver.
             continue
         if not isinstance(payload, dict) or not payload.get("active"):
             continue
-        ud.append((key[len(_CONTROL_PREFIX):], payload))
-    return ud
-
-
-def _levende_runs(run_ids: list[str]) -> dict[str, str]:
-    """run_id → started_at, men KUN for dem der reelt er ``running``.
-
-    Det er her lækagen frasorteres: et flag uden en ``running``-row er et
-    levn, ikke et run.
-    """
-    if not run_ids:
-        return {}
-    pladsholdere = ",".join("?" * len(run_ids))
-    with connect() as conn:
-        rows = conn.execute(
-            f"SELECT run_id, status, started_at FROM visible_runs "  # noqa: S608 — kun «?»-pladsholdere
-            f"WHERE run_id IN ({pladsholdere})",
-            run_ids,
-        ).fetchall()
-    ud: dict[str, str] = {}
-    for r in rows:
-        if str(r["status"] or "") != "running":
+        if not row["session_id"] or payload.get("session_id") != row["session_id"]:
             continue
-        ud[str(r["run_id"])] = str(r["started_at"] or "")
+        if payload.get("run_id") and payload["run_id"] != row["run_id"]:
+            continue
+        if not owner and not all(
+            stamp and arbejdsrum_for(stamp) == workspace
+            for stamp in (row["user_id"], row["owner_user_id"])
+        ):
+            continue
+        ud.append((str(row["started_at"] or ""), payload, str(row["title"] or "")))
     return ud
-
-
-def _titler(session_ids: list[str]) -> dict[str, str]:
-    if not session_ids:
-        return {}
-    pladsholdere = ",".join("?" * len(session_ids))
-    with connect() as conn:
-        rows = conn.execute(
-            f"SELECT session_id, title FROM chat_sessions "  # noqa: S608 — kun «?»-pladsholdere
-            f"WHERE session_id IN ({pladsholdere})",
-            session_ids,
-        ).fetchall()
-    return {str(r["session_id"]): str(r["title"] or "") for r in rows}
 
 
 def active_runs_section(session_id: str | None = None) -> str | None:
@@ -160,19 +149,8 @@ def active_runs_section(session_id: str | None = None) -> str | None:
         if not egen or egen in _IKKE_SESSIONER:
             return None
 
-        kandidater = [k for k in _aktive_kandidater() if k[0]]
-        if not kandidater:
-            return None
-
-        levende = _levende_runs([rid for rid, _ in kandidater])
-        if not levende:
-            return None
-
-        fundet: list[tuple[float, str, str]] = []
-        for run_id, payload in kandidater:
-            started = levende.get(run_id)
-            if started is None:
-                continue  # flag uden running-status = lækage
+        fundet: list[tuple[float, str, str, str]] = []
+        for started, payload, titel in _aktive_kandidater():
             alder = _alder_minutter(payload.get("last_activity_at") or started)
             if alder is None or alder > _MAX_AGE_MINUTES:
                 continue  # for gammel til at være «nu»
@@ -180,19 +158,18 @@ def active_runs_section(session_id: str | None = None) -> str | None:
             if not sess or sess == egen:
                 continue  # det er mig — det ved jeg godt
             lane = str(payload.get("lane") or "primary")
-            fundet.append((alder, sess, lane))
+            fundet.append((alder, sess, lane, titel))
 
         if not fundet:
             return None
 
         fundet.sort(key=lambda x: x[0])
-        titler = _titler(sorted({s for _, s, _ in fundet}))
         vist = fundet[:_MAX_RUNS]
 
         linjer = [f"Andre sessioner kører nu ({len(fundet)}):"]
-        for alder, sess, lane in vist:
+        for alder, sess, lane, titel in vist:
             linjer.append(
-                f"- «{_kort_titel(titler.get(sess), sess)}» · {lane} · "
+                f"- «{_kort_titel(titel, sess)}» · {lane} · "
                 f"{_kort_alder(alder)}"
             )
         if len(fundet) > len(vist):

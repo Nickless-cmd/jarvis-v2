@@ -261,13 +261,26 @@ class ContinuityStore:
                 return out
             last = rows[-1][0]
 
+    #: Observationer der stammer fra eventbussen: skift (``bus:<id>``) og målinger (``sample:<kilde>:<minut>``). Begge bærer bussens id i ``seq``.
+    #: Andre observationer (proben, tilmeldinger, tab) har deres egne nøgler og må aldrig tælle med i positionen.
+    _BUS_ORIGIN = "(substr(dedupe_key, 1, 4) = 'bus:' OR substr(dedupe_key, 1, 7) = 'sample:')"
+
     def max_bus_seq(self) -> int:
-        """Højeste eventbus-position der er indtaget (0 hvis ingen). Slået op direkte, ikke ud fra en afkortet læsning."""
+        """Højeste eventbus-position der er indtaget (0 hvis ingen). Slået op direkte, ikke ud fra en afkortet læsning.
+
+        Både skift og målinger tæller: tidligere talte kun ``bus:`` med, så et lager med kun heartbeat-målinger (``sample:``) gav 0, og en
+        genstart afspillede hele bussens historik igen."""
         with self._read() as conn:
             row = conn.execute(
-                "SELECT COALESCE(MAX(seq), 0) AS m FROM observations WHERE substr(dedupe_key, 1, 4) = 'bus:'"
+                f"SELECT COALESCE(MAX(seq), 0) AS m FROM observations WHERE {self._BUS_ORIGIN}"
             ).fetchone()
         return int(row["m"])
+
+    def last_bus_time(self) -> str | None:
+        """Kildetiden på den nyeste observation fra bussen, eller None hvis bussen aldrig har været overvåget."""
+        with self._read() as conn:
+            row = conn.execute(f"SELECT MAX(occurred_at) AS t FROM observations WHERE {self._BUS_ORIGIN}").fetchone()
+        return row["t"] if row and row["t"] else None
 
     def max_ingest_id(self) -> int:
         with self._read() as conn:

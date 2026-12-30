@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13429/24319 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13433/24323 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13429/24319 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1138 | 1981 | 57% |
-| `core.services` | 9210 | 16754 | 54% |
+| `core.services` | 9214 | 16758 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 173 | 267 | 64% |
@@ -1288,9 +1288,9 @@ Generated from source. 13429/24319 functions/methods documented (55%). The list 
 - `core/services/continuity_handoff.py` :: `classify_question` (L47)
 - `core/services/continuity_handoff.py` :: `estimate_tokens` (L51)
 - `core/services/continuity_handoff.py` :: `render_block` (L55)
-- `core/services/continuity_ingest.py` :: `Ingestor.ingest` (L197)
-- `core/services/continuity_ingest.py` :: `Ingestor.lost_count` (L175)
-- `core/services/continuity_ingest.py` :: `Ingestor.pending_count` (L171)
+- `core/services/continuity_ingest.py` :: `Ingestor.ingest` (L202)
+- `core/services/continuity_ingest.py` :: `Ingestor.lost_count` (L180)
+- `core/services/continuity_ingest.py` :: `Ingestor.pending_count` (L176)
 - `core/services/continuity_ingest.py` :: `SourceRegistry.get` (L76)
 - `core/services/continuity_ingest.py` :: `SourceRegistry.register` (L73)
 - `core/services/continuity_local.py` :: `LocalVoice.answer` (L54)
@@ -1305,14 +1305,14 @@ Generated from source. 13429/24319 functions/methods documented (55%). The list 
 - `core/services/continuity_runtime_status.py` :: `RuntimeStatus.write` (L43)
 - `core/services/continuity_shadow.py` :: `shadow_compare` (L35)
 - `core/services/continuity_store.py` :: `ContinuityStore.add_observation` (L210)
-- `core/services/continuity_store.py` :: `ContinuityStore.bump_privacy_generation` (L578)
-- `core/services/continuity_store.py` :: `ContinuityStore.current_revision` (L375)
-- `core/services/continuity_store.py` :: `ContinuityStore.export_snapshot` (L432)
-- `core/services/continuity_store.py` :: `ContinuityStore.max_ingest_id` (L272)
+- `core/services/continuity_store.py` :: `ContinuityStore.bump_privacy_generation` (L591)
+- `core/services/continuity_store.py` :: `ContinuityStore.current_revision` (L388)
+- `core/services/continuity_store.py` :: `ContinuityStore.export_snapshot` (L445)
+- `core/services/continuity_store.py` :: `ContinuityStore.max_ingest_id` (L285)
 - `core/services/continuity_store.py` :: `ContinuityStore.now_iso` (L206)
 - `core/services/continuity_store.py` :: `ContinuityStore.observations` (L239)
 - `core/services/continuity_store.py` :: `ContinuityStore.reader` (L203)
-- `core/services/continuity_store.py` :: `ContinuityStore.renew_lease` (L307)
+- `core/services/continuity_store.py` :: `ContinuityStore.renew_lease` (L320)
 - `core/services/continuity_surface.py` :: `build_continuity_surface` (L16)
 - `core/services/continuity_switches.py` :: `Switches.is_on` (L105)
 - `core/services/continuity_switches.py` :: `Switches.log` (L154)

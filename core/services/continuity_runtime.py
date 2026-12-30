@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from core.services.continuity_ingest import Ingestor, default_registry
+from core.services.continuity_ingest import Ingestor, bus_sources, default_registry
 from core.services.continuity_probes import (
     BridgePresenceProbe, heartbeat_expected_interval_s, read_heartbeat_plan,
 )
@@ -33,6 +33,11 @@ DB_NAME = "continuity.db"
 HOLDER = "continuity-runtime"
 DEFAULT_INTERVAL_S = 30.0
 MAX_BATCHES = 20  # øvre grænse pr. tick; resten tages næste gang
+#: Er lagerets bus-position mere end så mange events bag bussens hoved ved opstart, hoppes der frem i stedet for at afspille bagkataloget.
+#: Målt 30/12-2026: 3,3 mio. events ved 4.000 pr. tick tog cirka 8 timer, og heartbeat så imens ud som 14 dage tavs.
+BACKLOG_LIMIT_EVENTS = 100_000
+#: Efter et spring begynder indtagelsen så mange events før hovedet (cirka fire timers trafik på CT105).
+BACKLOG_WINDOW_EVENTS = 40_000
 DEFAULT_PROBE_EVERY_S = 60.0
 
 
@@ -96,6 +101,45 @@ class ContinuityRuntime:
             self.projector.needs_refresh = True
         self._seen_ingest_max = current
 
+    def _bus_head(self) -> int | None:
+        """Bussens nyeste event-id, eller None hvis bussen ikke kan svare (en ældre buss uden ``recent``, eller en fejl)."""
+        recent = getattr(self.bus, "recent", None)
+        if recent is None:
+            return None
+        try:
+            return max((int(e["id"]) for e in recent(limit=1) if "id" in e), default=None)
+        except Exception as exc:  # ukendt hoved: ingen spring, og den normale indhentning virker som før
+            logger.warning("continuity-runtime: bussens hoved kunne ikke læses (%s); ingen spring", exc)
+            return None
+
+    def _skip_backlog(self) -> None:
+        """Ved OPSTART (markøren ukendt) og et lager langt bag bussen: hop frem til hovedet minus et vindue.
+
+        Uden det afspilles hele bagkataloget i skridt på ``_batch`` x ``MAX_BATCHES`` pr. tick. Det oversprungne er ægte uovervåget tid, så det
+        bliver et EKSPLICIT hul (``source.coverage_lost`` fra lagerets sidste buss-observation til nu), aldrig stilhed og aldrig en opfundet måling.
+        Et lager der aldrig har været overvåget har intet at have mistet: der hoppes, men der opfindes intet hul. Positionen flyttes aldrig bagud."""
+        if self._cursor is not None:
+            return
+        head = self._bus_head()
+        if head is None:
+            return
+        position = self.store.max_bus_seq()
+        if head - position <= BACKLOG_LIMIT_EVENTS:
+            return
+        target = max(position, head - BACKLOG_WINDOW_EVENTS)
+        last_seen = self.store.last_bus_time()
+        now = utc_iso(self._clock())
+        logger.warning("continuity-runtime: bus-bagkataloget springes over (position %s, hoved %s): fortsætter fra %s", position, head, target)
+        self._cursor = target
+        if last_seen is None:
+            return
+        for source in bus_sources():
+            self.ingestor.ingest({
+                "source": source, "source_generation": 1, "dedupe_key": f"backlog_skipped:{position}:{target}", "subject": source,
+                "kind": "source.coverage_lost", "occurred_at": now,
+                "fields": {"start": last_seen, "end": now, "reason": "backlog_skipped"},
+            })
+
     def _enroll(self) -> int:
         """Skriv ét tilmeldingsfaktum pr. kilde der forventes målt. Det er baselinen for en kilde der aldrig leverer en måling:
         uden den fandtes der intet at regne en frist fra, og en kilde der aldrig målte ville ikke give et hul.
@@ -156,6 +200,7 @@ class ContinuityRuntime:
         added = 0
         try:
             self._detect_restore()
+            self._skip_backlog()
             for _ in range(MAX_BATCHES):
                 added += self.ingestor.catch_up(self.bus, limit=self._batch, since=self._cursor)
                 self._cursor = self.ingestor.last_bus_id

@@ -101,6 +101,11 @@ DEFAULT_INTERVALS = {"bridge": 300}
 _SAMPLE_KINDS = {"heartbeat.tick_completed": "heartbeat"}
 
 
+def bus_sources() -> list[str]:
+    """Kilder hvis observationer kommer fra eventbussen (skift og målinger), sorteret. Et sprunget bus-bagkatalog rammer præcis dem."""
+    return sorted({source for source, _ in _BUS_KINDS.values()} | set(_SAMPLE_KINDS.values()))
+
+
 def default_registry(*, provider_ok: frozenset[str] = frozenset()) -> SourceRegistry:
     """Standardkilderne er delt LOKALT men IKKE tilladt til en ekstern udbyder. Ejeren tilmelder en kilde
     til udbyder-udlevering ved navn (``provider_ok={"heartbeat"}``); en fri ``payload.subject`` fra en

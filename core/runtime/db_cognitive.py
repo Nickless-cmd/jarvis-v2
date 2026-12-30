@@ -1448,6 +1448,7 @@ from core.runtime.db_cognitive_utility import (  # noqa: E402,F401
     daemon_output_log_recent,
     session_topic_accumulate,
     session_topic_cleanup,
+    session_topic_set,
     session_topics_for_session,
     web_cache_cleanup,
     web_cache_lookup,

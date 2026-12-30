@@ -278,9 +278,9 @@ def _skriv_topics(session_id: str, snapshot: list[tuple[str, dict]]) -> None:
     if not snapshot:
         return
     try:
-        from core.runtime.db import session_topic_accumulate
+        from core.runtime.db import session_topic_set
         for key, info in snapshot:
-            session_topic_accumulate(
+            session_topic_set(
                 session_id=session_id,
                 topic_label=str(info.get("label", key)),
                 mention_count=int(info.get("count", 1)),

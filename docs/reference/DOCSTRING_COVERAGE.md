@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13512/24455 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13513/24456 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,7 +27,7 @@ Generated from source. 13512/24455 functions/methods documented (55%). The list 
 | `core.identity` | 90 | 179 | 50% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1138 | 1981 | 57% |
+| `core.runtime` | 1139 | 1982 | 57% |
 | `core.services` | 9273 | 16847 | 55% |
 | `core.services.brain_search` | 5 | 16 | 31% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
@@ -548,9 +548,9 @@ Generated from source. 13512/24455 functions/methods documented (55%). The list 
 - `core/runtime/db_cheap_provider.py` :: `record_cheap_provider_invocation` (L316)
 - `core/runtime/db_cheap_provider.py` :: `upsert_cheap_provider_runtime_state` (L116)
 - `core/runtime/db_claude_dispatch.py` :: `ensure_claude_dispatch_tables` (L11)
-- `core/runtime/db_cognitive_utility.py` :: `daemon_output_log_cleanup` (L302)
-- `core/runtime/db_cognitive_utility.py` :: `daemon_output_log_insert` (L248)
-- `core/runtime/db_cognitive_utility.py` :: `daemon_output_log_recent` (L275)
+- `core/runtime/db_cognitive_utility.py` :: `daemon_output_log_cleanup` (L353)
+- `core/runtime/db_cognitive_utility.py` :: `daemon_output_log_insert` (L299)
+- `core/runtime/db_cognitive_utility.py` :: `daemon_output_log_recent` (L326)
 - `core/runtime/db_cognitive_utility.py` :: `web_cache_cleanup` (L122)
 - `core/runtime/db_cognitive_utility.py` :: `web_cache_lookup` (L87)
 - `core/runtime/db_cognitive_utility.py` :: `web_cache_store` (L52)

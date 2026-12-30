@@ -162,7 +162,7 @@ class TestPersistRace:
                 "last_seen": "",
             }
 
-        monkeypatch.setattr(db, "session_topic_accumulate", _mutating_accumulate)
+        monkeypatch.setattr(db, "session_topic_set", _mutating_accumulate)
 
         with caplog.at_level("WARNING"):
             stt._persist_session_topics("race-1")  # må ikke kaste
@@ -251,7 +251,7 @@ class TestLaasensResterende:
         def _maal(**kw):
             laast_under_skrivning.append(stt._STATE_LOCK._is_owned())
 
-        monkeypatch.setattr(db, "session_topic_accumulate", _maal)
+        monkeypatch.setattr(db, "session_topic_set", _maal)
         stt.clear_session_topics("ryd-1")
 
         assert laast_under_skrivning, "der blev ikke skrevet til DB'en"
@@ -269,3 +269,57 @@ class TestLaasensResterende:
         assert "ryd-2" not in stt._session_topics
         assert "ryd-2" not in stt._session_turn_counts
         assert "ryd-2" not in stt._TOPICS_DB_PERSISTED
+
+
+class TestIngenFordobling:
+    """Målt 30/12-2026: hver persist lagde totalen til sig selv (1 → 3 → 7 → …)
+    fordi `_skriv_topics` sendte den samlede count som DELTA til
+    `session_topic_accumulate`. 3.400 rækker stod over 1 mio, tre som float på
+    1,79e19, og «int too large to convert to SQLITE INTEGER» blev logget 1.567
+    gange på én dag."""
+
+    def _reset(self):
+        from core.services import session_topic_tracker as stt
+
+        stt._session_topics.clear()
+        stt._session_turn_counts.clear()
+        stt._TOPICS_DB_PERSISTED.clear()
+
+    def test_gentagen_persist_fordobler_ikke_taellingen(self, isolated_runtime):
+        """Persist → genindlæs → persist må ikke lægge totalen til sig selv."""
+        from core.services import session_topic_tracker as stt
+        from core.runtime.db import session_topics_for_session
+
+        self._reset()
+        stt._accumulate_topics("fordobling-1", ["Alpha"])
+        stt._persist_session_topics("fordobling-1")
+        foerste = session_topics_for_session("fordobling-1")[0]["mention_count"]
+        assert foerste == 1
+
+        # Genindlæs som ved en ny session, læg én til, persist igen.
+        stt._session_topics.clear()
+        stt.load_session_topics("fordobling-1")
+        stt._accumulate_topics("fordobling-1", ["Alpha"])
+        stt._persist_session_topics("fordobling-1")
+        anden = session_topics_for_session("fordobling-1")[0]["mention_count"]
+        assert anden == 2, f"fordoblet: {foerste} → {anden}"
+
+    def test_accumulate_clamper_ved_int64_loftet(self, isolated_runtime):
+        """En værdi over SQLite-INTEGER-loftet må ikke kaste."""
+        from core.runtime.db import session_topic_accumulate, session_topics_for_session
+
+        session_topic_accumulate("loft-1", "Alpha", 2**63 - 1)
+        session_topic_accumulate("loft-1", "Alpha", 5)
+        rows = session_topics_for_session("loft-1")
+        assert rows[0]["mention_count"] == 2**63 - 1
+
+    def test_set_overskriver_og_clamper(self, isolated_runtime):
+        """SET sætter den eksakte værdi — og clamp'er over loftet."""
+        from core.runtime.db import session_topic_set, session_topics_for_session
+
+        session_topic_set("set-1", "Alpha", 7)
+        session_topic_set("set-1", "Alpha", 3)
+        assert session_topics_for_session("set-1")[0]["mention_count"] == 3
+
+        session_topic_set("set-1", "Alpha", 10**30)
+        assert session_topics_for_session("set-1")[0]["mention_count"] == 2**63 - 1

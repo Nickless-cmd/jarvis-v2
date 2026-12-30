@@ -1066,6 +1066,7 @@ from core.runtime.db_cognitive import (  # noqa: E402,F401
     web_cache_cleanup,
     _ensure_session_topics_table,
     session_topic_accumulate,
+    session_topic_set,
     session_topics_for_session,
     session_topic_cleanup,
     _ensure_daemon_output_log_table,

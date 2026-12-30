@@ -154,6 +154,11 @@ def _ensure_session_topics_table(conn: sqlite3.Connection) -> None:
         pass
 
 
+#: SQLite's INTEGER-loft. En mention_count over dette kan ikke gemmes og giver
+#: «Python int too large to convert to SQLite INTEGER».
+_SQLITE_INT_MAX = 2**63 - 1
+
+
 def session_topic_accumulate(
     session_id: str,
     topic_label: str,
@@ -167,6 +172,10 @@ def session_topic_accumulate(
     persist. The UPDATE crashed with "int too large to convert to SQLITE
     INTEGER" when mention_count was NULL (migration edge case) or
     contained an overflow value from a previous bug.
+
+    Argumentet er et DELTA der lægges til den gemte værdi. Kalderen der holder
+    den samlede tælling i hukommelsen skal bruge ``session_topic_set`` — ellers
+    lægges totalen til sig selv ved hver persist (målt 30/12-2026).
     """
     try:
         with connect() as conn:
@@ -177,7 +186,7 @@ def session_topic_accumulate(
             ).fetchone()
             if existing:
                 current = int(existing["mention_count"] or 0)
-                new_count = current + int(mention_count)
+                new_count = min(current + int(mention_count), _SQLITE_INT_MAX)
                 conn.execute(
                     "UPDATE session_topics SET mention_count = ?, last_seen = ? WHERE id = ?",
                     (new_count, last_seen, existing["id"]),
@@ -191,6 +200,48 @@ def session_topic_accumulate(
     except Exception as exc:
         _logger.warning(
             "session_topic_accumulate: DB persist failed for session=%s topic=%s — %s",
+            session_id, topic_label, exc,
+        )
+
+
+def session_topic_set(
+    session_id: str,
+    topic_label: str,
+    mention_count: int = 1,
+    first_seen: str = "",
+    last_seen: str = "",
+) -> None:
+    """Sæt den EKSAKTE mention_count for et emne — overskriv, læg ikke til.
+
+    ``session_topic_accumulate`` lægger sit argument til den gemte værdi.
+    Kalderen der holder den samlede tælling i hukommelsen (``_skriv_topics``)
+    sender totalen og skal derfor bruge denne: med accumulate blev tallet lagt
+    til sig selv ved hver persist (1 → 3 → 7 → … → 2^n−1) indtil det ramte
+    SQLite-INTEGER-loftet og fejlede (målt 30/12-2026: 3.400 rækker over 1 mio,
+    tre rækker som float på 1,79e19).
+    """
+    try:
+        count = max(0, min(int(mention_count), _SQLITE_INT_MAX))
+        with connect() as conn:
+            _ensure_session_topics_table(conn)
+            existing = conn.execute(
+                "SELECT id FROM session_topics WHERE session_id = ? AND topic_label = ?",
+                (session_id, topic_label),
+            ).fetchone()
+            if existing:
+                conn.execute(
+                    "UPDATE session_topics SET mention_count = ?, last_seen = ? WHERE id = ?",
+                    (count, last_seen, existing["id"]),
+                )
+            else:
+                conn.execute(
+                    "INSERT INTO session_topics (session_id, topic_label, mention_count, first_seen, last_seen) VALUES (?, ?, ?, ?, ?)",
+                    (session_id, topic_label, count, first_seen or last_seen, last_seen),
+                )
+            conn.commit()
+    except Exception as exc:
+        _logger.warning(
+            "session_topic_set: DB persist failed for session=%s topic=%s — %s",
             session_id, topic_label, exc,
         )
 

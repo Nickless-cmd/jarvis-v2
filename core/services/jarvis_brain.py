@@ -879,30 +879,9 @@ def search_brain_scored(
     qv = _brain_embed_text(query_text)
     ceiling_lvl = _VIS_LEVEL[visibility_ceiling]
 
-    # Blob-kolonnen er IKKE med. Vektorerne kommer fra `brain_vector_cache`,
-    # som holder dem som én matrix mellem søgninger. `indexed_at` er cachens
-    # nøgle sammen med id'et — se modulets docstring for hvorfor det er nok.
-    sql = """SELECT id, kind, visibility, salience_base, salience_bumps,
-                    last_used_at, embedding_dim, created_at, tags,
-                    importance, indexed_at, title
-             FROM brain_index
-             WHERE embedding IS NOT NULL"""
-    params: list = []
-    if not include_archived:
-        sql += " AND status = 'active'"
-    if kinds:
-        ph = ",".join("?" * len(kinds))
-        sql += f" AND kind IN ({ph})"
-        params.extend(kinds)
-    if domain:
-        sql += " AND domain = ?"
-        params.append(domain)
+    from core.services.brain_search.index_rows import read_index_rows
 
-    conn = connect_index()
-    try:
-        rows = conn.execute(sql, params).fetchall()
-    finally:
-        conn.close()
+    rows = read_index_rows(connect_index, index_db_path, visibility_ceiling, kinds, domain, include_archived)
 
     # FØRSTE PAS: de filtre der ikke kræver en vektor. Målt 27/9-2026 på CT105
     # kostede den gamle løkke 56,9 ms på at regne cosinus én række ad gangen

@@ -53,3 +53,43 @@ def test_concurrent_pairs_do_not_share_rankings_or_old_content():
             ("havet", "cykel"), ("lysning", "havet"), ("cykel", "lysning"),
         ] * 10]
         assert [f.result() for f in futures] == [[1, 0, 0, 1]] * 30
+
+
+def test_repeated_scope_in_assembly_only_reuses_exact_math(monkeypatch):
+    from core.services.brain_search import title_matching as match
+
+    calls = []
+    original = match._damerau_similarity
+
+    def counted(token, word):
+        calls.append((token, word))
+        return original(token, word)
+
+    monkeypatch.setattr(match, "_damerau_similarity", counted)
+    with match.paired_title_scores("cykle"):
+        assert match._title_lexical_score("cykle", "cykel") == 0.8
+        with match.paired_title_scores("cykle"):
+            assert match._title_lexical_score("cykle", "cykel") == 0.8
+            assert match._title_lexical_score("cykle", "cykle") == 1
+        with match.paired_title_scores("kalender"):
+            assert match._title_lexical_score("kalender", "cykel") == 0
+    assert calls.count(("cykle", "cykel")) == 1
+    with match.paired_title_scores("cykle"):
+        assert match._title_lexical_score("cykle", "cykel") == 0.8
+    assert calls.count(("cykle", "cykel")) == 2
+
+
+def test_optional_osa_is_exact_including_unicode_and_transpositions(monkeypatch):
+    from core.services.brain_search import title_matching as match
+    import random
+    import pytest
+
+    native = pytest.importorskip("rapidfuzz.distance.OSA").distance
+    rng = random.Random(729)
+    words = ["", "a", "æøå", "cykle", "cykel", "åøæ", "aabb", "abab", "a\u0308", "å" * 82, "🦊"]
+    words += ["".join(rng.choices("abABCæøå", k=rng.randrange(2, 15))) for _ in range(24)]
+    monkeypatch.setattr(match, "_osa_distance", None)
+    pairs = list(product(words, repeat=2))
+    expected = [match._damerau_similarity(a, b) for a, b in pairs]
+    monkeypatch.setattr(match, "_osa_distance", native)
+    assert [match._damerau_similarity(a, b) for a, b in pairs] == expected

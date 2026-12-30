@@ -152,7 +152,11 @@ def build_with_turn_cache(
     try:
         from core.services.semantic_memory import prompt_assembly_local_only
 
-        with prompt_assembly_local_only(), audit.collect() as account:
+        from core.services.brain_search.title_matching import paired_title_scores
+        from core.services.brain_search.index_rows import assembly_index_reads
+
+        with (prompt_assembly_local_only(), audit.collect() as account,
+              paired_title_scores(user_message), assembly_index_reads()):
             token = _VISIBLE_ASSEMBLY_ACTIVE.set(True)
             try:
                 result = builder(

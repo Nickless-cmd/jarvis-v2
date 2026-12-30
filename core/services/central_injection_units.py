@@ -7,6 +7,9 @@ from __future__ import annotations
 
 from core.services.central_injection_registry import COGNITIVE_MAX_AGE_S, InjectionUnit, register
 
+# Rytmen er ca. 60 s plus arbejdet i hvert tick. Start fornyelsen et tick
+# inden læsegrænsen. Ved fejl udløber den gamle tekst stadig efter 180 s.
+_COGNITIVE_REFRESH_AFTER_S = COGNITIVE_MAX_AGE_S / 2
 _REGISTERED = False
 
 
@@ -51,7 +54,7 @@ def register_default_units() -> None:
     register(InjectionUnit(
         key="cognitive_state",
         source_nerves=("cognition:affect", "cognition:agenda", "cognition:affective_meta"),
-        threshold=0.5, max_age_s=COGNITIVE_MAX_AGE_S, compose_fn=_compose_cognitive_state, priority=20))
+        threshold=0.5, max_age_s=_COGNITIVE_REFRESH_AFTER_S, compose_fn=_compose_cognitive_state, priority=20))
     # Tone-stil-hint (rådets #5): baggrunds-komponeret, off hot-path. Gated bag
     # injection_live("tone") (default False = no-op) OG kræver et read-site i
     # prompt-assembly for at nå prompten — det read-site er BEVIDST IKKE tilføjet

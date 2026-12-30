@@ -147,7 +147,8 @@ _One recall path over every memory source (memory repair 2026-09-04, R5)._
 | function | `_source_chronicle` | `(query, limit)` | — | [src](../../../core/services/recall.py#L228) |
 | function | `fuse` | `(query, candidates)` | Re-score candidates: 0.6 × native + 0.4 × BM25 (over the candidate texts), | [src](../../../core/services/recall.py#L258) |
 | function | `empty_message` | `(query)` | — | [src](../../../core/services/recall.py#L302) |
-| function | `recall` | `(query, *, limit=…, sources=…, session_id=…, min_score=…, per_source=…, deadline_s=…)` | Search every memory source with one fused ranking. | [src](../../../core/services/recall.py#L306) |
+| function | `_run_source` | `(source, query, limit)` | — | [src](../../../core/services/recall.py#L306) |
+| function | `recall` | `(query, *, limit=…, sources=…, session_id=…, min_score=…, per_source=…, deadline_s=…)` | Search every memory source with one fused ranking. | [src](../../../core/services/recall.py#L318) |
 
 ## `core/services/recall_observability.py`
 _Scalar-only outcome telemetry for scoped recall._

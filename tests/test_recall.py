@@ -154,3 +154,26 @@ def test_fts_rank_skala_ligger_paa_cosinus_niveau():
     assert R._rank_score(20) == 0.4, "gulvet skal holde for lange FTS-lister"
     assert R._rank_score(0) < 0.95, "et stærkt cosinus-hit skal kunne slå det bedste FTS-hit"
     assert R._rank_score(20) > 0.3, "gulvet skal være over recall()'s min_score"
+
+
+@pytest.mark.parametrize("fails", [True, False])
+def test_one_shot_worker_closes_own_connection_on_exit(monkeypatch, isolated_runtime, fails):
+    import sqlite3
+    from core.runtime import db_core
+
+    parent = db_core.connect()
+    source_connections = []
+
+    def source(query, limit):
+        source_connections.append(db_core.connect())
+        if fails:
+            raise RuntimeError("index unavailable")
+        return _stub("brain", [("original", 0.9)])(query, limit)
+
+    monkeypatch.setitem(R.SOURCE_FUNCS, "brain", source)
+    result = R.recall("original", sources=["brain"])
+    assert result["count"] == (0 if fails else 1)
+    assert parent.execute("SELECT 1").fetchone()[0] == 1
+    assert len(source_connections) == 1
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        _ = source_connections[0].in_transaction

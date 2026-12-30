@@ -97,3 +97,31 @@ def test_list_context_versions_returns_recent_first(monkeypatch):
     monkeypatch.setattr(pcg, "_load_versions", lambda: list(state))
     versions = pcg.list_context_versions()
     assert versions[0]["version_id"] == "ctx-new"
+
+
+def test_deferred_compaction_releases_its_own_db_even_on_error(monkeypatch, isolated_runtime):
+    from threading import Event, get_ident
+    from core.runtime import db_core
+
+    cleaned = Event()
+    workers = []
+    closed = []
+    original = db_core.close_pooled_connection
+
+    def compact():
+        workers.append(get_ident())
+        db_core.connect()
+        raise RuntimeError("unavailable")
+
+    def cleanup():
+        original()
+        closed.append(get_ident())
+        cleaned.set()
+
+    monkeypatch.setattr(pcg, "_deferred_pending", False)
+    monkeypatch.setattr(pcg, "auto_compact_if_needed", compact)
+    monkeypatch.setattr("core.services.visible_stream_gate.visible_streaming", lambda: False)
+    monkeypatch.setattr(db_core, "close_pooled_connection", cleanup)
+    pcg.auto_compact_if_needed_deferred()
+    assert cleaned.wait(2)
+    assert workers == closed and workers[0] != get_ident()

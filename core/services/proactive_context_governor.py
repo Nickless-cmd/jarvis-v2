@@ -176,6 +176,10 @@ def auto_compact_if_needed_deferred() -> None:
         except Exception:
             pass
         finally:
+            # Release the short-lived thread's SQLite handle here so the next
+            # prompt reader need not trigger a full orphan-connection sweep.
+            from core.runtime.db_core import close_pooled_connection
+            close_pooled_connection()
             try:
                 with _deferred_lock:
                     _deferred_pending = False

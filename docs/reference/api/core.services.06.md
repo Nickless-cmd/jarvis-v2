@@ -598,10 +598,10 @@ _Deklarative injektions-enheds-definitioner (adskilt fra mekanismen)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_compose_rule_conclusions` | `()` | — | [src](../../../core/services/central_injection_units.py#L13) |
-| function | `_compose_cognitive_state` | `()` | — | [src](../../../core/services/central_injection_units.py#L21) |
-| function | `_compose_tone_guidance` | `()` | Centralens sproglige stil-hint (rådets #5): én kort linje der kan injiceres | [src](../../../core/services/central_injection_units.py#L31) |
-| function | `register_default_units` | `()` | — | [src](../../../core/services/central_injection_units.py#L44) |
+| function | `_compose_rule_conclusions` | `()` | — | [src](../../../core/services/central_injection_units.py#L16) |
+| function | `_compose_cognitive_state` | `()` | — | [src](../../../core/services/central_injection_units.py#L24) |
+| function | `_compose_tone_guidance` | `()` | Centralens sproglige stil-hint (rådets #5): én kort linje der kan injiceres | [src](../../../core/services/central_injection_units.py#L34) |
+| function | `register_default_units` | `()` | — | [src](../../../core/services/central_injection_units.py#L47) |
 
 ## `core/services/central_inner_life_ablation.py`
 _Inner-life-ablation-kontakt — måling #2 (Bjørn 4. jul)._

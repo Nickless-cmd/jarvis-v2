@@ -1,0 +1,139 @@
+"""One version-checked metadata scan within a visible prompt build.
+
+The query still goes through visibility, tag, vector and ranking logic every
+time. Only the unfiltered SQL rows can be shared. No connection is kept open
+across builds. Concurrent workers never wait for another worker's scan.
+"""
+from __future__ import annotations
+
+import os
+import sqlite3
+from contextlib import contextmanager, suppress
+from contextvars import ContextVar
+from threading import Lock
+
+
+class _Read:
+    def __init__(self):
+        self.lock = Lock()
+        self.closed = False
+        self.observer = None
+        self.identity = None
+        self.stamp = None
+        self.rows = None
+
+    def close(self):
+        with self.lock:
+            self.closed = True
+            self.rows = None
+            if self.observer is not None:
+                with suppress(sqlite3.Error):
+                    self.observer.close()
+
+
+_current = ContextVar("assembly_index_read", default=None)
+
+
+@contextmanager
+def assembly_index_reads():
+    if os.getenv("JARVIS_ASSEMBLY_INDEX_READS", "1") == "0":
+        yield
+        return
+    scope = _Read()
+    token = _current.set(scope)
+    try:
+        yield
+    finally:
+        _current.reset(token)
+        scope.close()
+
+
+def _version(conn):
+    # SQLite only permits comparison on the same connection. Never hold a
+    # read transaction here or it would keep seeing the old WAL snapshot.
+    row = conn.execute("PRAGMA main.data_version").fetchone()
+    return row[0] if row else None
+
+
+def _stamp(scope, path, ceiling):
+    from core.identity import workspace_context as wc
+    from core.services.prompt_owner_cache_epoch import owner_prompt_cache_epoch
+    from core.tools.tool_scoping import current_tool_scope
+
+    user = wc.current_user_id()
+    binding = (user, wc.current_workspace_name(), wc.current_session_id(), wc.current_role())
+    if not all(binding):
+        return None
+    epoch = owner_prompt_cache_epoch(user)
+    if epoch is None:
+        return None
+    path = path.resolve(strict=True)
+    stat = path.stat()
+    identity = (path, stat.st_dev, stat.st_ino)
+    with scope.lock:
+        if scope.closed:
+            return None
+        if scope.observer is None:
+            scope.observer = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True,
+                                             check_same_thread=False, timeout=0)
+            scope.identity = identity
+        if identity != scope.identity:
+            return None
+        version = _version(scope.observer)
+        if version is None:
+            return None
+        return binding, epoch, current_tool_scope(), ceiling, identity, version
+
+
+def _checked_stamp(scope, db_path, ceiling):
+    try:
+        return _stamp(scope, db_path(), ceiling)
+    except Exception:  # Every uncertain observer falls back to the regular query.
+        return None
+
+
+def read_index_rows(connect_index, db_path, ceiling, kinds, domain, include_archived):
+    scope = _current.get()
+    # Restrict sharing to the repeated full active-index SELECT. Subsets and
+    # archived entries keep using their dedicated queries.
+    if scope is None or kinds or domain or include_archived:
+        return _fresh(connect_index, kinds, domain, include_archived)
+
+    before = _checked_stamp(scope, db_path, ceiling)
+    if before is not None:
+        with scope.lock:
+            if not scope.closed and scope.stamp == before:
+                return scope.rows
+    rows = _fresh(connect_index, kinds, domain, include_archived)
+    if before is not None and before == _checked_stamp(scope, db_path, ceiling):
+        with scope.lock:
+            if not scope.closed:
+                scope.stamp, scope.rows = before, rows
+    return rows
+
+
+def _fresh(connect_index, kinds, domain, include_archived):
+    # Blob-kolonnen er IKKE med. Vektorerne kommer fra `brain_vector_cache`,
+    # som holder dem som én matrix mellem søgninger. `indexed_at` er cachens
+    # nøgle sammen med id'et — se modulets docstring for hvorfor det er nok.
+    sql = """SELECT id, kind, visibility, salience_base, salience_bumps,
+                    last_used_at, embedding_dim, created_at, tags,
+                    importance, indexed_at, title
+             FROM brain_index
+             WHERE embedding IS NOT NULL"""
+    params: list = []
+    if not include_archived:
+        sql += " AND status = 'active'"
+    if kinds:
+        ph = ",".join("?" * len(kinds))
+        sql += f" AND kind IN ({ph})"
+        params.extend(kinds)
+    if domain:
+        sql += " AND domain = ?"
+        params.append(domain)
+
+    conn = connect_index()
+    try:
+        return conn.execute(sql, params).fetchall()
+    finally:
+        conn.close()

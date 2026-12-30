@@ -303,6 +303,18 @@ def empty_message(query: str) -> str:
     return f"Ingen hukommelse matchede: «{query}». Prøv færre eller andre ord."
 
 
+def _run_source(source, query, limit):
+    # This executor only lives for one recall. Close in the owning thread
+    # even on error or late completion. Otherwise the next reader may need
+    # a full GC to reclaim dead threads' SQLite connections.
+    from core.runtime.db_core import close_pooled_connection
+
+    try:
+        return source(query, limit)
+    finally:
+        close_pooled_connection()
+
+
 def recall(
     query: str,
     *,
@@ -352,7 +364,7 @@ def recall(
     try:
         for name in wanted:
             ctx = contextvars.copy_context()
-            futures[pool.submit(ctx.run, SOURCE_FUNCS[name], q, k)] = name
+            futures[pool.submit(ctx.run, _run_source, SOURCE_FUNCS[name], q, k)] = name
         done, pending = wait(
             futures, timeout=max(0.01, min(float(deadline_s), 30.0))
         )

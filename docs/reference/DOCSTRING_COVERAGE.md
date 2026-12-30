@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13472/24385 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13472/24394 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,8 +28,8 @@ Generated from source. 13472/24385 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1138 | 1981 | 57% |
-| `core.services` | 9245 | 16803 | 55% |
-| `core.services.brain_search` | 4 | 5 | 80% |
+| `core.services` | 9245 | 16804 | 55% |
+| `core.services.brain_search` | 4 | 13 | 30% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 173 | 269 | 64% |
@@ -48,7 +48,7 @@ Generated from source. 13472/24385 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3376)
+## Undocumented public functions (3378)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L242)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -1074,6 +1074,8 @@ Generated from source. 13472/24385 functions/methods documented (55%). The list 
 - `core/services/bounded_mutation_intent_runtime.py` :: `build_bounded_mutation_intent_surface` (L25)
 - `core/services/bounded_repo_tools_runtime.py` :: `build_bounded_repo_tool_execution_surface` (L14)
 - `core/services/bounded_workspace_write_runtime.py` :: `build_bounded_workspace_write_execution_surface` (L7)
+- `core/services/brain_search/index_rows.py` :: `assembly_index_reads` (L38)
+- `core/services/brain_search/index_rows.py` :: `read_index_rows` (L95)
 - `core/services/bridge_state_events.py` :: `publish_offline` (L103)
 - `core/services/bridge_state_events.py` :: `publish_online` (L116)
 - `core/services/bridge_state_events.py` :: `publish_recovered` (L109)
@@ -1124,7 +1126,7 @@ Generated from source. 13472/24385 functions/methods documented (55%). The list 
 - `core/services/central_injection_registry.py` :: `register` (L51)
 - `core/services/central_injection_registry.py` :: `registered_keys` (L55)
 - `core/services/central_injection_registry.py` :: `set_injection_live` (L193)
-- `core/services/central_injection_units.py` :: `register_default_units` (L44)
+- `core/services/central_injection_units.py` :: `register_default_units` (L47)
 - `core/services/central_instrument.py` :: `Finding.signature` (L118)
 - `core/services/central_keymaker.py` :: `list_keys` (L281)
 - `core/services/central_learning.py` :: `learning_summary` (L287)
@@ -2062,8 +2064,8 @@ Generated from source. 13472/24385 functions/methods documented (55%). The list 
 - `core/services/proactive_candidates.py` :: `mark` (L470)
 - `core/services/proactive_candidates.py` :: `normalize_priority` (L286)
 - `core/services/proactive_candidates.py` :: `remember_shown` (L568)
-- `core/services/proactive_context_governor.py` :: `list_context_versions` (L301)
-- `core/services/proactive_context_governor.py` :: `recall_context_version` (L316)
+- `core/services/proactive_context_governor.py` :: `list_context_versions` (L305)
+- `core/services/proactive_context_governor.py` :: `recall_context_version` (L320)
 - `core/services/proactive_loop_lifecycle_tracking.py` :: `build_runtime_proactive_loop_lifecycle_surface` (L160)
 - `core/services/proactive_loop_lifecycle_tracking.py` :: `refresh_runtime_proactive_loop_lifecycle_signal_statuses` (L97)
 - `core/services/proactive_loop_lifecycle_tracking.py` :: `track_runtime_proactive_loop_lifecycle_signals_for_visible_turn` (L74)

@@ -17,6 +17,7 @@ import time
 
 _build: ContextVar[dict | None] = ContextVar("prompt_frame_build", default=None)
 _worker: ContextVar[dict | None] = ContextVar("prompt_frame_worker", default=None)
+_knowledge: ContextVar[list | None] = ContextVar("self_knowledge_groups", default=None)
 
 
 def _clock():
@@ -33,10 +34,10 @@ def _elapsed(start):
     return (round((end[0] - start[0]) / 1e6, 3), round((end[1] - start[1]) / 1e6, 3))
 
 
-def _emit(fields):
+def _emit(fields, prefix="prompt-frame-timing"):
     try:
         data = json.dumps({**_build.get(), **fields}, separators=(",", ":"))
-        print("prompt-frame-timing " + data, file=sys.stderr, flush=True)
+        print(prefix + " " + data, file=sys.stderr, flush=True)
     except Exception:  # A closed journal must not replace the result or exception.
         pass
 
@@ -75,7 +76,10 @@ def worker(mode: str):
     finally:
         _worker.reset(token)
         fields["wall_ms"], fields["cpu_ms"] = _elapsed(start)
+        details = fields.pop("_knowledge", ())
         _emit(fields)
+        for detail in details:
+            _emit(detail, "prompt-self-knowledge-timing")
 
 
 def outer(outcome: str) -> None:
@@ -106,11 +110,50 @@ def timed(label, read, /, **kwargs):
     fields = _worker.get()
     if fields is None:
         return read(**kwargs)
+    token = _knowledge.set([]) if label == "self_knowledge" else None
     start = _clock()
     try:
         return read(**kwargs)
     finally:
-        fields["calls"].append((label, *_elapsed(start)))
+        wall, cpu = _elapsed(start)
+        fields["calls"].append((label, wall, cpu))
+        if token is not None:
+            groups = _knowledge.get()
+            _knowledge.reset(token)
+            if groups:
+                # Emit outside the frame stopwatch. Epoch retries share a build,
+                # so identify the parent via its zero-based index in calls.
+                fields.setdefault("_knowledge", []).append({
+                    "call_index": len(fields["calls"]) - 1, "wall_ms": wall,
+                    "cpu_ms": cpu, "groups": groups,
+                })
+
+
+@contextmanager
+def knowledge_step(label: str, *, group: bool = False):
+    """Measure fixed map groups and their real reads inside the frame only.
+
+    Group times include their reads. A row is [label, wall ms, thread CPU ms,
+    completed normally]. Never record inputs, results or exception details.
+    """
+    groups = _knowledge.get()
+    if groups is None or (not group and not groups):
+        yield
+        return
+    if group:
+        groups.append({"name": label, "reads": []})
+    current = groups[-1]
+    start = _clock()
+    ok = False
+    try:
+        yield
+        ok = True
+    finally:
+        wall, cpu = _elapsed(start)
+        if group:
+            current.update(wall_ms=wall, cpu_ms=cpu, ok=ok)
+        else:
+            current["reads"].append((label, wall, cpu, ok))
 
 
 def wait_for_frame(future, timeout):

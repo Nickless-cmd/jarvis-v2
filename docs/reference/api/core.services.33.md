@@ -74,16 +74,16 @@ _Runtime self-knowledge — a bounded map of what Jarvis can do, what_
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_brain_input` | `()` | — | [src](../../../core/services/runtime_self_knowledge.py#L30) |
-| function | `_capabilities_input` | `()` | — | [src](../../../core/services/runtime_self_knowledge.py#L35) |
-| function | `build_runtime_self_knowledge_map` | `(*, heartbeat_state=…)` | Build a bounded self-knowledge map from existing runtime surfaces. | [src](../../../core/services/runtime_self_knowledge.py#L40) |
-| function | `_build_active_capabilities` | `(*, heartbeat_state=…, read_brain=…)` | Things Jarvis can actively use right now. | [src](../../../core/services/runtime_self_knowledge.py#L91) |
-| function | `_build_approval_gated` | `(*, read_caps=…)` | Things that exist but require user approval. | [src](../../../core/services/runtime_self_knowledge.py#L231) |
-| function | `_build_passive_inner_forces` | `(*, read_brain=…)` | Things that influence Jarvis but are not directly actionable tools. | [src](../../../core/services/runtime_self_knowledge.py#L278) |
-| function | `_build_structural_constraints` | `()` | Things that are part of Jarvis' nature and boundaries. | [src](../../../core/services/runtime_self_knowledge.py#L546) |
-| function | `_build_unavailable_or_inactive` | `(*, read_caps=…)` | Things in the system that are currently not active. | [src](../../../core/services/runtime_self_knowledge.py#L631) |
-| function | `build_self_knowledge_prompt_section` | `()` | Build a compact self-knowledge section suitable for prompt inclusion. | [src](../../../core/services/runtime_self_knowledge.py#L688) |
-| function | `build_runtime_self_knowledge_surface` | `()` | Mission Control surface — read-only meta-projection. | [src](../../../core/services/runtime_self_knowledge.py#L743) |
+| function | `_brain_input` | `()` | — | [src](../../../core/services/runtime_self_knowledge.py#L31) |
+| function | `_capabilities_input` | `()` | — | [src](../../../core/services/runtime_self_knowledge.py#L37) |
+| function | `build_runtime_self_knowledge_map` | `(*, heartbeat_state=…)` | Build a bounded self-knowledge map from existing runtime surfaces. | [src](../../../core/services/runtime_self_knowledge.py#L43) |
+| function | `_build_active_capabilities` | `(*, heartbeat_state=…, read_brain=…)` | Things Jarvis can actively use right now. | [src](../../../core/services/runtime_self_knowledge.py#L100) |
+| function | `_build_approval_gated` | `(*, read_caps=…)` | Things that exist but require user approval. | [src](../../../core/services/runtime_self_knowledge.py#L246) |
+| function | `_build_passive_inner_forces` | `(*, read_brain=…)` | Things that influence Jarvis but are not directly actionable tools. | [src](../../../core/services/runtime_self_knowledge.py#L294) |
+| function | `_build_structural_constraints` | `()` | Things that are part of Jarvis' nature and boundaries. | [src](../../../core/services/runtime_self_knowledge.py#L577) |
+| function | `_build_unavailable_or_inactive` | `(*, read_caps=…)` | Things in the system that are currently not active. | [src](../../../core/services/runtime_self_knowledge.py#L662) |
+| function | `build_self_knowledge_prompt_section` | `()` | Build a compact self-knowledge section suitable for prompt inclusion. | [src](../../../core/services/runtime_self_knowledge.py#L721) |
+| function | `build_runtime_self_knowledge_surface` | `()` | Mission Control surface — read-only meta-projection. | [src](../../../core/services/runtime_self_knowledge.py#L776) |
 
 ## `core/services/runtime_self_model.py`
 _Bounded runtime self-model._

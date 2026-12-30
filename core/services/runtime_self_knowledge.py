@@ -24,17 +24,20 @@ from functools import cache
 
 from core.identity.workspace_bootstrap import workspace_memory_paths
 
+from core.services.frame_timing import knowledge_step as _measure
 from core.services.runtime_surface_cache import runtime_surface_cache
 
 
 def _brain_input():
-    from core.services.session_distillation import build_private_brain_context
-    return build_private_brain_context(limit=4)
+    with _measure("build_private_brain_context"):
+        from core.services.session_distillation import build_private_brain_context
+        return build_private_brain_context(limit=4)
 
 
 def _capabilities_input():
-    from core.tools.workspace_capabilities import load_workspace_capabilities
-    return load_workspace_capabilities()
+    with _measure("load_workspace_capabilities"):
+        from core.tools.workspace_capabilities import load_workspace_capabilities
+        return load_workspace_capabilities()
 
 
 def build_runtime_self_knowledge_map(
@@ -49,38 +52,44 @@ def build_runtime_self_knowledge_map(
     brain = cache(_brain_input)
     capabilities = cache(_capabilities_input)
     with runtime_surface_cache():
-        active = _build_active_capabilities(heartbeat_state=heartbeat_state, read_brain=brain)
-        gated = _build_approval_gated(read_caps=capabilities)
-        inner = _build_passive_inner_forces(read_brain=brain)
-        constraints = _build_structural_constraints()
-        inactive = _build_unavailable_or_inactive(read_caps=capabilities)
+        with _measure("active_capabilities", group=True):
+            active = _build_active_capabilities(heartbeat_state=heartbeat_state, read_brain=brain)
+        with _measure("approval_gated", group=True):
+            gated = _build_approval_gated(read_caps=capabilities)
+        with _measure("passive_inner_forces", group=True):
+            inner = _build_passive_inner_forces(read_brain=brain)
+        with _measure("structural_constraints", group=True):
+            constraints = _build_structural_constraints()
+        with _measure("unavailable_or_inactive", group=True):
+            inactive = _build_unavailable_or_inactive(read_caps=capabilities)
 
     # Compact prompt-ready summary
-    summary_parts = []
-    if active["items"]:
-        summary_parts.append(f"{len(active['items'])} active capabilities")
-    if gated["items"]:
-        summary_parts.append(f"{len(gated['items'])} approval-gated")
-    if inner["items"]:
-        summary_parts.append(f"{len(inner['items'])} passive inner forces")
-    if inactive["items"]:
-        summary_parts.append(f"{len(inactive['items'])} currently unavailable")
+    with _measure("summary", group=True):
+        summary_parts = []
+        if active["items"]:
+            summary_parts.append(f"{len(active['items'])} active capabilities")
+        if gated["items"]:
+            summary_parts.append(f"{len(gated['items'])} approval-gated")
+        if inner["items"]:
+            summary_parts.append(f"{len(inner['items'])} passive inner forces")
+        if inactive["items"]:
+            summary_parts.append(f"{len(inactive['items'])} currently unavailable")
 
-    return {
-        "active_capabilities": active,
-        "approval_gated": gated,
-        "passive_inner_forces": inner,
-        "structural_constraints": constraints,
-        "unavailable_or_inactive": inactive,
-        "summary": {
-            "overview": " | ".join(summary_parts) if summary_parts else "No runtime self-knowledge available.",
-            "active_count": len(active["items"]),
-            "gated_count": len(gated["items"]),
-            "inner_force_count": len(inner["items"]),
-            "constraint_count": len(constraints["items"]),
-            "inactive_count": len(inactive["items"]),
-        },
-    }
+        return {
+            "active_capabilities": active,
+            "approval_gated": gated,
+            "passive_inner_forces": inner,
+            "structural_constraints": constraints,
+            "unavailable_or_inactive": inactive,
+            "summary": {
+                "overview": " | ".join(summary_parts) if summary_parts else "No runtime self-knowledge available.",
+                "active_count": len(active["items"]),
+                "gated_count": len(gated["items"]),
+                "inner_force_count": len(inner["items"]),
+                "constraint_count": len(constraints["items"]),
+                "inactive_count": len(inactive["items"]),
+            },
+        }
 
 
 # ---------------------------------------------------------------------------
@@ -96,8 +105,9 @@ def _build_active_capabilities(
 
     # Visible lane
     try:
-        from core.services.visible_model import visible_execution_readiness
-        vis = visible_execution_readiness()
+        with _measure("visible_execution_readiness"):
+            from core.services.visible_model import visible_execution_readiness
+            vis = visible_execution_readiness()
         status = str(vis.get("provider_status") or "unknown")
         items.append({
             "id": "visible-chat-lane",
@@ -113,8 +123,9 @@ def _build_active_capabilities(
     try:
         hb_state = heartbeat_state or {}
         if not hb_state:
-            from core.runtime.db import get_heartbeat_runtime_state
-            hb_state = get_heartbeat_runtime_state() or {}
+            with _measure("get_heartbeat_runtime_state"):
+                from core.runtime.db import get_heartbeat_runtime_state
+                hb_state = get_heartbeat_runtime_state() or {}
         enabled = bool(hb_state.get("enabled"))
         items.append({
             "id": "heartbeat-runtime",
@@ -182,9 +193,10 @@ def _build_active_capabilities(
     })
 
     try:
-        from core.services.runtime_browser_body import list_browser_bodies
+        with _measure("list_browser_bodies"):
+            from core.services.runtime_browser_body import list_browser_bodies
 
-        bodies = list_browser_bodies(limit=1)
+            bodies = list_browser_bodies(limit=1)
         status = str((bodies[0] if bodies else {}).get("status") or "idle")
         items.append({
             "id": "browser-body",
@@ -198,8 +210,10 @@ def _build_active_capabilities(
 
     # Internal fallback lane
     try:
-        from core.services.non_visible_lane_execution import cheap_lane_can_execute
-        if cheap_lane_can_execute():
+        with _measure("cheap_lane_can_execute"):
+            from core.services.non_visible_lane_execution import cheap_lane_can_execute
+            ready = cheap_lane_can_execute()
+        if ready:
             items.append({
                 "id": "internal-fallback-lane",
                 "label": "Internal fallback model lane",
@@ -212,8 +226,9 @@ def _build_active_capabilities(
 
     # Local lane
     try:
-        from core.services.non_visible_lane_execution import local_lane_execution_truth
-        local = local_lane_execution_truth()
+        with _measure("local_lane_execution_truth"):
+            from core.services.non_visible_lane_execution import local_lane_execution_truth
+            local = local_lane_execution_truth()
         if local.get("can_execute"):
             items.append({
                 "id": "local-lane",
@@ -258,8 +273,9 @@ def _build_approval_gated(*, read_caps=_capabilities_input) -> dict[str, object]
 
     # Runtime contract candidates
     try:
-        from core.runtime.db import runtime_contract_candidate_counts
-        counts = runtime_contract_candidate_counts()
+        with _measure("runtime_contract_candidate_counts"):
+            from core.runtime.db import runtime_contract_candidate_counts
+            counts = runtime_contract_candidate_counts()
         proposed = sum(v for k, v in counts.items() if k.endswith(":proposed"))
         if proposed > 0:
             items.append({
@@ -296,8 +312,9 @@ def _build_passive_inner_forces(*, read_brain=_brain_input) -> dict[str, object]
 
     # Open loops
     try:
-        from core.services.open_loop_signal_tracking import build_runtime_open_loop_signal_surface
-        loops = build_runtime_open_loop_signal_surface(limit=4)
+        with _measure("build_runtime_open_loop_signal_surface"):
+            from core.services.open_loop_signal_tracking import build_runtime_open_loop_signal_surface
+            loops = build_runtime_open_loop_signal_surface(limit=4)
         for item in (loops.get("items") or [])[:2]:
             status = str(item.get("status") or "")
             if status in {"active", "softening"}:
@@ -313,8 +330,9 @@ def _build_passive_inner_forces(*, read_brain=_brain_input) -> dict[str, object]
 
     # Initiative tension
     try:
-        from core.services.private_initiative_tension_signal_tracking import build_runtime_private_initiative_tension_signal_surface
-        tension = build_runtime_private_initiative_tension_signal_surface(limit=2)
+        with _measure("build_runtime_private_initiative_tension_signal_surface"):
+            from core.services.private_initiative_tension_signal_tracking import build_runtime_private_initiative_tension_signal_surface
+            tension = build_runtime_private_initiative_tension_signal_surface(limit=2)
         if tension.get("active"):
             intensity = str((tension.get("summary") or {}).get("current_intensity") or "low")
             items.append({
@@ -329,8 +347,9 @@ def _build_passive_inner_forces(*, read_brain=_brain_input) -> dict[str, object]
 
     # Autonomy pressure
     try:
-        from core.services.autonomy_pressure_signal_tracking import build_runtime_autonomy_pressure_signal_surface
-        pressure = build_runtime_autonomy_pressure_signal_surface(limit=2)
+        with _measure("build_runtime_autonomy_pressure_signal_surface"):
+            from core.services.autonomy_pressure_signal_tracking import build_runtime_autonomy_pressure_signal_surface
+            pressure = build_runtime_autonomy_pressure_signal_surface(limit=2)
         if pressure.get("active"):
             items.append({
                 "id": "autonomy-pressure",
@@ -344,8 +363,9 @@ def _build_passive_inner_forces(*, read_brain=_brain_input) -> dict[str, object]
 
     # Regulation / homeostasis
     try:
-        from core.services.regulation_homeostasis_signal_tracking import build_runtime_regulation_homeostasis_signal_surface
-        reg = build_runtime_regulation_homeostasis_signal_surface(limit=2)
+        with _measure("build_runtime_regulation_homeostasis_signal_surface"):
+            from core.services.regulation_homeostasis_signal_tracking import build_runtime_regulation_homeostasis_signal_surface
+            reg = build_runtime_regulation_homeostasis_signal_surface(limit=2)
         if reg.get("active"):
             items.append({
                 "id": "regulation-homeostasis",
@@ -359,8 +379,9 @@ def _build_passive_inner_forces(*, read_brain=_brain_input) -> dict[str, object]
 
     # Question gates
     try:
-        from core.services.proactive_question_gate_tracking import build_runtime_proactive_question_gate_surface
-        gates = build_runtime_proactive_question_gate_surface(limit=2)
+        with _measure("build_runtime_proactive_question_gate_surface"):
+            from core.services.proactive_question_gate_tracking import build_runtime_proactive_question_gate_surface
+            gates = build_runtime_proactive_question_gate_surface(limit=2)
         if gates.get("active"):
             items.append({
                 "id": "question-gates",
@@ -376,8 +397,9 @@ def _build_passive_inner_forces(*, read_brain=_brain_input) -> dict[str, object]
 
     # Personality vector
     try:
-        from core.runtime.db import get_latest_cognitive_personality_vector
-        pv = get_latest_cognitive_personality_vector()
+        with _measure("get_latest_cognitive_personality_vector"):
+            from core.runtime.db import get_latest_cognitive_personality_vector
+            pv = get_latest_cognitive_personality_vector()
         if pv:
             items.append({
                 "id": "personality-vector",
@@ -391,8 +413,9 @@ def _build_passive_inner_forces(*, read_brain=_brain_input) -> dict[str, object]
 
     # User emotional resonance
     try:
-        from core.services.cognitive_mood_owner_reader import current_prompt_mood_state
-        mood = current_prompt_mood_state()
+        with _measure("current_prompt_mood_state"):
+            from core.services.cognitive_mood_owner_reader import current_prompt_mood_state
+            mood = current_prompt_mood_state()
         if mood and mood.get("detected_mood") != "neutral":
             items.append({
                 "id": "user-emotional-resonance",
@@ -406,9 +429,10 @@ def _build_passive_inner_forces(*, read_brain=_brain_input) -> dict[str, object]
 
     # Relationship texture
     try:
-        from core.runtime.db import get_latest_cognitive_relationship_texture
-        import json as _json
-        rt = get_latest_cognitive_relationship_texture()
+        with _measure("get_latest_cognitive_relationship_texture"):
+            from core.runtime.db import get_latest_cognitive_relationship_texture
+            import json as _json
+            rt = get_latest_cognitive_relationship_texture()
         if rt:
             trust = _json.loads(str(rt.get("trust_trajectory") or "[]"))
             latest_trust = trust[-1] if trust else 0.5
@@ -424,8 +448,9 @@ def _build_passive_inner_forces(*, read_brain=_brain_input) -> dict[str, object]
 
     # Rhythm / life phase
     try:
-        from core.runtime.db import get_latest_cognitive_rhythm_state
-        rhythm = get_latest_cognitive_rhythm_state()
+        with _measure("get_latest_cognitive_rhythm_state"):
+            from core.runtime.db import get_latest_cognitive_rhythm_state
+            rhythm = get_latest_cognitive_rhythm_state()
         if rhythm:
             items.append({
                 "id": "rhythm-state",
@@ -439,8 +464,9 @@ def _build_passive_inner_forces(*, read_brain=_brain_input) -> dict[str, object]
 
     # Compass bearing
     try:
-        from core.runtime.db import get_latest_cognitive_compass_state
-        compass = get_latest_cognitive_compass_state()
+        with _measure("get_latest_cognitive_compass_state"):
+            from core.runtime.db import get_latest_cognitive_compass_state
+            compass = get_latest_cognitive_compass_state()
         if compass:
             items.append({
                 "id": "compass-bearing",
@@ -454,8 +480,9 @@ def _build_passive_inner_forces(*, read_brain=_brain_input) -> dict[str, object]
 
     # Experiential memories
     try:
-        from core.runtime.db import list_cognitive_experiential_memories
-        memories = list_cognitive_experiential_memories(limit=1)
+        with _measure("list_cognitive_experiential_memories"):
+            from core.runtime.db import list_cognitive_experiential_memories
+            memories = list_cognitive_experiential_memories(limit=1)
         if memories:
             items.append({
                 "id": "experiential-memory",
@@ -469,8 +496,9 @@ def _build_passive_inner_forces(*, read_brain=_brain_input) -> dict[str, object]
 
     # Boredom state
     try:
-        from core.services.boredom_engine import get_boredom_state
-        boredom = get_boredom_state()
+        with _measure("get_boredom_state"):
+            from core.services.boredom_engine import get_boredom_state
+            boredom = get_boredom_state()
         basis = boredom.get("basis")
         # level "none" is ambiguous: measured calm vs. no fresh measurement at
         # all. Only the former may stay silent; "no basis" must be visible.
@@ -496,8 +524,9 @@ def _build_passive_inner_forces(*, read_brain=_brain_input) -> dict[str, object]
 
     # Flow state
     try:
-        from core.services.flow_state_detection import get_flow_state
-        flow = get_flow_state()
+        with _measure("get_flow_state"):
+            from core.services.flow_state_detection import get_flow_state
+            flow = get_flow_state()
         if flow.get("in_flow"):
             items.append({
                 "id": "flow-state",
@@ -511,8 +540,9 @@ def _build_passive_inner_forces(*, read_brain=_brain_input) -> dict[str, object]
 
     # Formed values
     try:
-        from core.runtime.db import list_cognitive_formed_values
-        values = list_cognitive_formed_values(limit=3)
+        with _measure("list_cognitive_formed_values"):
+            from core.runtime.db import list_cognitive_formed_values
+            values = list_cognitive_formed_values(limit=3)
         if values:
             top = values[0]
             items.append({
@@ -527,8 +557,9 @@ def _build_passive_inner_forces(*, read_brain=_brain_input) -> dict[str, object]
 
     # Narrative identity
     try:
-        from core.runtime.db import get_latest_cognitive_narrative_identity
-        nid = get_latest_cognitive_narrative_identity()
+        with _measure("get_latest_cognitive_narrative_identity"):
+            from core.runtime.db import get_latest_cognitive_narrative_identity
+            nid = get_latest_cognitive_narrative_identity()
         if nid:
             items.append({
                 "id": "narrative-identity",
@@ -634,8 +665,9 @@ def _build_unavailable_or_inactive(*, read_caps=_capabilities_input) -> dict[str
 
     # Coding lane
     try:
-        from core.services.non_visible_lane_execution import coding_lane_execution_truth
-        coding = coding_lane_execution_truth()
+        with _measure("coding_lane_execution_truth"):
+            from core.services.non_visible_lane_execution import coding_lane_execution_truth
+            coding = coding_lane_execution_truth()
         if not coding.get("can_execute"):
             items.append({
                 "id": "coding-lane",
@@ -664,8 +696,9 @@ def _build_unavailable_or_inactive(*, read_caps=_capabilities_input) -> dict[str
 
     # Webchat execution pilot (if not active)
     try:
-        from core.services.tiny_webchat_execution_pilot import build_runtime_webchat_execution_pilot_surface
-        pilot = build_runtime_webchat_execution_pilot_surface(limit=1)
+        with _measure("build_runtime_webchat_execution_pilot_surface"):
+            from core.services.tiny_webchat_execution_pilot import build_runtime_webchat_execution_pilot_surface
+            pilot = build_runtime_webchat_execution_pilot_surface(limit=1)
         if not pilot.get("active"):
             items.append({
                 "id": "webchat-execution-pilot",

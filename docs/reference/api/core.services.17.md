@@ -478,17 +478,18 @@ _Content-free prompt-frame timings, one worker record and one wait per build._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_clock` | `()` | — | [src](../../../core/services/frame_timing.py#L22) |
-| function | `_elapsed` | `(start)` | — | [src](../../../core/services/frame_timing.py#L29) |
-| function | `_emit` | `(fields)` | — | [src](../../../core/services/frame_timing.py#L36) |
-| function | `assembly` | `(phase)` | The executor copies this context. Never use session or message as a label. | [src](../../../core/services/frame_timing.py#L45) |
-| function | `worker` | `(mode)` | Measure a full or micro frame on the thread doing the work. | [src](../../../core/services/frame_timing.py#L65) |
-| function | `outer` | `(outcome)` | Record the prompt section cache decision, including hits after locking. | [src](../../../core/services/frame_timing.py#L81) |
-| function | `inner` | `(outcome)` | Keep the conductor cache decision for each owner epoch attempt. | [src](../../../core/services/frame_timing.py#L87) |
-| function | `before_lock` | `()` | Start the lock timer only when measuring a prompt frame. | [src](../../../core/services/frame_timing.py#L93) |
-| function | `acquired` | `(start)` | Record contention separately from the time spent reading inputs. | [src](../../../core/services/frame_timing.py#L98) |
-| function | `timed` | `(label, read, **kwargs)` | Call one input reader exactly once, recording only its fixed label and times. | [src](../../../core/services/frame_timing.py#L104) |
-| function | `wait_for_frame` | `(future, timeout)` | Measure just the blocking result call, preserving its original deadline. | [src](../../../core/services/frame_timing.py#L116) |
+| function | `_clock` | `()` | — | [src](../../../core/services/frame_timing.py#L23) |
+| function | `_elapsed` | `(start)` | — | [src](../../../core/services/frame_timing.py#L30) |
+| function | `_emit` | `(fields, prefix=…)` | — | [src](../../../core/services/frame_timing.py#L37) |
+| function | `assembly` | `(phase)` | The executor copies this context. Never use session or message as a label. | [src](../../../core/services/frame_timing.py#L46) |
+| function | `worker` | `(mode)` | Measure a full or micro frame on the thread doing the work. | [src](../../../core/services/frame_timing.py#L66) |
+| function | `outer` | `(outcome)` | Record the prompt section cache decision, including hits after locking. | [src](../../../core/services/frame_timing.py#L85) |
+| function | `inner` | `(outcome)` | Keep the conductor cache decision for each owner epoch attempt. | [src](../../../core/services/frame_timing.py#L91) |
+| function | `before_lock` | `()` | Start the lock timer only when measuring a prompt frame. | [src](../../../core/services/frame_timing.py#L97) |
+| function | `acquired` | `(start)` | Record contention separately from the time spent reading inputs. | [src](../../../core/services/frame_timing.py#L102) |
+| function | `timed` | `(label, read, **kwargs)` | Call one input reader exactly once, recording only its fixed label and times. | [src](../../../core/services/frame_timing.py#L108) |
+| function | `knowledge_step` | `(label, *, group=…)` | Measure fixed map groups and their real reads inside the frame only. | [src](../../../core/services/frame_timing.py#L133) |
+| function | `wait_for_frame` | `(future, timeout)` | Measure just the blocking result call, preserving its original deadline. | [src](../../../core/services/frame_timing.py#L159) |
 
 ## `core/services/gate_adapters.py`
 _Gate-adaptere (unified-gate A.5) — wrapper EKSISTERENDE gates som Verdict-returnerende._

@@ -128,6 +128,17 @@ _Code-mode-only working contract for the visible engineering lane._
 | function | `base_section` | `(*, compact=…)` | Return the stable engineering contract for an explicit code scope. | [src](../../../core/services/prompt_sections/code_mode.py#L52) |
 | function | `section` | `(*, compact=…)` | Return the complete legacy contract, including current plan state. | [src](../../../core/services/prompt_sections/code_mode.py#L326) |
 
+## `core/services/prompt_sections/continuity_handoff.py`
+_Continuity-v1 inkrement 4: kontinuitets-projektionen som en prompt-sektion (spec §8, §11)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `is_enabled` | `()` | — | [src](../../../core/services/prompt_sections/continuity_handoff.py#L30) |
+| function | `_now` | `()` | — | [src](../../../core/services/prompt_sections/continuity_handoff.py#L40) |
+| function | `_audience` | `()` | Publikum for en prompt: altid destination ``provider``; ejer/workspace/mode fra konteksten. | [src](../../../core/services/prompt_sections/continuity_handoff.py#L44) |
+| function | `_store` | `()` | — | [src](../../../core/services/prompt_sections/continuity_handoff.py#L57) |
+| function | `build_continuity_handoff_section` | `(user_message, *, partition=…)` | Kontinuitets-blokken til modellen, eller None. Self-safe: en fejl her må aldrig vælte en prompt. | [src](../../../core/services/prompt_sections/continuity_handoff.py#L71) |
+
 ## `core/services/prompt_sections/cross_session_arc.py`
 _Cross-session arc — surface recent named conversations as a temporal arc._
 
@@ -430,11 +441,4 @@ _Fælles arbejdsgangskontrakt for både chat og code (sektion D, 24/12-2026)._
 |---|---|---|---|---|
 | function | `shared_workflow_contract_enabled` | `()` | Return whether the shared chat+code workflow contract is active. | [src](../../../core/services/prompt_sections/shared_workflow.py#L66) |
 | function | `shared_workflow_section` | `()` | Return the contract text, or an empty string when the flag is off. | [src](../../../core/services/prompt_sections/shared_workflow.py#L83) |
-
-## `core/services/prompt_sections/support_signals_section.py`
-_Support-signalernes indhold — forbeholdet hoistet, kroppen samlet._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `byg_support_indhold` | `(support_raw)` | Saml support-blokkene til ÉN sektion med forbeholdet øverst. | [src](../../../core/services/prompt_sections/support_signals_section.py#L33) |
 

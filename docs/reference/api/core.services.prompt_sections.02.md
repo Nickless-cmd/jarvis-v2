@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/prompt_sections/support_signals_section.py`
+_Support-signalernes indhold — forbeholdet hoistet, kroppen samlet._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `byg_support_indhold` | `(support_raw)` | Saml support-blokkene til ÉN sektion med forbeholdet øverst. | [src](../../../core/services/prompt_sections/support_signals_section.py#L33) |
+
 ## `core/services/prompt_sections/tail_procedural.py`
 _Procedurelle sektioner i den dynamiske hale (udskilt fra ``prompt_contract.py`` 25/12-2026, Boy Scout-reglen)._
 

@@ -2,22 +2,30 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/central_capture.py`
+_Boundary-capture for Centralen (§10). Kør en nerve bag en grænse: enhver_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ErrorRecord` | `` | — | [src](../../../core/services/central_capture.py#L15) |
+| function | `safe_call` | `(fn, ctx, *, nerve=…, cluster=…, klass=…)` | Returnér (resultat, None) ved succes, ellers (None, ErrorRecord). Kaster aldrig. | [src](../../../core/services/central_capture.py#L26) |
+
 ## `core/services/central_catalog.py`
 _Fit-pass-katalog (§13.2): det maskinlæsbare resultat af kortlægningen af hver nerve._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | class | `NerveSpec` | `` | — | [src](../../../core/services/central_catalog.py#L16) |
-| function | `nerve_location` | `(name)` | Fil:linje for en nerve (til cross-cluster korrelation: hvilke filer relaterer til et run). | [src](../../../core/services/central_catalog.py#L483) |
-| function | `nerve_cluster` | `(name)` | — | [src](../../../core/services/central_catalog.py#L488) |
-| function | `nerve_klass` | `(name)` | Katalog-klasse for en nerve, eller None hvis nerven ikke er kortlagt. | [src](../../../core/services/central_catalog.py#L492) |
-| function | `is_security_nerve` | `(name)` | True hvis nerven er katalog-klassificeret SECURITY (§11.3: må ALDRIG decentraliseres). | [src](../../../core/services/central_catalog.py#L501) |
-| function | `cluster_rank` | `(cluster)` | Lavere = højere prioritet. Ukendt cluster → bagest (lavest prioritet). | [src](../../../core/services/central_catalog.py#L509) |
-| function | `clusters` | `()` | — | [src](../../../core/services/central_catalog.py#L517) |
-| function | `is_security_cluster` | `(cluster)` | True hvis clusteret har mindst én SECURITY-nerve (→ kan ikke slås fra). | [src](../../../core/services/central_catalog.py#L527) |
-| function | `security_clusters` | `()` | — | [src](../../../core/services/central_catalog.py#L532) |
-| function | `by_cluster` | `(cluster)` | — | [src](../../../core/services/central_catalog.py#L536) |
-| function | `validate` | `()` | Returnér liste af problemer (tom = grøn). | [src](../../../core/services/central_catalog.py#L540) |
+| function | `nerve_location` | `(name)` | Fil:linje for en nerve (til cross-cluster korrelation: hvilke filer relaterer til et run). | [src](../../../core/services/central_catalog.py#L485) |
+| function | `nerve_cluster` | `(name)` | — | [src](../../../core/services/central_catalog.py#L490) |
+| function | `nerve_klass` | `(name)` | Katalog-klasse for en nerve, eller None hvis nerven ikke er kortlagt. | [src](../../../core/services/central_catalog.py#L494) |
+| function | `is_security_nerve` | `(name)` | True hvis nerven er katalog-klassificeret SECURITY (§11.3: må ALDRIG decentraliseres). | [src](../../../core/services/central_catalog.py#L503) |
+| function | `cluster_rank` | `(cluster)` | Lavere = højere prioritet. Ukendt cluster → bagest (lavest prioritet). | [src](../../../core/services/central_catalog.py#L511) |
+| function | `clusters` | `()` | — | [src](../../../core/services/central_catalog.py#L519) |
+| function | `is_security_cluster` | `(cluster)` | True hvis clusteret har mindst én SECURITY-nerve (→ kan ikke slås fra). | [src](../../../core/services/central_catalog.py#L529) |
+| function | `security_clusters` | `()` | — | [src](../../../core/services/central_catalog.py#L534) |
+| function | `by_cluster` | `(cluster)` | — | [src](../../../core/services/central_catalog.py#L538) |
+| function | `validate` | `()` | Returnér liste af problemer (tom = grøn). | [src](../../../core/services/central_catalog.py#L542) |
 
 ## `core/services/central_causal_quality.py`
 _core/services/central_causal_quality.py_
@@ -383,11 +391,11 @@ _Central governance flag-register (Backend A1)._
 | function | `_write_injection` | `(inj_key)` | — | [src](../../../core/services/central_governance.py#L60) |
 | function | `_write_healer` | `(healer_name)` | — | [src](../../../core/services/central_governance.py#L70) |
 | function | `_write_settings` | `(settings_key)` | Skriver til runtime.json (settings-kilden) atomisk — IKKE runtime-state-DB. | [src](../../../core/services/central_governance.py#L80) |
-| function | `_read_value` | `(key, spec)` | Self-safe læsning af nuværende værdi for ét flag. | [src](../../../core/services/central_governance.py#L192) |
-| function | `list_flags` | `()` | Returnér alle flags med nuværende værdi + danger-flag. Kaster aldrig. | [src](../../../core/services/central_governance.py#L230) |
-| function | `_coerce_bool` | `(value)` | — | [src](../../../core/services/central_governance.py#L259) |
-| function | `set_flag` | `(key, value, confirm=…)` | Skriv ét flag governeret. Kaster aldrig — returnerer status-dict. | [src](../../../core/services/central_governance.py#L273) |
-| function | `record_mutation` | `(area, key, value)` | Registrér en governeret mutation som eventbus-event + Central-nerve + persistent ledger. | [src](../../../core/services/central_governance.py#L339) |
+| function | `_read_value` | `(key, spec)` | Self-safe læsning af nuværende værdi for ét flag. | [src](../../../core/services/central_governance.py#L221) |
+| function | `list_flags` | `()` | Returnér alle flags med nuværende værdi + danger-flag. Kaster aldrig. | [src](../../../core/services/central_governance.py#L259) |
+| function | `_coerce_bool` | `(value)` | — | [src](../../../core/services/central_governance.py#L288) |
+| function | `set_flag` | `(key, value, confirm=…)` | Skriv ét flag governeret. Kaster aldrig — returnerer status-dict. | [src](../../../core/services/central_governance.py#L302) |
+| function | `record_mutation` | `(area, key, value)` | Registrér en governeret mutation som eventbus-event + Central-nerve + persistent ledger. | [src](../../../core/services/central_governance.py#L368) |
 
 ## `core/services/central_growth_observe.py`
 _core/services/central_growth_observe.py_
@@ -612,20 +620,4 @@ _Inner-life digest — §24.4 reduceret ved kilden: KUN liveness+count pr. sekti
 | function | `_reduce` | `(surface)` | KUN liveness+count. Ingen tekst. Self-safe. | [src](../../../core/services/central_inner_life_digest.py#L72) |
 | function | `_build_group` | `(group)` | Byg én gruppe reduceret. Self-safe pr. sektion (import/kald i try/except | [src](../../../core/services/central_inner_life_digest.py#L81) |
 | function | `build_inner_life_digest` | `()` | Samlet reduceret living-mind + experiment/AGI-digest. Kaster ALDRIG. | [src](../../../core/services/central_inner_life_digest.py#L96) |
-
-## `core/services/central_inner_salience.py`
-_core/services/central_inner_salience.py_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_kv_get` | `(key, default)` | — | [src](../../../core/services/central_inner_salience.py#L33) |
-| function | `_kv_set` | `(key, value)` | — | [src](../../../core/services/central_inner_salience.py#L42) |
-| function | `_mode` | `()` | — | [src](../../../core/services/central_inner_salience.py#L50) |
-| function | `_norm` | `(s)` | — | [src](../../../core/services/central_inner_salience.py#L55) |
-| function | `salience_key_for_voice` | `(inner_voice_payload)` | De MENINGSFULDE dimensioner af den indre stemme (langsomt-skiftende selv). Rå tekst der | [src](../../../core/services/central_inner_salience.py#L59) |
-| function | `_held` | `(kind)` | — | [src](../../../core/services/central_inner_salience.py#L66) |
-| function | `_trace` | `(kind, would_reuse, mode)` | — | [src](../../../core/services/central_inner_salience.py#L74) |
-| function | `decide_voice` | `(*, run_id, key)` | Centralen BESTEMMER: skal inner_voice genudledes via LLM, eller genbruges fra det holdte selv? | [src](../../../core/services/central_inner_salience.py#L83) |
-| function | `note_enriched_voice` | `(*, run_id, key, value)` | Fodr det friske selv TILBAGE i Centralen (NED-siden): gem holdt voice-linje + salience-nøgle, | [src](../../../core/services/central_inner_salience.py#L107) |
-| function | `build_inner_salience_surface` | `()` | Mission Control — read-only: gate-mode + sidst-holdte selv + hvornår. | [src](../../../core/services/central_inner_salience.py#L129) |
 

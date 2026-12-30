@@ -2,6 +2,18 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/central_router_explore.py`
+_core/services/central_router_explore.py_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_kv_get` | `(key, default)` | — | [src](../../../core/services/central_router_explore.py#L28) |
+| function | `_kv_set` | `(key, value)` | — | [src](../../../core/services/central_router_explore.py#L37) |
+| function | `is_explore_live` | `()` | — | [src](../../../core/services/central_router_explore.py#L45) |
+| function | `_candidates` | `(default_key)` | Konfigurerede, ikke-deep-tier modeller forskellige fra default — sorteret efter FÆRREST samples | [src](../../../core/services/central_router_explore.py#L49) |
+| function | `pick_exploration_model` | `(default_provider, default_model)` | Vælg en alternativ model at sample på DENNE autonome run — eller None (behold default/præference). | [src](../../../core/services/central_router_explore.py#L67) |
+| function | `build_router_explore_surface` | `()` | Mission Control — read-only: eksplorations-status + kandidater der ville blive samplet. | [src](../../../core/services/central_router_explore.py#L91) |
+
 ## `core/services/central_runtime_proxy.py`
 _Central runtime proxy — read runtime-process-only surfaces from anywhere._
 
@@ -587,15 +599,4 @@ _Bounded local response checks. No history, model calls, logging or authority ch
 | function | `_spans` | `(line)` | Split inline code; preserve uncertain source/quote/math lines wholesale. | [src](../../../core/services/chat_response_constraints.py#L30) |
 | function | `constrain_response` | `(text, profile)` | Stateless; settings are explicit and no conversation-history length affects rules. | [src](../../../core/services/chat_response_constraints.py#L55) |
 | function | `constrain_current_response` | `(text, *, session_id=…)` | Resolve existing session-owned workspace preferences afresh on each invocation. | [src](../../../core/services/chat_response_constraints.py#L151) |
-
-## `core/services/chat_response_policy.py`
-_One chat-only decision vocabulary for closure and presentation._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `surface_for_reading_task` | `(task, *, item_count=…, shared_dimensions=…, already_rendered=…)` | Compile a semantic reading task to one of the seven native surfaces. | [src](../../../core/services/chat_response_policy.py#L237) |
-| function | `decide_surface` | `(task, *, item_count=…, shared_dimensions=…, already_rendered=…)` | Resolve a reading task to prose, a native surface, or a drawing tool. | [src](../../../core/services/chat_response_policy.py#L308) |
-| function | `_prose_choice` | `(reason, next_step)` | — | [src](../../../core/services/chat_response_policy.py#L388) |
-| function | `_why_surface` | `(surface, item_count, shared_dimensions)` | — | [src](../../../core/services/chat_response_policy.py#L398) |
-| function | `_why_prose` | `(task, item_count, shared_dimensions)` | — | [src](../../../core/services/chat_response_policy.py#L416) |
 

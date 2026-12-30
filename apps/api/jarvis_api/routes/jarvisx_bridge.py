@@ -307,6 +307,10 @@ async def jarvisx_bridge_ws(ws: WebSocket) -> None:
                 continue
 
             mtype = msg.get("type")
+            # Klientens eget livstegn (pong/ping), ikke at serveren kunne SENDE. Presence genudgives straks, så
+            # Centralen og kontinuitetsmålingen ser det friske livstegn og ikke et gammelt.
+            if conn.note_message(mtype):
+                bridge_registry._publish_presence()
             if mtype == "tool_result":
                 await conn.deliver_result(
                     correlation_id=str(msg.get("correlation_id") or ""),

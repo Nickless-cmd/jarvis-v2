@@ -255,6 +255,10 @@ class PromptAssembly:
     # the system prompt and the current user message — NOT as flat text in system.
     transcript_messages: list[dict[str, str]] | None = None
     section_audit: dict | None = None  # measurement only; never rendered
+    # Continuity-v1 §5: hvad den afsendte tekst bærer af wake-up-hændelser.
+    # Følger assemblyen (også ved turn-cache-hit); kvitteres først når forsøget
+    # der bruger netop denne assembly afsluttes gyldigt.
+    continuity_manifest: object | None = None
 
 
 @dataclass(slots=True)
@@ -1547,12 +1551,10 @@ def _build_visible_chat_prompt_assembly_impl(
     # ~14 awareness blocks. Append directly to parts immediately before
     # time_pin so only time_pin itself (which already varies per minute by
     # design) lands after it. See assembly tail near line 1660.
-    _wakeup_digest_text: str | None = None
-    try:
-        from core.services.session_wakeup import wakeup_digest
-        _wakeup_digest_text = wakeup_digest(session_id)
-    except Exception:
-        pass
+    # Wake-up-digest + kontinuitets-blok (flag-styret, default FRA): forberedt uden sideeffekt, indsat i
+    # halen. Se prompt_continuity_tail.py (udskilt herfra: Boy Scout-regel).
+    from core.services.prompt_continuity_tail import prepare_continuity_tail
+    _continuity_tail = prepare_continuity_tail(session_id, user_message)
 
     # P3: Operational awareness sections — gathered into _awareness with
     # priority numbers (lower = more important). After collection, the
@@ -3361,9 +3363,8 @@ def _build_visible_chat_prompt_assembly_impl(
     # recent self-changes, daily notes, background events) + device presence (below).
     # Grouped here so operational context reads as one block, not scattered.
     _dyn_tail.extend(_tail_dynamic)
-    if _wakeup_digest_text:
-        _dyn_tail.append(_wakeup_digest_text)
-        derived_inputs.append("wakeup digest (user-msg tail)")
+    from core.services.prompt_continuity_tail import append_continuity_tail
+    append_continuity_tail(_dyn_tail, derived_inputs, _continuity_tail)
     # Fejlede autonome kørsler (2026-09-02). En udbyders fejlbesked gemmes ikke
     # længere som hans svar — men så ville turen fejle USYNLIGT, og netop dét
     # mønster lod runtime kaste hans beslutninger væk i månedsvis. Han skal
@@ -3654,6 +3655,7 @@ def _build_visible_chat_prompt_assembly_impl(
 
     from core.services.prompt_section_accounting import final_parts
     final_parts(parts)
+    from core.services.prompt_continuity_tail import final_manifest
     return PromptAssembly(
         mode="visible_chat",
         text=_assembled_text,
@@ -3663,6 +3665,7 @@ def _build_visible_chat_prompt_assembly_impl(
         excluded_files=excluded_files,
         attention_trace=attention_trace_obj.summary(),
         transcript_messages=structured_transcript or None,
+        continuity_manifest=final_manifest(_continuity_tail, _assembled_text),  # «Included» (spec §5.1)
     )
 
 

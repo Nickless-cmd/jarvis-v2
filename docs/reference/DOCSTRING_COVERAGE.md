@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13531/24493 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13534/24505 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,11 +28,11 @@ Generated from source. 13531/24493 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1139 | 1982 | 57% |
-| `core.services` | 9283 | 16865 | 55% |
+| `core.services` | 9283 | 16870 | 55% |
 | `core.services.brain_search` | 5 | 16 | 31% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
-| `core.services.prompt_sections` | 179 | 282 | 63% |
+| `core.services.prompt_sections` | 182 | 289 | 62% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 45 | 79 | 56% |
 | `core.skills` | 0 | 0 | 0% |

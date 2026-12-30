@@ -121,6 +121,20 @@ _Locate wakeup records for prompt rebuilds without storing their contents._
 | function | `prepare` | `()` | Prepare offsets while idle on the existing API prewarm worker. | [src](../../../core/services/prompt_sections/central_wakeup_source.py#L40) |
 | function | `read_row` | `(source_id, occurrence_id)` | Read the exact current candidate or defer to the normal full scan. | [src](../../../core/services/prompt_sections/central_wakeup_source.py#L73) |
 
+## `core/services/prompt_sections/central_workspace_recall.py`
+_Prepare the workspace's two search representations on the idle API worker._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `_Prepared` | `` | — | [src](../../../core/services/prompt_sections/central_workspace_recall.py#L23) |
+| function | `_version` | `(path)` | — | [src](../../../core/services/prompt_sections/central_workspace_recall.py#L35) |
+| function | `_enabled` | `()` | — | [src](../../../core/services/prompt_sections/central_workspace_recall.py#L43) |
+| function | `_owner_index` | `()` | — | [src](../../../core/services/prompt_sections/central_workspace_recall.py#L48) |
+| function | `prepare` | `()` | Never hold a foreground search or fitting lock while doing heavy work. | [src](../../../core/services/prompt_sections/central_workspace_recall.py#L64) |
+| function | `_match` | `(root)` | — | [src](../../../core/services/prompt_sections/central_workspace_recall.py#L137) |
+| function | `normalized_rows` | `(root, matrix)` | Check the actual numerical inputs, including in-place changes. | [src](../../../core/services/prompt_sections/central_workspace_recall.py#L154) |
+| function | `lexical_model` | `(root, texts)` | Use only the exact ordered text corpus. Return no cached hits. | [src](../../../core/services/prompt_sections/central_workspace_recall.py#L167) |
+
 ## `core/services/prompt_sections/chat_capability.py`
 _Chat Mode B+: kapabilitetssætningen GENERERES fra det faktiske Chat-katalog._
 
@@ -433,15 +447,4 @@ _PT-006: PTC-toolboxen erklæret for modellen — uden at kataloget injiceres._
 | function | `ptc_toolbox_section` | `(user_message=…, session_id=…)` | Kompakt erklæring af PTC-toolboxen. Tom naar run_code ikke er tilgaengelig. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L156) |
 | function | `build_ptc_toolbox_sdk` | `()` | Generér det typede TypeScript-SDK for præcis den autoriserede PTC-toolbox. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L280) |
 | function | `build_ptc_toolbox_surface` | `(user_message=…, session_id=…)` | Observationsflade — hvad sektionen ville sige, uden at bygge prompten. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L298) |
-
-## `core/services/prompt_sections/rule_conclusions.py`
-_Rule-engine conclusions — symbolic reasoning surfaced to the LLM._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_cached_signals` | `()` | — | [src](../../../core/services/prompt_sections/rule_conclusions.py#L55) |
-| function | `invalidate_section_cache` | `()` | Force next call to rebuild. Useful for tests + heartbeat-driven refresh. | [src](../../../core/services/prompt_sections/rule_conclusions.py#L66) |
-| function | `_format_conclusion` | `(c)` | One line per conclusion: '[urgency:domain ±Δ] suggestion (rule)'. | [src](../../../core/services/prompt_sections/rule_conclusions.py#L76) |
-| function | `_build_section_uncached` | `()` | Compute the section fresh. Slow path — should only run via cache miss. | [src](../../../core/services/prompt_sections/rule_conclusions.py#L89) |
-| function | `rule_conclusions_section` | `()` | Build the rule-engine conclusions section for prompt injection. | [src](../../../core/services/prompt_sections/rule_conclusions.py#L121) |
 

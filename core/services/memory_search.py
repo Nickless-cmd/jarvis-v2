@@ -450,9 +450,12 @@ def _embed_single_nomic(text: str) -> np.ndarray | None:
 def _cosine_sim(query_vec: np.ndarray, matrix: np.ndarray) -> np.ndarray:
     """Cosine similarity between query (D,) and matrix (N, D)."""
     q = query_vec / (np.linalg.norm(query_vec) + 1e-10)
+    return _normalized_rows(matrix) @ q
+
+
+def _normalized_rows(matrix):
     norms = np.linalg.norm(matrix, axis=1, keepdims=True) + 1e-10
-    normed = matrix / norms
-    return normed @ q
+    return matrix / norms
 
 
 #: Fittet TF-IDF-model pr. korpus (21/12-2026). ``fit_transform`` paa bjorns 16.894
@@ -465,9 +468,14 @@ _TFIDF_LOCK = threading.Lock()
 _TFIDF_FIT_LOCK = threading.Lock()  # samtidige miss paa samme korpus fitter EN gang
 
 
+def _fit_tfidf(texts):
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    vec = TfidfVectorizer(ngram_range=(1, 2), max_features=10000)
+    return vec, vec.fit_transform(texts)
+
+
 def _tfidf_model(texts: list[str]):
     """(vectorizer, matrix) for ``texts``; fittes kun naar korpus er nyt."""
-    from sklearn.feature_extraction.text import TfidfVectorizer
 
     key = (len(texts), hash(tuple(texts)))
     with _TFIDF_LOCK:
@@ -481,8 +489,7 @@ def _tfidf_model(texts: list[str]):
             if hit is not None:
                 _TFIDF_CACHE.move_to_end(key)
                 return hit
-        vec = TfidfVectorizer(ngram_range=(1, 2), max_features=10000)
-        matrix = vec.fit_transform(texts)
+        vec, matrix = _fit_tfidf(texts)
         with _TFIDF_LOCK:
             _TFIDF_CACHE[key] = (vec, matrix)
             while len(_TFIDF_CACHE) > _TFIDF_CACHE_MAX:
@@ -490,13 +497,13 @@ def _tfidf_model(texts: list[str]):
         return vec, matrix
 
 
-def _tfidf_search(query: str, chunks: list[Chunk], limit: int) -> list[dict]:
+def _tfidf_search(query: str, chunks: list[Chunk], limit: int, *, prepared=None) -> list[dict]:
     """Fallback TF-IDF search when Ollama is unavailable."""
     try:
         from sklearn.metrics.pairwise import cosine_similarity as sk_cosine
         if not chunks:
             return []
-        vec, matrix = _tfidf_model([c.text for c in chunks])
+        vec, matrix = prepared or _tfidf_model([c.text for c in chunks])
         q_vec = vec.transform([query])
         scores = sk_cosine(q_vec, matrix)[0]
         top_idx = np.argsort(scores)[::-1][:limit]
@@ -779,6 +786,10 @@ def _schedule_background_rebuild(
     threading.Thread(target=lambda: ctx.run(_run), name="memory-search-reindex", daemon=True).start()
 
 
+def _index_version(info):
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
 def _load_or_build_index(
     ws: Path | None = None,
 ) -> tuple[list[Chunk], np.ndarray | None, dict[str, float]]:
@@ -793,7 +804,7 @@ def _load_or_build_index(
     filens mtime). FØR: hvert search_memory-kald `pickle.load`'ede HELE indekset fra disk
     (Bjørns var 4,6 MB) under _INDEX_LOCK → samtidige ture serialiserede på ~2-3s unpickle
     pr. tur = den næststørste synlige svartid-post efter experience-embedderen. Nu unpickles
-    kun når .pkl'en faktisk skifter (mtime); ellers genbruges den in-memory-kopi. Awareness-
+    kun når .pkl'en faktisk skifter (filidentitet, størrelse og tider); ellers genbruges den in-memory-kopi. Awareness-
     neutralt (identisk indhold/resultat)."""
     ws = ws or _workspace_dir()
     files = _memory_files(ws)
@@ -802,14 +813,15 @@ def _load_or_build_index(
     if cache.exists():
         try:
             key = str(cache)
-            pkl_mtime = _file_mtime(cache)
+            version = _index_version(cache.stat())
             mem = _MEM_INDEX.get(key)
-            if mem is not None and mem.get("pkl_mtime") == pkl_mtime:
+            if mem is not None and mem.get("version") == version:
                 cached = mem["data"]  # in-memory hit — ingen disk-unpickle
             else:
                 with open(cache, "rb") as fh:
+                    actual = _index_version(os.fstat(fh.fileno()))
                     cached = pickle.load(fh)
-                _MEM_INDEX[key] = {"pkl_mtime": pkl_mtime, "data": cached}
+                _MEM_INDEX[key] = {"version": actual, "data": cached}
             if cached.get("mtimes") == current_mtimes and cached.get("model") == _model_tag():
                 return cached["chunks"], cached.get("embeddings"), current_mtimes
             # Forældet → server den gamle index straks, genopbyg async.
@@ -934,11 +946,16 @@ def search_memory(
         if embeddings is not None:
             embeddings = embeddings[keep]
 
+    from core.services.prompt_sections import central_workspace_recall as prepared
     if embeddings is not None:
         # Semantic search
         q_emb = _embed_single(query)
         if q_emb is not None:
-            scores = _cosine_sim(q_emb, embeddings)
+            rows = None if sources else prepared.normalized_rows(workspace_dir, embeddings)
+            if rows is not None:
+                scores = rows @ (q_emb / (np.linalg.norm(q_emb) + 1e-10))
+            else:
+                scores = _cosine_sim(q_emb, embeddings)
             # 2026-05-22 (Claude): apply CANDIDATE penalty BEFORE picking
             # top_idx so genuinely-curated entries surface above legacy
             # [CANDIDATE→...] entries that the bulk-rewrite preserved as
@@ -973,7 +990,9 @@ def search_memory(
             return results
 
     # Fallback (also applies quarantine filter)
-    raw = _tfidf_search(query, chunks, limit * 2)
+    lexical = None if sources else prepared.lexical_model(workspace_dir, [c.text for c in chunks])
+    raw = (_tfidf_search(query, chunks, limit * 2, prepared=lexical)
+           if lexical else _tfidf_search(query, chunks, limit * 2))
     filtered = [r for r in raw if not _is_quarantined(r.get("text", ""))]
     return filtered[:limit]
 

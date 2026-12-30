@@ -309,3 +309,63 @@ def test_gammel_aaben_loekke_udloeber(kilder):
     refs = [c.ref for c in res.candidates if c.kind == "forpligtelse"]
     assert "gammel-1" not in refs
     assert "frisk-1" in refs
+
+
+def test_run_meta_loekke_giver_ingen_forpligtelse(kilder):
+    """En åben løkke fra et run er meta om min egen kørsel — ikke en forpligtelse.
+
+    Målt 30/12-2026: 141 af 141 åbne løkker havde run-domæne (122 visible-,
+    19 autonomous-), og alle 6 valgte forpligtelser i turen kl. 20:34 var
+    run-meta («Har bekræftet at fixet bider…»). Løkken bliver i
+    runtime_open_loop_signals, men den er ikke kontekst for brugerens besked.
+    """
+    kilder.setattr(
+        "core.services.open_loop_signal_tracking.build_runtime_open_loop_signal_surface",
+        lambda limit=8: {
+            "items": [
+                {
+                    "signal_id": "run-1",
+                    "canonical_key": "open-loop:open-loop:visible-a9362c540ff04d62b20def66d9f9fa7e",
+                    "status": "open",
+                    "title": "Open loop: Har bekræftet at fixet bider på første tur efter deploy",
+                    "summary": "de seks valgte spor",
+                    "created_at": "2026-12-30T19:00:00+00:00",
+                    "updated_at": "2026-12-30T19:00:00+00:00",
+                },
+                {
+                    "signal_id": "run-2",
+                    "canonical_key": "open-loop:open-loop:autonomous-3627f483051140649db8ce6979dbe1b2",
+                    "status": "open",
+                    "title": "Open loop: Vækningen gav ingen ny tilstand",
+                    "summary": "holder fortsat øje med runtime-nedbrud",
+                    "created_at": "2026-12-30T19:00:00+00:00",
+                    "updated_at": "2026-12-30T19:00:00+00:00",
+                },
+            ]
+        },
+    )
+    res = cr.resolve_context("fix kilderne")
+    assert [c for c in res.candidates if c.kind == "forpligtelse"] == []
+
+
+def test_aegte_samtale_loekke_er_stadig_forpligtelse(kilder):
+    """En løkke uden run-domæne er fortsat en forpligtelse fra samtalen."""
+    kilder.setattr(
+        "core.services.open_loop_signal_tracking.build_runtime_open_loop_signal_surface",
+        lambda limit=8: {
+            "items": [
+                {
+                    "signal_id": "samtale-1",
+                    "canonical_key": "open-loop:open-loop:bruger-vejrspoergsmaal",
+                    "status": "open",
+                    "title": "Vejrspørgsmålet for i morgen",
+                    "summary": "vejrspørgsmålet for i morgen står ubesvaret",
+                    "created_at": "2026-12-30T19:00:00+00:00",
+                    "updated_at": "2026-12-30T19:00:00+00:00",
+                }
+            ]
+        },
+    )
+    res = cr.resolve_context("vejrspørgsmålet for i morgen")
+    refs = [c.ref for c in res.candidates if c.kind == "forpligtelse"]
+    assert "samtale-1" in refs

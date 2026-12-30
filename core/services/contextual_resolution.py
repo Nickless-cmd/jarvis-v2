@@ -244,6 +244,22 @@ def _older_than_days(ts: str, now: datetime, days: float) -> bool:
     return (now - dt).total_seconds() / 86400.0 > days
 
 
+#: Domæne-præfikser for Jarvis' EGNE kørsler. En åben løkke fra et run er en
+#: meta-note om kørslen («Har bekræftet at fixet bider…»), ikke en forpligtelse
+#: Bjørn har givet — den bærer ingen relation til samtalen. Målt 30/12-2026:
+#: 141 af 141 åbne løkker havde run-domæne (122 visible-, 19 autonomous-), og
+#: alle 6 valgte forpligtelser i turen kl. 20:34 var run-meta. Samme tre
+#: præfikser som open_loop_signal_tracking.py:457 bruger til samme skelnen.
+_RUN_DOMAIN_PREFIXES = ("visible-", "autonomous-", "run_")
+
+
+def _is_run_domain_loop(item: dict[str, Any]) -> bool:
+    """True hvis løkkens canonical_key peger på et run-domæne."""
+    key = str(item.get("canonical_key") or "")
+    domain = key.rsplit(":", 1)[-1] if ":" in key else key
+    return domain.startswith(_RUN_DOMAIN_PREFIXES)
+
+
 def _strip_think_blocks(text: str) -> str:
     """Fjern <think>-blokke fra rå recall-tekst.
 
@@ -478,6 +494,11 @@ def _open_loop_candidates(query: str, now: datetime) -> list[Candidate]:
         title = str(item.get("title") or "").strip()
         summary = str(item.get("summary") or "").strip()
         ref = str(item.get("signal_id") or "").strip()
+        if _is_run_domain_loop(item):
+            # Run-meta: løkken beskriver en af MINE kørsler, ikke en forpligtelse
+            # fra samtalen. Den bliver i runtime_open_loop_signals — andre flader
+            # læser den — men den er ikke kontekst for brugerens besked.
+            continue
         if not (title or summary):
             continue
         # Udløb måles på created_at, ikke updated_at: refresh-loopen rører

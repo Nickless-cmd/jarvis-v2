@@ -2,6 +2,24 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `apps/api/jarvis_api/routes/presence.py`
+_Device-presence + proaktive desktop-notifikationer. Scoper til auth'et bruger._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `PingBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L18) |
+| class | `AckBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L47) |
+| function | `_current_user` | `()` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L51) |
+| function | `presence_ping` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L57) |
+| function | `notifications_pending` | `()` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L103) |
+| function | `notifications_ack` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L111) |
+| function | `notification_preferences_get` | `()` | Notif-routing §6: app-UI læser brugerens kanal-præferencer. | [src](../../../apps/api/jarvis_api/routes/presence.py#L120) |
+| function | `notification_preferences_set` | `(body)` | app-UI sætter kanal-præferencer (global + per-type + quiet hours). | [src](../../../apps/api/jarvis_api/routes/presence.py#L130) |
+| function | `presence_debug` | `()` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L146) |
+| function | `presence_state` | `()` | Spec E / E0 — TILSTANDS-KONTRAKTEN: Centralens ægte valens + selv-tilstand → jarvis-desk kan | [src](../../../apps/api/jarvis_api/routes/presence.py#L176) |
+| class | `OpeningBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L206) |
+| function | `presence_opening` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L212) |
+
 ## `apps/api/jarvis_api/routes/protected_attachment_stream.py`
 _Opt-in attachment delivery with bounded, repeated authority checks._
 

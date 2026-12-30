@@ -547,6 +547,15 @@ _Direct Desk adapter for existing GitHub PR/CI tool handlers._
 |---|---|---|---|---|
 | function | `health` | `()` | — | [src](../../../apps/api/jarvis_api/routes/health.py#L11) |
 
+## `apps/api/jarvis_api/routes/heap_profile.py`
+_Heap-profil for runtime-processen: hvad der faktisk ligger i hukommelsen._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_kun_ejer` | `()` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L20) |
+| function | `_snapshot` | `(limit)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L32) |
+| function | `heap_snapshot` | `(limit=…)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L68) |
+
 ## `apps/api/jarvis_api/routes/interlanguage_blind.py`
 _Interlanguage validation — Bjørn blind dommer UI route._
 
@@ -575,15 +584,4 @@ _Internal loopback endpoint for cross-process Discord dispatch._
 |---|---|---|---|---|
 | class | `DispatchRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/internal_discord.py#L30) |
 | function | `dispatch` | `(req, request)` | — | [src](../../../apps/api/jarvis_api/routes/internal_discord.py#L36) |
-
-## `apps/api/jarvis_api/routes/internal_errors.py`
-_Internal loopback endpoint for canonical error reports (Fase 0)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `_Origin` | `` | — | [src](../../../apps/api/jarvis_api/routes/internal_errors.py#L48) |
-| class | `ErrorReport` | `` | Canonical fejl-wire-form (REVIEW §4 / impl-plan §3). Kun kind/severity/ | [src](../../../apps/api/jarvis_api/routes/internal_errors.py#L53) |
-| function | `_build_envelope` | `(*, kind, origin_cluster, run_id, detail, scope)` | Byg en ErrorEnvelope fra kind. Foretrækker Fase-0-udvidelsen envelope_from_kind | [src](../../../apps/api/jarvis_api/routes/internal_errors.py#L68) |
-| function | `_route_into_central` | `(report)` | Router én canonical fejl ind i eksisterende Central-maskineri. Returnerer | [src](../../../apps/api/jarvis_api/routes/internal_errors.py#L82) |
-| function | `report_error` | `(report, request)` | Modtag én canonical fejl og router den ind i Central. Returnerer 202. | [src](../../../apps/api/jarvis_api/routes/internal_errors.py#L168) |
 

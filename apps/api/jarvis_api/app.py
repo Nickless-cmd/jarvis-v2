@@ -1239,6 +1239,8 @@ def create_app() -> FastAPI:
     app.include_router(tts_router, prefix="/api/tts", tags=["tts"])
     app.include_router(voice_live_router)
     app.include_router(system_health_router, prefix="/mc")
+    from apps.api.jarvis_api.routes.heap_profile import router as heap_profile_router
+    app.include_router(heap_profile_router)
     app.include_router(openai_compat_router)
     app.include_router(openai_auth_router)
     from apps.api.jarvis_api.routes.auth import router as user_auth_router

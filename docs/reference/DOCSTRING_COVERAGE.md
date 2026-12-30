@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13472/24382 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13472/24385 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 13472/24382 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 70 | 88 | 79% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 850 | 1256 | 67% |
+| `apps.api.jarvis_api.routes` | 850 | 1259 | 67% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 72 | 175 | 41% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -48,7 +48,7 @@ Generated from source. 13472/24382 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3375)
+## Undocumented public functions (3376)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L242)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -141,6 +141,7 @@ Generated from source. 13472/24382 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/github.py` :: `github_create_pr` (L54)
 - `apps/api/jarvis_api/routes/github.py` :: `github_prs` (L39)
 - `apps/api/jarvis_api/routes/health.py` :: `health` (L11)
+- `apps/api/jarvis_api/routes/heap_profile.py` :: `heap_snapshot` (L68)
 - `apps/api/jarvis_api/routes/interlanguage_blind.py` :: `confusion` (L240)
 - `apps/api/jarvis_api/routes/interlanguage_blind.py` :: `finish_session` (L232)
 - `apps/api/jarvis_api/routes/interlanguage_blind.py` :: `progress` (L222)

@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 24374 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 24375 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -79,8 +79,8 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 24374 functions/
 - [`core.services.42`](core.services.42.md) — `weighted_slot_health` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
-- [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `shared_workflow`
-- [`core.services.prompt_sections.02`](core.services.prompt_sections.02.md) — `support_signals_section` … `workspace_files`
+- [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `section_placement`
+- [`core.services.prompt_sections.02`](core.services.prompt_sections.02.md) — `shared_workflow` … `workspace_files`
 - [`core.services.routine-execution`](core.services.routine-execution.md) — `agentic_execution` … `routine_trigger_adapters`
 - [`core.services.routine-migration`](core.services.routine-migration.md) — `routine_migration` … `routine_migration`
 - [`core.services.trading`](core.services.trading.md)

@@ -5,7 +5,7 @@ de eksisterende buildere uændret — vi flytter dem bare til baggrunds-refresh.
 """
 from __future__ import annotations
 
-from core.services.central_injection_registry import InjectionUnit, register
+from core.services.central_injection_registry import COGNITIVE_MAX_AGE_S, InjectionUnit, register
 
 _REGISTERED = False
 
@@ -51,7 +51,7 @@ def register_default_units() -> None:
     register(InjectionUnit(
         key="cognitive_state",
         source_nerves=("cognition:affect", "cognition:agenda", "cognition:affective_meta"),
-        threshold=0.5, max_age_s=180.0, compose_fn=_compose_cognitive_state, priority=20))
+        threshold=0.5, max_age_s=COGNITIVE_MAX_AGE_S, compose_fn=_compose_cognitive_state, priority=20))
     # Tone-stil-hint (rådets #5): baggrunds-komponeret, off hot-path. Gated bag
     # injection_live("tone") (default False = no-op) OG kræver et read-site i
     # prompt-assembly for at nå prompten — det read-site er BEVIDST IKKE tilføjet

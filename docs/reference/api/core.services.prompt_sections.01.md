@@ -128,6 +128,14 @@ _Code-mode-only working contract for the visible engineering lane._
 | function | `base_section` | `(*, compact=…)` | Return the stable engineering contract for an explicit code scope. | [src](../../../core/services/prompt_sections/code_mode.py#L52) |
 | function | `section` | `(*, compact=…)` | Return the complete legacy contract, including current plan state. | [src](../../../core/services/prompt_sections/code_mode.py#L326) |
 
+## `core/services/prompt_sections/cognitive.py`
+_Cognitive and self-state producers for the visible prompt._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_safe_build_cognitive_state_for_prompt` | `(*, compact, session_id=…, fresh=…)` | — | [src](../../../core/services/prompt_sections/cognitive.py#L5) |
+| function | `_safe_build_self_state_block` | `()` | — | [src](../../../core/services/prompt_sections/cognitive.py#L19) |
+
 ## `core/services/prompt_sections/continuity_handoff.py`
 _Continuity-v1 inkrement 4: kontinuitets-projektionen som en prompt-sektion (spec §8, §11)._
 
@@ -433,12 +441,4 @@ _Hvilke budget-valgte sektioner der hører i præfikset, og hvilke i halen._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `placer_sektioner` | `(*, selected, labels, parts, dyn_tail, derived_inputs)` | Læg hver budget-valgt sektion i præfikset eller i halen. | [src](../../../core/services/prompt_sections/section_placement.py#L112) |
-
-## `core/services/prompt_sections/shared_workflow.py`
-_Fælles arbejdsgangskontrakt for både chat og code (sektion D, 24/12-2026)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `shared_workflow_contract_enabled` | `()` | Return whether the shared chat+code workflow contract is active. | [src](../../../core/services/prompt_sections/shared_workflow.py#L66) |
-| function | `shared_workflow_section` | `()` | Return the contract text, or an empty string when the flag is off. | [src](../../../core/services/prompt_sections/shared_workflow.py#L83) |
 

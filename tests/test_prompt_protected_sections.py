@@ -6,6 +6,8 @@ adherence-gate, PTC-toolbox og code-turinstruksen (audit 2026-12-10, afsnit 3A).
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from core.services import visible_followup_lean as vl
@@ -143,3 +145,38 @@ def test_stemme_sektioner_overlever_lean_ordret():
     assert lean.count(style) == 1
     assert lean.count(drift) == 1
     assert "Rutinestøj" not in lean
+
+
+def test_full_budget_keeps_selected_cognitive_state_through_followups(
+    isolated_runtime, monkeypatch,
+):
+    from types import SimpleNamespace
+    from core.identity import users, workspace_context as wc
+    from core.services import central_injection_registry as registry, session_mandate
+    from core.tools.tool_scoping import reset_tool_scope, set_tool_scope
+
+    pc = isolated_runtime.prompt_contract
+    mandate = "⚖️ MANDAT\n" + "m" * 21000
+    state = "[COGNITIVE STATE] synthetic bearing | unique-rhythm"
+    monkeypatch.setattr(session_mandate, "section", lambda *a, **k: mandate)
+    monkeypatch.setattr(users, "get_owner", lambda: SimpleNamespace(discord_id="u", workspace="w"))
+    registry.set_injection_live("cognitive_state", True)
+    registry.refresh_unit(registry.InjectionUnit(
+        "cognitive_state", (), 0.5, 180, lambda: state,
+    ), time.time())
+    auth = wc.set_context(workspace_name="w", user_id="u", role="owner", session_id="s-cog")
+    token = set_tool_scope("code")
+    try:
+        assert registry.read_injection("cognitive_state") == state
+        assembly = pc.build_visible_chat_prompt_assembly(
+            provider="deepseek", model="deepseek-flash", user_message="ret fejlen",
+            session_id="s-cog",
+        )
+    finally:
+        reset_tool_scope(token)
+        wc.reset_context(auth)
+    assert mandate in assembly.text
+    assert assembly.text.count(state) == 1
+    tail = assembly.text.split(pc.DYNAMIC_TAIL_SENTINEL, 1)[1]
+    lean = _lean(tail)
+    assert mandate in lean and lean.count(state) == 1

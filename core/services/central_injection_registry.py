@@ -9,6 +9,7 @@ Self-safe: kaster ALDRIG. read_injection falder tilbage til tom streng.
 """
 from __future__ import annotations
 
+import hashlib
 import time
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -55,12 +56,45 @@ def registered_keys() -> list[str]:
     return list(_REGISTRY)
 
 
+COGNITIVE_MAX_AGE_S = 180.0
+
+
+def _owner_binding(*, reader: bool) -> str | None:
+    """Bind the owner-only producer to the owner and epoch *before* composition."""
+    try:
+        from core.identity import users, workspace_context as wc
+        from core.services.prompt_owner_cache_epoch import owner_prompt_cache_epoch
+
+        owner = users.get_owner()
+        if not owner or not owner.discord_id or not owner.workspace:
+            return None
+        # The cadence producer normally runs without a request principal.
+        if reader or wc.current_user_id() or wc.current_role():
+            if (wc.current_role() != "owner" or wc.current_user_id() != owner.discord_id
+                    or wc.current_workspace_name() != owner.workspace):
+                return None
+        epoch = owner_prompt_cache_epoch(owner.discord_id)
+        if epoch is None:
+            return None
+        return hashlib.sha256(repr((owner.discord_id, owner.workspace, epoch)).encode()).hexdigest()
+    except Exception:  # Unverified context cannot supply the shared owner snapshot.
+        return None
+
+
 def read_injection(key: str) -> str:
     """Hot-path (api-proces): læs den cachede injektions-tekst. ALDRIG et compose-kald.
     Tom streng hvis aldrig komponeret → assembly blokerer aldrig på et indre-livs-kald."""
     blob = _kv_get(_CACHE_PREFIX + key, {})
     if not isinstance(blob, dict):
         return ""
+    if key == "cognitive_state":
+        stamp = blob.get("composed_at")
+        if not isinstance(stamp, (float, int)) or not 0 <= time.time() - stamp <= COGNITIVE_MAX_AGE_S:
+            return ""
+        if not blob.get("owner_binding") or blob["owner_binding"] != _owner_binding(reader=True):
+            return ""
+        if not isinstance(blob.get("text"), str) or not blob["text"].strip():
+            return ""
     return str(blob.get("text") or "")
 
 
@@ -80,6 +114,10 @@ def is_dirty(unit: InjectionUnit, now: float) -> bool:
     """Beskidt hvis: aldrig komponeret, over max-alder, ELLER en kilde-nerve flyttet > tærskel."""
     blob = _kv_get(_CACHE_PREFIX + unit.key, {})
     if not isinstance(blob, dict) or not blob.get("composed_at"):
+        return True
+    if unit.key == "cognitive_state" and (
+        not blob.get("owner_binding") or blob["owner_binding"] != _owner_binding(reader=False)
+    ):
         return True
     try:
         if now - float(blob["composed_at"]) > unit.max_age_s:
@@ -104,7 +142,12 @@ def is_dirty(unit: InjectionUnit, now: float) -> bool:
 
 def refresh_unit(unit: InjectionUnit, now: float) -> None:
     """Genberegn ÉN enhed (det tunge LLM/subsystem-kald — OFF hot-path) og skriv durabelt."""
+    binding = _owner_binding(reader=False) if unit.key == "cognitive_state" else None
+    if unit.key == "cognitive_state" and not binding:
+        return
     text = unit.compose_fn() or ""
+    if binding and _owner_binding(reader=False) != binding:
+        return
     snap = {}
     for nerve in unit.source_nerves:
         v = _nerve_latest(nerve)
@@ -112,6 +155,7 @@ def refresh_unit(unit: InjectionUnit, now: float) -> None:
             snap[nerve] = v
     _kv_set(_CACHE_PREFIX + unit.key, {
         "text": str(text), "composed_at": float(now), "source_snapshot": snap,
+        **({"owner_binding": binding} if binding else {}),
     })
 
 

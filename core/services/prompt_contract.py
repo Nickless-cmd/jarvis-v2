@@ -351,32 +351,9 @@ class InnerVisiblePromptBridgeDecision:
     subordinate: bool
 
 
-def _safe_build_cognitive_state_for_prompt(
-    *, compact: bool, session_id: str | None = None,
-) -> str | None:
-    try:
-        from core.services.cognitive_state_assembly import (
-            build_cognitive_state_for_prompt,
-        )
-        from core.services import prompt_section_stale_cache as _snapshot_cache
-        return _snapshot_cache.get_or_refresh(
-            _snapshot_cache.context_key(
-                "cognitive_state", session_id=session_id,
-                variant="compact" if compact else "full",
-            ),
-            lambda: build_cognitive_state_for_prompt(compact=compact),
-        )
-    except Exception:
-        return None
-
-
-def _safe_build_self_state_block() -> str | None:
-    try:
-        from core.services.visible_self_state_summary import build_self_state_block
-        block = build_self_state_block()
-        return block or None
-    except Exception:
-        return None
+from core.services.prompt_sections.cognitive import (
+    _safe_build_cognitive_state_for_prompt, _safe_build_self_state_block,
+)
 
 
 def _honesty_rules_section(*, compact: bool) -> str:
@@ -922,10 +899,11 @@ def _build_visible_chat_prompt_assembly_impl(
             _skip_cog_build = True
     except Exception:
         _skip_cog_build = False
-    future_cognitive_state = None if (_cog_live or _skip_cog_build) else _measured_submit(
+    _cog_snapshot = read_injection("cognitive_state") if _cog_live and not _skip_cog_build else ""
+    future_cognitive_state = None if (_cog_snapshot or _skip_cog_build) else _measured_submit(
         "cognitive_state",
         _safe_build_cognitive_state_for_prompt,
-        compact=compact, session_id=session_id,
+        compact=compact, session_id=session_id, fresh=_cog_live,
     )
     # Skill-opslaget koster ~750 ms (semantisk match mod alle installerede
     # skills). Det submittes HER så det overlapper memory_selection (~1500 ms)
@@ -2544,6 +2522,13 @@ def _build_visible_chat_prompt_assembly_impl(
         # dem, ikke omvendt.
         _never_drop = _label in _NEVER_DROP_LABELS
         if not _never_drop and _used > 0 and _used + _needed > _AWARENESS_BUDGET:
+            if _label == "cognitive state":
+                # Already selected by the owner/composer gates. Keep it at the
+                # same position without spending the slots of later sections.
+                _awareness_buffer.append(_content)
+                derived_inputs.append(_label)
+                _audit_note(_label, "awareness-budget", "included", _content, reason="identity")
+                return
             _audit_note(_label, "awareness-budget", "excluded", _content, reason="budget")
             _dropped.append(_label)
             return
@@ -2813,19 +2798,25 @@ def _build_visible_chat_prompt_assembly_impl(
     # --- Cognitive State (accumulated personality, bearing, taste, rhythm) ---
     # Submitted as a future at function entry; resolve here.
     _mark("before_heavy_resolves")
-    if _skip_cog_build:
-        # Adaptiv assembly: simpel/kode-tur → hverken build ELLER injection-read.
-        cognitive_state_content = None
-    elif _cog_live:
+    _cog_start = _t_mod.monotonic()
+    cognitive_state_content = None
+    if _cog_snapshot:
+        # The owner/epoch can change during the other prompt reads.
         cognitive_state_content = read_injection("cognitive_state") or None
-    else:
-        # Kold/frossen-vindue-værn: cap builden hårdt; hænger den, fald tilbage til sidste
-        # cachede injection-tekst (frisk-ish, aldrig load-bearing) i st. f. at betale ~8s.
+        if not cognitive_state_content:
+            future_cognitive_state = _measured_submit(
+                "cognitive_state", _safe_build_cognitive_state_for_prompt,
+                compact=compact, session_id=session_id, fresh=True,
+            )
+    if not _skip_cog_build and not cognitive_state_content:
         cognitive_state_content = _timed_result(
             future_cognitive_state, "cognitive_state",
-            default=(read_injection("cognitive_state") or None),
+            default=None if _cog_live else (read_injection("cognitive_state") or None),
             max_s=_COGNITIVE_STATE_BUILD_CAP_S,
         )
+        if _cog_live and not cognitive_state_content:
+            _sys_mod.stderr.write("prompt-cognitive unavailable after fresh fallback\n")
+    _phase_timings["cognitive_resolve"] = int(1000 * (_t_mod.monotonic() - _cog_start))
     # Real-time self-state numbers (decision adherence, goal progress, tick
     # quality). Without this Jarvis confabulates pessimistic answers when
     # asked introspective questions in chat — claims 0% adherence when DB

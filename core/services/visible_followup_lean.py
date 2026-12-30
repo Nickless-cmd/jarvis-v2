@@ -114,7 +114,11 @@ def _lean_strip_user_message(text: str) -> tuple[str, bool, int]:
     def _keep_prefixed(_gap: str) -> None:
         for _block in _split_on_double_newline(_gap):
             _b = _block.strip()
-            if _b.startswith(_LEAN_KEEP_ROW_PREFIXES):
+            # A category heading may share the same double-newline block.
+            # Preserve the selected state in-place, without a global text registry.
+            if _b.startswith(_LEAN_KEEP_ROW_PREFIXES) or any(
+                line.startswith("[COGNITIVE STATE] ") for line in _b.splitlines()
+            ):
                 _kept_rows.append(_b)
 
     _pos = _cut

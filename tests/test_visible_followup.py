@@ -64,7 +64,7 @@ def test_followup_400_body_reaches_error(monkeypatch):
     assert "thought_signature" in failed[0].error
 
 
-def test_code_followup_reminds_model_to_correct_a_work_marker(monkeypatch):
+def test_code_followup_keeps_the_answer_in_one_block_after_a_work_marker(monkeypatch):
     from core.services import visible_followup as module
     from core.tools.tool_scoping import tool_scope
     captured = []
@@ -79,7 +79,10 @@ def test_code_followup_reminds_model_to_correct_a_work_marker(monkeypatch):
     tail = captured[0]['trailing_messages']
     assert len(original) == 1 and tail[0] == original[0]
     assert 'Nu skal jeg måle' in tail[-1]['content']
-    assert 'correct it' in tail[-1]['content']
+    # Since 10 December a second marker splits the answer in Desk.
+    assert "keep writing the answer in the block you already opened" in tail[-1]["content"]
+    assert "never emit the marker again" in tail[-1]["content"]
+    assert "correct it by marking" not in tail[-1]["content"]
     with tool_scope('chat'):
         list(module.stream_visible_followup(provider='test', model='m', base_messages=[], exchanges=[], trailing_messages=original))
     assert captured[1]['trailing_messages'] == original

@@ -874,7 +874,9 @@ class OpenAICompatFollowupAdapter:
         assert_request_allowed(session_id=_fence_sid)
 
         from core.services import turn_timeline as _tt  # TTFT-måling; alle kald er no-ops uden en tidslinje
-        _tt.urllib_begin(history_count=len(messages), tool_count=len(tool_definitions or ()), body_bytes=len(req.data or b""))
+        _tt.urllib_begin(history_count=len(messages), tool_count=len(tool_definitions or ()),
+                         body_bytes=len(req.data or b""), run_id=run_id,
+                         session_id=session_id, round_index=round_index)
         try:
             _tt.note_attempt("s3_first")
             with urllib_request.urlopen(req, timeout=180) as response:
@@ -996,6 +998,7 @@ class OpenAICompatFollowupAdapter:
             tool_call_accumulator[idx] for idx in sorted(tool_call_accumulator.keys())
         ]
         tool_calls = _finalize_openai_tool_calls(tool_calls)
+        _tt.note_attempt("stream_end")
         _total_ms = int((_time.monotonic() - _t0) * 1000)
         text_chars = sum(len(p) for p in parts)
         tool_call_count = len(tool_calls)

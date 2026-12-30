@@ -39,7 +39,7 @@ TTL_S = 24 * 3600          # en post lever 24 timer
 MAX_PER_OWNER = 200        # og højst så mange pr. ejer; resten tælles som tabt
 MAX_LIVE = 256             # samtidige tidslinjer i hukommelsen
 MAX_MARK_MS = 600_000.0    # klientens måling over ti minutter er ikke en måling
-ATTEMPT_MARKS = ("s1", "build_start", "build_end", "s2", "s3_first", "s3", "s4h", "s4t", "s4f", "s4x", "s5", "s5_end")
+ATTEMPT_MARKS = ("s1", "build_start", "build_end", "s2", "s3_first", "s3", "s4h", "s4t", "s4f", "s4x", "s5", "s5_end", "stream_end")
 
 _clock = time.monotonic  # prøve-krog
 _LOCK = threading.Lock()
@@ -481,20 +481,40 @@ def _trace_hook(att: Attempt):
     return hook
 
 
-def urllib_begin(*, history_count: int, tool_count: int, body_bytes: int) -> None:
+def _followup_timeline(run_id: str, session_id: str) -> Timeline | None:
+    """Resolve the worker's explicit ids without installing them as ambient authority."""
+    from core.services.run_autonomy_context import current_run_id
+
+    if not run_id and not session_id:
+        return _for_run()
+    if not session_id or not run_id or current_run_id() not in ("", run_id):
+        return None
+    with _LOCK:
+        if not _LIVE:
+            return None
+    from core.services import run_event_log
+
+    wrapper = run_event_log.log_run_id(run_id, session_id=session_id)
+    with _LOCK:
+        tl = _LIVE.get(wrapper) if wrapper else None
+        return tl if tl and tl.session_id == session_id else None
+
+
+def urllib_begin(*, history_count: int, tool_count: int, body_bytes: int,
+                 run_id: str = "", session_id: str = "", round_index: int | None = None) -> None:
     """Et fysisk urllib-forsøg (følgerunder) begynder; kaldes lige efter at request-bodyen er bygget (S2).
 
     ``urlopen`` skriver og læser i ét blokerende kald uden hook, så S3 (sidste skrivning) kan IKKE måles her og står som umålt. ``s3_first``
     er tiden lige før kaldet. Forsøget hænges på konteksten indtil det næste begynder; kun adaptere stempler på det."""
     try:
-        tl = _for_run()
+        _ATT.set(None)  # A rejected request must never stamp the previous attempt.
+        tl = _followup_timeline(run_id, session_id)
         if tl is None:
             return
-        try:
-            from core.services.run_autonomy_context import current_round_key
-            round_key = current_round_key() or ""
-        except Exception:
-            round_key = ""
+        from core.services.run_autonomy_context import current_round_key
+        round_key = current_round_key() or ""
+        if not round_key and type(round_index) is int and round_index >= 0:
+            round_key = f"followup-{round_index + 1}"
         att = tl.new_attempt("urllib", round_key)
         att.history_count, att.tool_count, att.body_bytes = int(history_count), int(tool_count), int(body_bytes) or None
         att.last("s2", _clock())

@@ -860,3 +860,67 @@ def test_tidsvisningen_bruger_det_bekraeftede_forsoeg_og_ikke_det_foerste_med_te
     tt.finish("visible-r1")
     (report,) = tt.turn_reports(OWNER, "w")
     assert report["total_ms"] == 950 and report["outcome"] == "text"
+
+
+def test_detached_followup_uses_verified_run_and_session_without_ambient_identity(eventlog, monkeypatch):
+    """The generator in a fresh worker has explicit ids even if its ContextVar is empty."""
+    import io
+    from concurrent.futures import ThreadPoolExecutor
+    from urllib.request import Request
+
+    from core.services import visible_followup_adapters as adapters
+    from core.services.run_autonomy_context import current_run_id
+
+    eventlog("visible-wrap", "chat-1", inner="visible-inner")
+    tl = _begin(run_id="visible-wrap")
+    adapter = adapters.OpenAICompatFollowupAdapter(provider_id="openrouter")
+    payload = json.dumps(PAYLOAD).encode()
+    monkeypatch.setattr(adapter, "_build_request", lambda **kw: Request("https://example.invalid", data=payload))
+    replies = []
+
+    def respond(req, **kw):
+        replies.append(req.data)
+        return io.BytesIO(b'data: {"choices":[{"delta":{"content":"yes"}}]}\n\n'
+                          b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n'
+                          b'data: [DONE]\n\n')
+
+    monkeypatch.setattr(adapters.urllib_request, "urlopen", respond)
+
+    def followup(index, session, rid):
+        assert not current_run_id()
+        events = list(adapter.stream_followup(
+            model="m", base_messages=PAYLOAD["messages"], exchanges=[], round_index=index,
+            run_id=rid, session_id=session,
+        ))
+        assert any(getattr(e, "delta", "") == "yes" for e in events)
+        assert not current_run_id()
+
+    with ThreadPoolExecutor(1) as pool:
+        for index in range(19):
+            pool.submit(followup, index, "chat-1", "visible-inner").result()
+        pool.submit(followup, 19, "other", "visible-inner").result()
+        pool.submit(followup, 20, "chat-1", "unrelated").result()
+    assert replies == [payload] * 21
+    assert len(tl.attempts) == 19
+    assert [a.round_key for a in tl.attempts] == [f"followup-{n}" for n in range(1, 20)]
+    for attempt in tl.attempts:
+        assert attempt.marks["s2"] <= attempt.marks["s4h"] <= attempt.marks["s4x"]
+        assert "s3" not in attempt.marks
+        assert attempt.marks["stream_end"] >= attempt.marks["s4x"]
+
+
+def test_followup_refuses_conflicting_identity_and_late_alias(eventlog):
+    eventlog("visible-wrap", "chat-1", inner="inner")
+    tl = _begin(run_id="visible-wrap")
+    args = dict(history_count=4, tool_count=2, body_bytes=100,
+                run_id="inner", session_id="chat-1", round_index=0)
+    with run_identity_scope("another"):
+        tt.urllib_begin(**args)
+        assert not tl.attempts and tt.current_attempt() is None
+    with run_identity_scope(""):
+        tt.urllib_begin(**args)
+        assert len(tl.attempts) == 1
+        tt.finish("visible-wrap")
+        tt.urllib_begin(**args)
+        tt.note_first("s4x")
+        assert tt.current_attempt() is None and "s4x" not in tl.attempts[0].marks

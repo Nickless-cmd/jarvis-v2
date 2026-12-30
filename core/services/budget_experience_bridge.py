@@ -67,14 +67,14 @@ def _record_prediction(surface: dict[str, Any]) -> str:
     # Tilliden er beskeden (±0.1 max) — overmod er netop det Brier skal afsløre.
     pressured = int(dep.get("runs_at_limit") or 0) > 0
     tilt = 0.1 * min(runs / 60.0, 1.0)
-    smp.record_prediction(
+    saved = smp.record_prediction(
         metric=METRIC,
         threshold=round(float(rpr), 1),
         predicted_above=pressured,
         probability=round(0.5 + tilt if pressured else 0.5 - tilt, 3),
         baseline=float(rpr),
     )
-    return "recorded"
+    return "recorded" if saved else "error"
 
 
 def _record_lesson(surface: dict[str, Any]) -> str:

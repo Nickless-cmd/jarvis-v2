@@ -40,6 +40,7 @@ def _fake_state(monkeypatch, initial: dict | None = None) -> dict:
 
     monkeypatch.setattr("core.runtime.state_store.load_json", _load)
     monkeypatch.setattr("core.runtime.state_store.save_json", _save)
+    monkeypatch.setattr("core.runtime.state_store.save_json_strict", _save)
     return store
 
 
@@ -334,4 +335,4 @@ def test_surface_eksponerer_brier_og_kalibrering(monkeypatch):
     assert "prediction_accuracy" in surface
     assert "prediction_brier" in surface
     assert isinstance(surface["prediction_calibration"], list)
-    assert any(c["cluster"] == "self" and c["nerve"] == "prediction_accuracy" for c in calls)
+    assert calls == []  # læsning må ikke skabe observationer eller læring

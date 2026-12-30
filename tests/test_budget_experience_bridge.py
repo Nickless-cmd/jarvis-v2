@@ -45,7 +45,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(L, "connect", _lconn)
     store: dict = {}
     monkeypatch.setattr(smp, "_load_predictions", lambda: list(store.get("p", [])))
-    monkeypatch.setattr(smp, "_save_predictions", lambda preds: store.__setitem__("p", list(preds)))
+    monkeypatch.setattr(smp, "_save_predictions", lambda p: store.__setitem__("p", list(p)) or True)
     flag = {"on": False}
     monkeypatch.setattr(proj, "awareness_enabled", lambda: flag["on"])
     return {"conn": conn, "flag": flag, "store": store}

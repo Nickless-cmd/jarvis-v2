@@ -31,10 +31,10 @@ ALLOWED_EVENT_FAMILIES = {
     # (§24.4, Rådet 1/7-2026): `central.observe()` kan bære private tanke-strenge,
     # og garantien er at `central` ikke er en registreret familie — så Event.create
     # afviser `central.observed` FØR writer-kø og subscribers. Håndhævet af
-    # tests/test_central_egress_invariant.py. Målt 3/10-2026: central_absorb.py
-    # publicerer derfor `central.learn`/`cluster.flag` i tavshed — det er prisen
-    # for membranen, ikke en fejl. Skal de kunne publiceres, kræver det en
-    # anden familie (fx `central_governance`) — ikke at denne åbnes.
+    # tests/test_central_egress_invariant.py. `central_absorb` afleverer derfor
+    # læring direkte til `central_learning`, ikke over bussen; `{cluster}.flag`
+    # afvises stadig for uregistrerede clustre. Skal noget `central`-agtigt ud
+    # på bussen, kræver det en anden familie — ikke at denne åbnes.
     "connector",  # connectors.py (connector.<event>)
     # Visuelle observationer (media_observation, 30/11-2026). Uden denne linje
     # blev `vision.observation` afvist med "Unsupported event family" og faldt

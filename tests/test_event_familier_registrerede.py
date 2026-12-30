@@ -19,7 +19,7 @@ egress-membranen (§24.4, Rådet 1/7-2026): `central.observe()` kan bære privat
 tanke-strenge, og garantien er netop at familien er uregistreret, så
 `Event.create` afviser `central.observed` før writer-kø og subscribers. Det
 håndhæves af `tests/test_central_egress_invariant.py`. Konsekvensen er at
-`central_absorb.py`s `central.learn`/`cluster.flag` publicerer i tavshed — det er
+`cluster.flag` for uregistrerede clustre afvises (læring går uden om bussen) — det er
 prisen for membranen. Vil man have dem igennem, kræver det en NY familie, ikke at
 membranen åbnes. Undtagelsen står derfor her med vilje, ikke som en forglemmelse.
 

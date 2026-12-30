@@ -7,27 +7,43 @@ _Predictive self-model — frequencies, not aspirations._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_tick_quality_stats` | `(days=…)` | — | [src](../../../core/services/self_model_predictive.py#L32) |
-| function | `_mood_baseline` | `(days=…)` | — | [src](../../../core/services/self_model_predictive.py#L48) |
-| function | `_decision_adherence` | `()` | — | [src](../../../core/services/self_model_predictive.py#L56) |
-| function | `_crisis_frequency` | `(days=…)` | — | [src](../../../core/services/self_model_predictive.py#L64) |
-| function | `_productive_idle_ratio` | `(days=…)` | Fraction of ticks that ran productive idle vs all ticks. | [src](../../../core/services/self_model_predictive.py#L84) |
-| function | `build_predictive_self_model` | `(days=…)` | Compute the empirical self-model. Cheap; fresh each call. | [src](../../../core/services/self_model_predictive.py#L111) |
-| function | `_maybe_record_from_model` | `(model)` | Uddrag en FALSIFICERBAR prediktion fra modellen og persistér den. | [src](../../../core/services/self_model_predictive.py#L148) |
-| function | `_compact_adherence` | `(adherence)` | One measured signal with coverage; never borrow the tick-quality trend. | [src](../../../core/services/self_model_predictive.py#L208) |
-| function | `predictive_self_model_section` | `(*, compact=…)` | Render predictive self-model as a prompt awareness section. | [src](../../../core/services/self_model_predictive.py#L231) |
-| function | `_parse_iso` | `(raw)` | Parse ISO-tidsstempel fra state-storen. ``Z`` og ``+00:00`` er samme tid. | [src](../../../core/services/self_model_predictive.py#L367) |
-| function | `_load_predictions` | `()` | Læs udestående/scorede prediktions-records. Aldrig kast. | [src](../../../core/services/self_model_predictive.py#L383) |
-| function | `_save_predictions` | `(preds)` | Persistér prediktions-records (kompakt, capped). Aldrig kast. | [src](../../../core/services/self_model_predictive.py#L393) |
-| function | `_tick_scores_in_window` | `(start, end)` | Tick-scores hvis ``evaluated_at`` ligger i ``[start, end]``. | [src](../../../core/services/self_model_predictive.py#L402) |
-| function | `_absorb` | `(cluster, nerve, value, **kwargs)` | Indirektion over central_absorb.absorb — patchbar i test, self-safe. | [src](../../../core/services/self_model_predictive.py#L431) |
-| function | `record_prediction` | `(metric, threshold, predicted_above, probability, made_at=…, *, horizon_hours=…, baseline=…)` | Persistér en FALSIFICERBAR prediktions-record. Skalar, self-safe. | [src](../../../core/services/self_model_predictive.py#L440) |
-| function | `_age_hours` | `(made_at)` | — | [src](../../../core/services/self_model_predictive.py#L491) |
-| function | `_window_scores` | `(metric, start, end)` | Måle-vinduets observationer for en metric (default: tick-kvalitet). | [src](../../../core/services/self_model_predictive.py#L498) |
-| function | `_score_record` | `(p, now)` | Afgør én v2-records skæbne: pending | scored | insufficient | void. | [src](../../../core/services/self_model_predictive.py#L509) |
-| function | `_calibration` | `(scored)` | Kalibrering: passerer den udtalte sandsynlighed med virkeligheden? | [src](../../../core/services/self_model_predictive.py#L555) |
-| function | `score_predictions` | `(min_age_hours=…, *, persist=…)` | Scor modne forudsigelser i deres eget adskilte fremtidsvindue. | [src](../../../core/services/self_model_predictive.py#L586) |
-| function | `build_self_model_predictive_surface` | `()` | Mission Control surface — read-only meta-projection. | [src](../../../core/services/self_model_predictive.py#L684) |
+| function | `_tick_quality_stats` | `(days=…)` | — | [src](../../../core/services/self_model_predictive.py#L35) |
+| function | `_mood_baseline` | `(days=…)` | — | [src](../../../core/services/self_model_predictive.py#L51) |
+| function | `_decision_adherence` | `()` | — | [src](../../../core/services/self_model_predictive.py#L59) |
+| function | `_crisis_frequency` | `(days=…)` | — | [src](../../../core/services/self_model_predictive.py#L67) |
+| function | `_productive_idle_ratio` | `(days=…)` | Fraction of ticks that ran productive idle vs all ticks. | [src](../../../core/services/self_model_predictive.py#L87) |
+| function | `build_predictive_self_model` | `(days=…)` | Compute the empirical self-model. Cheap; fresh each call. | [src](../../../core/services/self_model_predictive.py#L114) |
+| function | `_maybe_record_from_model` | `(model)` | Uddrag en FALSIFICERBAR prediktion fra modellen og persistér den. | [src](../../../core/services/self_model_predictive.py#L147) |
+| function | `_compact_adherence` | `(adherence)` | One measured signal with coverage; never borrow the tick-quality trend. | [src](../../../core/services/self_model_predictive.py#L207) |
+| function | `predictive_self_model_section` | `(*, compact=…)` | Render predictive self-model as a prompt awareness section. | [src](../../../core/services/self_model_predictive.py#L230) |
+| function | `_parse_iso` | `(raw)` | Parse ISO-tidsstempel fra state-storen. ``Z`` og ``+00:00`` er samme tid. | [src](../../../core/services/self_model_predictive.py#L368) |
+| function | `_load_predictions` | `()` | Læs udestående/scorede prediktions-records. Aldrig kast. | [src](../../../core/services/self_model_predictive.py#L384) |
+| function | `_write_and_verify` | `(records)` | — | [src](../../../core/services/self_model_predictive.py#L394) |
+| function | `_save_predictions` | `(preds)` | Persistér prediktions-records (capped). True kun når de er læst tilbage. Aldrig kast. | [src](../../../core/services/self_model_predictive.py#L402) |
+| function | `_store_lock` | `()` | Tværproces-lås om read-modify-write (to producenter skriver samme fil). | [src](../../../core/services/self_model_predictive.py#L411) |
+| function | `_finite` | `(value)` | Endeligt tal eller None. NaN, inf, bool og tekst-skrald er ikke målinger. | [src](../../../core/services/self_model_predictive.py#L417) |
+| function | `_horizon` | `(p)` | Recordens horisont i timer; mangler den, gælder standardugen. Ugyldig = None. | [src](../../../core/services/self_model_predictive.py#L431) |
+| function | `_invalid_reason` | `(p)` | Hvorfor en scoret record ikke må indgå i målingen ("" = gyldig). | [src](../../../core/services/self_model_predictive.py#L438) |
+| function | `_tick_scores_in_window` | `(start, end)` | Tick-scores hvis ``evaluated_at`` ligger i ``[start, end]``. | [src](../../../core/services/self_model_predictive.py#L455) |
+| function | `_absorb` | `(cluster, nerve, value, **kwargs)` | Indirektion over central_absorb.absorb — patchbar i test, self-safe. | [src](../../../core/services/self_model_predictive.py#L487) |
+| function | `record_prediction` | `(metric, threshold, predicted_above, probability, made_at=…, *, horizon_hours=…, baseline=…)` | Persistér en FALSIFICERBAR prediktions-record. Skalar, self-safe. | [src](../../../core/services/self_model_predictive.py#L497) |
+| function | `_append_prediction` | `(rec)` | — | [src](../../../core/services/self_model_predictive.py#L555) |
+| function | `_age_hours` | `(made_at)` | — | [src](../../../core/services/self_model_predictive.py#L562) |
+| function | `_window_scores` | `(metric, start, end)` | Måle-vinduets observationer for en metric (default: tick-kvalitet). | [src](../../../core/services/self_model_predictive.py#L569) |
+| function | `_score_record` | `(p, now)` | Afgør én v2-records skæbne: pending | scored | insufficient | void. | [src](../../../core/services/self_model_predictive.py#L580) |
+| function | `_producer_for` | `(metric)` | — | [src](../../../core/services/self_model_predictive.py#L638) |
+| function | `_authoritative_outcome` | `(p)` | Var «metric > threshold» sandt? ``None`` = kan ikke afgøres. | [src](../../../core/services/self_model_predictive.py#L642) |
+| function | `_calibration` | `(scored)` | Kalibrering: passerer den udtalte sandsynlighed med virkeligheden? | [src](../../../core/services/self_model_predictive.py#L685) |
+| function | `_overlap` | `(records)` | Hvor meget deler de målte vinduer? 30 records er ikke 30 uafhængige prøver. | [src](../../../core/services/self_model_predictive.py#L715) |
+| function | `_ratio` | `(a, b)` | — | [src](../../../core/services/self_model_predictive.py#L744) |
+| function | `_evaluate` | `(records)` | Rullende målegrundlag for ÉN metric. Udefineret er ``None``, aldrig 0 eller 1. | [src](../../../core/services/self_model_predictive.py#L748) |
+| function | `score_predictions` | `(min_age_hours=…, *, persist=…)` | Scor modne forudsigelser i deres eget adskilte fremtidsvindue. | [src](../../../core/services/self_model_predictive.py#L833) |
+| function | `_unlearned` | `()` | Gemte scoringer uden modtaget læring, pr. metric (identificeret ved ``made_at``). | [src](../../../core/services/self_model_predictive.py#L977) |
+| function | `_mark_learned` | `(metric, made_ats)` | — | [src](../../../core/services/self_model_predictive.py#L986) |
+| function | `_learn_metric` | `(metric, made_ats, stats)` | Aflevér ÉN metrics nye udfald. Tallene er den metrics egne, aldrig en andens. | [src](../../../core/services/self_model_predictive.py#L996) |
+| function | `run_prediction_cycle` | `(**_)` | Den ENE kontrollerede skrivevej: registrér → scor → gem → lær. | [src](../../../core/services/self_model_predictive.py#L1022) |
+| function | `register_self_model_prediction_producer` | `()` | Registrér skrivevejen som cadence-producer (ingen ny daemon). | [src](../../../core/services/self_model_predictive.py#L1053) |
+| function | `build_self_model_predictive_surface` | `()` | Mission Control surface — read-only meta-projection. | [src](../../../core/services/self_model_predictive.py#L1065) |
 
 ## `core/services/self_model_signal_tracking.py`
 

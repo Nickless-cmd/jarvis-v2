@@ -435,6 +435,49 @@ def test_same_turn_association_reuses_semantic_recall_without_new_work():
     assert "race under genstart" in section
 
 
+def test_same_turn_association_rejects_polysemous_shared_word():
+    """Målt 30/12-2026: «mål associationerne» valgte to session_summary-spor
+    der kun delte det polyseme ord «mål» (goal_reporter-dækning og ugentlig
+    trust-måling). De handler ikke om beskeden og skal ikke være associationer."""
+    ar = _fresh_ar()
+    results = [
+        {
+            "source": "session_summary",
+            "text": "[2026-12-11] Emne: Dækningskriteriet i goal_reporter måles på en "
+                    "tids-bundet akse (16,1 %) frem for den mål-bundne akse.",
+            "native_score": 0.54, "score": 0.4487, "lexical": 0.5,
+        },
+        {
+            "source": "session_summary",
+            "text": "[2026-11-22] Emne: Ugentlig trust-måling for goal_f49be41158cf.",
+            "native_score": 0.50, "score": 0.4337, "lexical": 0.5,
+        },
+    ]
+    section, selected = ar.build_same_turn_association_section(
+        "mål associationerne", results,
+    )
+    assert selected == []
+    assert section == ""
+
+
+def test_same_turn_association_keeps_real_shared_content_word():
+    """En ægte association deler et ikke-polysemt indholdsord med beskeden."""
+    ar = _fresh_ar()
+    results = [
+        {
+            "source": "session_summary",
+            "text": "[2026-12-30] Emne: Associationerne i prompten — deployment-status "
+                    "og oprydning i session-resuméer.",
+            "native_score": 0.60, "score": 0.67, "lexical": 0.5,
+        },
+    ]
+    section, selected = ar.build_same_turn_association_section(
+        "vis associationerne", results,
+    )
+    assert len(selected) == 1
+    assert "AKTUEL BESKED" in section
+
+
 def test_same_turn_association_requires_native_semantic_strength():
     ar = _fresh_ar()
     section, selected = ar.build_same_turn_association_section(

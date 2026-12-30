@@ -461,6 +461,41 @@ _SAME_TURN_ASSOCIATIVE_SOURCES = frozenset({
     "brain", "private_brain", "chronicle", "sensory", "session_summary",
 })
 
+#: Ord der bærer to betydninger (dansk: «mål» = measure/goal). Et fælles ord
+#: der er polysemt kan ikke alene bære en association: målt 30/12-2026 valgte
+#: «mål associationerne» to session_summary-spor der kun delte netop «mål»
+#: (goal_reporter-dækning og ugentlig trust-måling). En ægte association deler
+#: mindst ét ikke-polysemt indholdsord med beskeden.
+_POLYSEMOUS_TERMS = frozenset({
+    "mål", "målet", "måle", "måler", "målingen", "måling", "målinger",
+    "plan", "planen", "planer", "spil", "spillet", "spiller",
+    "ret", "retten", "retter", "sag", "sagen", "sager",
+    "bank", "banken", "bord", "bordet", "fyr", "fyren",
+    "kasse", "kassen", "kort", "kortet", "kortene",
+    "løb", "løbet", "løber", "løbe", "løs", "løst", "løse",
+    "ord", "ordet", "ordene", "post", "posten", "poster",
+    "pris", "prisen", "priser", "ring", "ringen", "ringer",
+    "slag", "slaget", "spor", "sporet", "sporene",
+    "stand", "standen", "stød", "stødet", "tag", "taget", "tage",
+    "tal", "tallet", "tale", "taler", "talt", "tone", "tonen",
+    "træk", "trækket", "trække", "tur", "turen", "ture",
+    "vej", "vejen", "veje", "værk", "værket", "værker",
+    "æg", "ægget", "ægge", "øje", "øjet", "øjne",
+})
+
+
+def _content_terms(text: str) -> set[str]:
+    """Indholdsord i en tekst — samme tokenisering som recall._terms."""
+    from core.services.recall import _terms
+
+    return _terms(text)
+
+
+def _shares_non_polysemous_term(query: str, text: str) -> bool:
+    """True hvis query og tekst deler mindst ét indholdsord ud over polyseme."""
+    shared = _content_terms(query) & _content_terms(text)
+    return any(term not in _POLYSEMOUS_TERMS for term in shared)
+
 
 def select_same_turn_associations(
     query: str,
@@ -495,6 +530,11 @@ def select_same_turn_associations(
         # established brain cosine floor; lexical < .65 keeps direct hits in
         # the ordinary recall bundle.
         if native < 0.5 or lexical >= 0.65:
+            continue
+        # Et fælles polysemt ord («mål» = measure/goal) er ikke en semantisk
+        # bro. Målt 30/12-2026: to session_summary-spor delte kun «mål» med
+        # beskeden og blev valgt som associationer uden at handle om den.
+        if not _shares_non_polysemous_term(query, text):
             continue
         strength = max(native, fused) + (0.65 - lexical) * 0.1
         selected.append((strength, item))

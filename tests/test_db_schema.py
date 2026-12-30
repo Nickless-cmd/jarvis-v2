@@ -12,3 +12,44 @@ def test_adds_content_json_column_idempotently():
     _ensure_chat_messages_content_json_column(conn)  # idempotent — must not raise
     cols = [r[1] for r in conn.execute("PRAGMA table_info(chat_messages)").fetchall()]
     assert "content_json" in cols
+
+
+def test_matrix_assistant_index_on_existing_db(isolated_runtime, monkeypatch):
+    from core.identity import workspace_context
+    from core.runtime import db_core, db_schema
+    from core.services import central_analyst, central_ghost, central_persephone
+
+    monkeypatch.setattr(workspace_context, "current_workspace_name", lambda: "local")
+    with db_core.connect() as c:
+        c.execute("DROP INDEX IF EXISTS idx_chat_assistant_workspace")
+        c.executemany(
+            "INSERT INTO chat_messages(message_id,session_id,role,workspace_name,content,created_at) "
+            "VALUES(?,?,?,?,?,'2026-01-01')",
+            [("m1", "desk", "assistant", "local", "first"),
+             ("m2", "auto-test", "assistant", "local", "background"),
+             ("m3", "desk", "assistant", "local", "latest"),
+             ("m4", "desk", "user", "local", "question"),
+             ("m5", "other", "assistant", "foreign", "private")],
+        )
+
+    def read():
+        return (central_persephone._recent_assistant_texts(2), central_ghost._recent_texts(2),
+                central_analyst._texts(autonomous=True), central_analyst._texts(autonomous=False))
+
+    before = read()
+    assert before == (["latest", "background"], ["latest", "background"], ["background"], ["latest", "first"])
+    db_schema.init_db()
+    db_schema.init_db()
+    assert read() == before
+    with db_core.connect() as c:
+        for predicate in ("", " AND session_id LIKE ?", " AND session_id NOT LIKE ?", " AND content != ''"):
+            args = ["local"] + (["auto-%"] if "?" in predicate else []) + [60]
+            sql = ("SELECT content FROM chat_messages WHERE role='assistant' AND workspace_name = ?"
+                   + predicate + " ORDER BY id DESC LIMIT ?")
+            plan = [r[3] for r in c.execute("EXPLAIN QUERY PLAN " + sql, args)]
+            assert any("idx_chat_assistant_workspace" in step for step in plan), plan
+            assert not any("TEMP B-TREE" in step for step in plan)
+        c.execute("UPDATE chat_messages SET content='edited' WHERE message_id='m1'")
+        c.execute("UPDATE chat_messages SET workspace_name='other' WHERE message_id='m3'")
+        c.execute("DELETE FROM chat_messages WHERE message_id='m2'")
+    assert read() == (["edited"], ["edited"], [], ["edited"])

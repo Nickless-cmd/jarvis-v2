@@ -757,6 +757,14 @@ def init_db() -> None:
             ON chat_messages(role, created_at)
             """
         )
+        # Matrix læser de seneste svar pr. arbejdsrum, også opdelt på
+        # autonome sessioner. Ingen tekst i indekset. Ældre, ufuldstændige
+        # skemaer beholder den hidtidige vej, indtil kolonnen findes.
+        if any(r[1] == "workspace_name" for r in conn.execute("PRAGMA table_info(chat_messages)")):
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_chat_assistant_workspace "
+                "ON chat_messages(workspace_name, id, session_id) WHERE role='assistant'"
+            )
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS runtime_contract_candidates (

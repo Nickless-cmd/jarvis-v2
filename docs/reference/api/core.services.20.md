@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/inbox_agent_results_view.py`
+_Read-only projection of scoped agent results into the canonical inbox collector._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `read_agent_results` | `(scope)` | — | [src](../../../core/services/inbox_agent_results_view.py#L5) |
+
 ## `core/services/inbox_attention.py`
 _Session-local receipt obligations. A receipt can never settle the underlying work._
 
@@ -709,25 +716,4 @@ _Bounded inner voice daemon light — private heartbeat-driven inner voice._
 | function | `_extract_initiative_from_thought` | `(text)` | Extract a short initiative description from a thought. | [src](../../../core/services/inner_voice_daemon.py#L1275) |
 | function | `_blocked` | `(reason, cadence_state, trigger, now, reference)` | — | [src](../../../core/services/inner_voice_daemon.py#L1301) |
 | function | `_parse_dt` | `(value)` | — | [src](../../../core/services/inner_voice_daemon.py#L1318) |
-
-## `core/services/inner_voice_notifier.py`
-_Inner voice notifier — proactive notification when a thought has substance._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `start_inner_voice_notifier` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L41) |
-| function | `stop_inner_voice_notifier` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L59) |
-| function | `_subscriber_loop` | `(*, subscriber)` | — | [src](../../../core/services/inner_voice_notifier.py#L73) |
-| function | `_handle_event` | `(payload)` | — | [src](../../../core/services/inner_voice_notifier.py#L91) |
-| function | `_is_substantive` | `(*, summary, mode, initiative, initiative_detected)` | — | [src](../../../core/services/inner_voice_notifier.py#L182) |
-| function | `_format_message` | `(*, summary, initiative, mode)` | — | [src](../../../core/services/inner_voice_notifier.py#L198) |
-| function | `_notifier_enabled` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L206) |
-| function | `_min_summary_chars` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L215) |
-| function | `_cooldown_minutes` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L225) |
-| function | `_quiet_hours` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L235) |
-| function | `_in_quiet_hours` | `(now)` | — | [src](../../../core/services/inner_voice_notifier.py#L246) |
-| function | `_state` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L257) |
-| function | `_in_cooldown` | `(now)` | — | [src](../../../core/services/inner_voice_notifier.py#L262) |
-| function | `_record_sent` | `(now, *, record_id)` | — | [src](../../../core/services/inner_voice_notifier.py#L274) |
-| function | `get_inner_voice_notifier_state` | `()` | — | [src](../../../core/services/inner_voice_notifier.py#L289) |
 

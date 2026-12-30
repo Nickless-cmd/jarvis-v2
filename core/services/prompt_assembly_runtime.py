@@ -13,6 +13,7 @@ import time
 from contextvars import ContextVar
 from typing import Any, Callable
 
+from core.services import frame_timing
 from core.services import prompt_assembly_turn_cache as turn_cache
 from core.services.prompt_owner_cache_epoch import (
     bump_owner_prompt_cache_epoch, owner_prompt_cache_epoch,
@@ -156,7 +157,7 @@ def build_with_turn_cache(
         from core.services.brain_search.index_rows import assembly_index_reads
 
         with (prompt_assembly_local_only(), audit.collect() as account,
-              paired_title_scores(user_message), assembly_index_reads()):
+              paired_title_scores(user_message), assembly_index_reads(), frame_timing.assembly(caller_phase)):
             token = _VISIBLE_ASSEMBLY_ACTIVE.set(True)
             try:
                 result = builder(

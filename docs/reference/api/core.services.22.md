@@ -2,6 +2,21 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/legacy_html_egress.py`
+_Fail-closed handling of historical executable jarvis-ui HTML fences._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `TextFilter` | `` | — | [src](../../../core/services/legacy_html_egress.py#L12) |
+| method | `TextFilter.__init__` | `(self)` | — | [src](../../../core/services/legacy_html_egress.py#L13) |
+| method | `TextFilter.feed` | `(self, text, *, final=…)` | — | [src](../../../core/services/legacy_html_egress.py#L19) |
+| function | `redact_text` | `(text)` | — | [src](../../../core/services/legacy_html_egress.py#L89) |
+| function | `redact_tree` | `(value)` | — | [src](../../../core/services/legacy_html_egress.py#L93) |
+| class | `FrameFilter` | `` | — | [src](../../../core/services/legacy_html_egress.py#L124) |
+| method | `FrameFilter.__init__` | `(self)` | — | [src](../../../core/services/legacy_html_egress.py#L125) |
+| method | `FrameFilter.apply` | `(self, frame)` | — | [src](../../../core/services/legacy_html_egress.py#L130) |
+| method | `FrameFilter._build` | `(template, text)` | — | [src](../../../core/services/legacy_html_egress.py#L196) |
+
 ## `core/services/legacy_token_floor.py`
 _Vedvarende ``iat``-graense for LEGACY-tokens (uden ``canonical_generation``) — rollback maa ikke genaktivere doede tokens._
 
@@ -617,15 +632,4 @@ _Memory consolidation nudge — unconditional prompt section._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `memory_consolidation_nudge_section` | `()` | Return a short prompt section that fires every turn unconditionally. | [src](../../../core/services/memory_consolidation_nudge.py#L13) |
-
-## `core/services/memory_decay_daemon.py`
-_Memory decay daemon — selective forgetting and re-discovery._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `tick_memory_decay_daemon` | `()` | Run daily decay cycle. Returns {decayed, records_updated}. | [src](../../../core/services/memory_decay_daemon.py#L58) |
-| function | `hold_fast` | `(record_id)` | Prevent a memory from decaying by resetting its salience to 1.0. | [src](../../../core/services/memory_decay_daemon.py#L96) |
-| function | `maybe_rediscover` | `(force=…)` | Possibly surface a near-forgotten memory into the re-discovery buffer. | [src](../../../core/services/memory_decay_daemon.py#L101) |
-| function | `get_latest_rediscovery` | `()` | — | [src](../../../core/services/memory_decay_daemon.py#L142) |
-| function | `build_memory_decay_surface` | `()` | — | [src](../../../core/services/memory_decay_daemon.py#L146) |
 

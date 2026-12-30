@@ -24,6 +24,8 @@ Design constraints:
 """
 from __future__ import annotations
 
+from core.services import frame_timing
+from core.services.frame_timing import timed as _timed
 from core.services.runtime_surface_cache import runtime_surface_cache
 
 
@@ -417,7 +419,9 @@ def build_cognitive_frame(
         with _FRAME_CACHE_LOCK:
             entry = _FRAME_CACHE.get(cache_key)
             if entry is not None and entry[0] > _t_fr.monotonic():
+                frame_timing.inner("hit")
                 return entry[1]
+        frame_timing.inner("miss")
         result = _build_cognitive_frame_uncached()
         # A deletion may have invalidated this owner while the frame was
         # building. Never publish that result under a later epoch.
@@ -442,40 +446,41 @@ def _build_cognitive_frame_uncached(
     """
     with runtime_surface_cache():
         # --- Gather inputs ---
-        brain_context = _safe_brain_context()
-        self_knowledge = self_knowledge or _safe_self_knowledge(
-            heartbeat_state=heartbeat_state
+        brain_context = _timed("brain_context", _safe_brain_context)
+        self_knowledge = self_knowledge or _timed(
+            "self_knowledge", _safe_self_knowledge, heartbeat_state=heartbeat_state,
         )
-        loop_surface = _safe_open_loops()
-        gate_surface = _safe_question_gates()
-        tension_surface = _safe_initiative_tension()
-        private_state = _safe_private_state()
-        visible_status = _safe_visible_status()
-        liveness = _safe_liveness_snapshot(heartbeat_state=heartbeat_state)
-        experiential_support = _safe_experiential_support()
-        relation_state = _safe_relation_state()
-        relation_continuity = _safe_relation_continuity()
-        self_narrative = _safe_self_narrative_continuity()
-        world_model = _safe_world_model()
-        remembered = _safe_remembered_facts()
-        user_understanding = _safe_user_understanding()
-        contradiction = _safe_executive_contradiction()
-        meaning = _safe_meaning_significance()
-        metabolism = _safe_metabolism()
-        release = _safe_release_markers()
-        attachment = _safe_attachment_topology()
-        loyalty = _safe_loyalty_gradient()
-        diary = _safe_diary_synthesis()
-        chronicle = _safe_chronicle_consolidation()
-        review = _safe_self_review()
-        dream = _safe_dream_family()
-        cognitive_core_experiments = _safe_cognitive_core_experiments()
-        cognitive_episode = _safe_cognitive_episode_surface()
-        theory_of_mind = _safe_theory_of_mind_surface()
-        learning_policy = _safe_learning_policy_surface()
-        perception = _safe_perception_surface()
-        emotional_memory = _safe_emotional_memory_surface(
-            context_features=_extract_context_features_from_episode(cognitive_episode)
+        loop_surface = _timed("open_loops", _safe_open_loops)
+        gate_surface = _timed("question_gates", _safe_question_gates)
+        tension_surface = _timed("initiative_tension", _safe_initiative_tension)
+        private_state = _timed("private_state", _safe_private_state)
+        visible_status = _timed("visible_status", _safe_visible_status)
+        liveness = _timed("liveness_snapshot", _safe_liveness_snapshot, heartbeat_state=heartbeat_state)
+        experiential_support = _timed("experiential_support", _safe_experiential_support)
+        relation_state = _timed("relation_state", _safe_relation_state)
+        relation_continuity = _timed("relation_continuity", _safe_relation_continuity)
+        self_narrative = _timed("self_narrative_continuity", _safe_self_narrative_continuity)
+        world_model = _timed("world_model", _safe_world_model)
+        remembered = _timed("remembered_facts", _safe_remembered_facts)
+        user_understanding = _timed("user_understanding", _safe_user_understanding)
+        contradiction = _timed("executive_contradiction", _safe_executive_contradiction)
+        meaning = _timed("meaning_significance", _safe_meaning_significance)
+        metabolism = _timed("metabolism", _safe_metabolism)
+        release = _timed("release_markers", _safe_release_markers)
+        attachment = _timed("attachment_topology", _safe_attachment_topology)
+        loyalty = _timed("loyalty_gradient", _safe_loyalty_gradient)
+        diary = _timed("diary_synthesis", _safe_diary_synthesis)
+        chronicle = _timed("chronicle_consolidation", _safe_chronicle_consolidation)
+        review = _timed("self_review", _safe_self_review)
+        dream = _timed("dream_family", _safe_dream_family)
+        cognitive_core_experiments = _timed("cognitive_core_experiments", _safe_cognitive_core_experiments)
+        cognitive_episode = _timed("cognitive_episode_surface", _safe_cognitive_episode_surface)
+        theory_of_mind = _timed("theory_of_mind_surface", _safe_theory_of_mind_surface)
+        learning_policy = _timed("learning_policy_surface", _safe_learning_policy_surface)
+        perception = _timed("perception_surface", _safe_perception_surface)
+        emotional_memory = _timed(
+            "emotional_memory_surface", _safe_emotional_memory_surface,
+            context_features=_extract_context_features_from_episode(cognitive_episode),
         )
 
         # --- Extract summaries ---

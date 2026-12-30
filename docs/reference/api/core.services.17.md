@@ -473,6 +473,23 @@ _Daemon for the forgetting (Lag 11) auto-track._
 | function | `start_forgetting_runtime` | `()` | Start the periodic forgetting daemon. Idempotent. | [src](../../../core/services/forgetting_runtime.py#L98) |
 | function | `stop_forgetting_runtime` | `()` | Signal the loop to exit. | [src](../../../core/services/forgetting_runtime.py#L111) |
 
+## `core/services/frame_timing.py`
+_Content-free prompt-frame timings, one worker record and one wait per build._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_clock` | `()` | — | [src](../../../core/services/frame_timing.py#L22) |
+| function | `_elapsed` | `(start)` | — | [src](../../../core/services/frame_timing.py#L29) |
+| function | `_emit` | `(fields)` | — | [src](../../../core/services/frame_timing.py#L36) |
+| function | `assembly` | `(phase)` | The executor copies this context. Never use session or message as a label. | [src](../../../core/services/frame_timing.py#L45) |
+| function | `worker` | `(mode)` | Measure a full or micro frame on the thread doing the work. | [src](../../../core/services/frame_timing.py#L65) |
+| function | `outer` | `(outcome)` | Record the prompt section cache decision, including hits after locking. | [src](../../../core/services/frame_timing.py#L81) |
+| function | `inner` | `(outcome)` | Keep the conductor cache decision for each owner epoch attempt. | [src](../../../core/services/frame_timing.py#L87) |
+| function | `before_lock` | `()` | Start the lock timer only when measuring a prompt frame. | [src](../../../core/services/frame_timing.py#L93) |
+| function | `acquired` | `(start)` | Record contention separately from the time spent reading inputs. | [src](../../../core/services/frame_timing.py#L98) |
+| function | `timed` | `(label, read, **kwargs)` | Call one input reader exactly once, recording only its fixed label and times. | [src](../../../core/services/frame_timing.py#L104) |
+| function | `wait_for_frame` | `(future, timeout)` | Measure just the blocking result call, preserving its original deadline. | [src](../../../core/services/frame_timing.py#L116) |
+
 ## `core/services/gate_adapters.py`
 _Gate-adaptere (unified-gate A.5) — wrapper EKSISTERENDE gates som Verdict-returnerende._
 
@@ -500,12 +517,4 @@ _Commit-cluster gate (beslutnings-disciplin)._
 |---|---|---|---|---|
 | function | `commit_gate` | `(ctx)` | Kør Commit-clusterens decision-conflict-check og returnér ét GRADERET Verdict. | [src](../../../core/services/gate_commit.py#L18) |
 | function | `veto_gate` | `(ctx)` | Commit-cluster: affektiv bruger-pushback gater tool-eksekvering. | [src](../../../core/services/gate_commit.py#L44) |
-
-## `core/services/gate_enforcement.py`
-_Governed per-gate enforce-kill-switch for PRE-eksekverings-gates._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `is_enforced` | `(nerve, klass)` | True hvis gatens håndhævelse er aktiv. | [src](../../../core/services/gate_enforcement.py#L32) |
-| function | `note_suppressed_block` | `(nerve, cluster, reason, *, detected_text=…, trigger_pattern=…, source_file=…, source_line=…, session_id=…, run_id=…)` | En gate ville have blokeret, men håndhævelsen er governed-OFF → registrér det som | [src](../../../core/services/gate_enforcement.py#L47) |
 

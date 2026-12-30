@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 24416 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 24427 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -51,32 +51,32 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 24416 functions/
 - [`core.services.14`](core.services.14.md) — `dictation` … `drive_arbitration_engine`
 - [`core.services.15`](core.services.15.md) — `edit_checkpoint` … `execution_receipt_context`
 - [`core.services.16`](core.services.16.md) — `execution_receipts` … `flade_korrektion`
-- [`core.services.17`](core.services.17.md) — `flade_late_followup` … `gate_enforcement`
-- [`core.services.18`](core.services.18.md) — `gate_eval` … `habit_tracker`
-- [`core.services.19`](core.services.19.md) — `habits_pipeline` … `inbox_agent_results_view`
-- [`core.services.20`](core.services.20.md) — `inbox_attention` … `inner_voice_notifier`
-- [`core.services.21`](core.services.21.md) — `inner_voice_shadow` … `legacy_html_egress`
-- [`core.services.22`](core.services.22.md) — `legacy_token_floor` … `memory_decay_daemon`
-- [`core.services.23`](core.services.23.md) — `memory_density` … `mood_oscillator`
-- [`core.services.24`](core.services.24.md) — `mood_regulator_subscriber` … `nexus_ops_inbox`
-- [`core.services.25`](core.services.25.md) — `nexus_ops_inspect` … `oauth_expiry_watch`
-- [`core.services.26`](core.services.26.md) — `oauth_flow` … `personality_vector`
-- [`core.services.27`](core.services.27.md) — `pfsense_syslog` … `projected_sse_output`
-- [`core.services.28`](core.services.28.md) — `projection_chat_messages` … `prompt_sensory_state`
-- [`core.services.29`](core.services.29.md) — `prompt_support_signals` … `reasoning_continuity`
-- [`core.services.30`](core.services.30.md) — `reasoning_detectors` … `research_contract`
-- [`core.services.31`](core.services.31.md) — `research_evidence_collector` … `routine_inbox`
-- [`core.services.32`](core.services.32.md) — `routine_inbox_adapter` … `runtime_hooks`
-- [`core.services.33`](core.services.33.md) — `runtime_learning_signals` … `self_model_history`
-- [`core.services.34`](core.services.34.md) — `self_model_predictive` … `session_permission`
-- [`core.services.35`](core.services.35.md) — `session_persistence_flag` … `silence_patterns`
-- [`core.services.36`](core.services.36.md) — `silent_chain_break` … `task_continuation`
-- [`core.services.37`](core.services.37.md) — `task_continuation_inbox_adapter` … `tool_execution_trace`
-- [`core.services.38`](core.services.38.md) — `tool_failure_surface` … `user_hensyn`
-- [`core.services.39`](core.services.39.md) — `user_md_update_proposal_tracking` … `visible_inner_life`
-- [`core.services.40`](core.services.40.md) — `visible_lifecycle_stream` … `visible_runs_approvals`
-- [`core.services.41`](core.services.41.md) — `visible_runs_capabilities` … `weekly_manifest`
-- [`core.services.42`](core.services.42.md) — `weighted_slot_health` … `world_model_signal_tracking`
+- [`core.services.17`](core.services.17.md) — `flade_late_followup` … `gate_commit`
+- [`core.services.18`](core.services.18.md) — `gate_enforcement` … `gut_engine`
+- [`core.services.19`](core.services.19.md) — `habit_tracker` … `in_flight_runs`
+- [`core.services.20`](core.services.20.md) — `inbox_agent_results_view` … `inner_voice_daemon`
+- [`core.services.21`](core.services.21.md) — `inner_voice_notifier` … `legacy_erasure_inventory`
+- [`core.services.22`](core.services.22.md) — `legacy_html_egress` … `memory_consolidation_nudge`
+- [`core.services.23`](core.services.23.md) — `memory_decay_daemon` … `mood_dialer`
+- [`core.services.24`](core.services.24.md) — `mood_oscillator` … `nexus_ops_grants`
+- [`core.services.25`](core.services.25.md) — `nexus_ops_inbox` … `nudge_broend`
+- [`core.services.26`](core.services.26.md) — `oauth_expiry_watch` … `personality_drift`
+- [`core.services.27`](core.services.27.md) — `personality_vector` … `projected_history_attachments`
+- [`core.services.28`](core.services.28.md) — `projected_sse_output` … `prompt_self_signals`
+- [`core.services.29`](core.services.29.md) — `prompt_sensory_state` … `reasoning_classifier`
+- [`core.services.30`](core.services.30.md) — `reasoning_continuity` … `report_claim_guard`
+- [`core.services.31`](core.services.31.md) — `research_contract` … `routine_identity_readonly`
+- [`core.services.32`](core.services.32.md) — `routine_inbox` … `runtime_hook_runtime`
+- [`core.services.33`](core.services.33.md) — `runtime_hooks` … `self_model_distiller`
+- [`core.services.34`](core.services.34.md) — `self_model_history` … `session_owner`
+- [`core.services.35`](core.services.35.md) — `session_permission` … `silence_listener`
+- [`core.services.36`](core.services.36.md) — `silence_patterns` … `tanke_resume`
+- [`core.services.37`](core.services.37.md) — `task_continuation` … `tool_embeddings`
+- [`core.services.38`](core.services.38.md) — `tool_execution_trace` … `user_erasure_jobs`
+- [`core.services.39`](core.services.39.md) — `user_hensyn` … `visible_followup_results`
+- [`core.services.40`](core.services.40.md) — `visible_inner_life` … `visible_runs`
+- [`core.services.41`](core.services.41.md) — `visible_runs_approvals` … `web_push_subscriptions`
+- [`core.services.42`](core.services.42.md) — `weekly_manifest` … `world_model_signal_tracking`
 - [`core.services.brain_search`](core.services.brain_search.md)
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)

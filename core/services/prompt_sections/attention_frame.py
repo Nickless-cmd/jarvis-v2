@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from core.services import frame_timing
+
 if TYPE_CHECKING:
     from core.services.attention_budget import AttentionTrace
 
@@ -32,6 +34,7 @@ def invalidate_cognitive_frame_cache() -> None:
     _frame_cache_at = 0.0
 
 
+@frame_timing.worker("full")
 def _cognitive_frame_section() -> str | None:
     """Rammen til prompten. Chat B+: uden «Question gate»-linjen når ingen godkendelse venter.
 
@@ -75,13 +78,18 @@ def _cognitive_frame_section_cached() -> str | None:
     now = _t_mod.monotonic()
     entry = _frame_cache.get(key)
     if entry is not None and (now - entry[0]) < _FRAME_CACHE_TTL:
+        frame_timing.outer("hit")
         return entry[1]
 
+    lock_start = frame_timing.before_lock()
     with _frame_cache_lock:
+        frame_timing.acquired(lock_start)
         now = _t_mod.monotonic()
         entry = _frame_cache.get(key)
         if entry is not None and (now - entry[0]) < _FRAME_CACHE_TTL:
+            frame_timing.outer("hit_after_lock")
             return entry[1]
+        frame_timing.outer("miss")
         try:
             from core.services.runtime_cognitive_conductor import (
                 build_cognitive_frame_prompt_section,
@@ -97,6 +105,7 @@ def _cognitive_frame_section_cached() -> str | None:
         return value
 
 
+@frame_timing.worker("micro")
 def _micro_cognitive_frame_section() -> str | None:
     """Build a micro cognitive frame for compact visible prompts (~150 chars)."""
     try:

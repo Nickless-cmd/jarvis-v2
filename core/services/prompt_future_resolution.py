@@ -4,6 +4,7 @@ from __future__ import annotations
 import concurrent.futures
 import time
 
+from core.services.frame_timing import wait_for_frame
 from core.services.prompt_section_accounting import note
 
 
@@ -15,7 +16,10 @@ def resolve_future(future, name: str, *, started: float, phase_timeout,
     elapsed = time.monotonic() - started
     timeout = phase_timeout(elapsed, max_s=max_s)
     try:
-        result = future.result(timeout=timeout)
+        if name == "frame":
+            result = wait_for_frame(future, timeout)
+        else:
+            result = future.result(timeout=timeout)
     except concurrent.futures.TimeoutError:
         note(name, 'producer', 'timed-out', default, reason='using existing fallback')
         try:

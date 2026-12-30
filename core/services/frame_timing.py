@@ -1,0 +1,130 @@
+"""Content-free prompt-frame timings, one worker record and one wait per build.
+
+Each calls row is [fixed helper label, elapsed ms, thread CPU ms]. Keep repeats
+in order (owner invalidation can cause a second build). The worker can finish
+after the caller times out, so emit independently under a shared build id.
+"""
+from __future__ import annotations
+
+from concurrent.futures import TimeoutError
+from contextlib import contextmanager
+from contextvars import ContextVar
+import hashlib
+import json
+import secrets
+import sys
+import time
+
+_build: ContextVar[dict | None] = ContextVar("prompt_frame_build", default=None)
+_worker: ContextVar[dict | None] = ContextVar("prompt_frame_worker", default=None)
+
+
+def _clock():
+    try:
+        return time.perf_counter_ns(), time.thread_time_ns()
+    except Exception:  # Telemetry must not interrupt frame generation.
+        return None
+
+
+def _elapsed(start):
+    end = _clock()
+    if start is None or end is None:
+        return None, None
+    return (round((end[0] - start[0]) / 1e6, 3), round((end[1] - start[1]) / 1e6, 3))
+
+
+def _emit(fields):
+    try:
+        data = json.dumps({**_build.get(), **fields}, separators=(",", ":"))
+        print("prompt-frame-timing " + data, file=sys.stderr, flush=True)
+    except Exception:  # A closed journal must not replace the result or exception.
+        pass
+
+
+@contextmanager
+def assembly(phase: str):
+    """The executor copies this context. Never use session or message as a label."""
+    try:
+        from core.services.run_autonomy_context import current_run_id
+        run = current_run_id()
+        fields = {
+            "build": secrets.token_hex(8),
+            "phase": phase if phase in ("initial", "post_tool", "delivery") else "other",
+            "run_hash": hashlib.sha256(run.encode()).hexdigest()[:16] if run else None,
+        }
+    except Exception:  # Skip measurement if a correlation id is unavailable.
+        fields = None
+    token = _build.set(fields)
+    try:
+        yield
+    finally:
+        _build.reset(token)
+
+
+@contextmanager
+def worker(mode: str):
+    """Measure a full or micro frame on the thread doing the work."""
+    if _build.get() is None:
+        yield
+        return
+    fields = {"mode": mode, "outer": "skipped", "inner": [], "calls": []}
+    token = _worker.set(fields)
+    start = _clock()
+    try:
+        yield
+    finally:
+        _worker.reset(token)
+        fields["wall_ms"], fields["cpu_ms"] = _elapsed(start)
+        _emit(fields)
+
+
+def outer(outcome: str) -> None:
+    """Record the prompt section cache decision, including hits after locking."""
+    if (fields := _worker.get()) is not None:
+        fields["outer"] = outcome
+
+
+def inner(outcome: str) -> None:
+    """Keep the conductor cache decision for each owner epoch attempt."""
+    if (fields := _worker.get()) is not None:
+        fields["inner"].append(outcome)
+
+
+def before_lock():
+    """Start the lock timer only when measuring a prompt frame."""
+    return _clock() if _worker.get() is not None else None
+
+
+def acquired(start) -> None:
+    """Record contention separately from the time spent reading inputs."""
+    if (fields := _worker.get()) is not None:
+        fields["lock_ms"] = _elapsed(start)[0]
+
+
+def timed(label, read, /, **kwargs):
+    """Call one input reader exactly once, recording only its fixed label and times."""
+    fields = _worker.get()
+    if fields is None:
+        return read(**kwargs)
+    start = _clock()
+    try:
+        return read(**kwargs)
+    finally:
+        fields["calls"].append((label, *_elapsed(start)))
+
+
+def wait_for_frame(future, timeout):
+    """Measure just the blocking result call, preserving its original deadline."""
+    if _build.get() is None:
+        return future.result(timeout=timeout)
+    start = _clock()
+    outcome = "error"
+    try:
+        result = future.result(timeout=timeout)
+        outcome = "ready"
+        return result
+    except TimeoutError:
+        outcome = "timeout"
+        raise
+    finally:
+        _emit({"wait_ms": _elapsed(start)[0], "result": outcome})

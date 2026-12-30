@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13486/24416 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13494/24427 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13486/24416 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1138 | 1981 | 57% |
-| `core.services` | 9251 | 16813 | 55% |
+| `core.services` | 9259 | 16824 | 55% |
 | `core.services.brain_search` | 5 | 16 | 31% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
@@ -2102,8 +2102,8 @@ Generated from source. 13486/24416 functions/methods documented (55%). The list 
 - `core/services/projection_chat_messages.py` :: `register` (L276)
 - `core/services/projection_runtime.py` :: `registered` (L82)
 - `core/services/projection_tool_router.py` :: `register` (L236)
-- `core/services/prompt_assembly_runtime.py` :: `build_with_turn_cache` (L67)
-- `core/services/prompt_assembly_runtime.py` :: `latest_user_msg_id` (L48)
+- `core/services/prompt_assembly_runtime.py` :: `build_with_turn_cache` (L68)
+- `core/services/prompt_assembly_runtime.py` :: `latest_user_msg_id` (L49)
 - `core/services/prompt_assembly_turn_cache.py` :: `clear` (L46)
 - `core/services/prompt_assembly_turn_cache.py` :: `lookup` (L26)
 - `core/services/prompt_assembly_turn_cache.py` :: `store` (L39)
@@ -2122,7 +2122,7 @@ Generated from source. 13486/24416 functions/methods documented (55%). The list 
 - `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4855)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_from_inputs` (L229)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_runtime_surface` (L473)
-- `core/services/prompt_future_resolution.py` :: `resolve_future` (L10)
+- `core/services/prompt_future_resolution.py` :: `resolve_future` (L11)
 - `core/services/prompt_mutation_loop.py` :: `build_prompt_mutation_loop_prompt_section` (L529)
 - `core/services/prompt_mutation_loop.py` :: `build_prompt_mutation_loop_surface` (L476)
 - `core/services/prompt_mutation_loop.py` :: `get_mutation` (L457)

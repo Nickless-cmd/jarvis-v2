@@ -47258,7 +47258,7 @@
       ]
     },
     "runtime_self_review_outcomes": {
-      "digest": "14:9c:6d:40:34:5e:bd:dc:c5:65:4c:81:66:4d:8a:40:2a:6e:84:4d:e1:5c:c9:59:c2:98:b9:8f:34:ae:36:82",
+      "digest": "21:54:92:1e:6d:50:7f:ea:78:94:48:a5:45:7f:a7:b3:f4:09:c2:6a:3d:5f:1f:e4:49:1c:e9:ac:4a:b5:8d:bb",
       "schema": {
         "columns": [
           {
@@ -47462,6 +47462,30 @@
               }
             ],
             "sql": "CREATE INDEX idx_review_credit_by_decision ON runtime_self_review_outcomes(decision_id, created_at DESC) WHERE credit_score IS NOT NULL"
+          },
+          {
+            "name": "idx_review_outcome_age",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "status",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_review_outcome_age ON runtime_self_review_outcomes(status, CASE WHEN COALESCE(NULLIF(updated_at, ''), created_at) GLOB '[0-9]*' THEN datetime(COALESCE(NULLIF(updated_at, ''), created_at)) ELSE '' END)"
           },
           {
             "name": "idx_runtime_self_review_outcomes_canonical_key",

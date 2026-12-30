@@ -1,6 +1,6 @@
 """Heap-profil for runtime-processen: hvad der faktisk ligger i hukommelsen.
 
-Tre veje, hver sin pris:
+Fire veje, hver sin pris:
 
 - ``/mc/heap/snapshot`` — tracemalloc. Kraever PYTHONTRACEMALLOC ved
   processtart (drop-in ``tracemalloc.conf``, 25 frames). Ruten taender det
@@ -24,16 +24,24 @@ Tre veje, hver sin pris:
   raa data) er ikke Python-objekter og taelles via ``nbytes``. Resten af
   cgroup-anon rapporteres som ``unexplained_mb`` i stedet for at blive skjult.
 
-Owner-only: alle tre afsloerer processens interne allokeringer.
+- ``/mc/heap/malloc`` — glibc's egne tal via ``mallinfo2`` og ``malloc_info``
+  gennem ctypes. Hverken gc eller smaps kan se om arenaerne er spild eller
+  reel data; denne rute svarer paa hvor meget der er hentet fra OS'et, hvor
+  meget der er i brug, og hvor meget der ligger som free space pr. arena.
+
+Owner-only: alle fire afsloerer processens interne allokeringer.
 """
 from __future__ import annotations
 
 import asyncio
+import ctypes
+import ctypes.util
 import gc
 import heapq
 import sys
 import time
 import tracemalloc
+import xml.etree.ElementTree as ET
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -324,6 +332,163 @@ def _bytes_snapshot(limit: int = 25, budget_s: float = 10.0) -> dict[str, Any]:
     }
 
 
+class _Mallinfo2(ctypes.Structure):
+    """glibc's ``struct mallinfo2`` — ti size_t-felter i samme raekkefoelge som i C."""
+
+    _fields_ = [
+        ("arena", ctypes.c_size_t),
+        ("ordblks", ctypes.c_size_t),
+        ("smblks", ctypes.c_size_t),
+        ("hblks", ctypes.c_size_t),
+        ("hblkhd", ctypes.c_size_t),
+        ("usmblks", ctypes.c_size_t),
+        ("fsmblks", ctypes.c_size_t),
+        ("uordblks", ctypes.c_size_t),
+        ("fordblks", ctypes.c_size_t),
+        ("keepcost", ctypes.c_size_t),
+    ]
+
+
+def _libc() -> Any | None:
+    """glibc med ``malloc_info`` — None hvis biblioteket ikke findes her."""
+    try:
+        libc = ctypes.CDLL(ctypes.util.find_library("c") or "libc.so.6", use_errno=True)
+    except OSError:
+        # Ikke-glibc platform: ruten melder inaktivt i stedet for at gætte.
+        return None
+    if not hasattr(libc, "malloc_info"):
+        return None
+    return libc
+
+
+def _malloc_info_xml(libc: Any) -> str | None:
+    """Hent glibc's malloc_info-XML gennem en memstream — intet filsystem.
+
+    ``malloc_info`` skriver til en ``FILE*``. ``open_memstream`` giver en
+    saadan der samler alt i hukommelsen, saa kaldet ikke roerer disken.
+    """
+    buf = ctypes.c_char_p()
+    storrelse = ctypes.c_size_t(0)
+    libc.open_memstream.restype = ctypes.c_void_p
+    libc.open_memstream.argtypes = [
+        ctypes.POINTER(ctypes.c_char_p),
+        ctypes.POINTER(ctypes.c_size_t),
+    ]
+    libc.malloc_info.restype = ctypes.c_int
+    libc.malloc_info.argtypes = [ctypes.c_int, ctypes.c_void_p]
+    libc.fflush.argtypes = [ctypes.c_void_p]
+    libc.fclose.argtypes = [ctypes.c_void_p]
+    libc.free.argtypes = [ctypes.c_void_p]
+
+    fp = libc.open_memstream(ctypes.byref(buf), ctypes.byref(storrelse))
+    if not fp:
+        return None
+    try:
+        rc = libc.malloc_info(0, fp)
+        libc.fflush(fp)
+    finally:
+        libc.fclose(fp)
+    try:
+        if rc != 0 or not buf:
+            return None
+        return ctypes.string_at(buf, storrelse.value).decode("utf-8", "replace")
+    finally:
+        libc.free(buf)
+
+
+def _parse_malloc_info(raw: str) -> dict[str, Any]:
+    """Parse glibc's malloc_info-XML til i-brug vs. free pr. arena.
+
+    ``system current`` er hvad arenaen har hentet fra OS'et. ``total rest``
+    og ``total fast`` er hvad der er i brug; resten er free space der ikke er
+    returneret til OS'et. ``total mmap`` er de store blokke der gaar uden om
+    arenaerne og derfor ikke indgaar i ``system``.
+    """
+    rod = ET.fromstring(raw)
+    arener: list[dict[str, Any]] = []
+    for heap in rod.findall("heap"):
+        system = 0
+        for node in heap.findall("system"):
+            if node.get("type") == "current":
+                system = int(node.get("size", "0") or 0)
+        i_brug = 0
+        for node in heap.findall("total"):
+            if node.get("type") in {"rest", "fast"}:
+                i_brug += int(node.get("size", "0") or 0)
+        arener.append(
+            {
+                "nr": heap.get("nr"),
+                "system_bytes": system,
+                "in_use_bytes": i_brug,
+                "free_bytes": max(0, system - i_brug),
+                "free_pct": round((system - i_brug) / system * 100, 1) if system else None,
+            }
+        )
+
+    total_system = 0
+    for node in rod.findall("system"):
+        if node.get("type") == "current":
+            total_system = int(node.get("size", "0") or 0)
+    total_i_brug = 0
+    total_mmap = 0
+    for node in rod.findall("total"):
+        typ = node.get("type")
+        if typ == "mmap":
+            total_mmap = int(node.get("size", "0") or 0)
+        elif typ in {"rest", "fast"}:
+            total_i_brug += int(node.get("size", "0") or 0)
+    total_free = max(0, total_system - total_i_brug)
+    return {
+        "arena_count": len(arener),
+        "arenas": arener,
+        "totals": {
+            "system_mb": round(total_system / _MB, 1),
+            "in_use_mb": round(total_i_brug / _MB, 1),
+            "free_mb": round(total_free / _MB, 1),
+            "free_pct": round(total_free / total_system * 100, 1) if total_system else None,
+            "mmap_mb": round(total_mmap / _MB, 1),
+        },
+    }
+
+
+def _malloc_snapshot() -> dict[str, Any]:
+    """glibc's egne tal: hvor meget af arenaerne er i brug, og hvor meget er spild.
+
+    Hverken gc, bytes-scanningen eller smaps kan se forskel paa spild og reel
+    data i arenaerne. ``malloc_info`` giver svaret pr. arena — saa de 498 MB
+    ``[heap]`` kan siges at vaere enten free space der kan frigives eller
+    data der faktisk bruges.
+    """
+    libc = _libc()
+    if libc is None:
+        return {
+            "active": False,
+            "reason": "glibc malloc_info findes ikke i dette miljoe",
+            "arenas": [],
+        }
+    ud: dict[str, Any] = {"active": True, "method": "glibc mallinfo2 + malloc_info (ctypes)"}
+    try:
+        libc.mallinfo2.restype = _Mallinfo2
+        libc.mallinfo2.argtypes = []
+        mi = libc.mallinfo2()
+        ud["mallinfo2"] = {
+            "arena_mb": round(mi.arena / _MB, 1),
+            "in_use_mb": round(mi.uordblks / _MB, 1),
+            "free_mb": round(mi.fordblks / _MB, 1),
+            "mmap_mb": round(mi.hblkhd / _MB, 1),
+            "keepcost_mb": round(mi.keepcost / _MB, 1),
+        }
+    except Exception:
+        # mallinfo2 er valgfri; malloc_info nedenfor giver samme billede pr. arena.
+        ud["mallinfo2"] = None
+    xml = _malloc_info_xml(libc)
+    if xml is None:
+        ud["error"] = "malloc_info returnerede ingen XML"
+        return ud
+    ud.update(_parse_malloc_info(xml))
+    return ud
+
+
 @router.get("/snapshot")
 async def heap_snapshot(limit: int = Query(default=25, ge=1, le=200)) -> dict[str, Any]:
     return await asyncio.to_thread(_snapshot, limit)
@@ -343,3 +508,8 @@ async def heap_bytes(
     budget_s: float = Query(default=10.0, ge=1.0, le=60.0),
 ) -> dict[str, Any]:
     return await asyncio.to_thread(_bytes_snapshot, limit, budget_s)
+
+
+@router.get("/malloc")
+async def heap_malloc() -> dict[str, Any]:
+    return await asyncio.to_thread(_malloc_snapshot)

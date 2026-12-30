@@ -552,15 +552,21 @@ _Heap-profil for runtime-processen: hvad der faktisk ligger i hukommelsen._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_kun_ejer` | `()` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L42) |
-| function | `_snapshot` | `(limit)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L54) |
-| function | `_gc_snapshot` | `(limit=…, budget_s=…)` | Gruppér trackede objekter efter type — letvaegts, uden tracemalloc. | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L89) |
-| function | `_egen_cgroup_sti` | `()` | Processens egen cgroup-sti fra /proc/self/cgroup (cgroup v2). | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L155) |
-| function | `_native_memory` | `()` | Processens egne native-tal fra /proc og cgroup — uden at gætte. | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L174) |
-| function | `_bytes_snapshot` | `(limit=…, budget_s=…)` | Størrelsen paa bytes/str-buffere der hænger paa trackede objekter. | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L210) |
-| function | `heap_snapshot` | `(limit=…)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L328) |
-| function | `heap_gc` | `(limit=…, budget_s=…)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L333) |
-| function | `heap_bytes` | `(limit=…, budget_s=…)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L341) |
+| function | `_kun_ejer` | `()` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L50) |
+| function | `_snapshot` | `(limit)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L62) |
+| function | `_gc_snapshot` | `(limit=…, budget_s=…)` | Gruppér trackede objekter efter type — letvaegts, uden tracemalloc. | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L97) |
+| function | `_egen_cgroup_sti` | `()` | Processens egen cgroup-sti fra /proc/self/cgroup (cgroup v2). | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L163) |
+| function | `_native_memory` | `()` | Processens egne native-tal fra /proc og cgroup — uden at gætte. | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L182) |
+| function | `_bytes_snapshot` | `(limit=…, budget_s=…)` | Størrelsen paa bytes/str-buffere der hænger paa trackede objekter. | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L218) |
+| class | `_Mallinfo2` | `` | glibc's ``struct mallinfo2`` — ti size_t-felter i samme raekkefoelge som i C. | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L335) |
+| function | `_libc` | `()` | glibc med ``malloc_info`` — None hvis biblioteket ikke findes her. | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L352) |
+| function | `_malloc_info_xml` | `(libc)` | Hent glibc's malloc_info-XML gennem en memstream — intet filsystem. | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L364) |
+| function | `_parse_malloc_info` | `(raw)` | Parse glibc's malloc_info-XML til i-brug vs. free pr. arena. | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L399) |
+| function | `_malloc_snapshot` | `()` | glibc's egne tal: hvor meget af arenaerne er i brug, og hvor meget er spild. | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L454) |
+| function | `heap_snapshot` | `(limit=…)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L493) |
+| function | `heap_gc` | `(limit=…, budget_s=…)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L498) |
+| function | `heap_bytes` | `(limit=…, budget_s=…)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L506) |
+| function | `heap_malloc` | `()` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L514) |
 
 ## `apps/api/jarvis_api/routes/interlanguage_blind.py`
 _Interlanguage validation — Bjørn blind dommer UI route._

@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-12-30 from app.routes (live) — 795 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-30 from app.routes (live) — 796 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|
@@ -587,6 +587,7 @@
 | GET | `/mc/hardening` | dict | mission_control_skills_hardening_lab |
 | GET | `/mc/heap/bytes` | dict | heap_profile |
 | GET | `/mc/heap/gc` | dict | heap_profile |
+| GET | `/mc/heap/malloc` | dict | heap_profile |
 | GET | `/mc/heap/snapshot` | dict | heap_profile |
 | GET | `/mc/heartbeat` | dict | mission_control_runtime_config |
 | POST | `/mc/heartbeat/tick` | dict | mission_control_runtime_config |

@@ -118,3 +118,60 @@ def test_egen_cgroup_sti_uden_proc_giver_none(monkeypatch):
     monkeypatch.setattr("builtins.open", lambda *a, **k: (_ for _ in ()).throw(OSError("no")))
     assert hp._egen_cgroup_sti() is None
 
+
+_MALLOC_INFO_XML = (
+    '<malloc version="1">'
+    '<heap nr="0">'
+    '<total type="rest" count="2" size="2048"/>'
+    '<system type="current" size="4096"/>'
+    "</heap>"
+    '<heap nr="1">'
+    '<total type="fast" count="1" size="512"/>'
+    '<total type="rest" count="1" size="1536"/>'
+    '<system type="current" size="8192"/>'
+    "</heap>"
+    '<total type="rest" count="3" size="3584"/>'
+    '<total type="mmap" count="1" size="65536"/>'
+    '<system type="current" size="12288"/>'
+    "</malloc>"
+)
+
+
+def test_parse_malloc_info_skiller_ibrug_fra_free():
+    """free er system minus det der er i brug — og mmap holdes udenfor."""
+    svar = hp._parse_malloc_info(_MALLOC_INFO_XML)
+    assert svar["arena_count"] == 2
+    arena0, arena1 = svar["arenas"]
+    assert arena0["nr"] == "0"
+    assert arena0["system_bytes"] == 4096
+    assert arena0["in_use_bytes"] == 2048
+    assert arena0["free_bytes"] == 2048
+    assert arena0["free_pct"] == 50.0
+    # fastbins taeller med i i-brug: 512 + 1536
+    assert arena1["in_use_bytes"] == 2048
+    assert arena1["free_bytes"] == 8192 - 2048
+    assert svar["totals"]["free_pct"] == round((12288 - 3584) / 12288 * 100, 1)
+    assert svar["totals"]["mmap_mb"] == round(65536 / (1024 * 1024), 1)
+
+
+def test_malloc_snapshot_uden_glibc_melder_inaktivt(monkeypatch):
+    """Uden malloc_info maa ruten ikke ligne en gyldig maaling."""
+    monkeypatch.setattr(hp, "_libc", lambda: None)
+    svar = hp._malloc_snapshot()
+    assert svar["active"] is False
+    assert svar["arenas"] == []
+    assert "reason" in svar
+
+
+def test_malloc_snapshot_live_giver_arena_tal():
+    """Det levende kald skal give mindst én arena og et samlet facit."""
+    svar = hp._malloc_snapshot()
+    assert svar["active"] is True
+    assert svar["arena_count"] >= 1
+    assert svar["totals"]["system_mb"] >= 0
+    assert "in_use_mb" in svar["totals"]
+    assert "free_mb" in svar["totals"]
+    assert all(
+        {"nr", "system_bytes", "in_use_bytes", "free_bytes"} <= set(a) for a in svar["arenas"]
+    )
+

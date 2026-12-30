@@ -837,6 +837,7 @@ export function CodeView({
       parent_id: null,
     })
     stream.send(message, {
+      ...(opts.timing ? { timing: opts.timing } : {}),
       sessionId: sid,
       approvalMode: opts.permission,
       attachmentIds: opts.attachments.map((a) => a.id),

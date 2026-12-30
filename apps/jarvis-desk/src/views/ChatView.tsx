@@ -537,6 +537,7 @@ export function ChatView({
     // Dit eget svar starter → til bund og bliv der (Claude Desktops pin, §10).
     melder('pin-start')
     stream.send(message, {
+      ...(opts.timing ? { timing: opts.timing } : {}),
       sessionId: sid,
       approvalMode: opts.permission,
       attachmentIds: opts.attachments.map((a) => a.id),

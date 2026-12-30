@@ -50,6 +50,7 @@ export type {
   StreamEvent,
 } from './sseProtocol'
 
+import type { TurnTiming } from './turnTiming'
 import type { StreamEvent } from './sseProtocol'
 import { optag } from './streamCapture'
 
@@ -187,6 +188,7 @@ export interface SelectedSurface {
 }
 
 export interface StreamRequest {
+  timing?: TurnTiming
   apiBaseUrl: string
   authToken: string | null
   sessionId: string
@@ -323,7 +325,7 @@ export function startStream(
     }
   }
 
-  const dispatchEvent = (eventName: string, dataStr: string): void => {
+  const dispatchEvent = (eventName: string, dataStr: string, receivedAt: number): void => {
     // Rå optagelse FØR alt andet — også før size-cap'en og JSON-parsingen, så
     // en droppet eller defekt ramme også havner i filen. Det er præcis de
     // rammer der ikke naar frem, der kan forklare hvad Bjoern ser.
@@ -416,6 +418,9 @@ export function startStream(
     // Dispatch til klient. Vi tager nu (efter validering) det validerede
     // payload som StreamEvent — TypeScript-bro er bevidst.
     handlers.onEvent(parsed as StreamEvent)
+    if (request.timing) {
+      try { request.timing.event(parsed as StreamEvent, receivedAt) } catch { request.timing.close() }
+    }
   }
 
   const parseSseStream = async (response: Response): Promise<void> => {
@@ -442,6 +447,7 @@ export function startStream(
         }
         const { value, done } = next
         if (done) break
+        const receivedAt = request.timing ? performance.now() : 0
         buffer += decoder.decode(value, { stream: true })
 
         // SSE event-format: \n\n adskiller events.
@@ -473,7 +479,7 @@ export function startStream(
           if (id) lastEventId = id
 
           if (data) {
-            dispatchEvent(eventName, data)
+            dispatchEvent(eventName, data, receivedAt)
 
             // message_stop = endelig færdig. Vi forlader reconnect-loopet.
             if (eventName === 'message_stop') {
@@ -529,6 +535,28 @@ export function startStream(
 
     let response: Response
     try {
+      const body = genoptager ? undefined : JSON.stringify({
+        ...(request.timing ? { trace_id: request.timing.id } : {}),
+        session_id: request.sessionId,
+        message: request.message,
+        selected_surface: request.selectedSurface,
+        attachment_ids: request.attachmentIds ?? [],
+        file_refs: request.fileRefs ?? [],
+        project_id: request.projectId ?? null,
+        approval_mode: request.approvalMode ?? 'ask',
+        // Hvilken flade beskeden kommer fra. Serveren bruger den til at
+        // sende et godkendelses-kort tilbage til DEN skærm han sidder ved,
+        // i stedet for til en vilkårlig registreret telefon (20/9-2026).
+        surface: 'desk',
+        thinking_mode: request.thinkingMode ?? 'think',
+        mode: request.mode ?? 'chat',
+        workspace_kind: request.workspaceKind ?? '',
+        workspace_root: request.workspaceRoot ?? '',
+        model: request.model ?? '',
+        provider_choice: request.providerChoice ?? '',
+        plan_mode: request.planMode ?? false,
+      })
+      if (!genoptager) request.timing?.post()
       response = genoptager
         ? await fetch(url, {
             method: 'GET',
@@ -542,26 +570,7 @@ export function startStream(
         : await fetch(url, {
         method: 'POST',
         headers,
-        body: JSON.stringify({
-          session_id: request.sessionId,
-          message: request.message,
-          selected_surface: request.selectedSurface,
-          attachment_ids: request.attachmentIds ?? [],
-          file_refs: request.fileRefs ?? [],
-          project_id: request.projectId ?? null,
-          approval_mode: request.approvalMode ?? 'ask',
-          // Hvilken flade beskeden kommer fra. Serveren bruger den til at
-          // sende et godkendelses-kort tilbage til DEN skærm han sidder ved,
-          // i stedet for til en vilkårlig registreret telefon (20/9-2026).
-          surface: 'desk',
-          thinking_mode: request.thinkingMode ?? 'think',
-          mode: request.mode ?? 'chat',
-          workspace_kind: request.workspaceKind ?? '',
-          workspace_root: request.workspaceRoot ?? '',
-          model: request.model ?? '',
-          provider_choice: request.providerChoice ?? '',
-          plan_mode: request.planMode ?? false,
-        }),
+        body,
         signal: abortController.signal,
       })
     } catch (e) {

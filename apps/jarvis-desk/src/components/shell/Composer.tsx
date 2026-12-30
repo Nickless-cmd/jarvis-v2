@@ -1,5 +1,7 @@
 import { memo, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, ChevronDown, ChevronRight, FileText, ListChecks, Loader2, Mic, Paperclip, Plus, Puzzle, ShieldCheck, Square, X } from 'lucide-react'
+import { useTurnTiming } from '../../hooks/useTurnTiming'
+import type { TimingTicket } from '../../lib/turnTiming'
 import { JarvisRing } from './JarvisRing'
 import { emojify } from '../../lib/emojify'
 import { useDictation } from '../../hooks/useDictation'
@@ -48,6 +50,7 @@ export interface FilMention {
 }
 
 export interface ComposerSendOpts {
+  timing?: TimingTicket
   planMode: boolean
   /** Filer valgt via @ og stadig nævnt i den sendte tekst. Tom/udeladt = ingen. */
   mentions?: FilMention[]
@@ -255,6 +258,7 @@ export function Composer({
   useEffect(() => {
     if (indsaet) setText(indsaet.tekst)
   }, [indsaet?.n]) // eslint-disable-line react-hooks/exhaustive-deps
+  const { take: takeTiming, begin: beginTiming, ...timing } = useTurnTiming(isOwner, config, sessionId, draftKey)
   const [menuOpen, setMenuOpen] = useState(false)
   const [permOpen, setPermOpen] = useState(false)
   const [planMode, setPlanMode] = useState(false)
@@ -560,6 +564,7 @@ export function Composer({
       // Pastes er nu afsendt: ud af kladden, men bevaret lokalt som cache (kan vises uden netværk).
       void pasteMarkSent()
       onSend(finalText, {
+        ...takeTiming(),
         planMode,
         permission,
         attachments: readyAttachments,
@@ -582,7 +587,7 @@ export function Composer({
     // modellen ser den fulde tekst præcis én gang (`project_paste_for_model` på serveren).
     const suffix = pasteReferences.join('\n')
     emit(t ? `${t}\n\n${suffix}` : suffix)
-  }, [text, attachments, pasteItems, pasteSendState, pasteReferences, pasteSyncAll, pasteMarkSent, config, isOwner, persistPrivateText, selModel, memberTier, provChoice, planMode, permission, thinkMode, projektId, onSend])
+  }, [text, attachments, pasteItems, pasteSendState, pasteReferences, pasteSyncAll, pasteMarkSent, config, isOwner, persistPrivateText, selModel, memberTier, provChoice, planMode, permission, thinkMode, projektId, onSend, takeTiming])
   doSendRef.current = doSend
 
   // Anden halvdel af vent-og-send: når den sidste upload har fået svar (eller
@@ -615,7 +620,7 @@ export function Composer({
 
   /** Sættes af forslags-blokken nedenfor; kaldes fra `send`. */
   const meldEget = useRef<() => void>(() => { /* intet forslag endnu */ })
-  const send = useCallback((tekstOverstyring?: string) => {
+  const send = useCallback((tekstOverstyring?: string, at = performance.now()) => {
     // Sender han sin EGEN besked mens et forslag stod der, er forslaget
     // vraget. Kun ét bit: at det ikke blev brugt. Hans tekst følger aldrig
     // med (se `meldValg`). Gennem en ref, fordi `meld` hører til
@@ -630,8 +635,9 @@ export function Composer({
       rydText()
       return
     }
+    if ((somKommando || attachments.length || pasteItems.length) && !/^\/compact(\s|$)/i.test(somKommando)) beginTiming(at)
     doSend(tekstOverstyring)
-  }, [doSend, text, setText])
+  }, [doSend, text, setText, attachments.length, pasteItems.length, beginTiming])
 
   // @fil-komplettering. Kun for ejeren: endpointet læser værtens disk.
   const filnavne = useFileMention(config, isOwner)
@@ -762,7 +768,7 @@ export function Composer({
       // Feltets faktiske vaerdi, ikke React-state: under last kan det sidste
       // input-event vaere i DOM'en uden at state er committet, og saa mistede
       // beskeden sit sidste tegn (18/11-2026).
-      send(e.currentTarget.value)
+      send(e.currentTarget.value, e.timeStamp)
       return
     }
     const ta = e.currentTarget
@@ -928,6 +934,13 @@ export function Composer({
                 <button type="button" onClick={() => { fileRef.current?.click(); setMenuOpen(false) }}>
                   <Paperclip size={14} /> Tilføj billeder og filer
                 </button>
+                {timing.available && (
+                  <button type="button" className="menu-toggle-row" aria-pressed={timing.armed}
+                    onClick={timing.toggle} disabled={timing.checking}>
+                    {timing.label}
+                    <span className={`toggle ${timing.armed ? 'on' : ''}`}><span className="knob" /></span>
+                  </button>
+                )}
                 {showPlanMode && (
                   <button type="button" className="menu-toggle-row" onClick={() => setPlanMode((p) => !p)}>
                     <ListChecks size={14} /> Planlægningstilstand
@@ -1102,7 +1115,7 @@ export function Composer({
             <button
               type="button"
               className="composer-send composer-waiting"
-              onClick={() => send()}
+              onClick={(e) => send(undefined, e.timeStamp)}
               aria-label="Venter på upload — sender automatisk"
               title="Uploaden er ikke færdig — beskeden sendes automatisk om et øjeblik"
             >
@@ -1113,7 +1126,7 @@ export function Composer({
               type="button"
               className="composer-send"
               disabled={tomt}
-              onClick={() => send()}
+              onClick={(e) => send(undefined, e.timeStamp)}
               aria-label="Send"
             >
               <ArrowUp size={14} strokeWidth={2.5} />

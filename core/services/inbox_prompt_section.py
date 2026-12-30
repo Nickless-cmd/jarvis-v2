@@ -425,6 +425,11 @@ def inbox_prompt_section() -> str | None:
             and not unknown_structure
             and not excluded_counts_unknown
         ):
+            # A visible turn needs a refreshable slot even if it starts
+            # empty. Scope and source checks still run on every refresh.
+            from core.services.prompt_assembly_runtime import visible_prompt_assembly_active
+            if visible_prompt_assembly_active() and v.get("count_exact") is True and v.get("total") == 0:
+                return f"{_INBOX_HEADING}komplet.\n{_DATA_HEADER}\nIngen poster i denne samtales indbakke."
             return None
         if explicit_partial:
             return _unknown_notice("visningen er delvis uden verificeret fuldstændighed", status="delvis")

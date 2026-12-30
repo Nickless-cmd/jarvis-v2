@@ -563,28 +563,7 @@ _LAST_VISIBLE_CAPABILITY_USE: dict[str, object] | None = None
 _VISIBLE_RUN_STALE_S = 75.0
 
 
-def _thinking_for_round(run: "VisibleRun", exchanges: list | None) -> str:
-    """Tænknings-tilstand for en agentisk FØLGE-runde.
-
-    2026-09-05: `resolve_thinking_mode` klassificerer på brugerens besked alene.
-    Det var harmløst indtil 4/9, hvor tilstanden faktisk begyndte at nå DeepSeek
-    — før da tænkte modellen på hver tur uanset hvad. Nu betyder «fast» reelt
-    ingen tænkning, og et «1» der vælger mellem to muligheder klassificeres som
-    samtale. Bjørns session 5/9 kl. 06:05 lavede 11 runders filkirurgi på en
-    protected identitets-fil med nul ræsonnering.
-
-    En tur der har kaldt værktøjer ER arbejde, uanset hvordan beskeden lød.
-    Derfor: opgradér «fast» → «think» fra det øjeblik turen har brugt et
-    værktøj — men KUN når tilstanden var et gæt. Vælger Bjørn selv ⚡ Fast,
-    står det ved magt hele turen.
-    """
-    mode = str(getattr(run, "thinking_mode", "think") or "think").strip().lower()
-    if mode != "fast" or not getattr(run, "thinking_adaptive", False):
-        return mode
-    for exchange in exchanges or []:
-        if getattr(exchange, "tool_calls", None):
-            return "think"
-    return mode
+from core.services.visible_reasoning_replay import _thinking_for_round
 
 
 def is_visible_run_alive(run_id: str) -> bool:
@@ -2081,6 +2060,7 @@ async def _stream_visible_run(
             except Exception as _hp_exc:
                 logger.debug("first-pass-hollow-kur fejlede: %s", _hp_exc)
 
+        _direct_result = None
         capability_plan = _extract_capability_plan(result.text)
 
         # ── Native tool_calls: execute directly via simple_tools ──
@@ -6261,6 +6241,7 @@ async def _stream_visible_run(
                     "provider_second_pass_status": "skipped",
                 },
             )
+            _direct_result = result
             visible_output_text = _visible_text_without_capability_markup(
                 result.text,
                 had_markup=bool(capability_plan["had_markup"]),
@@ -6776,9 +6757,11 @@ async def _stream_visible_run(
             except Exception:
                 pass
             try:
+                from core.services.visible_reasoning_replay import direct_trace
                 _persist_session_assistant_message(
                     run, visible_output_text,
-                    reasoning_content=str(locals().get("_persist_reasoning", "") or ""),
+                    reasoning_content=direct_trace(run, _direct_result, visible_output_text)
+                    if _direct_result is not None else str(locals().get("_persist_reasoning", "") or ""),
                     blocks=_turn.build_blocks(visible_output_text) or None,
                 )
             except Exception as _persist_exc2:

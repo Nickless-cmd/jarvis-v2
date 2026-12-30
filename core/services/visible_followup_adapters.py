@@ -802,10 +802,8 @@ class OpenAICompatFollowupAdapter:
                 ", ".join(_merged_adapted.unresolved_capabilities),
             )
         if _profile.requires_reasoning_replay == "required" and _continuity_merged.lost:
-            _log.warning(
-                "%s followup round=%d model=%s lost reasoning continuity on %d assistant turn(s)",
-                self.provider_id, round_index, model, _continuity_merged.lost,
-            )
+            from core.services.visible_reasoning_replay import report_gaps
+            report_gaps(_log, self.provider_id, model, round_index, base_messages, messages, _continuity_merged)
 
         # Sonde for tvungne runder — fyldes af _build_request, læses ved DONE.
         # SKAL stå før byggeren; første udgave satte den bagefter, hvilket

@@ -1,3 +1,4 @@
+import { TimingContext, type TurnTiming, type TimingTicket } from '../lib/turnTiming'
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { lavVaerdiLager, type VaerdiLager } from '../lib/vaerdiLager'
 import { useRammeReducer } from '../lib/useRammeReducer'
@@ -104,6 +105,7 @@ function deskRunBridge(): DeskRunBridge | undefined {
 }
 
 export interface SendOpts {
+  timing?: TimingTicket
   sessionId: string
   approvalMode?: 'ask' | 'trust'
   thinkingMode?: 'think' | 'fast' | 'deep'
@@ -313,6 +315,9 @@ export function StreamProvider({
     setSelectedSurface({ sessionId, surface })
   }, [])
   const controlRef = useRef<StreamControl | null>(null)
+  const timingRef = useRef<TurnTiming | null>(null)
+  const [measurement, setMeasurement] = useState<TurnTiming | null>(null)
+  useEffect(() => () => timingRef.current?.close(), [])
   const ackRef = useRef<RenderAckCoordinator | null>(null)
   const ackConfigRef = useRef({ baseUrl: config.apiBaseUrl, token: config.authToken })
   useLayoutEffect(() => {
@@ -320,6 +325,9 @@ export function StreamProvider({
     if (previous.baseUrl !== config.apiBaseUrl || previous.token !== config.authToken) {
       setSelectedSurface(null)
       ackRef.current?.close()
+      timingRef.current?.close()
+      timingRef.current = null
+      setMeasurement(null)
       ackRef.current = null
       setAckCoordinator(null)
       ackConfigRef.current = { baseUrl: config.apiBaseUrl, token: config.authToken }
@@ -643,6 +651,10 @@ export function StreamProvider({
             if (current?.activeId === sessionId) void current.refreshMessages()
           })
       : null
+    timingRef.current?.finish('interrupted')
+    const timing = opts.timing?.(config, opts.sessionId, opts.mode ?? 'chat', ackTurn) ?? null
+    timingRef.current = timing
+    setMeasurement(timing)
     ackRef.current = ack
     setAckCoordinator(ack)
     dispatch({ type: 'system_event', kind: 'client_turn_start', payload: { ackTurn } })
@@ -672,6 +684,7 @@ export function StreamProvider({
         model: opts.model,
         providerChoice: opts.providerChoice,
         planMode: opts.planMode,
+        ...(timing ? { timing } : {}),
         autoReconnect: false,
       },
       {
@@ -751,6 +764,7 @@ export function StreamProvider({
         // skaermen stod stille indtil 90s-vagten fyrede «haengt».
         onReconnecting: () => {
           if (!koerslenErAktuel()) return
+          timing?.finish('reconnect')
           ack?.reconnect()
           connectionHealthyRef.current = false
           saetOverride('reconnecting')
@@ -762,6 +776,7 @@ export function StreamProvider({
         },
         onInterrupted: () => {
           if (!koerslenErAktuel()) return
+          timing?.finish('interrupted')
           ack?.close()
           connectionHealthyRef.current = false
           // streamClient har udtoemt sin cursor-genoptagelse. Proev nu den
@@ -771,6 +786,7 @@ export function StreamProvider({
         },
         onError: (err) => {
           if (!koerslenErAktuel()) return
+          timing?.finish('interrupted')
           ack?.close()
           if (err.statusCode === 401) reportUnauthorized()
           // Netværksfejl → genforbind AUTOMATISK til det levende run (re-attach,
@@ -789,10 +805,12 @@ export function StreamProvider({
         onComplete: () => {
           if (!koerslenErAktuel()) return
           if (segmentRecovering && opts.sessionId) {
+            timing?.finish('reconnect')
             ack?.close()
             reattach(opts.sessionId, true)
             return
           }
+          timing?.complete()
           ack?.finish()
           connectionHealthyRef.current = true
           // Ren afslutning (message_stop, bruger-abort eller 404 på resume = runnet er
@@ -811,6 +829,7 @@ export function StreamProvider({
   }, [config, selectedSurface, reattach, stopFollowing, saetOverride, afslutOverride, saetSessionApproval, rydSessionApproval, canonical.dismiss, canonical.addFromStreamError, canonical.addFromEventPayload])
 
   const abort = useCallback(async () => {
+    timingRef.current?.finish('interrupted')
     ackRef.current?.close()
     const runId = runIdRef.current ?? controlRef.current?.getRunId()
     stopFollowing()
@@ -1169,5 +1188,5 @@ export function StreamProvider({
   const lager = useRef<VaerdiLager<StreamContextValue> | null>(null)
   if (lager.current === null) lager.current = lavVaerdiLager(value)
   useLayoutEffect(() => { lager.current!.saet(value) }, [value])
-  return <RenderAckContext.Provider value={ackCoordinator}><StreamContext.Provider value={lager.current}>{children}</StreamContext.Provider></RenderAckContext.Provider>
+  return <TimingContext.Provider value={measurement}><RenderAckContext.Provider value={ackCoordinator}><StreamContext.Provider value={lager.current}>{children}</StreamContext.Provider></RenderAckContext.Provider></TimingContext.Provider>
 }

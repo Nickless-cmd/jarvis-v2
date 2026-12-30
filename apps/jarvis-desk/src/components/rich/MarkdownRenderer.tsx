@@ -1,3 +1,4 @@
+import { TimingContext } from '../../lib/turnTiming'
 import {isConsentGatedMapSource} from '../../lib/sanitize'
 import { createContext, isValidElement, memo, useContext, useEffect, useMemo, useState } from 'react'
 import { Globe, ListTodo, Bot, GitBranch, AlarmClock, Activity, FileCode } from 'lucide-react'
@@ -293,6 +294,28 @@ function StreamingWord({ node: _node, ...props }: StreamingWordProps) {
   )
 }
 
+// The parsed markdown node supplies a source offset. Only a glyph belonging to
+// the measured delta can acknowledge it. Never measure a button or a tool card.
+function measuredElement(tag: 'p' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'li') {
+  return function MeasuredElement({ node, ...props }: React.HTMLAttributes<HTMLElement> & { node?: AstNode }) {
+    const source = useContext(RenderSourceContext)
+    const timing = useContext(TimingContext)
+    const Tag = tag
+    const start = node?.position?.start?.offset
+    function mounted(root: HTMLElement | null) {
+      if (!root || !source || !timing || start == null) return
+      const first = root.textContent?.trimStart()[0]
+      if (!first) return
+      const from = source.base + start
+      const offset = source.text.indexOf(first, from)
+      if (offset >= from && timing.matches(source.turn, source.blockIndex, offset + (source.lead ?? 0))) {
+        timing.mounted(root)
+      }
+    }
+    return <Tag {...props} ref={timing && source ? mounted : undefined} />
+  }
+}
+
 const KOMPONENTER = {
   img: ({node: _node, src, alt, ...props}) => isConsentGatedMapSource(src || '')
     ? <span>{alt || 'Kort'} — brug kortfladens samtykkeknap</span>
@@ -456,6 +479,14 @@ function delIGrupper(children: AstNode[]): AstNode[][] {
 
 const JSX_OPTS = { Fragment, jsx, jsxs, components: KOMPONENTER, passNode: true } as never
 
+// Keep the normal renderer identical when the owner hasn't armed a measurement.
+const TIMED_JSX_OPTS = { Fragment, jsx, jsxs, passNode: true, components: {
+  ...KOMPONENTER,
+  p: measuredElement('p'), li: measuredElement('li'),
+  h1: measuredElement('h1'), h2: measuredElement('h2'), h3: measuredElement('h3'),
+  h4: measuredElement('h4'), h5: measuredElement('h5'), h6: measuredElement('h6'),
+} } as never
+
 /** Code Mode: én global AST, skåret i præsentationsblokke.
  *
  *  Fodnoternes identitet, nummerering, referencer og definitioner er
@@ -482,6 +513,9 @@ function GlobalAst({ md, streaming, hale, blokId }: {
   hale: boolean
   blokId?: string
 }) {
+  const timing = useContext(TimingContext)
+  const source = useContext(RenderSourceContext)
+  const opts = source && timing?.owns(source.turn, source.blockIndex) ? TIMED_JSX_OPTS : JSX_OPTS
   const grupper = useMemo(() => {
     const træ = GLOBAL_PROCESSOR.runSync(GLOBAL_PROCESSOR.parse(enforceStructure(md))) as AstNode
     return delIGrupper(træ.children ?? [])
@@ -504,7 +538,7 @@ function GlobalAst({ md, streaming, hale, blokId }: {
           if (levendeGruppe) rehypeStreamingTextTail({})(træ as never)
           return (
             <Fragment key={`${blokId ?? 'md'}:${i}`}>
-              {toJsxRuntime(træ as never, JSX_OPTS)}
+              {toJsxRuntime(træ as never, opts)}
             </Fragment>
           )
         })}

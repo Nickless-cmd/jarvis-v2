@@ -91,6 +91,7 @@ class TurnAccumulator:
     round_labels: list[dict] = field(default_factory=list)
     #: Uret. Injicerbart, så en test kan måle uden at vente.
     ur: object = None
+    _quiet_since: float | None = field(default=None, init=False)
     #: Kald-id'er fra runder som hollow-promise-værnet TVANG frem
     #: (``tool_choice="required"``). Et fremtvunget kald er ikke arbejde
     #: Jarvis valgte — det er konsekvensen af at han lovede en handling uden
@@ -154,6 +155,8 @@ class TurnAccumulator:
         """Fødsel af en runde. Idempotent: en kendt runde returnerer False og flytter intet."""
         if key in self.rounds_begun:
             return False
+        if self._quiet_since is None:
+            self._quiet_since = self._nu()
         self.rounds_begun.append(key)
         self.round_key = key
         # Tekst og tænkning lukkes af rundegrænsen: intet segment krydser en runde.
@@ -172,6 +175,10 @@ class TurnAccumulator:
         return self._work_projection
 
     # ── tekst ────────────────────────────────────────────────────────────
+    def quiet_seconds(self) -> float:
+        """Tid siden sidste synlige tekst eller første runde uden tekst."""
+        return 0.0 if self._quiet_since is None else max(0.0, self._nu() - self._quiet_since)
+
     def add_text(self, chunk: str, degradations=()) -> None:
         """Læg tekst i det ÅBNE segment, eller åbn et nyt.
 
@@ -180,6 +187,8 @@ class TurnAccumulator:
         """
         if not chunk:
             return
+        if chunk.strip():
+            self._quiet_since = self._nu()
         if self.content_protocol:
             projektion = self._content()
             projektion.flade_koe.extend(_markoer_flader(chunk, degradations))
@@ -207,7 +216,7 @@ class TurnAccumulator:
             len(self.text_segments), len(self.text_segment_keys), len(self.thinking_segments),
             len(self.thinking_segment_keys), self._segment_open,
             self._work_projection.mark() if self._work_projection is not None else None,
-            len(self.flade_fejl_arbejde),
+            len(self.flade_fejl_arbejde), self._quiet_since,
         )
 
     def discard_round_partial(self) -> None:
@@ -215,7 +224,7 @@ class TurnAccumulator:
         mark = getattr(self, '_partial_mark', None)
         if mark is None:
             return
-        segs, keys, thinks, think_keys, was_open, proj, fejl = mark
+        segs, keys, thinks, think_keys, was_open, proj, fejl, self._quiet_since = mark
         del self.flade_fejl_arbejde[fejl:]  # kasserede markører tæller ikke med
         del self.text_segments[segs:], self.text_segment_keys[keys:]
         del self.thinking_segments[thinks:], self.thinking_segment_keys[think_keys:]

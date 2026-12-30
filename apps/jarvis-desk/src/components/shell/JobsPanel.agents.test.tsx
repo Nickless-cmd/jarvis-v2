@@ -54,6 +54,12 @@ beforeEach(() => {
 })
 
 describe('JobsPanel — agentrun fra kontrakten', () => {
+  it('afgrænser kontraktens baggrundsjob til den valgte session', async () => {
+    render(<JobsPanel config={cfg} isOwner sessionId="session-a" onClose={() => {}} />)
+    await waitFor(() => expect(overblik).toHaveBeenCalledWith(cfg, 'panel', 'session-a'))
+    expect(overblik).not.toHaveBeenCalledWith(cfg, 'panel', '')
+  })
+
   it('én logisk række pr. agentrun, med opgave, rolle, target, status og varighed', async () => {
     render(<JobsPanel config={cfg} isOwner onClose={() => {}} />)
     const r = await screen.findByTestId('ac-job-a-koerer')
@@ -62,7 +68,7 @@ describe('JobsPanel — agentrun fra kontrakten', () => {
     expect(within(r).getByText('container')).toBeInTheDocument()
     expect(within(r).getByText('Kører')).toBeInTheDocument()
     expect(within(r).getByText('1m 15s')).toBeInTheDocument()
-    expect(overblik).toHaveBeenCalledWith(cfg, 'panel')
+    expect(overblik).toHaveBeenCalledWith(cfg, 'panel', '')
     expect(screen.getAllByTestId(/^ac-job-/)).toHaveLength(5)
   })
 

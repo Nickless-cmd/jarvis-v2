@@ -276,3 +276,18 @@ class TestHandoffRegistreresIkke:
             " være helt sikker på at de er væk fra pending-listen nu."
         )
         assert intent is not None
+
+
+def test_completed_tool_update_cannot_borrow_time_from_a_later_paragraph():
+    progress = "Jeg tjekker den anden kilde, før jeg sammenligner dem."
+    for separator in ("\n\n", "\r\n  \r\n"):
+        text = progress + separator + "Jeg kan nu se begge datoer. Begge kilder angiver den samme dato."
+        assert ui.detect_unfinished_intent(text) is None
+        assert ui.detect_promise_intent(text) is None
+        promise = ui.detect_unfinished_intent(text + separator + "Jeg retter filen nu.")
+        assert promise is not None and promise.matched_text == "Jeg retter filen nu"
+
+
+def test_action_across_line_wrap_or_filename_still_requires_followup():
+    for text in ("Jeg tjekker rapport.txt nu.", "Jeg tjekker rapporten\nmed det samme."):
+        assert ui.detect_unfinished_intent(text).pattern == "future_action_promise"

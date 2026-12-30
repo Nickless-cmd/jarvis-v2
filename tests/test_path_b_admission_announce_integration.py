@@ -84,6 +84,10 @@ def _kør(tool_calls: list[dict]) -> list[dict]:
 
 def _med_mocks(monkeypatch):
     """Neutralisér alt der ikke er annoncerings-logikken."""
+    from core.services import execution_budget
+    # Disse scenarier kræver to bølger på 5 + 3. Standardgrænsen er nu 12.
+    monkeypatch.setattr(execution_budget, "haarde_graenser",
+                        lambda: execution_budget.Graenser(max_concurrent=5))
     monkeypatch.setattr(
         ste, "_execute_local_tool_calls",
         lambda calls, *a, **kw: [

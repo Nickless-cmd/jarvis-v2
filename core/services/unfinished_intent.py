@@ -69,11 +69,14 @@ _FOERST_SKAL_RE = re.compile(
 # kommer aldrig. Matches "Jeg [verb] X nu" → trigger continuation der
 # vækker ham med "du sagde du ville X — gør det nu i stedet for at
 # tale om det".
+# Arbejdsrunder adskilles af en tom linje. Et tidsord i et nyt afsnit
+# må ikke gøre en afsluttet status fra en tidligere runde til et løfte.
 _FUTURE_ACTION_PROMISE_RE = re.compile(
     r"\bjeg\s+(?:fikser|fixer|retter|laver|kører|skriver|opretter|sletter|"
     r"ændrer|opdaterer|tilføjer|implementerer|bygger|kalder|sender|"
     r"committer|pusher|verificerer|tjekker|tester|starter|genstarter|"
-    r"deployer|redigerer|patcher|prøver)\b.{0,80}?\b(?:nu|straks|"
+    r"deployer|redigerer|patcher|prøver)\b"
+    r"(?:(?![.!?][ \t]*\r?\n[ \t]*\r?\n).){0,80}?\b(?:nu|straks|"
     r"øjeblikkeligt|med\s+det\s+samme|lige\s+nu|"
     r"lige(?!\s*(?:så|meget|sådan)\b)|først|i\s+et\s+sekund|"
     r"i\s+et\s+øjeblik|et\s+sekund|et\s+øjeblik)\b",

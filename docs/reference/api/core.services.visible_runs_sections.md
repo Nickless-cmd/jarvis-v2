@@ -38,6 +38,16 @@ _Cancel-prefix persistence and terminal delivery settlement for visible runs._
 | function | `stream_terminal_delivery` | `(run, *, turn, outcome_state, controller, work_text, reason, base_messages=…, exchanges=…, tool_scope=…, provider=…, model=…, empty_fallback=…)` | Run ``complete_delivery`` and settle failure/cancel without replaying text. | [src](../../../core/services/visible_runs_sections/delivery_settlement.py#L78) |
 | function | `book_run_cost_before_exit` | `(run, *, input_tokens, output_tokens, cache_hit_tokens, cache_miss_tokens)` | Bogfør et runs token-forbrug FØR en tidlig exit fra den agentiske gren. | [src](../../../core/services/visible_runs_sections/delivery_settlement.py#L177) |
 
+## `core/services/visible_runs_sections/desk_timing.py`
+_Mellemstatus på Desk uden at ændre valg af værktøjer, model eller runder._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `interactive_desk` | `(run)` | — | [src](../../../core/services/visible_runs_sections/desk_timing.py#L18) |
+| function | `add_progress_note` | `(tail, progress, turn, run, *, pause, required)` | Bevar den eksisterende pause. Et tidligere vink er kun til en fri arbejdsrunde. | [src](../../../core/services/visible_runs_sections/desk_timing.py#L24) |
+| function | `tool_heartbeat` | `(run_id, phase, extra, elapsed, beat)` | Den eksisterende puls er uafhængig af om Desk viser ventetiden. | [src](../../../core/services/visible_runs_sections/desk_timing.py#L39) |
+| function | `wait_step` | `(run, round_key, elapsed, last, step)` | Et tidsstempel på arbejdslinjen. Ingen påstand om hvor langt opgaven er nået. | [src](../../../core/services/visible_runs_sections/desk_timing.py#L48) |
+
 ## `core/services/visible_runs_sections/detached_run.py`
 _Detached (request-uafhængig) bruger-run → server-autoritativt via run_event_log._
 
@@ -116,10 +126,10 @@ _Vis kun optællinger i Desk. Modellens egne ord bliver på tekstkanalen._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | class | `SilentProgress` | `` | Tæl reelle resultater én gang, uafhængigt af løkkens budget og promptens historik. | [src](../../../core/services/visible_runs_sections/silent_progress.py#L20) |
-| method | `SilentProgress.observe` | `(self, text, results)` | — | [src](../../../core/services/visible_runs_sections/silent_progress.py#L28) |
-| method | `SilentProgress.step` | `(self, round_number, step)` | — | [src](../../../core/services/visible_runs_sections/silent_progress.py#L37) |
-| class | `PauseText` | `` | Vent på første synlige tegn i en statuspause. Bevar indrykning og metadata. | [src](../../../core/services/visible_runs_sections/silent_progress.py#L52) |
-| method | `PauseText.feed` | `(self, event)` | — | [src](../../../core/services/visible_runs_sections/silent_progress.py#L58) |
+| method | `SilentProgress.observe` | `(self, text, results)` | — | [src](../../../core/services/visible_runs_sections/silent_progress.py#L29) |
+| method | `SilentProgress.step` | `(self, round_number, step)` | — | [src](../../../core/services/visible_runs_sections/silent_progress.py#L39) |
+| class | `PauseText` | `` | Vent på første synlige tegn i en statuspause. Bevar indrykning og metadata. | [src](../../../core/services/visible_runs_sections/silent_progress.py#L54) |
+| method | `PauseText.feed` | `(self, event)` | — | [src](../../../core/services/visible_runs_sections/silent_progress.py#L60) |
 
 ## `core/services/visible_runs_sections/steer_queue.py`
 _Atomic delivery of mid-run steers in the existing per-run control row._

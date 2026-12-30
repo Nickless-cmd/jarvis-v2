@@ -2531,7 +2531,8 @@ async def _stream_visible_run(
                 # round may have a sliver of text that resets the empty-text
                 # counter. The threshold chars are deliberately low to only
                 # suppress truly tool-only rounds, not rounds with real prose.
-                from core.services.visible_runs_sections.silent_progress import PAUSE_NOTE, PauseText, SilentProgress
+                from core.services.visible_runs_sections.desk_timing import add_progress_note
+                from core.services.visible_runs_sections.silent_progress import PauseText, SilentProgress
                 _progress = SilentProgress(run.run_id)
                 _progress.observe(result.text, _fp_followup_results)
                 _consecutive_tool_only_rounds = 0
@@ -3065,8 +3066,12 @@ async def _stream_visible_run(
                     # (Boy Scout-udskillelse 6/12-2026).
                     if not _is_last_round:
                         from core.services.round_advisory_notes import laeg_rundens_noter
-                        if _round_was_synth_pause and not run.autonomous:
-                            _tur_hale.tilfoej_runde(PAUSE_NOTE)
+                        add_progress_note(
+                            _tur_hale, _progress, _turn, run, pause=_round_was_synth_pause,
+                            required=_hollow_forced_this_round or bool(
+                                _followup_exchanges and getattr(_followup_exchanges[-1], "user_message", "")
+                            ),
+                        )
                         laeg_rundens_noter(
                             _tur_hale, round_index=_agentic_round,
                             max_rounds=_AGENTIC_MAX_ROUNDS, run_id=run.run_id,

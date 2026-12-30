@@ -661,6 +661,7 @@ async def run_tool_batch(
             _koen = []
 
         # ── Bølgeløkke (erstatter rekursion) ──────────────────────────────
+        _last_wait = 0
         _boelge_nr = 0
         _iter_nr = 0
         _max_iter = max(_MAX_BOELGER * 4, len(_unike_kald) + 4)
@@ -1143,6 +1144,8 @@ async def run_tool_batch(
 
             _tool_task = asyncio.ensure_future(_await_tools())
             _start = exec_start if exec_start is not None else time.monotonic()
+            from core.services.visible_runs_sections.desk_timing import tool_heartbeat, wait_step
+            _last_wait = 0 if exec_start is None else _last_wait
             _beats = 0
             _stoppet = False
             _wave_results: list[dict] = []
@@ -1195,6 +1198,12 @@ async def run_tool_batch(
                             yield _frame
                     for _payload in _drain_output():
                         yield _sse("tool_output_delta", _payload)
+                    elapsed = int(time.monotonic() - _start)
+                    _wait = wait_step(run, round_key, elapsed, _last_wait, step_counter + 1)
+                    if _wait and not _tool_task.done():
+                        _last_wait = elapsed
+                        step_counter += 1
+                        yield _sse("working_step", _wait)
                     _ventet += _puls
                     if _ventet < heartbeat_interval_s:
                         continue
@@ -1204,16 +1213,8 @@ async def run_tool_batch(
                         touch_active_visible_run(run.run_id)
                     except Exception:
                         pass
-                    _hb: dict = {
-                        "type": "heartbeat",
-                        "run_id": run.run_id,
-                        "phase": heartbeat_phase,
-                    }
-                    if heartbeat_extra:
-                        _hb.update(heartbeat_extra)
-                    _hb["elapsed_s"] = int(time.monotonic() - _start)
-                    _hb["beat"] = _beats
-                    yield _sse("heartbeat", _hb)
+                    yield _sse("heartbeat", tool_heartbeat(
+                        run.run_id, heartbeat_phase, heartbeat_extra, elapsed, _beats))
                 except BaseException as _exc:  # noqa: BLE001 — rejses igen efter oprydning
                     _tool_exc = _exc
                     break

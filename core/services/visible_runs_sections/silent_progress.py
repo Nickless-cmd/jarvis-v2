@@ -24,12 +24,14 @@ class SilentProgress:
     silent_rounds: int = 0
     results: int = 0
     errors: int = 0
+    advised: bool = False
 
     def observe(self, text: str, results: Sequence[ToolResult]) -> None:
         self.results += len(results)
         self.errors += sum(er_fejlstatus(r.status) or r.status == "guard_blocked" for r in results)
         if (text or "").strip():
             self.silent_rounds = 0
+            self.advised = False
         elif results:
             self.silent_rounds += 1
         # En tom syntesepause er hverken et nyt resultat eller synlig tekst.

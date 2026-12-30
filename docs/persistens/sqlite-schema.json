@@ -10389,7 +10389,7 @@
       "created_at_formats": []
     },
     "chat_messages": {
-      "digest": "dc:7d:12:f0:f9:a4:91:75:99:a0:8f:d9:09:40:ea:6a:3b:93:42:5b:bf:68:7b:39:5b:0e:61:0e:c2:ab:82:f7",
+      "digest": "60:28:d3:a2:ad:09:0e:78:70:92:bc:58:5c:cc:e7:7e:1d:b3:8c:1d:3d:c5:f7:35:67:c6:35:fd:91:95:1f:d7",
       "schema": {
         "columns": [
           {
@@ -10498,6 +10498,35 @@
           }
         ],
         "indexes": [
+          {
+            "name": "idx_chat_assistant_workspace",
+            "unique": false,
+            "origin": "c",
+            "partial": true,
+            "parts": [
+              {
+                "column": "workspace_name",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "session_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_chat_assistant_workspace ON chat_messages(workspace_name, id, session_id) WHERE role='assistant'"
+          },
           {
             "name": "idx_chat_messages_rolle_tid",
             "unique": false,
@@ -11493,7 +11522,7 @@
         ]
       },
       "created_at_formats": [
-        "unobserved"
+        "iso_utc_offset"
       ]
     },
     "cheap_lane_admission_state": {
@@ -24983,7 +25012,7 @@
       "created_at_formats": []
     },
     "inbox_items": {
-      "digest": "27:91:ab:0d:9b:69:57:56:80:de:79:da:d0:1c:40:1a:d7:cb:58:b8:8d:81:74:42:43:da:76:c8:63:2c:dc:6a",
+      "digest": "52:cd:83:51:3e:ba:73:f1:61:de:c6:66:55:2e:80:02:ab:b1:08:87:35:3c:9f:a1:74:06:30:a7:ca:df:fc:f0",
       "schema": {
         "columns": [
           {
@@ -25411,6 +25440,35 @@
               }
             ],
             "sql": "CREATE INDEX idx_inbox_items_bruger_status ON inbox_items(bruger_id, status, id DESC)"
+          },
+          {
+            "name": "idx_inbox_open_session",
+            "unique": false,
+            "origin": "c",
+            "partial": true,
+            "parts": [
+              {
+                "column": "session_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "bruger_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_inbox_open_session ON inbox_items(session_id, bruger_id, id) WHERE status='aaben'"
           },
           {
             "name": "sqlite_autoindex_inbox_items_1",
@@ -56578,7 +56636,7 @@
       ]
     },
     "visible_runs": {
-      "digest": "d4:e2:7f:53:25:6b:6b:6d:74:bd:6d:54:93:f7:13:87:3d:c0:45:e7:3a:c7:09:17:c6:81:e9:78:d1:71:e8:9e",
+      "digest": "5e:98:1b:b8:19:9b:a6:0b:a7:00:33:f3:09:1e:fd:34:96:e9:3d:e7:28:13:4d:58:db:44:95:73:34:0c:b9:0b",
       "schema": {
         "columns": [
           {
@@ -56791,6 +56849,30 @@
           }
         ],
         "indexes": [
+          {
+            "name": "idx_visible_current_runs",
+            "unique": false,
+            "origin": "c",
+            "partial": true,
+            "parts": [
+              {
+                "column": "run_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "started_at",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_visible_current_runs ON visible_runs(run_id, started_at) WHERE status='running'"
+          },
           {
             "name": "idx_visible_failed_session",
             "unique": false,

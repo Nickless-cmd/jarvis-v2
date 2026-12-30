@@ -124,6 +124,28 @@ def test_failed_assignment_is_settled_by_discarded_worktree(home):
     assert not agent.pending_agent_results(scope, with_followups=True)["followups"]
 
 
+@pytest.mark.parametrize(("role", "outcome", "pending"), [
+    ("testdæknings-dommer", "completed", False),
+    ("release-verifikator", "completed", False),
+    ("executor", "failed", False),
+    ("executor", "completed", True),
+])
+def test_advisory_role_and_unfinished_executor_without_worktree_are_settled(
+        home, role, outcome, pending):
+    aid, mid = _make_assignment("owner", home[0], terminal_status=outcome)
+    with db_core.connect() as c:
+        c.execute(
+            "UPDATE agent_registry SET role=? WHERE agent_id="
+            "(SELECT agent_id FROM agent_assignments WHERE assignment_id=?)", (role, aid),
+        )
+    scope = inbox_binding.capture_authenticated_scope()
+    assert agent.acknowledge_agent_result(aid)["status"] == "ok"
+    snapshot = agent.pending_agent_results(scope, with_followups=True)
+    assert snapshot["status"] == "ok" and not snapshot["items"]
+    expected = [(aid, mid)] if pending else []
+    assert [(r["assignment_id"], r["message_id"]) for r in snapshot["followups"]] == expected
+
+
 def test_ghost_released_worktree_can_receive_the_owners_decision(home):
     from core.services import agent_worktrees as wtm
 

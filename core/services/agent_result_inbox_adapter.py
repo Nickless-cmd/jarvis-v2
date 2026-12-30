@@ -414,6 +414,12 @@ def pending_agent_results(scope: inbox_binding.InboxScope | None = None, *, with
 # without_integrated_reviews proves that the reviewed change actually landed.
 _NO_WORKTREE_ROLES = frozenset({
     "researcher", "critic", "planner", "watcher", "synthesizer",
+    # Raad- og research-roller der aldrig skriver kode. Maalt 30/12-2026 som de
+    # resterende roller med terminale assignments uden worktree-raekke.
+    "acceptkritiker", "brugerrejse-efterprøver", "cadence-analytiker", "cli-ruten",
+    "dobbeltleverance-dommer", "dobbeltleverance-kontrollant", "dsh-genbrug",
+    "kontraktdesigner", "kortlaegger", "release-verifikator", "release-vogter",
+    "run-efterforsker", "testdæknings-dommer", "worker-ruten",
 })
 
 
@@ -421,7 +427,12 @@ def _settled(row):
     """Check independent worktree evidence, except for pure advisory roles without a tree."""
     if "tree_status" not in row.keys():
         return False
-    if row["tree_status"] is None and str(row["agent_role"] or "") in _NO_WORKTREE_ROLES:
+    role = str(row["agent_role"] or "")
+    if row["tree_status"] is None and role in _NO_WORKTREE_ROLES:
+        return True
+    # En executor der fejlede eller blev annulleret foer den fik en worktree har
+    # intet at integrere. En gennemfoert executor uden worktree er en anomali.
+    if row["tree_status"] is None and role == "executor" and row["status"] != "completed":
         return True
     if row["tree_status"] not in {"decided", "removed"}:
         return False

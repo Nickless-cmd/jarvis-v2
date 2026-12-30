@@ -374,13 +374,30 @@ def test_halen_bruges_FAKTISK_af_loekken():
     assert "round_trailing=_tur_hale.som_liste()" in kilde
 
 
-def test_slankningen_efterlader_et_VARIGT_spor():
-    """`note_lean_prompt` gaar til en ring-buffer i hukommelsen. Da
-    slankningen holdt op med at virke, fandtes der bagefter intet spor af
-    det — aarsagen maatte udledes af hale-laengden i cache-telemetrien."""
-    kilde = pathlib.Path("core/services/visible_runs.py").read_text(encoding="utf-8")
-    assert '"context", "lean_prompt"' in kilde
-    assert '"applied": bool(_lean_metrics.get("changed"))' in kilde
+def test_slankningen_efterlader_et_VARIGT_spor(isolated_runtime, monkeypatch):
+    """Both applied and unchanged rounds must survive a snapshot reload."""
+    import asyncio
+    from types import SimpleNamespace
+    from core.services import central_timeseries as series
+    from core.services.visible_runs_sections.round_prompt import _round_prompt
+
+    monkeypatch.setattr(series, "_series", {})
+    monkeypatch.setenv("JARVIS_AGENTIC_LEAN_PROMPT", "1")
+    run = SimpleNamespace(autonomous=False, run_id="visible-round-metrics",
+                          provider="deepseek", model="deepseek-flash")
+    base = [{"role": "system", "content": "core"},
+            {"role": "system", "content": "header\n\n[AWARENESS]\nnoise"},
+            {"role": "user", "content": "task"}]
+    lean = asyncio.run(_round_prompt(base, run, 1))
+    assert lean[1]["content"] == "header"
+    assert asyncio.run(_round_prompt(lean, run, 2)) == lean
+    assert series.persist_snapshot()["status"] == "ok"
+    series._series.clear()
+    series._load_durable()
+    records = [s.meta for s in series.recent("context", "lean_prompt")
+               if s.meta.get("run_id") == run.run_id]
+    assert [(r["round"], r["applied"]) for r in records] == [(2, True), (3, False)]
+    assert records[0]["after_chars"] == records[1]["before_chars"]
 
 
 def test_telemetrien_taeller_hver_levetid_for_sig():

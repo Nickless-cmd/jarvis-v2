@@ -682,6 +682,7 @@ from core.services.visible_runs_watchdog import (  # noqa: E402
 
 
 from core.services.visible_runs_sections.prompt_scope import _build_visible_input_with_scope
+from core.services.visible_runs_sections.round_prompt import _round_prompt
 
 
 def _log_round_tool_scope(
@@ -2833,12 +2834,8 @@ async def _stream_visible_run(
                     # transformen må ALDRIG genberegnes inde i retry-loopet. Pumpen
                     # bruger udelukkende ``_round_base_messages`` (dette snapshot).
                     #
-                    # Runde 0 (første pass) = ALTID full prompt (den framer svaret).
-                    # Runde ≥1 + flag ON = lean (drop tung per-turn-hale). Flag OFF
-                    # → ``_round_base_messages is base_messages`` (byte-identisk i dag).
-                    _round_base_messages = base_messages
-                    # ── HALEN: per-runde-beskeder hoerer EFTER historikken ──
-                    #
+                    # First followup keeps the full build. Later rounds refresh
+                    # only its selected inbox before freezing the retry snapshot.
                     # De tre vink nedenfor laa foer i `_round_base_messages`, og
                     # kommentarerne kaldte dem «append-only trailing tur». Det var
                     # de ikke: beskedlisten bygges som `base_messages + exchanges`,
@@ -2885,45 +2882,10 @@ async def _stream_visible_run(
                         session_id=run.session_id or "",
                         runde=_agentic_round + 1,
                     )
-                    try:
-                        if _agentic_round >= 1 and _vf.agentic_lean_prompt_enabled():
-                            _lean_msgs, _lean_metrics = _vf.build_lean_base_messages(
-                                base_messages)
-                            _round_base_messages = _lean_msgs
-                            try:
-                                from core.services import followup_observer as _fu_lean
-                                _fu_lean.note_lean_prompt(
-                                    run.run_id, _agentic_round + 1,
-                                    provider=run.provider, model=run.model,
-                                    before_chars=int(_lean_metrics.get("before_chars") or 0),
-                                    after_chars=int(_lean_metrics.get("after_chars") or 0),
-                                    saved_tokens=int(_lean_metrics.get("saved_tokens") or 0),
-                                    applied=bool(_lean_metrics.get("changed")))
-                            except Exception:
-                                pass
-                            # ... OG et VARIGT spor. `note_lean_prompt` gaar til
-                            # Centralens trace-sink, som er en ring-buffer i
-                            # hukommelsen med SSE-abonnenter. Den viser det live
-                            # og husker intet: da slankningen holdt op med at
-                            # virke midt i et run 28/9-2026 og kostede 120.704
-                            # tokens paa én runde, fandtes der bagefter INTET
-                            # spor af at den ikke havde skaaret. Aarsagen maatte
-                            # udledes af hale-laengden i cache-telemetrien.
-                            try:
-                                from core.services import central_timeseries as _cts_lean
-                                _cts_lean.record(
-                                    "context", "lean_prompt",
-                                    float(_lean_metrics.get("saved_tokens") or 0),
-                                    meta={"run_id": run.run_id,
-                                          "round": _agentic_round + 1,
-                                          "applied": bool(_lean_metrics.get("changed")),
-                                          "before_chars": int(_lean_metrics.get("before_chars") or 0),
-                                          "after_chars": int(_lean_metrics.get("after_chars") or 0)})
-                            except Exception:  # telemetri maa aldrig vaelte en tur
-                                pass
-                    except Exception:
-                        # Fail-open mod bloat — fald til full prompt, aldrig et brud.
-                        _round_base_messages = base_messages
+                    _round_base_messages = await _round_prompt(
+                        base_messages, run, _agentic_round,
+                        approval_snapshot=_approval_visible_input_pre is not None,
+                    )
                     # Per-round stream-retry counter (separate from _AGENTIC_MAX_
                     # ROUNDS — a retry never consumes a round budget). _round_epoch
                     # is the D11 fence token: each attempt bumps it; the pump

@@ -17,6 +17,7 @@ from collections import OrderedDict
 #: Eneste liste: bruges både af awareness-budgettet og af lean-transformen.
 PROTECTED_SECTION_NAMES: tuple[str, ...] = (
     "mandat (Bjørn)",
+    "indbakke",
     "pinned identity context",
     "decision adherence gate",
     "loop-compliance self-check",
@@ -52,7 +53,9 @@ _contents: OrderedDict[str, str] = OrderedDict()  # indhold -> sektionsnavn
 def register(name: str, content: str | None) -> None:
     """Husk ``content`` hvis ``name`` er en beskyttet sektion."""
     text = str(content or "").strip()
-    if name not in PROTECTED_SECTION_NAMES or not text:
+    # The canonical inbox block is self-contained. Keep it directly in the
+    # current message even after registry rotation, never in the shared map.
+    if name == "indbakke" or name not in PROTECTED_SECTION_NAMES or not text:
         return
     with _lock:
         _contents[text] = name

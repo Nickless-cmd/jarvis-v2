@@ -75,12 +75,17 @@ def test_rebuild_does_not_grant_or_redirect_access(world, monkeypatch, case):
         wc.reset_context(token)
 
 
-def test_real_visible_turn_carries_fresh_inbox_to_followup(world, monkeypatch):
+@pytest.mark.parametrize("lean", ["1", "0"])
+def test_real_visible_turn_carries_fresh_inbox_to_followup(world, monkeypatch, lean):
     """Removing run_user_id at the real post-tool call site must break this test."""
     from tests.test_visible_runs_provider_not_supported import _patch_hermetic
     from core.services import visible_followup
 
+    from tests.test_visible_followup_recovery import _call, _row
+
     _patch_hermetic(monkeypatch)
+    monkeypatch.setattr(visible_runs, "_update_cognitive_systems_async", lambda *a, **k: None)
+    monkeypatch.setenv("JARVIS_AGENTIC_LEAN_PROMPT", lean)
     # Terminal background jobs run beyond the isolated database lifetime.
     import threading
     start_thread = threading.Thread.start
@@ -96,6 +101,7 @@ def test_real_visible_turn_carries_fresh_inbox_to_followup(world, monkeypatch):
     received = []
     initial = []
     second = []
+    third = []
     model = visible_runs.stream_visible_model
 
     def start(**kwargs):
@@ -104,13 +110,34 @@ def test_real_visible_turn_carries_fresh_inbox_to_followup(world, monkeypatch):
         yield from model(**kwargs)
 
     def follow(**kwargs):
-        received.extend(kwargs["base_messages"])
+        messages = kwargs["base_messages"]
+        received.append((messages[-2]["content"], len(kwargs["exchanges"])))
+        if len(received) < 3:
+            yield visible_followup.FollowupToolCalls([_call(str(len(received)))])
+            yield visible_followup.FollowupDone("")
+            return
         yield visible_followup.FollowupDelta(delta="Et færdigt svar på din besked.")
         yield visible_followup.FollowupDone(text="Et færdigt svar på din besked.")
 
+    def execute(batch, **kw):
+        if batch[0]["id"] == "c1":
+            return visible_runs._execute_simple_tool_calls(batch, **kw)
+        if not third:
+            third.append(register(world, add(occurrence="3", source="later"))["post"]["id"])
+        else:
+            db = world[0]
+            with db.connect() as conn:
+                conn.execute("UPDATE chat_sessions SET archived=1 WHERE session_id=?", (sid,))
+        return [_row(c["id"], "response-" + c["id"]) for c in batch]
+
+    def assemble(*a, **k):
+        tail = "[AWARENESS]\n" + render() + "\n\nnoise\n\n⚖️ Before you answer"
+        return [{"role": "system", "content": "core"}, {"role": "system", "content": tail},
+                {"role": "user", "content": "hej"}]
+
+    monkeypatch.setattr("core.services.simple_tool_executor._execute_simple_tool_calls", execute)
     monkeypatch.setattr(visible_runs, "stream_visible_model", start)
-    monkeypatch.setattr(visible_runs, "_build_visible_input",
-                        lambda *a, **k: [{"role": "user", "content": render()}])
+    monkeypatch.setattr(visible_runs, "_build_visible_input", assemble)
     monkeypatch.setattr(visible_followup, "stream_visible_followup", follow)
     run = visible_runs.VisibleRun(run_id="visible-inbox-case", lane="primary",
                                   provider="deepseek", model="deepseek-flash",
@@ -129,4 +156,12 @@ def test_real_visible_turn_carries_fresh_inbox_to_followup(world, monkeypatch):
     asyncio.run(drive())
     assert first in initial[0]
     assert second[0] not in initial[0]
-    assert first in received[0]["content"] and second[0] in received[0]["content"]
+    assert [n for tail, n in received] == [1, 2, 3]
+    assert first in received[0][0] and second[0] in received[0][0]
+    assert third[0] not in received[0][0]
+    assert received[1][0].count(third[0]) == 1
+    assert (first in received[1][0] and second[0] in received[1][0])
+    assert ("noise" in received[1][0]) == (lean == "0")
+    assert "ukendt" in received[2][0]
+    assert all(item not in received[2][0] for item in (first, second[0], third[0]))
+    assert all(tail.count("📥 DIN INDBAKKE") == 1 for tail, _ in received)

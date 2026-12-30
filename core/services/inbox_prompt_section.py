@@ -114,9 +114,19 @@ def _parse_nonneg_int(value: object) -> tuple[int, bool]:
     return num, False
 
 
+_INBOX_HEADING = "📥 DIN INDBAKKE — status: "
+
+
+def is_inbox_block(block: str) -> bool:
+    """Match one rendered block, including its data boundary, in a dynamic tail."""
+    body = block.removeprefix("[AWARENESS]\n")
+    return (body.startswith(_INBOX_HEADING) and len(body) <= _MAX_SECTION_CHARS
+            and _DATA_HEADER in body.splitlines()[1:3])
+
+
 def _unknown_notice(reason: str, *, status: str = "ukendt") -> str:
     lines = [
-        f"📥 DIN INDBAKKE — status: {status}.",
+        f"{_INBOX_HEADING}{status}.",
         _DATA_HEADER,
         f"Indbakke-tilstanden er {status} ({reason}) og må ikke antages tom. Kald `inbox` for aktuel visning.",
     ]
@@ -168,7 +178,7 @@ def _render_section(
 
     total_display = f"{total_all}+" if any_hidden_unknown else str(total_all)
     hoved: list[str] = [
-        f"📥 DIN INDBAKKE — status: {status_label} ({total_shown}/{total_display} vist)."
+        f"{_INBOX_HEADING}{status_label} ({total_shown}/{total_display} vist)."
     ]
     if any_blockers_unknown:
         if total_blockers:

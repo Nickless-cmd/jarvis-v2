@@ -77,6 +77,15 @@ _Identity for a recovered stream, separate from interactive device authority._
 | function | `bind_recovery` | `(session_id, user_id, mode, local_exec)` | Bind the parent context of the stream, not just its first __anext__ task. | [src](../../../core/services/visible_runs_sections/recovery_context.py#L13) |
 | function | `verified_recovery_reader` | `()` | Revalidate the same session for an owner-only cognitive read. | [src](../../../core/services/visible_runs_sections/recovery_context.py#L34) |
 
+## `core/services/visible_runs_sections/round_prompt.py`
+_Freeze one prompt per tool round. Retries reuse it unchanged._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_read_inbox` | `(actor, session_id)` | — | [src](../../../core/services/visible_runs_sections/round_prompt.py#L15) |
+| function | `_refresh_inbox` | `(messages, run, number)` | — | [src](../../../core/services/visible_runs_sections/round_prompt.py#L27) |
+| function | `_round_prompt` | `(base_messages, run, _agentic_round, *, approval_snapshot=…)` | — | [src](../../../core/services/visible_runs_sections/round_prompt.py#L67) |
+
 ## `core/services/visible_runs_sections/run_control_state.py`
 _Visible-run control state — udskilt fra visible_runs.py (Boy Scout)._
 

@@ -10,6 +10,18 @@ const ms = (value: unknown) => !number(value) ? 'umålt' : valid(value) ? fmt.fo
 const span = (end: unknown, start: unknown) => valid(end) && valid(start) ? end - start : null
 const count = (n: unknown) => valid(n) && Number.isSafeInteger(n) ? fmt.format(n) : '—'
 
+// A round key can contain a run identifier. Display only the round number.
+function roundNumber(value: unknown) {
+  if (typeof value !== 'string') return count(value)
+  const digits = /(?:^|:)([0-9]{1,6})$/.exec(value)?.[1]
+  return digits ? count(Number(digits)) : '—'
+}
+
+function localTime(stamp?: string) {
+  if (!stamp || !Number.isFinite(Date.parse(stamp))) return ''
+  return new Date(stamp).toLocaleString('da-DK', { dateStyle: 'short', timeStyle: 'medium' })
+}
+
 function Row({ label, value }: { label: string; value: unknown }) {
   return <div className="jm-feed-row" style={{ justifyContent: 'space-between' }}>
     <span className="jm-dim">{label}</span>
@@ -26,7 +38,7 @@ function Report({ report }: { report: TurnReport }) {
   const warnings = [
     flags?.hidden && 'Skjult fane', flags?.reconnect && 'Genforbundet', flags?.replay && 'Genafspillet',
     flags?.out_of_view && 'Uden for synsfeltet', flags?.late && 'Forsinket eller afbrudt',
-    !client && 'Ingen klientmåling', !target && 'Intet entydigt match med svartekst',
+    (!client || report.client_linked === false) && 'Ingen klientmåling', !target && 'Intet entydigt match med svartekst',
   ].filter(Boolean)
   const linked = target && flags && [flags.hidden, flags.reconnect, flags.replay, flags.out_of_view, flags.late]
     .every(value => value === false) && !warnings.length
@@ -43,11 +55,17 @@ function Report({ report }: { report: TurnReport }) {
     <Row label="Send til synlig svartekst (estimat)" value={paint} />
     {warnings.length > 0 && <div className="mk-tone-warn">{warnings.join(' · ')}</div>}
     <Row label="Før POST, inkl. upload og kø" value={c?.c1} />
+    <Row label="Servermodtagelse til start af kørsel" value={report.server?.s0a} />
+    {Array.isArray(report.coverage?.missing) && report.coverage.missing.length > 0 &&
+      <div className="jm-dim">Manglende målepunkter på serveren · {report.coverage.missing.length}</div>}
     {attempts.map((a, i) => <details key={i} open={a === target}>
-      <summary>Runde {count(a.round)} · forsøg {count(a.attempt)}{a === target ? ' · matchet svar' : ''}</summary>
+      <summary>Runde {roundNumber(a.round)} · forsøg {count(a.attempt)}{a === target ? ' · matchet svar' : ''}</summary>
       <div className="jm-dim">Historik {count(a.history_count)} · værktøjer {count(a.tool_count)} · {count(a.body_bytes)} byte</div>
-      <Row label="Servermodtagelse til worker" value={a.s1} />
+      <Row label="Servermodtagelse til første modelforsøg" value={a.s1} />
       <Row label="Opbygning til serialiseret request" value={span(a.s2, a.build_start)} />
+      <Row label="Forbindelse" value={a.connect_ms} />
+      <Row label="TLS" value={a.tls_ms} />
+      <Row label="Første til sidste skrivning" value={span(a.s3, a.s3_first)} />
       <Row label="Serialisering slut til sidste skrivning" value={span(a.s3, a.s2)} />
       <Row label="Servermodtagelse til sidste skrivning" value={a.s3} />
       <Row label="Fra skrivning til svarheaders" value={span(a.s4h, a.s3)} />
@@ -69,13 +87,15 @@ function Report({ report }: { report: TurnReport }) {
 export function TurnTimeline({ data }: { data?: Timeline }) {
   if (data?.version !== 1) return null
   const reports = Array.isArray(data.reports) ? data.reports.filter(Boolean) : []
+  const latest = Math.max(0, reports.findIndex(r => r.client_linked === true))
   return <section aria-label="Svartid fra Send">
     <strong>Fra Send til første svartekst</strong>
     <div className="jm-section-sub">{reports.length} {reports.length === 1 ? 'tur' : 'ture'} · {count(data.lost)} tabte målinger</div>
     {!data.enabled && <div className="jm-dim">Måling er slået fra.</div>}
     {data.enabled && reports.length === 0 && <div className="jm-dim">Vælg “Mål næste svar” under + i en åben samtale i Chat eller Code.</div>}
-    {reports.map((report, i) => <details key={report.trace_id ?? i} open={i === 0}>
-      <summary>{i === 0 ? 'Seneste tur' : 'Tidligere tur ' + i}</summary>
+    {reports.map((report, i) => <details key={report.trace_id ?? i} open={i === latest}>
+      <summary>{i === latest && report.client_linked ? 'Seneste valgte tur' : i === 0 ? 'Seneste tur' : 'Tidligere tur ' + i}
+        {report.started_at && ' · ' + localTime(report.started_at)}</summary>
       <Report report={report} />
     </details>)}
   </section>

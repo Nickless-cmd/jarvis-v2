@@ -420,44 +420,45 @@ _Én tidslinje for én besked: fra serverens modtagelse til første synlige svar
 | method | `Attempt.last` | `(self, name, t)` | — | [src](../../../core/services/turn_timeline.py#L92) |
 | class | `Timeline` | `` | — | [src](../../../core/services/turn_timeline.py#L96) |
 | method | `Timeline.__init__` | `(self, trace_id, owner, workspace, session_id, client_linked)` | — | [src](../../../core/services/turn_timeline.py#L97) |
-| method | `Timeline.mark` | `(self, name)` | — | [src](../../../core/services/turn_timeline.py#L116) |
-| method | `Timeline.new_attempt` | `(self, kind, round_key)` | — | [src](../../../core/services/turn_timeline.py#L120) |
-| method | `Timeline.to_doc` | `(self)` | — | [src](../../../core/services/turn_timeline.py#L133) |
-| function | `_db_path` | `()` | — | [src](../../../core/services/turn_timeline.py#L161) |
-| function | `_connect` | `(*, create=…)` | Åbn lageret. ``create=False`` for LÆSNINGER: en visning må aldrig oprette det den læser (kaster ``FileNotFoundError``). | [src](../../../core/services/turn_timeline.py#L166) |
-| function | `_immediate` | `(conn)` | Læs-og-skriv af en post som ÉN atomisk enhed. ``BEGIN IMMEDIATE`` tager skrivelåsen FØR læsningen, så en samtidig klientrapport og en | [src](../../../core/services/turn_timeline.py#L186) |
-| function | `_bump_lost` | `(conn, n=…)` | — | [src](../../../core/services/turn_timeline.py#L199) |
-| function | `_save` | `(tl, *, merge_client=…)` | Gem tidslinjen. En eksisterende klientdel bevares (en sen server-skrivning må aldrig slette den). | [src](../../../core/services/turn_timeline.py#L210) |
-| function | `turn_reports` | `(owner, limit=…)` | Posterne som ``turn_reports`` til overblikkets tidsvisning (``continuity_overview.summarize_spans``). Kun det MÅLTE; rest regnes, aldrig gættes. | [src](../../../core/services/turn_timeline.py#L253) |
-| function | `_save_soon` | `(tl)` | Gem i en tråd uden at vente på den: en skrivning til disken i svarstrømmens egen løkke ville være målingens eget bidrag til forsinkelsen. | [src](../../../core/services/turn_timeline.py#L280) |
-| function | `read_ttft` | `(owner, limit=…)` | Det Mission Control læser: ``{version, enabled, lost, reports}`` nyeste først. Kun ejerens egne poster. Kaster aldrig. | [src](../../../core/services/turn_timeline.py#L289) |
-| function | `begin_request` | `(raw_trace_id, *, owner, workspace, session_id)` | S0: kaldes først i rute-handleren. None når målingen er slukket eller ikke kan startes. | [src](../../../core/services/turn_timeline.py#L316) |
-| function | `current_request` | `()` | — | [src](../../../core/services/turn_timeline.py#L334) |
-| function | `mark` | `(name)` | Et navngivet server-stempel på den aktuelle forespørgsel (første gang vinder). | [src](../../../core/services/turn_timeline.py#L338) |
-| function | `bind_run` | `(run_id, *, attached)` | Knyt tidslinjen til det run forespørgslen startede. Et ``attached`` run ejer denne POST ikke: ingen binding. | [src](../../../core/services/turn_timeline.py#L348) |
-| function | `_for_run` | `()` | Tidslinjen for det run arbejdstråden kører under. | [src](../../../core/services/turn_timeline.py#L365) |
-| function | `_is_live` | `(tl)` | — | [src](../../../core/services/turn_timeline.py#L407) |
-| function | `on_model_attempt_begin` | `()` | Det logiske modelforsøg starter i arbejdstråden (S1): første gang pr. tidslinje. | [src](../../../core/services/turn_timeline.py#L412) |
-| function | `on_build` | `(t_start, t_end)` | En assembly-build er slut. Den første start og den sidste slut siden sidste fysiske forsøg bæres over på det næste. | [src](../../../core/services/turn_timeline.py#L425) |
-| function | `current_attempt` | `()` | — | [src](../../../core/services/turn_timeline.py#L439) |
-| function | `note_first` | `(kind)` | Første ikke-tomme tanke (``s4t``), værktøjsfragment (``s4f``) eller svartekst (``s4x``) i det aktuelle forsøg. | [src](../../../core/services/turn_timeline.py#L443) |
-| function | `_trace_hook` | `(att)` | — | [src](../../../core/services/turn_timeline.py#L453) |
-| function | `urllib_begin` | `(*, history_count, tool_count, body_bytes)` | Et fysisk urllib-forsøg (følgerunder) begynder; kaldes lige efter at request-bodyen er bygget (S2). | [src](../../../core/services/turn_timeline.py#L477) |
-| function | `note_attempt` | `(name)` | Første stempel med dette navn på det aktuelle forsøg (``s3_first``, ``s4h``). | [src](../../../core/services/turn_timeline.py#L499) |
-| function | `httpx_stream` | `(method, url, *, json=…, headers=…, timeout=…)` | Erstatning for ``httpx.stream`` der måler det fysiske forsøg. UDEN en aktiv tidslinje er det PRÆCIS ``httpx.stream``. | [src](../../../core/services/turn_timeline.py#L510) |
-| function | `_inject` | `(frame, tt)` | Læg ``jarvis_tt`` top-level i JSON-delen af en SSE-ramme. Kan det ikke, returneres rammen uændret. | [src](../../../core/services/turn_timeline.py#L553) |
-| function | `_text_delta_block` | `(frame)` | Blok-indekset hvis rammen er en ikke-tom svartekst-delta, ellers None. | [src](../../../core/services/turn_timeline.py#L570) |
-| class | `_Writer` | `` | — | [src](../../../core/services/turn_timeline.py#L586) |
-| method | `_Writer.__init__` | `(self, tl)` | — | [src](../../../core/services/turn_timeline.py#L587) |
-| method | `_Writer.out` | `(self, frame)` | Kaldes lige FØR en ramme afleveres til transporten. Returnerer rammen (evt. med jarvis_tt). | [src](../../../core/services/turn_timeline.py#L591) |
-| method | `_Writer.sent` | `(self)` | Kaldes da generatoren genoptages, altså da den forrige skrivning er færdig. Sand når en måleramme netop er afsluttet. | [src](../../../core/services/turn_timeline.py#L620) |
-| function | `wrap_stream` | `(source, run_id)` | Yderste led om svarstrømmen: injicerer ``jarvis_tt`` og stempler S5. | [src](../../../core/services/turn_timeline.py#L630) |
-| function | `_wrapped` | `(source, tl, run_id)` | — | [src](../../../core/services/turn_timeline.py#L642) |
-| function | `finish` | `(run_id)` | Runnet/strømmen er slut: gem tidslinjen og frigiv hukommelsen. Kaster aldrig. | [src](../../../core/services/turn_timeline.py#L659) |
-| function | `_clean_mark` | `(value)` | — | [src](../../../core/services/turn_timeline.py#L680) |
-| function | `merge_client_report` | `(owner, body)` | Flet klientens måling ind i ejerens egen post. Returnerer ``ok`` eller ``not_found``/``invalid``. Kaster aldrig. | [src](../../../core/services/turn_timeline.py#L686) |
-| function | `_validated_match` | `(claimed, doc)` | Klientens påstand om hvilken ramme den parrede, afprøvet mod det SERVEREN selv har stemplet: forsøget skal findes, og dets block og seq skal være | [src](../../../core/services/turn_timeline.py#L733) |
-| function | `_derive` | `(doc)` | (C2 - C1) - (S5 - S0) for det parrede forsøg: den samlede rest for begge transportretninger, proxyer og umålte overgange. Ellers None. | [src](../../../core/services/turn_timeline.py#L744) |
+| method | `Timeline.mark` | `(self, name)` | — | [src](../../../core/services/turn_timeline.py#L117) |
+| method | `Timeline.new_attempt` | `(self, kind, round_key)` | — | [src](../../../core/services/turn_timeline.py#L121) |
+| method | `Timeline.to_doc` | `(self)` | — | [src](../../../core/services/turn_timeline.py#L134) |
+| function | `_db_path` | `()` | — | [src](../../../core/services/turn_timeline.py#L162) |
+| function | `_connect` | `(*, create=…)` | Åbn lageret. ``create=False`` for LÆSNINGER: en visning må aldrig oprette det den læser (kaster ``FileNotFoundError``). | [src](../../../core/services/turn_timeline.py#L167) |
+| function | `_immediate` | `(conn)` | Læs-og-skriv af en post som ÉN atomisk enhed. ``BEGIN IMMEDIATE`` tager skrivelåsen FØR læsningen, så en samtidig klientrapport og en | [src](../../../core/services/turn_timeline.py#L187) |
+| function | `_bump_lost` | `(conn, n=…)` | — | [src](../../../core/services/turn_timeline.py#L200) |
+| function | `_save` | `(tl, *, merge_client=…)` | Gem tidslinjen. En eksisterende klientdel bevares (en sen server-skrivning må aldrig slette den). | [src](../../../core/services/turn_timeline.py#L211) |
+| function | `turn_reports` | `(owner, workspace, limit=…)` | Posterne som ``turn_reports`` til overblikkets tidsvisning (``continuity_overview.summarize_spans``). Kun det MÅLTE; rest regnes, aldrig gættes. | [src](../../../core/services/turn_timeline.py#L256) |
+| function | `_save_soon` | `(tl)` | Gem i en tråd uden at vente på den: en skrivning til disken i svarstrømmens egen løkke ville være målingens eget bidrag til forsinkelsen. | [src](../../../core/services/turn_timeline.py#L287) |
+| function | `read_ttft` | `(owner, workspace, limit=…)` | Det Mission Control læser: ``{version, enabled, lost, reports}`` nyeste først. Kun ejerens egne poster. Kaster aldrig. | [src](../../../core/services/turn_timeline.py#L296) |
+| function | `begin_request` | `(raw_trace_id, *, owner, workspace, session_id)` | S0: kaldes først i rute-handleren. None når målingen er slukket eller ikke kan startes. | [src](../../../core/services/turn_timeline.py#L323) |
+| function | `current_request` | `()` | — | [src](../../../core/services/turn_timeline.py#L341) |
+| function | `mark` | `(name)` | Et navngivet server-stempel på den aktuelle forespørgsel (første gang vinder). | [src](../../../core/services/turn_timeline.py#L345) |
+| function | `bind_run` | `(run_id, *, attached)` | Knyt tidslinjen til det run forespørgslen startede. Et ``attached`` run ejer denne POST ikke: ingen binding. | [src](../../../core/services/turn_timeline.py#L355) |
+| function | `_for_run` | `()` | Tidslinjen for det run arbejdstråden kører under. | [src](../../../core/services/turn_timeline.py#L372) |
+| function | `_is_live` | `(tl)` | — | [src](../../../core/services/turn_timeline.py#L414) |
+| function | `on_model_attempt_begin` | `()` | Det logiske modelforsøg starter i arbejdstråden (S1): første gang pr. tidslinje. | [src](../../../core/services/turn_timeline.py#L419) |
+| function | `on_build` | `(t_start, t_end)` | En assembly-build er slut. Den første start og den sidste slut siden sidste fysiske forsøg bæres over på det næste. | [src](../../../core/services/turn_timeline.py#L432) |
+| function | `current_attempt` | `()` | — | [src](../../../core/services/turn_timeline.py#L446) |
+| function | `note_first` | `(kind)` | Første ikke-tomme tanke (``s4t``), værktøjsfragment (``s4f``) eller svartekst (``s4x``) i det aktuelle forsøg. | [src](../../../core/services/turn_timeline.py#L450) |
+| function | `_trace_hook` | `(att)` | — | [src](../../../core/services/turn_timeline.py#L460) |
+| function | `urllib_begin` | `(*, history_count, tool_count, body_bytes)` | Et fysisk urllib-forsøg (følgerunder) begynder; kaldes lige efter at request-bodyen er bygget (S2). | [src](../../../core/services/turn_timeline.py#L484) |
+| function | `note_attempt` | `(name)` | Første stempel med dette navn på det aktuelle forsøg (``s3_first``, ``s4h``). | [src](../../../core/services/turn_timeline.py#L506) |
+| function | `httpx_stream` | `(method, url, *, json=…, headers=…, timeout=…)` | Erstatning for ``httpx.stream`` der måler det fysiske forsøg. UDEN en aktiv tidslinje er det PRÆCIS ``httpx.stream``. | [src](../../../core/services/turn_timeline.py#L517) |
+| function | `_inject` | `(frame, tt)` | Læg ``jarvis_tt`` top-level i JSON-delen af en SSE-ramme. Kan det ikke, returneres rammen uændret. | [src](../../../core/services/turn_timeline.py#L560) |
+| function | `_text_delta_block` | `(frame)` | Blok-indekset hvis rammen er en ikke-tom svartekst-delta, ellers None. | [src](../../../core/services/turn_timeline.py#L577) |
+| class | `_Writer` | `` | — | [src](../../../core/services/turn_timeline.py#L593) |
+| method | `_Writer.__init__` | `(self, tl)` | — | [src](../../../core/services/turn_timeline.py#L594) |
+| method | `_Writer.out` | `(self, frame)` | Kaldes lige FØR en ramme afleveres til transporten. Returnerer rammen (evt. med jarvis_tt). | [src](../../../core/services/turn_timeline.py#L598) |
+| method | `_Writer.sent` | `(self)` | Kaldes da generatoren genoptages, altså da den forrige skrivning er færdig. Sand når en måleramme netop er afsluttet. | [src](../../../core/services/turn_timeline.py#L632) |
+| function | `wrap_stream` | `(source, run_id)` | Yderste led om svarstrømmen: injicerer ``jarvis_tt`` og stempler S5. | [src](../../../core/services/turn_timeline.py#L642) |
+| function | `_wrapped` | `(source, tl, run_id)` | — | [src](../../../core/services/turn_timeline.py#L654) |
+| function | `finish` | `(run_id)` | Runnet/strømmen er slut: gem tidslinjen og frigiv hukommelsen. Kaster aldrig. | [src](../../../core/services/turn_timeline.py#L671) |
+| function | `_clean_mark` | `(value)` | — | [src](../../../core/services/turn_timeline.py#L692) |
+| function | `merge_client_report` | `(owner, workspace, body)` | Flet klientens måling ind i ejerens egen post. Returnerer ``ok`` eller ``not_found``/``invalid``. Kaster aldrig. | [src](../../../core/services/turn_timeline.py#L698) |
+| function | `_flush_live` | `(owner, workspace, trace_id, run_id)` | Klienten kan melde FØR ``_save_soon`` er nået at skrive (en optaget executor, en langsom disk): findes der en LEVENDE tidslinje for præcis denne | [src](../../../core/services/turn_timeline.py#L746) |
+| function | `_validated_match` | `(claimed, doc)` | Klientens påstand om hvilken ramme den parrede, afprøvet mod det SERVEREN selv har stemplet: forsøget skal findes, og dets block og seq skal være | [src](../../../core/services/turn_timeline.py#L757) |
+| function | `_derive` | `(doc)` | (C2 - C1) - (S5 - S0) for det parrede forsøg: den samlede rest for begge transportretninger, proxyer og umålte overgange. Ellers None. | [src](../../../core/services/turn_timeline.py#L768) |
 
 ## `core/services/turn_trace.py`
 _core/services/turn_trace.py_

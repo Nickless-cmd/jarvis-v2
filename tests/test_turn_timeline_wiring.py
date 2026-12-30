@@ -86,7 +86,7 @@ def test_s0_startes_fra_ruten_med_ejer_og_session_og_aldrig_med_en_fejl(monkeypa
 
 def test_et_urllib_forsoeg_maaler_stoerrelser_og_stempler_og_staar_s3_som_umaalt():
     _stored()
-    doc = tt.read_ttft(OWNER)["reports"][0]
+    doc = tt.read_ttft(OWNER, "w")["reports"][0]
     row = doc["attempts"][0]
     assert (row["kind"], row["history_count"], row["tool_count"], row["body_bytes"]) == ("urllib", 12, 4, 5000)
     assert row["s2"] is not None and row["s3_first"] is not None and row["s4h"] is not None
@@ -103,16 +103,16 @@ def test_uden_en_tidslinje_er_urllib_krogene_no_ops():
 # ── læsning og overblik ──────────────────────────────────────────────────────
 
 def test_en_laesning_opretter_aldrig_maalefilen(tmp_path):
-    out = tt.read_ttft(OWNER)
+    out = tt.read_ttft(OWNER, "w")
     assert out == {"version": 1, "enabled": True, "lost": 0, "reports": []}
-    assert tt.turn_reports(OWNER) == []
-    assert tt.merge_client_report(OWNER, {"trace_id": TRACE, "client": {"type": "desk", "mode": "chat"}}) == "not_found"
+    assert tt.turn_reports(OWNER, "w") == []
+    assert tt.merge_client_report(OWNER, "w", {"trace_id": TRACE, "client": {"type": "desk", "mode": "chat"}}) == "not_found"
     assert not (tmp_path / "state" / tt.DB_NAME).exists()
 
 
 def test_turn_reports_giver_disjunkte_spans_og_navngiver_det_der_mangler():
     _stored()
-    (report,) = tt.turn_reports(OWNER)
+    (report,) = tt.turn_reports(OWNER, "w")
     assert report["outcome"] == "text" and report["total_ms"] > 0
     assert set(report["spans_ms"]) >= {"build", "serialized_to_headers", "headers_to_text", "text_to_written"}
     assert sum(report["spans_ms"].values()) + report["residual_ms"] == report["total_ms"] or report["residual_ms"] >= 0
@@ -121,8 +121,8 @@ def test_turn_reports_giver_disjunkte_spans_og_navngiver_det_der_mangler():
 
 def test_en_tur_uden_svartekst_giver_ingen_falsk_tid():
     _stored(text=False)
-    assert tt.turn_reports(OWNER) == []  # uden første tekst findes der ingen TTFT at rapportere
-    assert tt.read_ttft(OWNER)["reports"][0]["attempts"][0]["s4x"] is None
+    assert tt.turn_reports(OWNER, "w") == []  # uden første tekst findes der ingen TTFT at rapportere
+    assert tt.read_ttft(OWNER, "w")["reports"][0]["attempts"][0]["s4x"] is None
 
 
 def test_overblikket_faar_ttft_og_en_tidsvisning_der_ikke_laengere_staar_paa_n_nul(monkeypatch):
@@ -154,6 +154,7 @@ def client(monkeypatch):
     app.include_router(router)
     state = {"user": OWNER, "allowed": True}
     monkeypatch.setattr("core.identity.workspace_context.current_user_id", lambda: state["user"])
+    monkeypatch.setattr("core.identity.workspace_context.current_workspace_name", lambda: "w")
 
     def access(session_id):
         if not state["allowed"]:
@@ -180,7 +181,7 @@ def test_ruten_flettes_ind_og_svarer_204_uden_body(client):
     _stored()
     r = client.post("/chat/turn-timeline/client", json=_body())
     assert (r.status_code, r.content) == (204, b"")
-    doc = tt.read_ttft(OWNER)["reports"][0]
+    doc = tt.read_ttft(OWNER, "w")["reports"][0]
     assert doc["marks_ms"]["c3"] == 930.0 and doc["client"]["type"] == "desk" and doc["derived"]["transport_rest_ms"] is not None
 
 
@@ -192,7 +193,7 @@ def test_ruten_afviser_uden_login_uden_adgang_og_for_en_andens_spor(client):
     assert client.post("/chat/turn-timeline/client", json=_body()).status_code == 403
     client.state.update(user="line", allowed=True)
     assert client.post("/chat/turn-timeline/client", json=_body()).status_code == 404  # ingen lækage om at sporet findes
-    assert tt.read_ttft(OWNER)["reports"][0]["marks_ms"] is None  # og intet blev ændret
+    assert tt.read_ttft(OWNER, "w")["reports"][0]["marks_ms"] is None  # og intet blev ændret
 
 
 def test_ruten_afviser_en_ukendt_klienttype_og_ikke_ægte_booleans_og_en_forkert_form(client):
@@ -209,4 +210,4 @@ def test_ruten_naar_maalingen_er_slukket_eller_posten_er_udloebet_er_404_og_aldr
     assert client.post("/chat/turn-timeline/client", json=_body()).status_code == 404  # ingen post (intet er målt)
     _stored()
     assert client.post("/chat/turn-timeline/client", json=_body(matched=None)).status_code == 204  # ingen parret ramme: stadig gyldigt
-    assert tt.read_ttft(OWNER)["reports"][0]["marks_ms"]["c3"] is None
+    assert tt.read_ttft(OWNER, "w")["reports"][0]["marks_ms"]["c3"] is None

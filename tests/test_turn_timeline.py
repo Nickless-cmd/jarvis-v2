@@ -408,16 +408,16 @@ def test_klienten_kan_melde_sin_del_mens_stroemmen_stadig_er_aaben_og_den_bevare
         await asyncio.sleep(0)  # strømmen er ÅBEN: ingen finish endnu
         await gen.__anext__()   # genoptaget: den målte ramme er skrevet, og posten gemmes i baggrunden
         assert "visible-r1" in tt._LIVE
-        assert await asyncio.get_running_loop().run_in_executor(None, _wait, lambda: bool(tt.read_ttft(OWNER)["reports"]))
+        assert await asyncio.get_running_loop().run_in_executor(None, _wait, lambda: bool(tt.read_ttft(OWNER, "w")["reports"]))
         body = {"run_id": "visible-r1", "trace_id": TRACE, "client": {"type": "pwa", "build": "x", "mode": "chat"},
                 "marks_ms": {"c1": 10.0, "c2": 700.0, "c3": 720.0, "processed": 702.0, "commit": 710.0},
                 "matched": {"attempt": 0, "block": 1, "seq": 1}, "flags": {}}
-        assert tt.merge_client_report(OWNER, body) == "ok"  # mens strømmen er åben
+        assert tt.merge_client_report(OWNER, "w", body) == "ok"  # mens strømmen er åben
         await gen.aclose()
 
     asyncio.run(run())
     assert "visible-r1" not in tt._LIVE
-    doc = tt.read_ttft(OWNER)["reports"][0]
+    doc = tt.read_ttft(OWNER, "w")["reports"][0]
     assert doc["marks_ms"]["c3"] == 720.0 and doc["attempts"][0]["s5"] is not None  # serverens slutskrivning slettede ikke klientens del
 
 
@@ -450,18 +450,18 @@ def test_P1_en_klientrapport_midt_i_serverens_gemning_overskrives_aldrig(monkeyp
     """Codex' P1: finish pauses efter SELECT, merge returnerede ok og committede, og finish overskrev klientdelen med NULL."""
     tl = _finished()
     tl.attempts[0].marks["s5_end"] = tl.attempts[0].marks["s5"] + 0.001
-    result = _concurrently(lambda: tt._save(tl), lambda: tt.merge_client_report(OWNER, {**_client_body(), "run_id": "visible-r1"}))
+    result = _concurrently(lambda: tt._save(tl), lambda: tt.merge_client_report(OWNER, "w", {**_client_body(), "run_id": "visible-r1"}))
     assert result["second"] == "ok"
-    doc = tt.read_ttft(OWNER)["reports"][0]
+    doc = tt.read_ttft(OWNER, "w")["reports"][0]
     assert doc["marks_ms"] is not None and doc["marks_ms"]["c3"] == 930.0  # klientdelen overlevede serverens samtidige skrivning
     assert doc["attempts"][0]["s5_end"] is not None
 
 
 def test_og_omvendt_serverens_gemning_midt_i_en_klientrapport_taber_ikke_serverdelen():
     tl = _finished()
-    result = _concurrently(lambda: tt.merge_client_report(OWNER, {**_client_body(), "run_id": "visible-r1"}), lambda: tt._save(tl))
+    result = _concurrently(lambda: tt.merge_client_report(OWNER, "w", {**_client_body(), "run_id": "visible-r1"}), lambda: tt._save(tl))
     assert result.get("second") is None  # _save returnerer intet
-    doc = tt.read_ttft(OWNER)["reports"][0]
+    doc = tt.read_ttft(OWNER, "w")["reports"][0]
     assert doc["marks_ms"]["c3"] == 930.0 and doc["attempts"][0]["s5"] is not None
 
 
@@ -470,17 +470,17 @@ def test_et_forsinket_tidligt_oejebliksbillede_overskriver_aldrig_et_nyere_slutb
     early = tl.to_doc()  # det tidlige billede (bygges før slutskrivningen)
     tl.attempts[0].marks["s5_end"] = tl.attempts[0].marks["s5"] + 0.002
     tt._save(tl)  # slutbilledet, højere rev
-    assert tt.read_ttft(OWNER)["reports"][0]["attempts"][0]["s5_end"] is not None
+    assert tt.read_ttft(OWNER, "w")["reports"][0]["attempts"][0]["s5_end"] is not None
     monkeypatch.setattr(tl, "to_doc", lambda: early)
     tt._save(tl)  # _save_soon-snapshottet når først frem NU
-    doc = tt.read_ttft(OWNER)["reports"][0]
+    doc = tt.read_ttft(OWNER, "w")["reports"][0]
     assert doc["attempts"][0]["s5_end"] is not None and doc["rev"] > early["rev"]
 
 
 def _rejected(body):
     _finished()
-    assert tt.merge_client_report(OWNER, body) == "ok"
-    return tt.read_ttft(OWNER)["reports"][0]
+    assert tt.merge_client_report(OWNER, "w", body) == "ok"
+    return tt.read_ttft(OWNER, "w")["reports"][0]
 
 
 @pytest.mark.parametrize("matched", [{"attempt": 1, "block": 1, "seq": 3}, {"attempt": 0, "block": 2, "seq": 3}, {"attempt": 0, "block": 1, "seq": 9}])
@@ -494,8 +494,8 @@ def test_en_parring_der_ikke_passer_til_det_serveren_stemplede_afvises_og_goer_r
 def test_en_parring_der_passer_er_bekraeftet_og_en_rapport_for_en_anden_session_afvises():
     doc = _rejected({**_client_body(), "run_id": "visible-r1"})  # attempt 0, block 1, seq 3 = det _finished stemplede
     assert doc["matched"] == {"attempt": 0, "block": 1, "seq": 3} and "match_rejected" not in doc["derived"]
-    assert tt.merge_client_report(OWNER, {**_client_body(), "run_id": "visible-r1", "session_id": "chat-ANDEN"}) == "not_found"
-    assert tt.merge_client_report(OWNER, {**_client_body(), "run_id": "visible-r1", "session_id": "chat-1"}) == "ok"
+    assert tt.merge_client_report(OWNER, "w", {**_client_body(), "run_id": "visible-r1", "session_id": "chat-ANDEN"}) == "not_found"
+    assert tt.merge_client_report(OWNER, "w", {**_client_body(), "run_id": "visible-r1", "session_id": "chat-1"}) == "ok"
 
 
 def test_et_husket_alias_genbevises_ved_hvert_opslag_og_taelles_ikke_naar_det_bliver_tvetydigt(server, eventlog):
@@ -531,16 +531,16 @@ def test_en_samtidig_finish_under_aliasverifikationen_efterlader_ingen_binding(s
 def test_et_genbrugt_spor_id_i_et_nyt_run_arver_aldrig_det_forrige_runs_klientdel():
     """Codex: nyt run_id under samme ejer og trace_id arvede det gamle runs marks_ms."""
     _finished(TRACE, OWNER, "visible-gammel")
-    assert tt.merge_client_report(OWNER, {**_client_body(), "run_id": "visible-gammel"}) == "ok"
-    assert tt.read_ttft(OWNER)["reports"][0]["marks_ms"]["c3"] == 930.0
+    assert tt.merge_client_report(OWNER, "w", {**_client_body(), "run_id": "visible-gammel"}) == "ok"
+    assert tt.read_ttft(OWNER, "w")["reports"][0]["marks_ms"]["c3"] == 930.0
 
     _finished(TRACE, OWNER, "visible-ny")  # samme ejer, SAMME trace_id, nyt run
-    (doc,) = tt.read_ttft(OWNER)["reports"]
+    (doc,) = tt.read_ttft(OWNER, "w")["reports"]
     assert doc["run_id"] == "visible-ny"
     assert doc["marks_ms"] is None and doc["client"] is None and doc["matched"] is None and doc["flags"] is None
     # og det gamle runs kvittering rammer ikke længere noget
-    assert tt.merge_client_report(OWNER, {**_client_body(), "run_id": "visible-gammel"}) == "not_found"
-    assert tt.merge_client_report(OWNER, {**_client_body(), "run_id": "visible-ny"}) == "ok"
+    assert tt.merge_client_report(OWNER, "w", {**_client_body(), "run_id": "visible-gammel"}) == "not_found"
+    assert tt.merge_client_report(OWNER, "w", {**_client_body(), "run_id": "visible-ny"}) == "ok"
 
 
 def test_uden_en_svartekst_fra_udbyderen_faar_ingen_ramme_jarvis_tt():
@@ -570,7 +570,7 @@ def test_s5_og_s5_end_stemples_paa_forsoeget_og_posten_gemmes_ved_slut():
 
     first, second = asyncio.run(run())
     assert _data(first)["jarvis_tt"]["seq"] == 1 and "jarvis_tt" not in _data(second)  # kun den FØRSTE tekst bærer markøren
-    doc = tt.read_ttft(OWNER)["reports"][0]
+    doc = tt.read_ttft(OWNER, "w")["reports"][0]
     row = doc["attempts"][0]
     assert (row["block"], row["seq"]) == (2, 1) and row["s5"] is not None and row["s5_end"] >= row["s5"]
     assert "visible-r1" not in tt._LIVE
@@ -675,11 +675,11 @@ def test_posten_gemmes_ejerafgraenset_og_nyeste_foerst():
     time.sleep(0.01)
     _finished("tt_" + "B" * 22, OWNER, "visible-b")
     _finished("tt_" + "C" * 22, OTHER, "visible-c")
-    mine = tt.read_ttft(OWNER)
+    mine = tt.read_ttft(OWNER, "w")
     assert [r["trace_id"] for r in mine["reports"]] == ["tt_" + "B" * 22, TRACE]
     assert mine["enabled"] is True and mine["version"] == 1
-    assert [r["trace_id"] for r in tt.read_ttft(OTHER)["reports"]] == ["tt_" + "C" * 22]
-    assert tt.read_ttft("")["reports"] == [] and tt.read_ttft("ukendt")["reports"] == []
+    assert [r["trace_id"] for r in tt.read_ttft(OTHER, "w")["reports"]] == ["tt_" + "C" * 22]
+    assert tt.read_ttft("", "w")["reports"] == [] and tt.read_ttft("ukendt", "w")["reports"] == []
 
 
 def test_gamle_poster_udloeber_og_loftet_taeller_som_tabt(monkeypatch):
@@ -687,10 +687,10 @@ def test_gamle_poster_udloeber_og_loftet_taeller_som_tabt(monkeypatch):
     for i in range(5):
         _finished("tt_" + str(i) * 22, OWNER, f"visible-{i}")
         time.sleep(0.002)
-    out = tt.read_ttft(OWNER)
+    out = tt.read_ttft(OWNER, "w")
     assert len(out["reports"]) == 3 and out["lost"] == 2
     monkeypatch.setattr(tt, "TTL_S", -1)
-    assert tt.read_ttft(OWNER)["reports"] == []
+    assert tt.read_ttft(OWNER, "w")["reports"] == []
 
 
 def _client_body(**over):
@@ -705,8 +705,8 @@ def _client_body(**over):
 
 def test_klientens_del_flettes_ind_og_resten_regnes_kun_som_samlet_rest():
     _finished()
-    assert tt.merge_client_report(OWNER, _client_body()) == "ok"
-    doc = tt.read_ttft(OWNER)["reports"][0]
+    assert tt.merge_client_report(OWNER, "w", _client_body()) == "ok"
+    doc = tt.read_ttft(OWNER, "w")["reports"][0]
     assert doc["client"] == {"type": "desk", "mode": "code", "build": "testbuild"}
     assert doc["marks_ms"]["c2"] == 900.0 and doc["matched"] == {"attempt": 0, "block": 1, "seq": 3}
     assert set(doc["flags"]) == {"hidden", "reconnect", "replay", "out_of_view", "late"}
@@ -717,16 +717,16 @@ def test_klientens_del_flettes_ind_og_resten_regnes_kun_som_samlet_rest():
 
 def test_en_sen_server_skrivning_sletter_aldrig_klientens_del():
     tl = _finished()
-    tt.merge_client_report(OWNER, _client_body())
+    tt.merge_client_report(OWNER, "w", _client_body())
     tt._LIVE["visible-r1"] = tl
     tt.finish("visible-r1")
-    assert tt.read_ttft(OWNER)["reports"][0]["marks_ms"]["c3"] == 930.0
+    assert tt.read_ttft(OWNER, "w")["reports"][0]["marks_ms"]["c3"] == 930.0
 
 
 def test_uden_en_parret_ramme_er_alle_klientmaalinger_efter_c1_umaalte():
     _finished(s5=False)
-    assert tt.merge_client_report(OWNER, _client_body(matched=None)) == "ok"
-    doc = tt.read_ttft(OWNER)["reports"][0]
+    assert tt.merge_client_report(OWNER, "w", _client_body(matched=None)) == "ok"
+    doc = tt.read_ttft(OWNER, "w")["reports"][0]
     assert doc["matched"] is None
     assert doc["marks_ms"] == {"c1": 40.0, "c2": None, "c3": None, "processed": None, "commit": None}
     assert doc["derived"]["transport_rest_ms"] is None
@@ -735,8 +735,8 @@ def test_uden_en_parret_ramme_er_alle_klientmaalinger_efter_c1_umaalte():
 @pytest.mark.parametrize("raw,expected", [(-1, None), (True, None), ("12", None), (700_000, None), (None, None), (0, 0.0), (12.34, 12.3)])
 def test_uacceptable_klientmaalinger_bliver_umaalte(raw, expected):
     _finished()
-    tt.merge_client_report(OWNER, _client_body(marks_ms={"c1": raw, "c2": 900.0, "c3": 930.0, "processed": 905.0, "commit": 915.0}))
-    assert tt.read_ttft(OWNER)["reports"][0]["marks_ms"]["c1"] == expected
+    tt.merge_client_report(OWNER, "w", _client_body(marks_ms={"c1": raw, "c2": 900.0, "c3": 930.0, "processed": 905.0, "commit": 915.0}))
+    assert tt.read_ttft(OWNER, "w")["reports"][0]["marks_ms"]["c1"] == expected
 
 
 @pytest.mark.parametrize("owner,body,result", [
@@ -750,15 +750,15 @@ def test_uacceptable_klientmaalinger_bliver_umaalte(raw, expected):
 ])
 def test_afviste_klientrapporter_aendrer_intet(owner, body, result):
     _finished()
-    before = json.dumps(tt.read_ttft(OWNER)["reports"])
-    assert tt.merge_client_report(owner, _client_body(**body)) == result
-    assert json.dumps(tt.read_ttft(OWNER)["reports"]) == before
+    before = json.dumps(tt.read_ttft(OWNER, "w")["reports"])
+    assert tt.merge_client_report(owner, "w", _client_body(**body)) == result
+    assert json.dumps(tt.read_ttft(OWNER, "w")["reports"]) == before
 
 
 def test_klientens_flag_er_kun_sande_hvis_de_er_ægte_booleans():
     _finished()
-    tt.merge_client_report(OWNER, _client_body(flags={"hidden": 1, "reconnect": "true", "replay": True, "late": None}))
-    flags = tt.read_ttft(OWNER)["reports"][0]["flags"]
+    tt.merge_client_report(OWNER, "w", _client_body(flags={"hidden": 1, "reconnect": "true", "replay": True, "late": None}))
+    flags = tt.read_ttft(OWNER, "w")["reports"][0]["flags"]
     assert flags == {"hidden": False, "reconnect": False, "replay": True, "out_of_view": False, "late": False}
 
 
@@ -769,5 +769,94 @@ def test_et_lager_der_ikke_kan_skrives_taeller_som_tabt_og_kaster_aldrig(monkeyp
         tt.bind_run("visible-r1", attached=False)
     tt.finish("visible-r1")  # må ikke kaste
     assert tt._lost == 1
-    assert tt.read_ttft(OWNER)["status"] == "unavailable"
-    assert tt.merge_client_report(OWNER, _client_body()) == "invalid"
+    assert tt.read_ttft(OWNER, "w")["status"] == "unavailable"
+    assert tt.merge_client_report(OWNER, "w", _client_body()) == "invalid"
+
+
+# ── Codex' tre serverfund: workspace, tidlig kvittering, flertydig kilde ───────────────────────
+
+def _finished_in(workspace, run, trace=TRACE):
+    with run_identity_scope(run):
+        tl = tt.begin_request(trace, owner=OWNER, workspace=workspace, session_id="chat-1")
+        tt.bind_run(run, attached=False)
+        att = tl.new_attempt("httpx", "")
+        att.marks["s4x"] = tl.t0 + 0.5
+        att.marks["s5"] = tl.t0 + 0.6
+        att.block, att.seq = 1, 3
+    tt.finish(run)
+
+
+def test_en_post_i_et_workspace_er_usynlig_og_uflettelig_fra_et_andet():
+    """Samme ejer i to workspaces: læsning, tidsvisning og kvittering må aldrig blande dem."""
+    _finished_in("a", "visible-r1")
+    assert [r["trace_id"] for r in tt.read_ttft(OWNER, "a")["reports"]] == [TRACE]
+    assert tt.read_ttft(OWNER, "b")["reports"] == []
+    assert len(tt.turn_reports(OWNER, "a")) == 1 and tt.turn_reports(OWNER, "b") == []
+    assert tt.merge_client_report(OWNER, "b", _client_body()) == "not_found"
+    assert tt.read_ttft(OWNER, "a")["reports"][0]["marks_ms"] is None  # ingen klientdel blev flettet ind
+
+
+def test_samme_spor_id_i_to_workspaces_giver_to_poster():
+    _finished_in("a", "visible-a")
+    _finished_in("b", "visible-b")
+    assert [len(tt.read_ttft(OWNER, ws)["reports"]) for ws in ("a", "b")] == [1, 1]
+
+
+def test_en_kvittering_foer_den_tidlige_gemning_er_naaet_frem_giver_ok_og_ikke_404(monkeypatch):
+    """Codex: en optaget executor (75 ms kø) tabte kvitteringen. Den levende tidslinje gemmes nu synkront."""
+    monkeypatch.setattr(tt, "_save_soon", lambda tl: None)  # gemningen i baggrunden når aldrig frem
+    with run_identity_scope("visible-r1"):
+        tl = _begin()
+        att = tl.new_attempt("httpx", "")
+        att.marks["s4x"] = time.monotonic()
+    d = _frame("content_block_delta", {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "Hej"}})
+
+    async def run():
+        gen = tt.wrap_stream(_source([d, d]), "visible-r1")
+        await gen.__anext__()
+        await gen.__anext__()
+        assert tt.read_ttft(OWNER, "w")["reports"] == []  # intet er gemt endnu
+        assert tt.merge_client_report(OWNER, "w", _client_body(matched={"attempt": 0, "block": 1, "seq": 1})) == "ok"
+        await gen.aclose()
+
+    asyncio.run(run())
+    assert tt.read_ttft(OWNER, "w")["reports"][0]["marks_ms"]["c3"] == 930.0
+
+
+@pytest.mark.parametrize("owner, workspace", [(OTHER, "w"), (OWNER, "andet")])
+def test_en_tidlig_kvittering_fra_en_fremmed_ejer_eller_et_andet_workspace_gemmer_og_fletter_intet(monkeypatch, owner, workspace):
+    monkeypatch.setattr(tt, "_save_soon", lambda tl: None)
+    with run_identity_scope("visible-r1"):
+        tl = _begin()
+        tl.new_attempt("httpx", "")
+    assert tt.merge_client_report(owner, workspace, _client_body()) == "not_found"
+    assert tt.read_ttft(OWNER, "w")["reports"] == []  # den fremmedes kvittering udløste heller ingen gemning
+
+
+def test_to_ventende_forsoeg_med_tekst_goer_rammens_kilde_flertydig_og_ingen_markoer_sendes():
+    with run_identity_scope("visible-r1"):
+        tl = _begin()
+        for _ in range(2):
+            att = tl.new_attempt("httpx", "")
+            att.marks["s4x"] = time.monotonic()
+    d = _frame("content_block_delta", {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "Hej"}})
+    frames = asyncio.run(_drain(tt.wrap_stream(_source([d]), "visible-r1")))
+    assert frames == [d]  # ingen jarvis_tt blev tilføjet
+    doc = tt.read_ttft(OWNER, "w")["reports"][0]
+    assert "match_ambiguous" in doc["coverage"]["missing"]
+    assert all(a["s5"] is None for a in doc["attempts"])
+    assert tt.turn_reports(OWNER, "w") == []  # en flertydig måling står ikke i tidsstatistikken (Codex: 125 ms fra det tilbageholdte forsøg)
+
+
+def test_tidsvisningen_bruger_det_bekraeftede_forsoeg_og_ikke_det_foerste_med_tekst():
+    with run_identity_scope("visible-r1"):
+        tl = _begin()
+        held = tl.new_attempt("httpx", "")
+        held.marks["s4x"] = tl.t0 + 0.125  # tilbageholdt: aldrig skrevet til klienten
+        shown = tl.new_attempt("httpx", "")
+        shown.marks["s4x"] = tl.t0 + 0.9
+        shown.marks["s5"] = tl.t0 + 0.95
+        shown.block, shown.seq = 1, 1
+    tt.finish("visible-r1")
+    (report,) = tt.turn_reports(OWNER, "w")
+    assert report["total_ms"] == 950 and report["outcome"] == "text"

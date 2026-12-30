@@ -110,6 +110,7 @@ class Timeline:
         self.lock = threading.Lock()
         self.text_seq: dict[int, int] = {}      # block-indeks -> antal tekst-rammer skrevet på denne forbindelse
         self.message_start_sent = False
+        self.ambiguous = False  # en tekstramme kunne ikke knyttes entydigt til ét forsøg: parringen er umålt
         self._rev = 0  # stiger for hvert øjebliksbillede (to_doc): et forsinket tidligt billede må aldrig overskrive et nyere
 
     # ── stempler ──────────────────────────────────────────────────────────────
@@ -140,7 +141,7 @@ class Timeline:
                 row.update(block=att.block, seq=att.seq, history_count=att.history_count, tool_count=att.tool_count,
                            body_bytes=att.body_bytes, connect_ms=att.connect_ms, tls_ms=att.tls_ms, post_tool_ms=None)
                 attempts.append(row)
-            missing = ["post_tool_ms"]
+            missing = ["post_tool_ms"] + (["match_ambiguous"] if self.ambiguous else [])
             if not attempts:
                 missing.append("attempts")
             for att in attempts:
@@ -173,8 +174,8 @@ def _connect(*, create: bool = True) -> sqlite3.Connection:
     conn = sqlite3.connect(path, timeout=5.0, isolation_level=None)  # autocommit: transaktioner er EKSPLICITTE (se _immediate)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("CREATE TABLE IF NOT EXISTS reports (owner TEXT NOT NULL, trace_id TEXT NOT NULL, run_id TEXT NOT NULL, "
-                 "created_at REAL NOT NULL, updated_at REAL NOT NULL, doc TEXT NOT NULL, PRIMARY KEY (owner, trace_id))")
+    conn.execute("CREATE TABLE IF NOT EXISTS reports (owner TEXT NOT NULL, workspace TEXT NOT NULL, trace_id TEXT NOT NULL, run_id TEXT NOT NULL, "
+                 "created_at REAL NOT NULL, updated_at REAL NOT NULL, doc TEXT NOT NULL, PRIMARY KEY (owner, workspace, trace_id))")
     conn.execute("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL)")
     return conn
 
@@ -216,7 +217,8 @@ def _save(tl: Timeline, *, merge_client: dict[str, Any] | None = None) -> None:
         doc = tl.to_doc()  # bygges FØR transaktionen; ``rev`` stiger for hvert øjebliksbillede
         over: list[Any] = []
         with _immediate(conn):
-            row = conn.execute("SELECT doc, created_at, run_id FROM reports WHERE owner=? AND trace_id=?", (tl.owner, tl.trace_id)).fetchone()
+            row = conn.execute("SELECT doc, created_at, run_id FROM reports WHERE owner=? AND workspace=? AND trace_id=?",
+                               (tl.owner, tl.workspace, tl.trace_id)).fetchone()
             if _after_read_hook is not None:
                 _after_read_hook()
             created = now
@@ -232,14 +234,15 @@ def _save(tl: Timeline, *, merge_client: dict[str, Any] | None = None) -> None:
                         doc[key] = old[key]
             if merge_client:
                 doc.update(merge_client)
-            conn.execute("INSERT INTO reports (owner, trace_id, run_id, created_at, updated_at, doc) VALUES (?,?,?,?,?,?) "
-                         "ON CONFLICT(owner, trace_id) DO UPDATE SET run_id=excluded.run_id, updated_at=excluded.updated_at, doc=excluded.doc",
-                         (tl.owner, tl.trace_id, tl.run_id, created, now, json.dumps(doc, separators=(",", ":"))))
+            conn.execute("INSERT INTO reports (owner, workspace, trace_id, run_id, created_at, updated_at, doc) VALUES (?,?,?,?,?,?,?) "
+                         "ON CONFLICT(owner, workspace, trace_id) DO UPDATE SET run_id=excluded.run_id, updated_at=excluded.updated_at, doc=excluded.doc",
+                         (tl.owner, tl.workspace, tl.trace_id, tl.run_id, created, now, json.dumps(doc, separators=(",", ":"))))
             conn.execute("DELETE FROM reports WHERE updated_at < ?", (now - TTL_S,))
-            over = conn.execute("SELECT trace_id FROM reports WHERE owner=? ORDER BY updated_at DESC LIMIT -1 OFFSET ?",
-                                (tl.owner, MAX_PER_OWNER)).fetchall()
+            over = conn.execute("SELECT trace_id FROM reports WHERE owner=? AND workspace=? ORDER BY updated_at DESC LIMIT -1 OFFSET ?",
+                                (tl.owner, tl.workspace, MAX_PER_OWNER)).fetchall()
             if over:
-                conn.executemany("DELETE FROM reports WHERE owner=? AND trace_id=?", [(tl.owner, r["trace_id"]) for r in over])
+                conn.executemany("DELETE FROM reports WHERE owner=? AND workspace=? AND trace_id=?",
+                                 [(tl.owner, tl.workspace, r["trace_id"]) for r in over])
         if over:
             _bump_lost(conn, len(over))
     except Exception:
@@ -250,15 +253,19 @@ def _save(tl: Timeline, *, merge_client: dict[str, Any] | None = None) -> None:
             conn.close()
 
 
-def turn_reports(owner: str, limit: int = 50) -> list[dict[str, Any]]:
+def turn_reports(owner: str, workspace: str, limit: int = 50) -> list[dict[str, Any]]:
     """Posterne som ``turn_reports`` til overblikkets tidsvisning (``continuity_overview.summarize_spans``). Kun det MÅLTE; rest regnes, aldrig gættes.
 
     Pr. tur bruges det forsøg der gav første svartekst (ellers det første). Spanene er disjunkte og følger rækkefølgen S0 → s0a → s1 → build →
     s2 → s4h → s4x → s5; mangler en grænse, udelades spanet og navnet står i ``missing``. ``residual_ms`` er det intervallerne ikke dækker."""
     out: list[dict[str, Any]] = []
-    for doc in read_ttft(owner, limit).get("reports", []):
+    for doc in read_ttft(owner, workspace, limit).get("reports", []):
+        if "match_ambiguous" in ((doc.get("coverage") or {}).get("missing") or []):
+            continue  # rammens kilde kunne ikke bevises: tallet ville komme fra et muligvis tilbageholdt forsøg
         attempts = doc.get("attempts") or []
-        att = next((a for a in attempts if a.get("s4x") is not None), attempts[0] if attempts else None)
+        # Det forsøg hvis tekst serveren faktisk SKREV (s5) er det bekræftede; først derefter det første med tekst, så en tilbageholdt tekst ikke tæller.
+        att = next((a for a in attempts if a.get("s5") is not None),
+                   next((a for a in attempts if a.get("s4x") is not None), attempts[0] if attempts else None))
         if att is None:
             continue
         server = doc.get("server") or {}
@@ -286,7 +293,7 @@ def _save_soon(tl: Timeline) -> None:
         _save(tl)
 
 
-def read_ttft(owner: str, limit: int = 50) -> dict[str, Any]:
+def read_ttft(owner: str, workspace: str, limit: int = 50) -> dict[str, Any]:
     """Det Mission Control læser: ``{version, enabled, lost, reports}`` nyeste først. Kun ejerens egne poster. Kaster aldrig."""
     out: dict[str, Any] = {"version": 1, "enabled": enabled(), "lost": _lost, "reports": []}
     if not owner:
@@ -297,8 +304,8 @@ def read_ttft(owner: str, limit: int = 50) -> dict[str, Any]:
         except FileNotFoundError:  # intet er nogensinde målt: tomt, ikke «utilgængeligt», og filen oprettes ikke
             return out
         try:
-            rows = conn.execute("SELECT doc FROM reports WHERE owner=? AND updated_at >= ? ORDER BY updated_at DESC LIMIT ?",
-                                (owner, time.time() - TTL_S, int(limit))).fetchall()
+            rows = conn.execute("SELECT doc FROM reports WHERE owner=? AND workspace=? AND updated_at >= ? ORDER BY updated_at DESC LIMIT ?",
+                                (owner, workspace, time.time() - TTL_S, int(limit))).fetchall()
             meta = conn.execute("SELECT v FROM meta WHERE k='lost'").fetchone()
         finally:
             conn.close()
@@ -606,7 +613,12 @@ class _Writer:
                     with tl.lock:
                         tl.text_seq[block] = tl.text_seq.get(block, 0) + 1
                         seq = tl.text_seq[block]
-                        att = next((a for a in tl.attempts if "s4x" in a.marks and "s5" not in a.marks), None)
+                        candidates = [a for a in tl.attempts if "s4x" in a.marks and "s5" not in a.marks]
+                        # Er der FLERE forsøg med synlig tekst der endnu ikke er skrevet, kan rammens kilde ikke bevises (det første kan være tilbageholdt,
+                        # og kun det andet leverer). Så får ingen af dem markøren, og parringen står umålt (Codex).
+                        if len(candidates) > 1:
+                            tl.ambiguous = True
+                        att = candidates[0] if len(candidates) == 1 else None
                         if att is not None:
                             att.marks["s5"] = now
                             att.block, att.seq = block, seq
@@ -683,7 +695,7 @@ def _clean_mark(value: Any) -> float | None:
     return round(float(value), 1) if 0 <= float(value) <= MAX_MARK_MS else None
 
 
-def merge_client_report(owner: str, body: dict[str, Any]) -> str:
+def merge_client_report(owner: str, workspace: str, body: dict[str, Any]) -> str:
     """Flet klientens måling ind i ejerens egen post. Returnerer ``ok`` eller ``not_found``/``invalid``. Kaster aldrig.
 
     Klienten sender kun varigheder i SIT eget ur (relativt til C0). Serveren regner kun (C2-C1)-(S5-S0) som samlet rest og aldrig en enkeltvejsforsinkelse:
@@ -693,6 +705,7 @@ def merge_client_report(owner: str, body: dict[str, Any]) -> str:
         client = body.get("client") or {}
         if not (owner and TRACE_RE.match(trace_id) and client.get("type") in CLIENT_TYPES and client.get("mode") in CLIENT_MODES):
             return "invalid"
+        _flush_live(owner, workspace, trace_id, str(body.get("run_id") or ""))  # kvittering FØR den tidlige gemning er nået frem
         try:
             conn = _connect(create=False)
         except FileNotFoundError:  # intet er nogensinde målt: der er ingen post at flette ind i, og filen oprettes ikke
@@ -704,7 +717,7 @@ def merge_client_report(owner: str, body: dict[str, Any]) -> str:
             flags = {k: raw_flags.get(k) is True for k in FLAG_KEYS}  # kun ÆGTE booleans: 1, "true" og None er ikke «sandt»
             claimed = body.get("matched")
             with _immediate(conn):  # læs og skriv som ÉN enhed: en samtidig server-gemning kan ikke overskrive den del vi lige har godkendt
-                row = conn.execute("SELECT doc, run_id FROM reports WHERE owner=? AND trace_id=?", (owner, trace_id)).fetchone()
+                row = conn.execute("SELECT doc, run_id FROM reports WHERE owner=? AND workspace=? AND trace_id=?", (owner, workspace, trace_id)).fetchone()
                 if _after_read_hook is not None:
                     _after_read_hook()
                 if row is None or (body.get("run_id") and body["run_id"] != row["run_id"]):
@@ -720,14 +733,25 @@ def merge_client_report(owner: str, body: dict[str, Any]) -> str:
                 doc["matched"] = matched
                 doc["flags"] = flags
                 doc["derived"] = {**_derive(doc), **({"match_rejected": True} if rejected else {})}
-                conn.execute("UPDATE reports SET updated_at=?, doc=? WHERE owner=? AND trace_id=?",
-                             (time.time(), json.dumps(doc, separators=(",", ":")), owner, trace_id))
+                conn.execute("UPDATE reports SET updated_at=?, doc=? WHERE owner=? AND workspace=? AND trace_id=?",
+                             (time.time(), json.dumps(doc, separators=(",", ":")), owner, workspace, trace_id))
             return "ok"
         finally:
             conn.close()
     except Exception:
         logger.debug("turn_timeline: klientrapport fejlede", exc_info=True)
         return "invalid"
+
+
+def _flush_live(owner: str, workspace: str, trace_id: str, run_id: str) -> None:
+    """Klienten kan melde FØR ``_save_soon`` er nået at skrive (en optaget executor, en langsom disk): findes der en LEVENDE tidslinje for præcis denne
+    (ejer, workspace, spor, run), gemmes den nu, synkront, så kvitteringen ikke får 404 (Codex: 75 ms kø tabte kvitteringen, 350 ms gav POST 404).
+    En fremmed ejers eller workspaces tidslinje røres aldrig, og kvitteringen flettes stadig kun ÉN gang ind i den ene post."""
+    with _LOCK:
+        live = [tl for tl in _LIVE.values() if tl.trace_id == trace_id and tl.owner == owner and tl.workspace == workspace
+                and (not run_id or tl.run_id == run_id)]
+    for tl in live:
+        _save(tl)
 
 
 def _validated_match(claimed: Any, doc: dict[str, Any]) -> tuple[dict[str, int] | None, bool]:

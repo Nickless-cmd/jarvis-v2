@@ -55,14 +55,14 @@ class TurnTimelineClientBody(BaseModel):
 def turn_timeline_client(body: TurnTimelineClientBody) -> Response:
     """Flet klientens måling ind i ejerens egen post. 404 når posten ikke findes for DIG (også når målingen er slukket): ingen lækage."""
     from apps.api.jarvis_api.routes.chat_session_view import kraev_adgang
-    from core.identity.workspace_context import current_user_id
+    from core.identity.workspace_context import current_user_id, current_workspace_name
     from core.services import turn_timeline
 
     owner = str(current_user_id() or "").strip()
     if not owner:
         raise HTTPException(status_code=401, detail="Verified authentication required")
     kraev_adgang(body.session_id)
-    result = turn_timeline.merge_client_report(owner, body.model_dump())
+    result = turn_timeline.merge_client_report(owner, str(current_workspace_name() or "").strip(), body.model_dump())
     if result == "ok":
         return Response(status_code=204)
     if result == "invalid":

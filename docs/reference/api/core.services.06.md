@@ -556,6 +556,19 @@ _Inbox-adapter for `central`-kildetypen — Centralen og dæmoner → fælles in
 | function | `source_event` | `(post, event)` | — | [src](../../../core/services/central_inbox_adapter.py#L59) |
 | function | `publish` | `(*, source_id, text, owner=…, session_id=…, importance=…)` | Opret (idempotent) en central-post i indbakken gennem den verificerede vej. | [src](../../../core/services/central_inbox_adapter.py#L68) |
 
+## `core/services/central_inbox_sources.py`
+_Background byte index for the open side-task source of the visible inbox._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `_Index` | `` | — | [src](../../../core/services/central_inbox_sources.py#L28) |
+| function | `_version` | `(info)` | — | [src](../../../core/services/central_inbox_sources.py#L36) |
+| function | `_current` | `(path, src, version)` | — | [src](../../../core/services/central_inbox_sources.py#L44) |
+| function | `_spans` | `(raw)` | Decode one complete JSON array, retaining only open elements' UTF-8 ranges. | [src](../../../core/services/central_inbox_sources.py#L48) |
+| function | `_enabled` | `()` | — | [src](../../../core/services/central_inbox_sources.py#L75) |
+| function | `prepare` | `()` | Single API prewarm loop publishes one complete immutable generation. | [src](../../../core/services/central_inbox_sources.py#L82) |
+| function | `open_rows` | `()` | Read fresh candidates, never wait on background work or return partial data. | [src](../../../core/services/central_inbox_sources.py#L108) |
+
 ## `core/services/central_initiative_ladder.py`
 _central_initiative_ladder — den gradvise, gatede initiativ-stige (rådets #3)._
 
@@ -612,14 +625,4 @@ _Inner-life-ablation-kontakt — måling #2 (Bjørn 4. jul)._
 | function | `is_ablated` | `()` | True hvis den heavy inder-liv-cadence skal springes over lige nu. Self-safe → | [src](../../../core/services/central_inner_life_ablation.py#L22) |
 | function | `set_ablated` | `(on)` | Tænd/sluk ablationen (måle-vindue). Self-safe. | [src](../../../core/services/central_inner_life_ablation.py#L32) |
 | function | `build_ablation_surface` | `()` | Mission Control — read-only status. | [src](../../../core/services/central_inner_life_ablation.py#L41) |
-
-## `core/services/central_inner_life_digest.py`
-_Inner-life digest — §24.4 reduceret ved kilden: KUN liveness+count pr. sektion._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_first_count` | `(surface)` | Find en repræsentativ magnitude UDEN at afsløre indhold: længden af den | [src](../../../core/services/central_inner_life_digest.py#L56) |
-| function | `_reduce` | `(surface)` | KUN liveness+count. Ingen tekst. Self-safe. | [src](../../../core/services/central_inner_life_digest.py#L72) |
-| function | `_build_group` | `(group)` | Byg én gruppe reduceret. Self-safe pr. sektion (import/kald i try/except | [src](../../../core/services/central_inner_life_digest.py#L81) |
-| function | `build_inner_life_digest` | `()` | Samlet reduceret living-mind + experiment/AGI-digest. Kaster ALDRIG. | [src](../../../core/services/central_inner_life_digest.py#L96) |
 

@@ -2,6 +2,25 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/project_context.py`
+_Durable chat projects that bind sessions to files and text material._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ProjectNotFound` | `` | — | [src](../../../core/services/project_context.py#L12) |
+| function | `_now` | `()` | — | [src](../../../core/services/project_context.py#L16) |
+| function | `_ensure_tables` | `(conn)` | — | [src](../../../core/services/project_context.py#L20) |
+| function | `_require_project` | `(conn, project_id)` | — | [src](../../../core/services/project_context.py#L64) |
+| function | `create_project` | `(*, session_id, name, owner_user_id=…)` | — | [src](../../../core/services/project_context.py#L71) |
+| function | `bind_session` | `(project_id, session_id)` | — | [src](../../../core/services/project_context.py#L102) |
+| function | `_add_material` | `(project_id, *, kind, title, path=…, content=…)` | — | [src](../../../core/services/project_context.py#L122) |
+| function | `add_file_material` | `(project_id, *, path, title=…)` | — | [src](../../../core/services/project_context.py#L148) |
+| function | `add_text_material` | `(project_id, *, content, title=…)` | — | [src](../../../core/services/project_context.py#L162) |
+| function | `get_project` | `(project_id)` | — | [src](../../../core/services/project_context.py#L173) |
+| function | `get_project_for_session` | `(session_id)` | — | [src](../../../core/services/project_context.py#L192) |
+| function | `unbind_session` | `(session_id)` | Fjern samtalens projekt-binding. Materialet på projektet røres ikke. | [src](../../../core/services/project_context.py#L204) |
+| function | `list_projects` | `(*, owner_user_id=…, limit=…)` | Projekter nyeste først, hver med sit materiale. | [src](../../../core/services/project_context.py#L216) |
+
 ## `core/services/projected_approval_boundary.py`
 _Fail-closed boundary until legacy approvals have a client-safe contract._
 
@@ -519,16 +538,4 @@ _Opt-in accounting of existing section decisions; never selects content._
 | function | `final_parts` | `(parts)` | — | [src](../../../core/services/prompt_section_accounting.py#L47) |
 | function | `snapshot` | `(account)` | — | [src](../../../core/services/prompt_section_accounting.py#L53) |
 | function | `persist` | `(assembly, *, cache_hit, provider, model, session_id)` | — | [src](../../../core/services/prompt_section_accounting.py#L60) |
-
-## `core/services/prompt_section_impact.py`
-_Lightweight prompt-section answer-impact telemetry._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `SectionImpact` | `` | — | [src](../../../core/services/prompt_section_impact.py#L19) |
-| function | `_terms` | `(text)` | — | [src](../../../core/services/prompt_section_impact.py#L27) |
-| function | `estimate_section_impact` | `(label, section_text, answer_text)` | — | [src](../../../core/services/prompt_section_impact.py#L35) |
-| function | `observe_answer_impact` | `(*, run_id, answer_text, sections)` | — | [src](../../../core/services/prompt_section_impact.py#L50) |
-| function | `remember_prompt_sections` | `(*, session_id, sections)` | — | [src](../../../core/services/prompt_section_impact.py#L75) |
-| function | `observe_last_prompt_answer_impact` | `(*, session_id, run_id, answer_text)` | — | [src](../../../core/services/prompt_section_impact.py#L86) |
 

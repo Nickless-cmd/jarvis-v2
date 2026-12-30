@@ -2,6 +2,16 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/chat_response_constraints.py`
+_Bounded local response checks. No history, model calls, logging or authority changes._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ConstraintResult` | `` | — | [src](../../../core/services/chat_response_constraints.py#L25) |
+| function | `_spans` | `(line)` | Split inline code; preserve uncertain source/quote/math lines wholesale. | [src](../../../core/services/chat_response_constraints.py#L30) |
+| function | `constrain_response` | `(text, profile)` | Stateless; settings are explicit and no conversation-history length affects rules. | [src](../../../core/services/chat_response_constraints.py#L55) |
+| function | `constrain_current_response` | `(text, *, session_id=…)` | Resolve existing session-owned workspace preferences afresh on each invocation. | [src](../../../core/services/chat_response_constraints.py#L151) |
+
 ## `core/services/chat_response_policy.py`
 _One chat-only decision vocabulary for closure and presentation._
 
@@ -626,17 +636,4 @@ _Chronicle Engine — Jarvis' narrative autobiography that grows over time._
 | function | `_extract_key_events` | `(recent_runs)` | — | [src](../../../core/services/chronicle_engine.py#L577) |
 | function | `_extract_lessons` | `(recent_runs)` | — | [src](../../../core/services/chronicle_engine.py#L591) |
 | function | `_parse_iso` | `(value)` | — | [src](../../../core/services/chronicle_engine.py#L602) |
-
-## `core/services/ci_inbox_adapter.py`
-_Durable CI results and the exact session that subscribed to them._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `results` | `()` | — | [src](../../../core/services/ci_inbox_adapter.py#L14) |
-| function | `remember` | `(source_id, outcome)` | — | [src](../../../core/services/ci_inbox_adapter.py#L18) |
-| function | `resolve_authority` | `(source_id, occurrence_id)` | — | [src](../../../core/services/ci_inbox_adapter.py#L26) |
-| function | `source_event` | `(post, event)` | — | [src](../../../core/services/ci_inbox_adapter.py#L37) |
-| function | `_register` | `(source_id, occurrence, owner, text)` | — | [src](../../../core/services/ci_inbox_adapter.py#L47) |
-| function | `_deliver` | `(source_id, result)` | — | [src](../../../core/services/ci_inbox_adapter.py#L60) |
-| function | `deliver_pending` | `()` | — | [src](../../../core/services/ci_inbox_adapter.py#L73) |
 

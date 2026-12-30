@@ -89,6 +89,12 @@ def ensure_visible_tables(conn: sqlite3.Connection) -> None:
     ):
         if not any(row[1] == _kol for row in conn.execute("PRAGMA table_info(visible_runs)")):
             conn.execute(f"ALTER TABLE visible_runs ADD COLUMN {_kol} {_def}")
+    # Bruges til promptens aktuelle kørsler. SQLite tilføjer og fjerner
+    # rækker atomisk sammen med den statusændring, som udløser det.
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_visible_current_runs "
+        "ON visible_runs(run_id, started_at) WHERE status='running'"
+    )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_visible_failed_session "
                  "ON visible_runs(session_id,tool_scope,finished_at) WHERE status='failed'")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_visible_verified_recovery "

@@ -76,7 +76,14 @@ def test_waiting_keeps_assignment_occurrence_and_denies_unsupported_closure(home
                 WHERE assignment_id=?""", (decision, aid))
     assert agent.acknowledge_agent_result(aid)["status"] == "ok"
     before = snapshot_db()
-    row = query(view="detail", id=aid)["item"]
+    detail = query(view="detail", id=aid)
+    if status == "failed" and decision == "discarded":
+        # A recorded discard after failure settles the follow-up without delivery.
+        assert detail["status"] == "error" and detail["error_code"] == "not_found"
+        assert not agent.pending_agent_results(with_followups=True)["followups"]
+        assert snapshot_db() == before
+        return
+    row = detail["item"]
     assert (row["status"], row["attention"], row["section"]) == ("venter", "waiting", "orientering")
     assert row["source_id"] == aid and row["occurrence_id"] == mid and not row["blocker"]
     assert status in row["title"] and "bevis" in row["title"] and "inbox_done" in row["title"]

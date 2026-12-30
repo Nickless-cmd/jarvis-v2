@@ -120,6 +120,12 @@ def _ensure_skema(conn: sqlite3.Connection) -> None:
             ON inbox_items(bruger_id, status, id DESC)
             """
         )
+        # SQL vedligeholder den åbne del af hver samtale ved flytning og afgørelse.
+        # Binding, adgang og udløb afgøres stadig ved selve læsningen.
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_inbox_open_session "
+            "ON inbox_items(session_id, bruger_id, id) WHERE status='aaben'"
+        )
         # Erasure-fencen (trigger + bagfyldte tombstone-id'er) følger tabellen: skemaoprettelse efter en sletning, en genoprettet database og
         # eksisterende tombstones sikres her, ikke kun ved selve sletningen. Intet sker hvis ingen sletning har fundet sted.
         try:

@@ -26,6 +26,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from core.identity import workspace_context as wc
 from core.services.prompt_sections import active_runs
 
 EGEN = "chat-egen0000000000000000000000000000"
@@ -48,11 +49,11 @@ def base(tmp_path, monkeypatch):
     )
     conn.execute(
         "CREATE TABLE visible_runs (run_id TEXT PRIMARY KEY, status TEXT, "
-        "started_at TEXT)"
+        "started_at TEXT, session_id TEXT, user_id TEXT DEFAULT 'u')"
     )
     conn.execute(
         "CREATE TABLE chat_sessions (session_id TEXT PRIMARY KEY, title TEXT, "
-        "updated_at TEXT)"
+        "updated_at TEXT, owner_user_id TEXT DEFAULT 'u')"
     )
     conn.commit()
 
@@ -63,7 +64,12 @@ def base(tmp_path, monkeypatch):
     # Patchet på forbrugsstedet: modulet har `from core.runtime.db import
     # connect`, så det er HER navnet faktisk slås op.
     monkeypatch.setattr(active_runs, "connect", _connect)
-    return conn
+    token = wc.set_context(workspace_name="w", user_id="u", role="owner")
+    try:
+        yield conn
+    finally:
+        wc.reset_context(token)
+        conn.close()
 
 
 def _session(conn, sid: str, titel: str) -> None:
@@ -99,9 +105,9 @@ def _run(
         (f"visible_runs.control.{run_id}", json.dumps(payload), start),
     )
     conn.execute(
-        "INSERT OR REPLACE INTO visible_runs (run_id, status, started_at) "
-        "VALUES (?,?,?)",
-        (run_id, status, start),
+        "INSERT OR REPLACE INTO visible_runs (run_id, status, started_at, session_id) "
+        "VALUES (?,?,?,?)",
+        (run_id, status, start, session_id),
     )
     conn.commit()
 
@@ -237,3 +243,85 @@ def test_ugyldig_value_json_springes_over(base) -> None:
     )
     base.commit()
     assert active_runs.active_runs_section(EGEN) is None
+
+
+def test_laeser_kun_kontrolposter_for_igangvaerende_runs(base, monkeypatch) -> None:
+    """Et lukket run med gammelt aktiv-flag skal slet ikke læses eller afkodes."""
+    from types import SimpleNamespace
+
+    _session(base, ANDEN, "Anden session")
+    _run(base, "visible-slut", ANDEN, status="completed")
+    _run(base, "visible-nu", ANDEN, alder_min=7.1)
+    afkodet = []
+
+    def registrer(payload):
+        data = json.loads(payload)
+        afkodet.append(data["run_id"])
+        return data
+
+    monkeypatch.setattr(active_runs, "json", SimpleNamespace(loads=registrer))
+    assert active_runs.active_runs_section(EGEN) == (
+        "Andre sessioner kører nu (1):\n- «Anden session» · primary · 7 min"
+    )
+    assert afkodet == ["visible-nu"]
+
+    # Et statusskift gælder ved næste læsning, selv om kontrolflaget stadig er sat.
+    base.execute("UPDATE visible_runs SET status='completed' WHERE run_id='visible-nu'")
+    base.commit()
+    assert active_runs.active_runs_section(EGEN) is None
+    assert afkodet == ["visible-nu"]
+
+
+def test_status_session_og_adgang_er_frisk_foer_optælling(base, monkeypatch):
+    from core.identity import session_access
+    monkeypatch.setattr(session_access, "arbejdsrum_for", lambda uid: {"u": "w", "alias": "w"}.get(uid, uid))
+    token = wc.set_context(workspace_name="w", user_id="alias", role="member")
+    try:
+        for i in ("ok", "other", "wrong", "unknown", "foreign"):
+            _session(base, i, i)
+            _run(base, "run-" + i, i, alder_min=1.1)
+        base.execute("UPDATE visible_runs SET session_id='other' WHERE run_id='run-wrong'")
+        base.execute("UPDATE visible_runs SET user_id='else' WHERE run_id='run-foreign'")
+        base.execute("UPDATE chat_sessions SET owner_user_id='other' WHERE session_id='other'")
+        base.execute("UPDATE chat_sessions SET owner_user_id='' WHERE session_id='unknown'")
+        assert active_runs.active_runs_section(EGEN) == (
+            "Andre sessioner kører nu (1):\n- «ok» · primary · 1 min"
+        )
+        base.execute("UPDATE chat_sessions SET owner_user_id='other' WHERE session_id='ok'")
+        assert active_runs.active_runs_section(EGEN) is None
+        base.execute("UPDATE chat_sessions SET owner_user_id='u' WHERE session_id='ok'")
+        wc.reset_context(token)
+        token = wc.set_context(workspace_name="w", user_id="", role="")
+        assert active_runs.active_runs_section(EGEN) is None
+    finally:
+        wc.reset_context(token)
+
+
+def test_lige_aktivitetstid_bevarer_kontrolraekkefolge_og_afviser_forkert_session(base):
+    for i in ("z", "a", "m", "u", "b"):
+        _session(base, i, i)
+        _run(base, "run-" + i, i)
+    base.execute("UPDATE visible_runs SET started_at=?", (_nu_minus(3.1),))
+    base.execute("UPDATE visible_runs SET session_id='fake' WHERE run_id='run-u'")
+    assert active_runs.active_runs_section(EGEN) == (
+        "Andre sessioner kører nu (4):\n- «z» · primary · 3 min\n- «a» · primary · 3 min"
+        "\n- «m» · primary · 3 min\n- …og 1 mere"
+    )
+
+
+def test_opgradering_bruger_loebende_indeks_og_soeger_paa_noegler():
+    from core.runtime.db_visible import ensure_visible_tables
+
+    with sqlite3.connect(":memory:") as db:
+        db.execute("CREATE TABLE runtime_state_kv(key TEXT PRIMARY KEY, value_json TEXT)")
+        db.execute("CREATE TABLE chat_sessions(session_id TEXT PRIMARY KEY, title TEXT, owner_user_id TEXT)")
+        db.execute("CREATE TABLE visible_runs(run_id TEXT UNIQUE, status TEXT, started_at TEXT, finished_at TEXT)")
+        db.executemany("INSERT INTO visible_runs VALUES (?, 'completed', '', '')",
+                       [(str(i),) for i in range(500)])
+        ensure_visible_tables(db)
+        ensure_visible_tables(db)
+        plan = list(db.execute("EXPLAIN QUERY PLAN " + active_runs._CURRENT_RUNS,
+                               (active_runs._CONTROL_PREFIX,)))
+        assert any("idx_visible_current_runs" in r[-1] for r in plan)
+        assert any("SEARCH k " in r[-1] for r in plan)
+        assert any("SEARCH c " in r[-1] for r in plan)

@@ -639,7 +639,9 @@ def _read_side_opgaver(
             )
         try:
             from core.services.side_tasks import list_open
-            raw_rows = list(list_open() or [])
+            from core.services.central_inbox_sources import open_rows
+            prepared = open_rows()
+            raw_rows = list(list_open() or []) if prepared is None else prepared
         except Exception as exc:  # noqa: BLE001
             reason = _error_reason(exc)
             logger.warning("inbox_view_scope: side_opgaver fejlede (%s): %s", reason, exc)

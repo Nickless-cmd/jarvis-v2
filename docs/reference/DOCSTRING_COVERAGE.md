@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13516/24459 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13519/24464 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,11 +28,11 @@ Generated from source. 13516/24459 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1139 | 1982 | 57% |
-| `core.services` | 9276 | 16850 | 55% |
+| `core.services` | 9280 | 16857 | 55% |
 | `core.services.brain_search` | 5 | 16 | 31% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
-| `core.services.prompt_sections` | 173 | 269 | 64% |
+| `core.services.prompt_sections` | 172 | 267 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 43 | 73 | 58% |
 | `core.skills` | 0 | 0 | 0% |
@@ -778,10 +778,10 @@ Generated from source. 13516/24459 functions/methods documented (55%). The list 
 - `core/runtime/db_view_requests.py` :: `opret` (L48)
 - `core/runtime/db_view_requests.py` :: `vent_paa_svar` (L94)
 - `core/runtime/db_visible.py` :: `ensure_visible_tables` (L16)
-- `core/runtime/db_visible.py` :: `recent_visible_work_notes` (L265)
-- `core/runtime/db_visible.py` :: `recent_visible_work_units` (L313)
-- `core/runtime/db_visible.py` :: `record_visible_work_note` (L355)
-- `core/runtime/db_visible.py` :: `visible_session_continuity` (L469)
+- `core/runtime/db_visible.py` :: `recent_visible_work_notes` (L271)
+- `core/runtime/db_visible.py` :: `recent_visible_work_units` (L319)
+- `core/runtime/db_visible.py` :: `record_visible_work_note` (L361)
+- `core/runtime/db_visible.py` :: `visible_session_continuity` (L475)
 - `core/runtime/db_world_self_truth.py` :: `insert_world_fact` (L126)
 - `core/runtime/db_world_self_truth.py` :: `select_conversation_topics` (L109)
 - `core/runtime/db_world_self_truth.py` :: `select_world_facts` (L185)

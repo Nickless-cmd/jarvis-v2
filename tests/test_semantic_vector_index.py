@@ -86,6 +86,23 @@ def test_giver_samme_svar_som_skanningen(indeks, monkeypatch):
     assert [h["record"] for h in via_index] == [h["record"] for h in skan]
 
 
+def test_soegningen_logger_om_indekset_blev_brugt(indeks, caplog, monkeypatch):
+    """Loglinjen er det eneste sted man kan se om soegningen gik via indekset eller faldt tilbage til skanning."""
+    db, semantic = indeks
+    _seed(db, [("a", "u1", "active", [1.0, 0.0])])
+    vi._background_build(VERSION)
+    with caplog.at_level("INFO", logger="core.services.semantic_memory"):
+        via_index = _soeg(semantic)
+    assert [h["source_id"] for h in via_index] == ["a"]
+    assert "vektorindeks brugt" in caplog.text
+    caplog.clear()
+    monkeypatch.setattr(vi, "get", lambda _version: None)  # indekset ikke klar endnu
+    with caplog.at_level("INFO", logger="core.services.semantic_memory"):
+        skan = _soeg(semantic)
+    assert [h["source_id"] for h in skan] == ["a"]
+    assert "vektorindeks ikke klar" in caplog.text
+
+
 def test_bruger_skanningen_mens_indekset_bygges(indeks, monkeypatch):
     db, semantic = indeks
     _seed(db, [("a", "u1", "active", [1.0, 0.0])])

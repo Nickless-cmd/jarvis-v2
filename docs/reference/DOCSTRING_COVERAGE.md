@@ -2609,7 +2609,7 @@ Generated from source. 13503/24441 functions/methods documented (55%). The list 
 - `core/services/selvmodel_kobling.py` :: `parse_nomineringer` (L94)
 - `core/services/semantic_indexer.py` :: `start_semantic_indexer` (L34)
 - `core/services/semantic_indexer.py` :: `stop_semantic_indexer` (L62)
-- `core/services/semantic_memory.py` :: `get_stats` (L895)
+- `core/services/semantic_memory.py` :: `get_stats` (L905)
 - `core/services/semantic_vector_index.py` :: `SemanticVectorIndex.live_count` (L116)
 - `core/services/semantic_vector_index.py` :: `enabled` (L63)
 - `core/services/semantic_vector_index.py` :: `load_snapshot` (L334)

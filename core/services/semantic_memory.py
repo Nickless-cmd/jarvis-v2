@@ -20,6 +20,7 @@ import hashlib
 import itertools
 import logging
 import sqlite3
+import time
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any, Callable
@@ -691,12 +692,21 @@ def search(
     requested = set(source_tables or ())
     user_id = require_private_scope() if requested & private_sources else None
     if _vector_index.enabled():
+        _t0 = time.perf_counter()
         indexed = _search_via_index(
             q, modalities=modalities, source_tables=source_tables, user_id=user_id,
             limit=limit, min_score=min_score,
         )
+        _ms = (time.perf_counter() - _t0) * 1000.0
         if indexed is not None:
+            logger.info(
+                "semantic_memory.search: vektorindeks brugt — %d hits paa %.1f ms",
+                len(indexed), _ms,
+            )
             return indexed
+        logger.info(
+            "semantic_memory.search: vektorindeks ikke klar — skanner (%.1f ms)", _ms,
+        )
     batches = iter_embedding_batches(
         modalities=modalities,
         source_tables=source_tables,

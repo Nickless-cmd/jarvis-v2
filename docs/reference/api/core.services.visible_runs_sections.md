@@ -62,6 +62,13 @@ _Detached (request-uafhængig) bruger-run → server-autoritativt via run_event_
 | class | `DeliveryRejected` | `` | Neither live steering nor the durable queue accepted a persisted message. | [src](../../../core/services/visible_runs_sections/detached_run.py#L711) |
 | function | `start_or_attach_user_run` | `(*, message, session_id, nudge_enabled=…, reject_unaccepted=…, **kw)` | Single-flight pr. session for server-autoritative runs. | [src](../../../core/services/visible_runs_sections/detached_run.py#L715) |
 
+## `core/services/visible_runs_sections/prompt_scope.py`
+_Worker-local context for the three paths that rebuild a visible prompt._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_build_visible_input_with_scope` | `(tool_scope, *args, run_user_id=…, **kwargs)` | Bind the run's tool scope in the worker, even after an SSE task change. | [src](../../../core/services/visible_runs_sections/prompt_scope.py#L5) |
+
 ## `core/services/visible_runs_sections/recovery_context.py`
 _Identity for a recovered stream, separate from interactive device authority._
 

@@ -55,6 +55,7 @@ def base(tmp_path, monkeypatch):
         "CREATE TABLE chat_sessions (session_id TEXT PRIMARY KEY, title TEXT, "
         "updated_at TEXT, owner_user_id TEXT DEFAULT 'u')"
     )
+    conn.execute("CREATE TABLE chat_messages(session_id TEXT, role TEXT, user_id TEXT)")
     conn.commit()
 
     @contextmanager
@@ -325,3 +326,33 @@ def test_opgradering_bruger_loebende_indeks_og_soeger_paa_noegler():
         assert any("idx_visible_current_runs" in r[-1] for r in plan)
         assert any("SEARCH k " in r[-1] for r in plan)
         assert any("SEARCH c " in r[-1] for r in plan)
+
+
+def test_member_legacy_owner_is_last_stamped_user_in_same_workspace(base, monkeypatch):
+    from core.identity import session_access
+
+    monkeypatch.setattr(session_access, "arbejdsrum_for", lambda uid: {"u": "w", "alias": "w"}.get(uid, uid))
+    token = wc.set_context(workspace_name="w", user_id="alias", role="member")
+    try:
+        _session(base, ANDEN, "Gammel samtale")
+        _run(base, "run-legacy", ANDEN, alder_min=1.1)
+        base.execute("UPDATE chat_sessions SET owner_user_id=''")
+        insert = "INSERT INTO chat_messages VALUES (?, ?, ?)"
+        base.executemany(insert, [(ANDEN, "user", "other"), (ANDEN, "user", "u"),
+                                  (ANDEN, "assistant", "other"), (ANDEN, "user", ""),
+                                  (EGEN, "user", "other")])
+        expected = "Andre sessioner kører nu (1):\n- «Gammel samtale» · primary · 1 min"
+        assert active_runs.active_runs_section(EGEN) == expected
+        base.execute("UPDATE visible_runs SET user_id='other'")
+        assert active_runs.active_runs_section(EGEN) is None
+        base.execute("UPDATE visible_runs SET user_id='u'")
+        base.execute(insert, (ANDEN, "user", "other"))
+        base.execute(insert, (ANDEN, "assistant", "u"))
+        assert active_runs.active_runs_section(EGEN) is None
+        base.execute("UPDATE chat_sessions SET owner_user_id='u'")
+        assert active_runs.active_runs_section(EGEN) == expected
+        base.execute("UPDATE chat_sessions SET owner_user_id='other'")
+        base.execute(insert, (ANDEN, "user", "u"))
+        assert active_runs.active_runs_section(EGEN) is None
+    finally:
+        wc.reset_context(token)

@@ -322,7 +322,9 @@ _One read-only operational inbox projection at the dynamic prompt boundary._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `add_inbox_attention` | `(add, on_error)` | — | [src](../../../core/services/inbox_prompt_assembly.py#L5) |
+| function | `rebuilding_for` | `(actor, session_id)` | — | [src](../../../core/services/inbox_prompt_assembly.py#L13) |
+| function | `_inbox_session` | `()` | — | [src](../../../core/services/inbox_prompt_assembly.py#L22) |
+| function | `add_inbox_attention` | `(add, on_error)` | — | [src](../../../core/services/inbox_prompt_assembly.py#L44) |
 
 ## `core/services/inbox_prompt_section.py`
 _Prompt section formatter for the unified inbox (bounded, read-only)._

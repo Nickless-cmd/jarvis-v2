@@ -681,29 +681,7 @@ from core.services.visible_runs_watchdog import (  # noqa: E402
 )
 
 
-def _build_visible_input_with_scope(tool_scope: str, *args, **kwargs):
-    """Byg post-tool-prompten MED runnets tool-scope sat i denne worker-traad.
-
-    Maalt 22/10-2026: ``asyncio.to_thread`` kopierer event-loopets kontekst, og
-    dér stod scopet tomt — ``set_tool_scope`` kaldes inde i pumpe-traaden, ikke
-    i loopet. Resultatet var at FOERSTE bygning i et run fik «CHAT MODE», mens
-    genbygningen 12 sek. senere fik «UDEN mode-signal»: samme run, samme
-    session, samme traad. Prompten tabte altsaa sin egen orientering midt i
-    turen, og det var den variant modellen svarede ud fra.
-
-    Scopet saettes derfor eksplicit her, praecis som ``pump_first_pass`` og
-    ``_pump_agentic`` goer det, og ryddes i ``finally`` saa executor-traaden
-    ikke baerer det videre til en senere koersel.
-    """
-    if not tool_scope:
-        return _build_visible_input(*args, **kwargs)
-    from core.tools.tool_scoping import reset_tool_scope, set_tool_scope
-
-    token = set_tool_scope(tool_scope)
-    try:
-        return _build_visible_input(*args, **kwargs)
-    finally:
-        reset_tool_scope(token)
+from core.services.visible_runs_sections.prompt_scope import _build_visible_input_with_scope
 
 
 def _log_round_tool_scope(
@@ -2198,6 +2176,7 @@ async def _stream_visible_run(
                             session_id=run.session_id,
                             provider=run.provider,
                             model=run.model,
+                            run_user_id=run.user_id,
                             caller_phase="post_tool",
                         )
                 _resolved_result_texts = _published["resolved_result_texts"]
@@ -2222,6 +2201,7 @@ async def _stream_visible_run(
                         session_id=run.session_id,
                         provider=run.provider,
                         model=run.model,
+                        run_user_id=run.user_id,
                         caller_phase="post_tool",
                     ))
                     _bvi_start = time.monotonic()
@@ -6430,7 +6410,7 @@ async def _stream_visible_run(
                             _build_visible_input_with_scope,
                             tool_scope or "", run.user_message,
                             session_id=run.session_id, provider=run.provider,
-                            model=run.model, caller_phase="post_tool",
+                            model=run.model, run_user_id=run.user_id, caller_phase="post_tool",
                         )
                         from core.services.ollama_visible_prompt import (
                             serialize_ollama_chat_messages as _ser,

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13519/24464 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13519/24466 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,13 +28,13 @@ Generated from source. 13519/24464 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1139 | 1982 | 57% |
-| `core.services` | 9280 | 16857 | 55% |
+| `core.services` | 9279 | 16858 | 55% |
 | `core.services.brain_search` | 5 | 16 | 31% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 172 | 267 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
-| `core.services.visible_runs_sections` | 43 | 73 | 58% |
+| `core.services.visible_runs_sections` | 44 | 74 | 59% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
 | `core.tools` | 760 | 1440 | 52% |
@@ -48,7 +48,7 @@ Generated from source. 13519/24464 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3382)
+## Undocumented public functions (3383)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L242)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -1682,7 +1682,8 @@ Generated from source. 13519/24464 functions/methods documented (55%). The list 
 - `core/services/inbox_importance.py` :: `is_round_worthy` (L16)
 - `core/services/inbox_importance.py` :: `normalize_importance` (L11)
 - `core/services/inbox_operational_rules.py` :: `operational_rules` (L5)
-- `core/services/inbox_prompt_assembly.py` :: `add_inbox_attention` (L5)
+- `core/services/inbox_prompt_assembly.py` :: `add_inbox_attention` (L44)
+- `core/services/inbox_prompt_assembly.py` :: `rebuilding_for` (L13)
 - `core/services/inbox_reminders_view.py` :: `read_scoped_reminders` (L7)
 - `core/services/inbox_source_adapters.py` :: `adapter` (L22)
 - `core/services/inbox_source_adapters.py` :: `resolver` (L27)
@@ -2931,14 +2932,14 @@ Generated from source. 13519/24464 functions/methods documented (55%). The list 
 - `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L540)
 - `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L537)
 - `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L547)
-- `core/services/visible_runs.py` :: `cancel_visible_run` (L7758)
-- `core/services/visible_runs.py` :: `get_active_visible_run` (L7783)
-- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7821)
-- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7817)
-- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7754)
-- `core/services/visible_runs.py` :: `register_visible_run` (L7716)
-- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7838)
-- `core/services/visible_runs.py` :: `unregister_visible_run` (L7769)
+- `core/services/visible_runs.py` :: `cancel_visible_run` (L7738)
+- `core/services/visible_runs.py` :: `get_active_visible_run` (L7763)
+- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7801)
+- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7797)
+- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7734)
+- `core/services/visible_runs.py` :: `register_visible_run` (L7696)
+- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7818)
+- `core/services/visible_runs.py` :: `unregister_visible_run` (L7749)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L936)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)

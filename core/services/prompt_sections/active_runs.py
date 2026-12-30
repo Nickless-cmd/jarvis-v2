@@ -82,9 +82,9 @@ def _kort_titel(titel: object, session_id: str) -> str:
     return t
 
 
-_CURRENT_RUNS = """
+_RUN_QUERY = """
     SELECT v.run_id, v.user_id, v.started_at, v.session_id, k.value_json,
-           c.owner_user_id, c.title
+           {owner_stamp} AS owner_user_id, c.title
     FROM visible_runs AS v
     CROSS JOIN runtime_state_kv AS k
     LEFT JOIN chat_sessions AS c ON c.session_id = v.session_id
@@ -92,6 +92,21 @@ _CURRENT_RUNS = """
       AND k.key = ? || v.run_id
     ORDER BY k.rowid
 """
+
+
+_CURRENT_RUNS = _RUN_QUERY.format(owner_stamp="c.owner_user_id")
+# Samme bevis som get_session_owner for en ældre samtale. Undgå et nyt
+# opslag pr. opgave og hold både titlen og ejerbeviset i samme læsning.
+_MEMBER_RUNS = _RUN_QUERY.format(owner_stamp="""
+    CASE WHEN c.session_id IS NOT NULL THEN
+        COALESCE(NULLIF(TRIM(c.owner_user_id), ''), (
+            SELECT m.user_id FROM chat_messages AS m
+            WHERE m.session_id = c.session_id AND m.role = 'user'
+              AND m.user_id IS NOT NULL AND m.user_id <> ''
+            ORDER BY m.rowid DESC LIMIT 1
+        ))
+    END
+""")
 
 
 def _aktive_kandidater() -> list[tuple[str, dict, str]]:
@@ -112,7 +127,8 @@ def _aktive_kandidater() -> list[tuple[str, dict, str]]:
         if not user or not workspace or arbejdsrum_for(user) != workspace:
             return []
     with connect() as conn:
-        rows = conn.execute(_CURRENT_RUNS, (_CONTROL_PREFIX,)).fetchall()
+        query = _CURRENT_RUNS if owner else _MEMBER_RUNS
+        rows = conn.execute(query, (_CONTROL_PREFIX,)).fetchall()
     ud: list[tuple[str, dict, str]] = []
     for row in rows:
         try:

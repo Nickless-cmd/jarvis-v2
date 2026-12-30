@@ -15,8 +15,8 @@ _Active runs — hvad der kører lige nu, ud over mig selv._
 | function | `_alder_minutter` | `(streng)` | Alder i minutter fra en ISO-streng, eller None hvis den ikke kan læses. | [src](../../../core/services/prompt_sections/active_runs.py#L56) |
 | function | `_kort_alder` | `(minutter)` | — | [src](../../../core/services/prompt_sections/active_runs.py#L69) |
 | function | `_kort_titel` | `(titel, session_id)` | — | [src](../../../core/services/prompt_sections/active_runs.py#L76) |
-| function | `_aktive_kandidater` | `()` | SQLite vedligeholder den aktive del af indekset i samme transaktion. | [src](../../../core/services/prompt_sections/active_runs.py#L97) |
-| function | `active_runs_section` | `(session_id=…)` | Andre sessioner der kører lige nu, eller ``None`` når der ikke gør. | [src](../../../core/services/prompt_sections/active_runs.py#L137) |
+| function | `_aktive_kandidater` | `()` | SQLite vedligeholder den aktive del af indekset i samme transaktion. | [src](../../../core/services/prompt_sections/active_runs.py#L112) |
+| function | `active_runs_section` | `(session_id=…)` | Andre sessioner der kører lige nu, eller ``None`` når der ikke gør. | [src](../../../core/services/prompt_sections/active_runs.py#L153) |
 
 ## `core/services/prompt_sections/agent_orchestration.py`
 _Jarvis' orkestratorprompt for agenter (leverance F3, spec 7.3)._

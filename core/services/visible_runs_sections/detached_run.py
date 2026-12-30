@@ -313,6 +313,13 @@ def start_user_run_detached(
         tool_scope = resolve_scope(sid, tool_scope)
     except Exception as _scope_exc:  # scope-opslaget er en optimering: fejler det, kører turen med kaldets eget scope
         logger.warning("detached-run: kunne ikke fastgøre scope for %s: %s", sid[:24], _scope_exc)
+    # Verify before creating a stream or taking a lease. Every SSE advance
+    # inherits this private context, including workers spawned after a yield.
+    recovery_ctx = None
+    if recovery_task_id and force_user_id:
+        from core.services.visible_runs_sections.recovery_context import bind_recovery
+        recovery_ctx = _ctxvars.copy_context()
+        recovery_ctx.run(bind_recovery, sid, force_user_id, tool_scope, local_tool_exec)
     if not run_id:
         run_id = f"visible-{uuid4().hex}"
         rel.create(run_id, sid)  # synkront FØR retur → straks synlig i live_run_ids
@@ -622,7 +629,7 @@ def start_user_run_detached(
             loop.close()
 
     from core.services.ptc_owner_presence import bind_producer
-    _ctx = _ctxvars.copy_context()
+    _ctx = recovery_ctx if recovery_ctx is not None else _ctxvars.copy_context()
     _ctx.run(bind_producer, sid, force_user_id, verified_producer if (
         tool_scope == "code" and not local_tool_exec and not research_mode
         and not recovery_task_id and origin in ("", "interactive")

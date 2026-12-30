@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13470/24377 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13472/24379 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -34,7 +34,7 @@ Generated from source. 13470/24377 functions/methods documented (55%). The list 
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 173 | 269 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
-| `core.services.visible_runs_sections` | 38 | 64 | 59% |
+| `core.services.visible_runs_sections` | 40 | 66 | 60% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
 | `core.tools` | 760 | 1440 | 52% |
@@ -1122,7 +1122,7 @@ Generated from source. 13470/24377 functions/methods documented (55%). The list 
 - `core/services/central_inbox_adapter.py` :: `wake_gate` (L55)
 - `core/services/central_injection_registry.py` :: `register` (L51)
 - `core/services/central_injection_registry.py` :: `registered_keys` (L55)
-- `core/services/central_injection_registry.py` :: `set_injection_live` (L190)
+- `core/services/central_injection_registry.py` :: `set_injection_live` (L193)
 - `core/services/central_injection_units.py` :: `register_default_units` (L44)
 - `core/services/central_instrument.py` :: `Finding.signature` (L118)
 - `core/services/central_keymaker.py` :: `list_keys` (L281)

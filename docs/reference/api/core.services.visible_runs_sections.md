@@ -47,10 +47,18 @@ _Detached (request-uafhængig) bruger-run → server-autoritativt via run_event_
 | function | `_hold_recovery_lease` | `(task_id, generation, owner, stop)` | Hold et langt levende run claimet, indtil det selv afregner opgaven. | [src](../../../core/services/visible_runs_sections/detached_run.py#L100) |
 | function | `_foedselsvagt` | `(*, run_id, sid, task_id, generation, owner, birth, stop)` | Luk et run der blev ANONNCERET men aldrig født. | [src](../../../core/services/visible_runs_sections/detached_run.py#L190) |
 | function | `start_user_run_detached` | `(*, message, original_message=…, session_id, approval_mode=…, thinking_mode=…, force_user_id=…, tool_scope=…, provider_override=…, model_override=…, eff_model=…, eff_provider=…, lane=…, run_id=…, local_tool_exec=…, research_mode=…, plan_mode=…, recovery_task_id=…, recovery_generation=…, recovery_attempt=…, surface=…, origin=…, consent_text=…)` | Start et server-autoritativt run. Returnerer run_id (klienten abonnerer | [src](../../../core/services/visible_runs_sections/detached_run.py#L262) |
-| function | `_har_aktiv_recovery_forpligtelse` | `(run_id)` | Vil recovery-journalen stadig genoptage dette run? | [src](../../../core/services/visible_runs_sections/detached_run.py#L639) |
-| function | `_runnet_er_afsluttet` | `(run_id)` | Er runnet faktisk afsluttet — ikke bare uden en aktiv stream? | [src](../../../core/services/visible_runs_sections/detached_run.py#L665) |
-| class | `DeliveryRejected` | `` | Neither live steering nor the durable queue accepted a persisted message. | [src](../../../core/services/visible_runs_sections/detached_run.py#L704) |
-| function | `start_or_attach_user_run` | `(*, message, session_id, nudge_enabled=…, reject_unaccepted=…, **kw)` | Single-flight pr. session for server-autoritative runs. | [src](../../../core/services/visible_runs_sections/detached_run.py#L708) |
+| function | `_har_aktiv_recovery_forpligtelse` | `(run_id)` | Vil recovery-journalen stadig genoptage dette run? | [src](../../../core/services/visible_runs_sections/detached_run.py#L646) |
+| function | `_runnet_er_afsluttet` | `(run_id)` | Er runnet faktisk afsluttet — ikke bare uden en aktiv stream? | [src](../../../core/services/visible_runs_sections/detached_run.py#L672) |
+| class | `DeliveryRejected` | `` | Neither live steering nor the durable queue accepted a persisted message. | [src](../../../core/services/visible_runs_sections/detached_run.py#L711) |
+| function | `start_or_attach_user_run` | `(*, message, session_id, nudge_enabled=…, reject_unaccepted=…, **kw)` | Single-flight pr. session for server-autoritative runs. | [src](../../../core/services/visible_runs_sections/detached_run.py#L715) |
+
+## `core/services/visible_runs_sections/recovery_context.py`
+_Identity for a recovered stream, separate from interactive device authority._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `bind_recovery` | `(session_id, user_id, mode, local_exec)` | Bind the parent context of the stream, not just its first __anext__ task. | [src](../../../core/services/visible_runs_sections/recovery_context.py#L13) |
+| function | `verified_recovery_reader` | `()` | Revalidate the same session for an owner-only cognitive read. | [src](../../../core/services/visible_runs_sections/recovery_context.py#L34) |
 
 ## `core/services/visible_runs_sections/run_control_state.py`
 _Visible-run control state — udskilt fra visible_runs.py (Boy Scout)._

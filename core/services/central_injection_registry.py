@@ -70,9 +70,12 @@ def _owner_binding(*, reader: bool) -> str | None:
             return None
         # The cadence producer normally runs without a request principal.
         if reader or wc.current_user_id() or wc.current_role():
-            if (wc.current_role() != "owner" or wc.current_user_id() != owner.discord_id
-                    or wc.current_workspace_name() != owner.workspace):
+            if wc.current_user_id() != owner.discord_id or wc.current_workspace_name() != owner.workspace:
                 return None
+            if wc.current_role() != "owner":
+                from core.services.visible_runs_sections.recovery_context import verified_recovery_reader
+                if not reader or wc.current_role() or not verified_recovery_reader():
+                    return None
         epoch = owner_prompt_cache_epoch(owner.discord_id)
         if epoch is None:
             return None

@@ -199,21 +199,22 @@ _Continuity-v1 inkrement 2: indtagelse, kilde-register og degraderet tilstand._
 | method | `SourceRegistry.register` | `(self, spec)` | — | [src](../../../core/services/continuity_ingest.py#L73) |
 | method | `SourceRegistry.get` | `(self, name)` | — | [src](../../../core/services/continuity_ingest.py#L76) |
 | method | `SourceRegistry.expected_intervals` | `(self)` | Forventet tid mellem målinger pr. kilde (kun de kilder der har et interval); bruges til at opdage huller. | [src](../../../core/services/continuity_ingest.py#L79) |
-| function | `default_registry` | `(*, provider_ok=…)` | Standardkilderne er delt LOKALT men IKKE tilladt til en ekstern udbyder. Ejeren tilmelder en kilde | [src](../../../core/services/continuity_ingest.py#L104) |
-| function | `bus_event_to_raw` | `(event)` | Map en eventbus-hændelse til en rå observation, eller None for det vi ikke kender. | [src](../../../core/services/continuity_ingest.py#L115) |
-| class | `Ingestor` | `` | — | [src](../../../core/services/continuity_ingest.py#L149) |
-| method | `Ingestor.__init__` | `(self, store, registry, *, clock, queue_limit=…, switches=…)` | — | [src](../../../core/services/continuity_ingest.py#L150) |
-| method | `Ingestor.pending_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L171) |
-| method | `Ingestor.lost_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L175) |
-| method | `Ingestor._build` | `(self, raw, spec)` | — | [src](../../../core/services/continuity_ingest.py#L179) |
-| method | `Ingestor.ingest` | `(self, raw)` | — | [src](../../../core/services/continuity_ingest.py#L197) |
-| method | `Ingestor._commit` | `(self, obs)` | — | [src](../../../core/services/continuity_ingest.py#L211) |
-| method | `Ingestor._switch_source` | `(self, name, on, by)` | — | [src](../../../core/services/continuity_ingest.py#L228) |
-| method | `Ingestor.disable_source` | `(self, name, *, by)` | Sluk én kilde. Ejeren eller en vagt må; hullet bliver eksplicit i dækningen. | [src](../../../core/services/continuity_ingest.py#L247) |
-| method | `Ingestor.enable_source` | `(self, name, *, by)` | Tænd én kilde igen. KUN ejeren selv; hullet lukkes af genaktiveringen. | [src](../../../core/services/continuity_ingest.py#L251) |
-| method | `Ingestor._enqueue` | `(self, obs)` | — | [src](../../../core/services/continuity_ingest.py#L255) |
-| method | `Ingestor.drain` | `(self)` | Tøm køen i rækkefølge, og skriv derefter de tabte intervaller. Returnerer antal bekræftede. | [src](../../../core/services/continuity_ingest.py#L266) |
-| method | `Ingestor.catch_up` | `(self, bus, *, limit=…, since=…)` | Genlæs eventbussen fra den sidst indtagne position. Idempotent via dedupe-nøglen. | [src](../../../core/services/continuity_ingest.py#L293) |
+| function | `bus_sources` | `()` | Kilder hvis observationer kommer fra eventbussen (skift og målinger), sorteret. Et sprunget bus-bagkatalog rammer præcis dem. | [src](../../../core/services/continuity_ingest.py#L104) |
+| function | `default_registry` | `(*, provider_ok=…)` | Standardkilderne er delt LOKALT men IKKE tilladt til en ekstern udbyder. Ejeren tilmelder en kilde | [src](../../../core/services/continuity_ingest.py#L109) |
+| function | `bus_event_to_raw` | `(event)` | Map en eventbus-hændelse til en rå observation, eller None for det vi ikke kender. | [src](../../../core/services/continuity_ingest.py#L120) |
+| class | `Ingestor` | `` | — | [src](../../../core/services/continuity_ingest.py#L154) |
+| method | `Ingestor.__init__` | `(self, store, registry, *, clock, queue_limit=…, switches=…)` | — | [src](../../../core/services/continuity_ingest.py#L155) |
+| method | `Ingestor.pending_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L176) |
+| method | `Ingestor.lost_count` | `(self)` | — | [src](../../../core/services/continuity_ingest.py#L180) |
+| method | `Ingestor._build` | `(self, raw, spec)` | — | [src](../../../core/services/continuity_ingest.py#L184) |
+| method | `Ingestor.ingest` | `(self, raw)` | — | [src](../../../core/services/continuity_ingest.py#L202) |
+| method | `Ingestor._commit` | `(self, obs)` | — | [src](../../../core/services/continuity_ingest.py#L216) |
+| method | `Ingestor._switch_source` | `(self, name, on, by)` | — | [src](../../../core/services/continuity_ingest.py#L233) |
+| method | `Ingestor.disable_source` | `(self, name, *, by)` | Sluk én kilde. Ejeren eller en vagt må; hullet bliver eksplicit i dækningen. | [src](../../../core/services/continuity_ingest.py#L252) |
+| method | `Ingestor.enable_source` | `(self, name, *, by)` | Tænd én kilde igen. KUN ejeren selv; hullet lukkes af genaktiveringen. | [src](../../../core/services/continuity_ingest.py#L256) |
+| method | `Ingestor._enqueue` | `(self, obs)` | — | [src](../../../core/services/continuity_ingest.py#L260) |
+| method | `Ingestor.drain` | `(self)` | Tøm køen i rækkefølge, og skriv derefter de tabte intervaller. Returnerer antal bekræftede. | [src](../../../core/services/continuity_ingest.py#L271) |
+| method | `Ingestor.catch_up` | `(self, bus, *, limit=…, since=…)` | Genlæs eventbussen fra den sidst indtagne position. Idempotent via dedupe-nøglen. | [src](../../../core/services/continuity_ingest.py#L298) |
 
 ## `core/services/continuity_kernel.py`
 _Bounded Continuity Kernel — existence feel between ticks._
@@ -333,19 +334,21 @@ _Continuity-v1 inkrement 5: Ingestor og Projector koblet på driften._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `ContinuityRuntime` | `` | — | [src](../../../core/services/continuity_runtime.py#L39) |
-| method | `ContinuityRuntime.__init__` | `(self, store, bus, *, clock, batch=…, refresh_every=…, interval_s=…, probes=…, probe_every_s=…, heartbeat_plan=…)` | — | [src](../../../core/services/continuity_runtime.py#L40) |
-| method | `ContinuityRuntime._apply_heartbeat_plan` | `(self)` | Heartbeats frist er schedulerens EGEN plan, læst på ny hvert tick (så en ændring slår igennem). | [src](../../../core/services/continuity_runtime.py#L69) |
-| method | `ContinuityRuntime._detect_restore` | `(self)` | Lageret er gået BAGLÆNS siden sidste tick (højeste indtagelses-id er faldet): et ældre snapshot er gendannet, eller de nyeste | [src](../../../core/services/continuity_runtime.py#L85) |
-| method | `ContinuityRuntime._enroll` | `(self)` | Skriv ét tilmeldingsfaktum pr. kilde der forventes målt. Det er baselinen for en kilde der aldrig leverer en måling: | [src](../../../core/services/continuity_runtime.py#L99) |
-| method | `ContinuityRuntime._run_probes` | `(self)` | Kør probene når der er gået et interval siden sidst. En probe der kaster, taber kun sin egen måling. | [src](../../../core/services/continuity_runtime.py#L118) |
-| method | `ContinuityRuntime.tick` | `(self)` | Ét tick, og bagefter ét hjerteslag så Centralen kan se at jobbet lever (uanset udfaldet). | [src](../../../core/services/continuity_runtime.py#L135) |
-| method | `ContinuityRuntime._tick` | `(self)` | — | [src](../../../core/services/continuity_runtime.py#L153) |
-| class | `_Run` | `` | Ét kørende job: dets tråd OG dets eget stop-event. Hvert job har sit eget, så et gammelt jobs stop aldrig kan ryddes | [src](../../../core/services/continuity_runtime.py#L193) |
-| function | `_build` | `()` | — | [src](../../../core/services/continuity_runtime.py#L205) |
-| function | `_loop` | `(job, interval_s, stop)` | — | [src](../../../core/services/continuity_runtime.py#L214) |
-| function | `start_continuity_runtime` | `(*, interval_s=…)` | Start jobbet. False hvis et job allerede kører ELLER et gammelt job stadig er i gang med at stoppe (efter en stop-timeout | [src](../../../core/services/continuity_runtime.py#L220) |
-| function | `stop_continuity_runtime` | `(timeout_s=…)` | Bed jobbet stoppe og vent højst ``timeout_s``. Sand hvis det er konstateret stoppet (eller aldrig kørte). | [src](../../../core/services/continuity_runtime.py#L237) |
+| class | `ContinuityRuntime` | `` | — | [src](../../../core/services/continuity_runtime.py#L44) |
+| method | `ContinuityRuntime.__init__` | `(self, store, bus, *, clock, batch=…, refresh_every=…, interval_s=…, probes=…, probe_every_s=…, heartbeat_plan=…)` | — | [src](../../../core/services/continuity_runtime.py#L45) |
+| method | `ContinuityRuntime._apply_heartbeat_plan` | `(self)` | Heartbeats frist er schedulerens EGEN plan, læst på ny hvert tick (så en ændring slår igennem). | [src](../../../core/services/continuity_runtime.py#L74) |
+| method | `ContinuityRuntime._detect_restore` | `(self)` | Lageret er gået BAGLÆNS siden sidste tick (højeste indtagelses-id er faldet): et ældre snapshot er gendannet, eller de nyeste | [src](../../../core/services/continuity_runtime.py#L90) |
+| method | `ContinuityRuntime._bus_head` | `(self)` | Bussens nyeste event-id, eller None hvis bussen ikke kan svare (en ældre buss uden ``recent``, eller en fejl). | [src](../../../core/services/continuity_runtime.py#L104) |
+| method | `ContinuityRuntime._skip_backlog` | `(self)` | Ved OPSTART (markøren ukendt) og et lager langt bag bussen: hop frem til hovedet minus et vindue. | [src](../../../core/services/continuity_runtime.py#L115) |
+| method | `ContinuityRuntime._enroll` | `(self)` | Skriv ét tilmeldingsfaktum pr. kilde der forventes målt. Det er baselinen for en kilde der aldrig leverer en måling: | [src](../../../core/services/continuity_runtime.py#L143) |
+| method | `ContinuityRuntime._run_probes` | `(self)` | Kør probene når der er gået et interval siden sidst. En probe der kaster, taber kun sin egen måling. | [src](../../../core/services/continuity_runtime.py#L162) |
+| method | `ContinuityRuntime.tick` | `(self)` | Ét tick, og bagefter ét hjerteslag så Centralen kan se at jobbet lever (uanset udfaldet). | [src](../../../core/services/continuity_runtime.py#L179) |
+| method | `ContinuityRuntime._tick` | `(self)` | — | [src](../../../core/services/continuity_runtime.py#L197) |
+| class | `_Run` | `` | Ét kørende job: dets tråd OG dets eget stop-event. Hvert job har sit eget, så et gammelt jobs stop aldrig kan ryddes | [src](../../../core/services/continuity_runtime.py#L238) |
+| function | `_build` | `()` | — | [src](../../../core/services/continuity_runtime.py#L250) |
+| function | `_loop` | `(job, interval_s, stop)` | — | [src](../../../core/services/continuity_runtime.py#L259) |
+| function | `start_continuity_runtime` | `(*, interval_s=…)` | Start jobbet. False hvis et job allerede kører ELLER et gammelt job stadig er i gang med at stoppe (efter en stop-timeout | [src](../../../core/services/continuity_runtime.py#L265) |
+| function | `stop_continuity_runtime` | `(timeout_s=…)` | Bed jobbet stoppe og vent højst ``timeout_s``. Sand hvis det er konstateret stoppet (eller aldrig kørte). | [src](../../../core/services/continuity_runtime.py#L282) |
 
 ## `core/services/continuity_runtime_status.py`
 _Continuity-v1 inkrement 5: delt statusflade for baggrundsjobbet._
@@ -384,23 +387,24 @@ _Continuity-v1 inkrement 2: SQLite-lageret for lokal kontinuitet._
 | method | `ContinuityStore.add_observation` | `(self, obs)` | — | [src](../../../core/services/continuity_store.py#L210) |
 | method | `ContinuityStore.observations` | `(self, *, since_ingest_id=…, limit=…)` | — | [src](../../../core/services/continuity_store.py#L239) |
 | method | `ContinuityStore.all_observations` | `(self, *, page=…)` | ALLE observationer i indtagelsesrækkefølge, læst side for side. | [src](../../../core/services/continuity_store.py#L249) |
-| method | `ContinuityStore.max_bus_seq` | `(self)` | Højeste eventbus-position der er indtaget (0 hvis ingen). Slået op direkte, ikke ud fra en afkortet læsning. | [src](../../../core/services/continuity_store.py#L264) |
-| method | `ContinuityStore.max_ingest_id` | `(self)` | — | [src](../../../core/services/continuity_store.py#L272) |
-| method | `ContinuityStore.acquire_lease` | `(self, partition, holder, ttl_s)` | Generation hvis holderen nu har leasen, ellers None. | [src](../../../core/services/continuity_store.py#L278) |
-| method | `ContinuityStore.renew_lease` | `(self, partition, holder, generation, ttl_s)` | — | [src](../../../core/services/continuity_store.py#L307) |
-| method | `ContinuityStore.publish` | `(self, rev, *, lease_generation, holder, privacy_owner, privacy_generation)` | Publicér ÉN hel revision, eller intet. Afviser en gammel skriver (lease/generation), | [src](../../../core/services/continuity_store.py#L323) |
-| method | `ContinuityStore.current_revision` | `(self, partition)` | — | [src](../../../core/services/continuity_store.py#L375) |
-| method | `ContinuityStore.purge_source` | `(self, source, *, reason)` | Slet en kilde: tombstone nøglerne, fjern observationerne, blank ALLE afledte | [src](../../../core/services/continuity_store.py#L395) |
-| method | `ContinuityStore._blank_revisions` | `(conn)` | — | [src](../../../core/services/continuity_store.py#L418) |
-| method | `ContinuityStore._bump` | `(conn, owner_id)` | — | [src](../../../core/services/continuity_store.py#L425) |
-| method | `ContinuityStore.export_snapshot` | `(self, dest)` | — | [src](../../../core/services/continuity_store.py#L432) |
-| method | `ContinuityStore.restore_snapshot` | `(self, snapshot_path)` | Gendan en (ældre) snapshot UDEN at lade det slettede genopstå. | [src](../../../core/services/continuity_store.py#L443) |
-| method | `ContinuityStore._read_consent` | `(live)` | (tabel, create-sql, index-sql, rækker) for hver samtykketabel live-filen HAR; en tabel der ikke findes har intet at bevare. | [src](../../../core/services/continuity_store.py#L487) |
-| method | `ContinuityStore._overlay_and_verify` | `(self, path, tombstones, generations, leases, consent=…)` | — | [src](../../../core/services/continuity_store.py#L499) |
-| method | `ContinuityStore._verify_copy` | `(path)` | Den færdige kopi skal være hel og må ikke indeholde en eneste tombstonet observation, | [src](../../../core/services/continuity_store.py#L536) |
-| method | `ContinuityStore.tombstone` | `(self, obs_id, *, source, reason)` | Marker en nøgle som slettet. Gemmer kun hash og kilde, aldrig indhold. | [src](../../../core/services/continuity_store.py#L552) |
-| method | `ContinuityStore.privacy_generation` | `(self, owner_id)` | Ejerens egen generation plus den globale («*»): en global bump rammer alle. | [src](../../../core/services/continuity_store.py#L560) |
-| method | `ContinuityStore.bump_privacy_generation` | `(self, owner_id)` | — | [src](../../../core/services/continuity_store.py#L578) |
+| method | `ContinuityStore.max_bus_seq` | `(self)` | Højeste eventbus-position der er indtaget (0 hvis ingen). Slået op direkte, ikke ud fra en afkortet læsning. | [src](../../../core/services/continuity_store.py#L268) |
+| method | `ContinuityStore.last_bus_time` | `(self)` | Kildetiden på den nyeste observation fra bussen, eller None hvis bussen aldrig har været overvåget. | [src](../../../core/services/continuity_store.py#L279) |
+| method | `ContinuityStore.max_ingest_id` | `(self)` | — | [src](../../../core/services/continuity_store.py#L285) |
+| method | `ContinuityStore.acquire_lease` | `(self, partition, holder, ttl_s)` | Generation hvis holderen nu har leasen, ellers None. | [src](../../../core/services/continuity_store.py#L291) |
+| method | `ContinuityStore.renew_lease` | `(self, partition, holder, generation, ttl_s)` | — | [src](../../../core/services/continuity_store.py#L320) |
+| method | `ContinuityStore.publish` | `(self, rev, *, lease_generation, holder, privacy_owner, privacy_generation)` | Publicér ÉN hel revision, eller intet. Afviser en gammel skriver (lease/generation), | [src](../../../core/services/continuity_store.py#L336) |
+| method | `ContinuityStore.current_revision` | `(self, partition)` | — | [src](../../../core/services/continuity_store.py#L388) |
+| method | `ContinuityStore.purge_source` | `(self, source, *, reason)` | Slet en kilde: tombstone nøglerne, fjern observationerne, blank ALLE afledte | [src](../../../core/services/continuity_store.py#L408) |
+| method | `ContinuityStore._blank_revisions` | `(conn)` | — | [src](../../../core/services/continuity_store.py#L431) |
+| method | `ContinuityStore._bump` | `(conn, owner_id)` | — | [src](../../../core/services/continuity_store.py#L438) |
+| method | `ContinuityStore.export_snapshot` | `(self, dest)` | — | [src](../../../core/services/continuity_store.py#L445) |
+| method | `ContinuityStore.restore_snapshot` | `(self, snapshot_path)` | Gendan en (ældre) snapshot UDEN at lade det slettede genopstå. | [src](../../../core/services/continuity_store.py#L456) |
+| method | `ContinuityStore._read_consent` | `(live)` | (tabel, create-sql, index-sql, rækker) for hver samtykketabel live-filen HAR; en tabel der ikke findes har intet at bevare. | [src](../../../core/services/continuity_store.py#L500) |
+| method | `ContinuityStore._overlay_and_verify` | `(self, path, tombstones, generations, leases, consent=…)` | — | [src](../../../core/services/continuity_store.py#L512) |
+| method | `ContinuityStore._verify_copy` | `(path)` | Den færdige kopi skal være hel og må ikke indeholde en eneste tombstonet observation, | [src](../../../core/services/continuity_store.py#L549) |
+| method | `ContinuityStore.tombstone` | `(self, obs_id, *, source, reason)` | Marker en nøgle som slettet. Gemmer kun hash og kilde, aldrig indhold. | [src](../../../core/services/continuity_store.py#L565) |
+| method | `ContinuityStore.privacy_generation` | `(self, owner_id)` | Ejerens egen generation plus den globale («*»): en global bump rammer alle. | [src](../../../core/services/continuity_store.py#L573) |
+| method | `ContinuityStore.bump_privacy_generation` | `(self, owner_id)` | — | [src](../../../core/services/continuity_store.py#L591) |
 
 ## `core/services/continuity_surface.py`
 _Continuity-v1 inkrement 5: Centralens flade for kontinuitet (owner-view, skrivebeskyttet)._

@@ -274,9 +274,11 @@ def prepare_brain_index() -> bool:
 def _wait_and_prepare_inbox(interval: float) -> None:
     """Track source changes on the existing worker without triggering extra prompts."""
     from core.services import central_inbox_sources
+    from core.services.prompt_sections import central_memory_source
     deadline = time.monotonic() + interval
     while True:
         central_inbox_sources.prepare()
+        central_memory_source.prepare()
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return

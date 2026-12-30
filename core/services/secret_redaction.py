@@ -149,7 +149,12 @@ def read_for_prompt(path) -> str | None:
         return None
     if not raa:
         return raa
-    renset = redact(raa)
+    renset = None
+    if getattr(path, "name", "") == "MEMORY.md":
+        from core.services.prompt_sections.central_memory_source import masked_text
+        renset = masked_text(path, raa)
+    if renset is None:
+        renset = redact(raa)
     if renset != raa:
         logger.warning(
             "secret_redaction: maskerede hemmelighed(er) i %s på vej i prompten", path,

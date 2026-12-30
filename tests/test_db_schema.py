@@ -53,3 +53,36 @@ def test_matrix_assistant_index_on_existing_db(isolated_runtime, monkeypatch):
         c.execute("UPDATE chat_messages SET workspace_name='other' WHERE message_id='m3'")
         c.execute("DELETE FROM chat_messages WHERE message_id='m2'")
     assert read() == (["edited"], ["edited"], [], ["edited"])
+
+
+def test_recent_conversation_order_updates_without_scanning_or_resorting(isolated_runtime):
+    from datetime import UTC, datetime, timedelta
+
+    from core.runtime import db_core, db_schema
+    from core.services.prompt_sections.cross_session_arc import _fetch_recent_arc
+
+    now = datetime.now(UTC)
+    date = now.isoformat()
+    old = (now - timedelta(days=12)).isoformat()
+    with db_core.connect() as c:
+        c.execute("DROP INDEX IF EXISTS idx_chat_session_recency")
+        c.executemany("INSERT INTO chat_sessions(session_id,title,created_at,updated_at) VALUES(?,?,?,?)", [
+            ("a", "Samme tidspunkt A", old, date), ("z", "Samme tidspunkt Z", old, date),
+            ("b", "Gammel samtale", old, old), ("p", "probe-1", old, date),
+        ])
+    before = _fetch_recent_arc()
+    assert [r["session_id"] for r in before[0]] == ["a", "z"] and before[1] == 3
+    db_schema.init_db()
+    db_schema.init_db()
+    assert _fetch_recent_arc() == before
+    with db_core.connect() as c:
+        plan = list(c.execute("EXPLAIN QUERY PLAN SELECT session_id, title, created_at, updated_at "
+                              "FROM chat_sessions WHERE updated_at >= ? ORDER BY updated_at DESC LIMIT 30",
+                              (old,)))
+        assert any("SEARCH chat_sessions" in r[3] for r in plan)
+        assert not any("TEMP B-TREE" in r[3] for r in plan)
+        c.execute("UPDATE chat_sessions SET updated_at=? WHERE session_id='b'",
+                  ((now + timedelta(seconds=1)).isoformat(),))
+        c.execute("DELETE FROM chat_sessions WHERE session_id='a'")
+    after, total = _fetch_recent_arc()
+    assert [r["session_id"] for r in after] == ["b", "z"] and total == 3

@@ -403,8 +403,8 @@ _core/services/assembly_prewarm.py_
 | function | `brain_index_prewarm_enabled` | `()` | Require the API process and both opt-outs to permit numeric staging. | [src](../../../core/services/assembly_prewarm.py#L254) |
 | function | `prepare_brain_index` | `()` | Prepare numeric input in the process that will do the visible lookup. | [src](../../../core/services/assembly_prewarm.py#L262) |
 | function | `_wait_and_prepare_inbox` | `(interval)` | Track source changes on the existing worker without triggering extra prompts. | [src](../../../core/services/assembly_prewarm.py#L274) |
-| function | `_loop` | `()` | — | [src](../../../core/services/assembly_prewarm.py#L288) |
-| function | `start_prewarm_loop` | `()` | Start baggrunds-pre-warm-loopet én gang pr. proces. Idempotent. Loopet kører | [src](../../../core/services/assembly_prewarm.py#L305) |
+| function | `_loop` | `()` | — | [src](../../../core/services/assembly_prewarm.py#L290) |
+| function | `start_prewarm_loop` | `()` | Start baggrunds-pre-warm-loopet én gang pr. proces. Idempotent. Loopet kører | [src](../../../core/services/assembly_prewarm.py#L307) |
 
 ## `core/services/associative_recall.py`
 _Associative Recall — dormant memories triggered by context._

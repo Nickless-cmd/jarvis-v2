@@ -93,6 +93,23 @@ _Causal patterns — surface recurring (parent_kind → child_kind) flows._
 | function | `causal_patterns_section` | `()` | Build the recurring-causal-patterns awareness section. ``""`` if none. | [src](../../../core/services/prompt_sections/causal_patterns.py#L141) |
 | function | `invalidate_cache` | `()` | Force next call to rebuild. Useful in tests. | [src](../../../core/services/prompt_sections/causal_patterns.py#L167) |
 
+## `core/services/prompt_sections/central_memory_source.py`
+_Prepare the owner's MEMORY.md line count and masking ranges on the API worker._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `_Index` | `` | — | [src](../../../core/services/prompt_sections/central_memory_source.py#L20) |
+| function | `_digest` | `(text)` | — | [src](../../../core/services/prompt_sections/central_memory_source.py#L33) |
+| function | `_rules` | `()` | — | [src](../../../core/services/prompt_sections/central_memory_source.py#L37) |
+| function | `_binding` | `(path, uid, workspace)` | — | [src](../../../core/services/prompt_sections/central_memory_source.py#L44) |
+| function | `_version` | `(path)` | — | [src](../../../core/services/prompt_sections/central_memory_source.py#L48) |
+| function | `_enabled` | `()` | — | [src](../../../core/services/prompt_sections/central_memory_source.py#L55) |
+| function | `_ranges` | `(raw, masked)` | Include adjacent lines for labels and values separated by a newline. | [src](../../../core/services/prompt_sections/central_memory_source.py#L62) |
+| function | `prepare` | `()` | Stage a complete generation while the visible lane is idle. | [src](../../../core/services/prompt_sections/central_memory_source.py#L81) |
+| function | `_match` | `(path, raw)` | — | [src](../../../core/services/prompt_sections/central_memory_source.py#L129) |
+| function | `line_count` | `(path, raw)` | Use only the count for the current authorized source, including zero. | [src](../../../core/services/prompt_sections/central_memory_source.py#L147) |
+| function | `masked_text` | `(path, raw)` | Reapply masking to live ranges and require full-output equivalence. | [src](../../../core/services/prompt_sections/central_memory_source.py#L156) |
+
 ## `core/services/prompt_sections/chat_capability.py`
 _Chat Mode B+: kapabilitetssætningen GENERERES fra det faktiske Chat-katalog._
 
@@ -342,11 +359,12 @@ _MEMORY.md line/section selection for the visible prompt._
 | function | `_today_daily_memory_lines` | `(*, limit=…)` | Read today's daily memory lines for injection into visible prompts. | [src](../../../core/services/prompt_sections/memory_selection.py#L139) |
 | function | `_recent_daily_memory_lines` | `(*, limit=…, days=…)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L152) |
 | function | `_workspace_memory_line_count` | `(path)` | Antal linjer der VILLE blive entries — uden at maskere hemmeligheder. | [src](../../../core/services/prompt_sections/memory_selection.py#L164) |
-| function | `_workspace_memory_entries` | `(path)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L189) |
-| function | `_select_relevant_memory_entries` | `(entries, *, user_message, max_lines, max_chars, workspace_dir, mode=…)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L208) |
-| function | `memory_could_change_answer` | `(user_message, memory_text)` | Cheap gate: inject memory only when it can affect this answer's substance. | [src](../../../core/services/prompt_sections/memory_selection.py#L300) |
-| function | `_filter_answer_changing_memory` | `(user_message, lines)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L320) |
-| function | `_bounded_nl_memory_selection` | `(*, user_message, entries, max_lines, workspace_dir, mode=…)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L324) |
+| function | `_count_lines` | `(text)` | Count eligible entries on either the background or the ordinary path. | [src](../../../core/services/prompt_sections/memory_selection.py#L184) |
+| function | `_workspace_memory_entries` | `(path)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L196) |
+| function | `_select_relevant_memory_entries` | `(entries, *, user_message, max_lines, max_chars, workspace_dir, mode=…)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L215) |
+| function | `memory_could_change_answer` | `(user_message, memory_text)` | Cheap gate: inject memory only when it can affect this answer's substance. | [src](../../../core/services/prompt_sections/memory_selection.py#L307) |
+| function | `_filter_answer_changing_memory` | `(user_message, lines)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L327) |
+| function | `_bounded_nl_memory_selection` | `(*, user_message, entries, max_lines, workspace_dir, mode=…)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L331) |
 
 ## `core/services/prompt_sections/output_discipline.py`
 _Output discipline guidance for visible model prompts._
@@ -432,11 +450,4 @@ _Runtime self-report + self-model prompt sections._
 | function | `_merge_runtime_self_report_state` | `(*, regulation_state, regulation_pressure, private_tone, private_pressure)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L418) |
 | function | `_runtime_awareness_prompt_surface` | `(*, limit)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L432) |
 | function | `_should_include_self_report` | `(text)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L454) |
-
-## `core/services/prompt_sections/section_placement.py`
-_Hvilke budget-valgte sektioner der hører i præfikset, og hvilke i halen._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `placer_sektioner` | `(*, selected, labels, parts, dyn_tail, derived_inputs)` | Læg hver budget-valgt sektion i præfikset eller i halen. | [src](../../../core/services/prompt_sections/section_placement.py#L112) |
 

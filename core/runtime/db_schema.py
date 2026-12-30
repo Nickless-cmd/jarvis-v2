@@ -724,6 +724,10 @@ def init_db() -> None:
             """
         )
         _ensure_chat_session_workspace_columns(conn)
+        # Maintain the recent conversation order as sessions change. Equal
+        # timestamps retain the table's rowid order. No titles in this index.
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_session_recency "
+                     "ON chat_sessions(updated_at DESC)")
         _ensure_notification_tables(conn)
         _ensure_chat_flow_preferences_table(conn)
         _ensure_security_guard_tables(conn)  # identity-guard & abuse (spec 2026-06-21)

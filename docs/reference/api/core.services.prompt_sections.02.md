@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/prompt_sections/section_placement.py`
+_Hvilke budget-valgte sektioner der hører i præfikset, og hvilke i halen._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `placer_sektioner` | `(*, selected, labels, parts, dyn_tail, derived_inputs)` | Læg hver budget-valgt sektion i præfikset eller i halen. | [src](../../../core/services/prompt_sections/section_placement.py#L112) |
+
 ## `core/services/prompt_sections/shared_workflow.py`
 _Fælles arbejdsgangskontrakt for både chat og code (sektion D, 24/12-2026)._
 

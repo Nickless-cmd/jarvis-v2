@@ -176,6 +176,13 @@ def _workspace_memory_line_count(path: Path) -> int:
         return 0
     if not text:
         return 0
+    from core.services.prompt_sections.central_memory_source import line_count
+    prepared = line_count(path, text)
+    return _count_lines(text) if prepared is None else prepared
+
+
+def _count_lines(text: str) -> int:
+    """Count eligible entries on either the background or the ordinary path."""
     count = 0
     for raw in text.splitlines():
         line = raw.strip()

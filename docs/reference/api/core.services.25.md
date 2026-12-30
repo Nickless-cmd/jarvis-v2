@@ -2,6 +2,433 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/nexus_ops_inspect.py`
+_Nexus inspect-operationer (fase 1) — read-only adgang til inspect-workeren på Nexus._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_worker` | `()` | — | [src](../../../core/services/nexus_ops_inspect.py#L25) |
+| function | `_principal` | `(mandate)` | — | [src](../../../core/services/nexus_ops_inspect.py#L32) |
+| function | `_run` | `(mandate, operation, params)` | — | [src](../../../core/services/nexus_ops_inspect.py#L38) |
+| function | `_op_status` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_inspect.py#L62) |
+| function | `_op_read` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_inspect.py#L66) |
+| function | `_op_log` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_inspect.py#L70) |
+| function | `_op_diff` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_inspect.py#L74) |
+
+## `core/services/nexus_ops_peer.py`
+_Nexus gateway operations for direct principal-to-principal messaging and shared rooms (Phase 1)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_op_peer_discover` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_peer.py#L20) |
+| function | `_op_peer_send` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_peer.py#L27) |
+| function | `_op_peer_status` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_peer.py#L54) |
+| function | `_op_peer_mark_read` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_peer.py#L66) |
+| function | `_op_room_create` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_peer.py#L78) |
+| function | `_op_room_list` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_peer.py#L91) |
+| function | `_op_room_read` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_peer.py#L103) |
+| function | `_op_room_post` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_peer.py#L125) |
+
+## `core/services/nexus_ops_reads.py`
+_Nexus read operations for evidence, workforce, decisions and outbox._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_principal` | `(mandate, capability)` | Verify principal identity, active mandate state and capability fail-closed. | [src](../../../core/services/nexus_ops_reads.py#L59) |
+| function | `_ensure_params` | `(params)` | — | [src](../../../core/services/nexus_ops_reads.py#L80) |
+| function | `_require_id` | `(params, key)` | — | [src](../../../core/services/nexus_ops_reads.py#L88) |
+| function | `_optional_id` | `(params, key)` | — | [src](../../../core/services/nexus_ops_reads.py#L100) |
+| function | `_parse_int` | `(params, key, *, default, minimum, maximum)` | — | [src](../../../core/services/nexus_ops_reads.py#L106) |
+| function | `_safe_text` | `(value, *, max_chars=…)` | Redact credentials, URLs, emails, IPs and host paths from one text field. | [src](../../../core/services/nexus_ops_reads.py#L119) |
+| function | `_is_own_message` | `(record, principal)` | — | [src](../../../core/services/nexus_ops_reads.py#L126) |
+| function | `_read_evidence_body` | `(message_id)` | Read an evidence body strictly inside ``nexus_inbox._root()`` and redact it. | [src](../../../core/services/nexus_ops_reads.py#L134) |
+| function | `_evidence_read` | `(mandate, params)` | Read one evidence record owned by or addressed to the calling principal. | [src](../../../core/services/nexus_ops_reads.py#L155) |
+| function | `_project_run` | `(run)` | — | [src](../../../core/services/nexus_ops_reads.py#L197) |
+| function | `_project_schedule` | `(schedule)` | — | [src](../../../core/services/nexus_ops_reads.py#L216) |
+| function | `_workforce_read` | `(mandate, params)` | Read one agent's reduced workforce detail without prompts, messages or paths. | [src](../../../core/services/nexus_ops_reads.py#L226) |
+| function | `_project_review` | `(review)` | — | [src](../../../core/services/nexus_ops_reads.py#L287) |
+| function | `_project_decision` | `(record, *, include_reviews)` | — | [src](../../../core/services/nexus_ops_reads.py#L298) |
+| function | `_decisions_read` | `(mandate, params)` | Read one behavioral decision with reviews, or list decisions via ``behavioral_decisions``. | [src](../../../core/services/nexus_ops_reads.py#L333) |
+| function | `_outbox_body_fields` | `(raw)` | Extract correlation_id and reduced payload from an outbox body string. | [src](../../../core/services/nexus_ops_reads.py#L381) |
+| function | `_project_outbox_row` | `(row)` | — | [src](../../../core/services/nexus_ops_reads.py#L401) |
+| function | `_outbox_read` | `(mandate, params)` | Read one durable outbox event's delivery rows and attempt logs for the calling principal. | [src](../../../core/services/nexus_ops_reads.py#L436) |
+| function | `_op` | `(operation_id, domain, summary, capability, *, boundary, service, evidence, params, required=…, limits=…, load)` | — | [src](../../../core/services/nexus_ops_reads.py#L462) |
+| function | `_build_operations` | `()` | — | [src](../../../core/services/nexus_ops_reads.py#L502) |
+| function | `build_operations` | `()` | — | [src](../../../core/services/nexus_ops_reads.py#L567) |
+
+## `core/services/nexus_ops_repo.py`
+_Credential-aware Nexus operations for repository, Git and runtime reads._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `OperationRefused` | `` | The caller asked for something the contract does not allow. | [src](../../../core/services/nexus_ops_repo.py#L25) |
+| method | `OperationRefused.__init__` | `(self, message, code=…)` | — | [src](../../../core/services/nexus_ops_repo.py#L32) |
+| function | `_is_refused` | `(relative)` | Return whether a repo-relative path is credential or runtime material. | [src](../../../core/services/nexus_ops_repo.py#L48) |
+| function | `_authorised_path` | `(raw_path, *, file_required=…)` | Resolve one caller path inside the single explicit repository allowlist. | [src](../../../core/services/nexus_ops_repo.py#L57) |
+| function | `_redact_text` | `(text, *, max_chars)` | Reduce text line-by-line, including env assignments and key blocks. | [src](../../../core/services/nexus_ops_repo.py#L75) |
+| function | `_relative` | `(path)` | — | [src](../../../core/services/nexus_ops_repo.py#L104) |
+| function | `_repo_read` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_repo.py#L108) |
+| function | `_walk_entries` | `(base, depth)` | — | [src](../../../core/services/nexus_ops_repo.py#L132) |
+| function | `_repo_tree` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_repo.py#L161) |
+| function | `_stream_command` | `(arguments, *, max_chars=…, allowed_returncodes=…, error_label=…)` | Run one fixed local executable and bound its captured stdout. | [src](../../../core/services/nexus_ops_repo.py#L175) |
+| function | `_repo_search` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_repo.py#L217) |
+| function | `_git_log` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_repo.py#L237) |
+| function | `_git_diff` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_repo.py#L246) |
+| function | `_area_loader` | `(area_name)` | — | [src](../../../core/services/nexus_ops_repo.py#L260) |
+| function | `_contracts` | `()` | The §6 contracts, owned here. | [src](../../../core/services/nexus_ops_repo.py#L280) |
+| function | `_build_operations` | `()` | — | [src](../../../core/services/nexus_ops_repo.py#L345) |
+| function | `build_operations` | `()` | Build the table on demand. | [src](../../../core/services/nexus_ops_repo.py#L370) |
+
+## `core/services/nexus_ops_review.py`
+_Review handlers for Nexus: review.list, review.read, review.submit._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `resolve_delivery` | `(row)` | The concrete delivery a review points at, with its actual outcome. | [src](../../../core/services/nexus_ops_review.py#L28) |
+| function | `_review_list` | `(mandate, params)` | Reviews addressed to the caller, newest first; optional status filter. | [src](../../../core/services/nexus_ops_review.py#L73) |
+| function | `_review_read` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_review.py#L86) |
+| function | `_review_submit` | `(mandate, params)` | Decide one of the caller's own reviews. Verdict + rationale are required. | [src](../../../core/services/nexus_ops_review.py#L98) |
+| function | `_build_operations` | `()` | — | [src](../../../core/services/nexus_ops_review.py#L113) |
+
+## `core/services/nexus_ops_shared_workspace.py`
+_Closed Nexus gateway operation table for Shared Workspaces and Share Links._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_params` | `(raw)` | — | [src](../../../core/services/nexus_ops_shared_workspace.py#L24) |
+| function | `_decode_content` | `(p, *, max_bytes)` | — | [src](../../../core/services/nexus_ops_shared_workspace.py#L32) |
+| function | `_op_workspace_create` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_shared_workspace.py#L54) |
+| function | `_op_workspace_list` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_shared_workspace.py#L66) |
+| function | `_op_workspace_members` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_shared_workspace.py#L71) |
+| function | `_op_file_list` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_shared_workspace.py#L81) |
+| function | `_op_file_read` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_shared_workspace.py#L92) |
+| function | `_op_file_write` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_shared_workspace.py#L104) |
+| function | `_op_file_move` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_shared_workspace.py#L119) |
+| function | `_op_file_delete` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_shared_workspace.py#L135) |
+| function | `_op_file_history` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_shared_workspace.py#L150) |
+| function | `_op_file_version` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_shared_workspace.py#L160) |
+| function | `_op_file_restore` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_shared_workspace.py#L173) |
+| function | `_op_file_ref` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_shared_workspace.py#L186) |
+| function | `_op_file_stage_input` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_shared_workspace.py#L191) |
+| function | `_op_upload_init` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_shared_workspace.py#L205) |
+| function | `_op_upload_chunk` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_shared_workspace.py#L219) |
+| function | `_op_upload_commit` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_shared_workspace.py#L241) |
+| function | `_op_link_create_private` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_shared_workspace.py#L246) |
+| function | `_op_link_create_public` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_shared_workspace.py#L261) |
+| function | `_op_link_list` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_shared_workspace.py#L274) |
+| function | `_op_link_revoke` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_shared_workspace.py#L283) |
+| function | `_schema` | `(props, *, required=…)` | — | [src](../../../core/services/nexus_ops_shared_workspace.py#L288) |
+| function | `_op` | `(op_id, summary, capability, *, mutation, boundary, service, evidence, input_schema, limits=…, load)` | — | [src](../../../core/services/nexus_ops_shared_workspace.py#L295) |
+
+## `core/services/nexus_ops_task_relations.py`
+_`task.relations` for Nexus — parent and children of one side task._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `OperationRefused` | `` | Caller refused by the contract; ``code`` becomes the structured error code. | [src](../../../core/services/nexus_ops_task_relations.py#L29) |
+| method | `OperationRefused.__init__` | `(self, message, code=…)` | — | [src](../../../core/services/nexus_ops_task_relations.py#L32) |
+| function | `_require` | `(mandate, capability)` | Fail closed: active mandate, verified principal and the exact capability. | [src](../../../core/services/nexus_ops_task_relations.py#L37) |
+| function | `_task_relations` | `(mandate, params)` | Parent + children of one side task the principal is authorised for. | [src](../../../core/services/nexus_ops_task_relations.py#L52) |
+| function | `_task_relations_checked` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_task_relations.py#L66) |
+| function | `_build_operations` | `()` | — | [src](../../../core/services/nexus_ops_task_relations.py#L98) |
+
+## `core/services/nexus_ops_task_shared.py`
+_Shared side-task reads and comments for Nexus — the shared work queue._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_require_visible_task` | `(principal, side_task_id)` | Load a task the principal may SEE — owned by it, or open and not hidden. | [src](../../../core/services/nexus_ops_task_shared.py#L68) |
+| function | `_shared_row` | `(record, principal, own_proposals)` | One row of the shared queue — metadata only, never another principal's content. | [src](../../../core/services/nexus_ops_task_shared.py#L91) |
+| function | `list_shared_tasks` | `(mandate, params)` | List the shared queue of open side tasks (metadata only). | [src](../../../core/services/nexus_ops_task_shared.py#L105) |
+| function | `submit_comment` | `(mandate, params)` | Attach one durable comment to an existing side task. | [src](../../../core/services/nexus_ops_task_shared.py#L169) |
+| function | `_comment_projection` | `(row)` | One comment as the shared discussion shows it — never a task field. | [src](../../../core/services/nexus_ops_task_shared.py#L243) |
+| function | `read_comments` | `(mandate, params)` | Read the comment thread on a task the caller may SEE. | [src](../../../core/services/nexus_ops_task_shared.py#L257) |
+| function | `_schema` | `(props, required=…)` | — | [src](../../../core/services/nexus_ops_task_shared.py#L333) |
+
+## `core/services/nexus_ops_tests.py`
+_Nexus §13 Test Execution — asynchronous, allowlisted pytest jobs._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_principal` | `(mandate, capability)` | Verified principal, and defence in depth on the capability. | [src](../../../core/services/nexus_ops_tests.py#L95) |
+| function | `_authorised_target` | `(raw)` | Return (repo-relative file, optional ::node selector) or refuse. | [src](../../../core/services/nexus_ops_tests.py#L111) |
+| function | `_job_dir` | `(job_id)` | — | [src](../../../core/services/nexus_ops_tests.py#L136) |
+| function | `_read_meta` | `(job_id)` | — | [src](../../../core/services/nexus_ops_tests.py#L142) |
+| function | `_write_meta` | `(job_id, meta)` | — | [src](../../../core/services/nexus_ops_tests.py#L150) |
+| function | `_own_job` | `(mandate, capability, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L157) |
+| function | `_pid_alive` | `(pid)` | — | [src](../../../core/services/nexus_ops_tests.py#L167) |
+| function | `_refresh` | `(job_id, meta)` | A 'running' job whose process is gone and never recorded an exit is 'lost'. | [src](../../../core/services/nexus_ops_tests.py#L177) |
+| function | `_public` | `(meta)` | — | [src](../../../core/services/nexus_ops_tests.py#L187) |
+| function | `_git` | `(*args)` | — | [src](../../../core/services/nexus_ops_tests.py#L194) |
+| function | `_revision` | `()` | — | [src](../../../core/services/nexus_ops_tests.py#L200) |
+| function | `_argv` | `(target, node, junit)` | — | [src](../../../core/services/nexus_ops_tests.py#L212) |
+| function | `_spawn` | `(argv, job_dir, out, err)` | Start jobbet i bwrap-sandboxen (genbrug af ``agent_sandbox``, samme moenster som ``workspace.run``). | [src](../../../core/services/nexus_ops_tests.py#L223) |
+| function | `_watch` | `(job_id, proc, timeout_s)` | — | [src](../../../core/services/nexus_ops_tests.py#L243) |
+| function | `_kill_group` | `(proc)` | — | [src](../../../core/services/nexus_ops_tests.py#L261) |
+| function | `_test_list` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L271) |
+| function | `_test_run` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L284) |
+| function | `_safe_principal` | `(job_id)` | — | [src](../../../core/services/nexus_ops_tests.py#L330) |
+| function | `_test_status` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L337) |
+| function | `_tail` | `(path)` | — | [src](../../../core/services/nexus_ops_tests.py#L342) |
+| function | `_test_output` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L352) |
+| function | `_test_artifact` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L360) |
+| function | `_test_history` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L373) |
+| function | `_test_cancel` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L393) |
+| function | `_op` | `(operation_id, summary, capability, mutation, *, boundary, service, evidence, params, load)` | — | [src](../../../core/services/nexus_ops_tests.py#L415) |
+| function | `_build_operations` | `()` | — | [src](../../../core/services/nexus_ops_tests.py#L429) |
+| function | `build_operations` | `()` | — | [src](../../../core/services/nexus_ops_tests.py#L468) |
+
+## `core/services/nexus_ops_visible_audit.py`
+_Read-only Nexus operations for the owner-approved visible-conversation audit (v2)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_parse_utc` | `(value, key)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L62) |
+| function | `_window` | `(params, default_days=…)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L76) |
+| function | `_require_run` | `(conn, run_id, scope)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L94) |
+| function | `_session_ref` | `(session_id)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L107) |
+| function | `_connect` | `()` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L113) |
+| function | `_runs` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L118) |
+| function | `_rounds` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L228) |
+| function | `_calls` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L299) |
+| function | `_classify` | `(tool, command)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L418) |
+| function | `_script` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L430) |
+| function | `_summary` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L510) |
+| function | `_op` | `(operation_id, summary, *, boundary, evidence, load)` | — | [src](../../../core/services/nexus_ops_visible_audit.py#L633) |
+
+## `core/services/nexus_ops_workspace.py`
+_Isolated Nexus workspace operations (§14 Isoleret ChatGPT Workspace)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `OperationRefused` | `` | Caller request refused by the workspace contract. | [src](../../../core/services/nexus_ops_workspace.py#L90) |
+| method | `OperationRefused.__init__` | `(self, message, code=…)` | — | [src](../../../core/services/nexus_ops_workspace.py#L98) |
+| function | `_now_iso` | `()` | — | [src](../../../core/services/nexus_ops_workspace.py#L155) |
+| function | `_is_secret_key` | `(name)` | — | [src](../../../core/services/nexus_ops_workspace.py#L159) |
+| function | `_redact_secrets` | `(text, *, max_chars)` | Redact credential patterns and private-key blocks without corrupting normal code. | [src](../../../core/services/nexus_ops_workspace.py#L168) |
+| function | `_canonical_hash` | `(payload)` | — | [src](../../../core/services/nexus_ops_workspace.py#L191) |
+| function | `_require` | `(mandate, capability)` | Verify active mandate, principal identity and exact capability fail-closed. | [src](../../../core/services/nexus_ops_workspace.py#L197) |
+| function | `_ensure_params` | `(params)` | — | [src](../../../core/services/nexus_ops_workspace.py#L212) |
+| function | `_parse_workspace_id` | `(params, *, required=…)` | — | [src](../../../core/services/nexus_ops_workspace.py#L220) |
+| function | `_parse_artifact_id` | `(raw, *, field, prefix)` | — | [src](../../../core/services/nexus_ops_workspace.py#L234) |
+| function | `_parse_optional_text` | `(params, key, *, max_len)` | — | [src](../../../core/services/nexus_ops_workspace.py#L245) |
+| function | `_parse_revision` | `(params, *, required=…)` | — | [src](../../../core/services/nexus_ops_workspace.py#L259) |
+| function | `_parse_int` | `(params, key, *, default, minimum, maximum)` | — | [src](../../../core/services/nexus_ops_workspace.py#L273) |
+| function | `_principal_dirname` | `(principal)` | Collision-free directory name for one verified principal. | [src](../../../core/services/nexus_ops_workspace.py#L285) |
+| function | `_workspaces_base_root` | `()` | Return resolved WORKSPACES_ROOT after verifying it never overlaps REPOSITORY_ROOT. | [src](../../../core/services/nexus_ops_workspace.py#L292) |
+| function | `_principal_root` | `(principal, *, create=…)` | — | [src](../../../core/services/nexus_ops_workspace.py#L301) |
+| function | `_workspace_dir` | `(principal, workspace_id, *, must_exist=…)` | — | [src](../../../core/services/nexus_ops_workspace.py#L315) |
+| function | `_is_refused_filename` | `(name)` | Refuse credential-style filenames inside the workspace. | [src](../../../core/services/nexus_ops_workspace.py#L332) |
+| function | `_resolve_workspace_path` | `(ws_root, raw_path, *, must_exist=…, allow_root=…, allow_dir=…, refuse_metadata=…)` | Resolve one caller-supplied relative path strictly inside ``ws_root``. | [src](../../../core/services/nexus_ops_workspace.py#L338) |
+| function | `_workspace_stats` | `(ws_root, *, include_snapshots=…)` | Return ``(file_count, total_bytes)`` inside ``ws_root`` without following symlinks. | [src](../../../core/services/nexus_ops_workspace.py#L434) |
+| function | `_ensure_parent_dirs` | `(ws_root, target)` | Create missing parent directories inside ``ws_root`` mode 0700 without traversing symlinks. | [src](../../../core/services/nexus_ops_workspace.py#L464) |
+| function | `_open_nofollow` | `(target, flags, mode=…)` | Open a file descriptor with ``O_NOFOLLOW``, turning ``ELOOP`` into ``OperationRefused``. | [src](../../../core/services/nexus_ops_workspace.py#L480) |
+| function | `_write_file_secure` | `(ws_root, target, data, *, overwrite=…, enforce_quota=…)` | Write ``data`` to ``target`` mode 0600 with ``O_NOFOLLOW`` and read-back verification. | [src](../../../core/services/nexus_ops_workspace.py#L490) |
+| function | `_read_metadata` | `(ws_root)` | — | [src](../../../core/services/nexus_ops_workspace.py#L555) |
+| function | `workspace_create` | `(mandate, params)` | Create a dedicated, isolated workspace directory for the verified principal. | [src](../../../core/services/nexus_ops_workspace.py#L569) |
+| function | `workspace_list` | `(mandate, params)` | List the principal's own workspaces, or the entries inside one workspace. | [src](../../../core/services/nexus_ops_workspace.py#L620) |
+| function | `workspace_read` | `(mandate, params)` | Read one regular file (or line range) from the principal's own workspace. | [src](../../../core/services/nexus_ops_workspace.py#L710) |
+| function | `workspace_write` | `(mandate, params)` | Create or edit a working file strictly inside the principal's own workspace. | [src](../../../core/services/nexus_ops_workspace.py#L757) |
+| function | `workspace_delete` | `(mandate, params)` | Delete ONE regular file owned by the calling principal inside its own workspace. | [src](../../../core/services/nexus_ops_workspace.py#L778) |
+| function | `workspace_remove` | `(mandate, params)` | Remove a directory tree inside the principal's OWN workspace, with a receipt. | [src](../../../core/services/nexus_ops_workspace.py#L796) |
+| function | `workspace_run` | `(mandate, params)` | Run authorised test code in an isolated bubblewrap sandbox (fail-closed). | [src](../../../core/services/nexus_ops_workspace.py#L860) |
+| function | `workspace_report` | `(mandate, params)` | Produce and preserve a structured report artifact inside the principal's workspace. | [src](../../../core/services/nexus_ops_workspace.py#L971) |
+| function | `workspace_patch_proposal` | `(mandate, params)` | Produce a version-bound patch proposal artifact inside the principal's workspace. | [src](../../../core/services/nexus_ops_workspace.py#L1037) |
+| function | `_is_snapshot_refused_path` | `(rel_posix)` | Credential-bearing filenames never enter a snapshot, whatever their content. | [src](../../../core/services/nexus_ops_workspace.py#L1134) |
+| function | `_snapshot_member_path` | `(name)` | Validate one ``git archive`` member name; refuse anything that could escape the root. | [src](../../../core/services/nexus_ops_workspace.py#L1143) |
+| function | `_resolve_repository_commit` | `(revision)` | Resolve ``revision`` to a full commit SHA in the authoritative repo (read-only). | [src](../../../core/services/nexus_ops_workspace.py#L1163) |
+| function | `_export_snapshot_into` | `(ws_root, staging_root, *, commit)` | Stream ``git archive`` for ``commit`` into ``staging_root``, filtered and redacted. | [src](../../../core/services/nexus_ops_workspace.py#L1186) |
+| function | `_publish_snapshot` | `(staging_root, snap_root)` | Move a fully written snapshot into place; restore the previous one if the move fails. | [src](../../../core/services/nexus_ops_workspace.py#L1288) |
+| function | `_export_snapshot` | `(ws_root, *, commit)` | Export ``commit`` into a staging directory and publish it atomically. | [src](../../../core/services/nexus_ops_workspace.py#L1304) |
+| function | `workspace_snapshot` | `(mandate, params)` | Attach a redacted, version-bound repository snapshot to the caller's own workspace. | [src](../../../core/services/nexus_ops_workspace.py#L1338) |
+| function | `_schema` | `(props, *, required=…)` | — | [src](../../../core/services/nexus_ops_workspace.py#L1369) |
+| function | `_op` | `(operation_id, summary, capability, *, mutation, approval=…, boundary, service, evidence, input_schema, limits, status, load)` | — | [src](../../../core/services/nexus_ops_workspace.py#L1376) |
+| function | `_build_operations` | `()` | — | [src](../../../core/services/nexus_ops_workspace.py#L1388) |
+| function | `build_operations` | `()` | Build the workspace operation table on demand. | [src](../../../core/services/nexus_ops_workspace.py#L1503) |
+
+## `core/services/nexus_peer_messaging.py`
+_Direct principal-to-principal messaging and shared discussion rooms for Nexus (Phase 1)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_require_mandate` | `(mandate, capability)` | Fail-closed mandate and capability check. | [src](../../../core/services/nexus_peer_messaging.py#L69) |
+| function | `_iso_utc` | `(ts)` | — | [src](../../../core/services/nexus_peer_messaging.py#L90) |
+| function | `_recipients_of` | `(record)` | — | [src](../../../core/services/nexus_peer_messaging.py#L94) |
+| function | `_is_participant` | `(record, principal)` | — | [src](../../../core/services/nexus_peer_messaging.py#L104) |
+| function | `_is_recipient` | `(record, principal)` | — | [src](../../../core/services/nexus_peer_messaging.py#L121) |
+| function | `_reconcile_status` | `(record, outbox_rows=…)` | Compute honest three-field status without ever conflating delivery with read or model activation. | [src](../../../core/services/nexus_peer_messaging.py#L129) |
+| function | `_peer_info` | `(principal_id)` | — | [src](../../../core/services/nexus_peer_messaging.py#L174) |
+| function | `discover_peers` | `(mandate)` | List the active principals this caller's individual mandate allows it to address. | [src](../../../core/services/nexus_peer_messaging.py#L195) |
+| function | `_check_reply_loop` | `(data, sender, thread_id, parent, *, auto_reply, now)` | Enforce reply-loop protection. Returns ``(reply_depth, auto_reply_hops, error_dict)``. | [src](../../../core/services/nexus_peer_messaging.py#L228) |
+| function | `_emit_notifications` | `(record, recipients, *, auto_reply, now)` | Emit ``nexus.message.created`` for non-Jarvis recipients unless suppressed by loop guard. | [src](../../../core/services/nexus_peer_messaging.py#L358) |
+| function | `_deliver_message` | `(mandate, *, recipient_label, recipients, room_id, default_thread_id, message_type, summary, body, priority, thread_id, reply_to, task_id, run_id, assignment_id, evidence_refs, idempotency_key, correlation_id, auto_reply, now, automatic=…, suppress_notifications=…, _origin_token=…)` | — | [src](../../../core/services/nexus_peer_messaging.py#L404) |
+| function | `post_system_message` | `(*, recipient_principal, summary, body, idempotency_key, room_id=…, thread_id=…, task_id=…, correlation_id=…, evidence_refs=…, now=…)` | Internal-only system notification authored by Centralen (``system:central``). | [src](../../../core/services/nexus_peer_messaging.py#L738) |
+| function | `send_message` | `(mandate, *, recipient_principal, message_type, summary, body=…, priority=…, thread_id=…, reply_to=…, task_id=…, run_id=…, assignment_id=…, evidence_refs=…, idempotency_key=…, correlation_id=…, auto_reply=…, now=…)` | Send a direct message from the verified calling principal to another allowed principal. | [src](../../../core/services/nexus_peer_messaging.py#L802) |
+| function | `message_status` | `(mandate, message_id)` | Return separate delivery, read, and model-activation status for a message the caller participates in. | [src](../../../core/services/nexus_peer_messaging.py#L858) |
+| function | `mark_read` | `(mandate, message_id, *, now=…)` | Record an explicit read receipt by a recipient. Never changes delivery or model activation status. | [src](../../../core/services/nexus_peer_messaging.py#L900) |
+
+## `core/services/nexus_peer_rooms.py`
+_Shared discussion rooms with explicit membership for Nexus (Phase 1)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_load_rooms` | `()` | — | [src](../../../core/services/nexus_peer_rooms.py#L33) |
+| function | `_save_rooms` | `(data)` | — | [src](../../../core/services/nexus_peer_rooms.py#L38) |
+| function | `_clean_text` | `(name, value, limit, *, required=…)` | — | [src](../../../core/services/nexus_peer_rooms.py#L42) |
+| function | `create_room` | `(mandate, *, title, members, topic=…, now=…)` | Create a shared discussion room with explicit membership bounded by the creator's mandate. | [src](../../../core/services/nexus_peer_rooms.py#L56) |
+| function | `add_room_member` | `(mandate, *, room_id, member_principal)` | Explicitly add a member to a room (creator or owner only; bounded by caller's mandate). | [src](../../../core/services/nexus_peer_rooms.py#L135) |
+| function | `remove_room_member` | `(mandate, *, room_id, member_principal)` | Explicitly remove a member from a room (creator, owner, or the member leaving voluntarily). | [src](../../../core/services/nexus_peer_rooms.py#L178) |
+| function | `list_rooms` | `(mandate, *, limit=…)` | List shared discussion rooms the calling principal is an explicit member of. | [src](../../../core/services/nexus_peer_rooms.py#L212) |
+| function | `read_room` | `(mandate, *, room_id, limit=…, include_bodies=…, offset=…, order=…)` | Read a shared discussion room and its ordered messages. Non-members get ``not_found``. | [src](../../../core/services/nexus_peer_rooms.py#L259) |
+| function | `post_to_room` | `(mandate, *, room_id, message_type, summary, body=…, priority=…, thread_id=…, reply_to=…, task_id=…, run_id=…, assignment_id=…, evidence_refs=…, idempotency_key=…, correlation_id=…, auto_reply=…, now=…)` | Post a message into a shared room. Caller must be a member and authorised to address all other members. | [src](../../../core/services/nexus_peer_rooms.py#L328) |
+
+## `core/services/nexus_principal_exec_worker.py`
+_Exec-worker på Nexus for agent-principaler (muse, finch, chatgpt)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `WorkerError` | `` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L74) |
+| method | `WorkerError.__init__` | `(self, code, reason=…)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L75) |
+| function | `_bwrap` | `()` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L81) |
+| function | `_argv_from_params` | `(params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L88) |
+| function | `_principal` | `(session)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L104) |
+| function | `_work_name` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L120) |
+| function | `_repo_root` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L127) |
+| function | `_scratch_root` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L131) |
+| function | `_proposals_root` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L135) |
+| function | `_build_bwrap` | `(argv, *, repo, scratch)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L139) |
+| function | `_prepare_worktree` | `(session)` | Validér principalens worktree og returnér (repo, scratch). | [src](../../../core/services/nexus_principal_exec_worker.py#L166) |
+| function | `_git` | `(repo, scratch, args)` | Kør git mod /repo inde i sandkassen — workeren læser aldrig repoet udenfor bwrap. | [src](../../../core/services/nexus_principal_exec_worker.py#L180) |
+| function | `_identity` | `(repo, scratch)` | Læs worktreets commit, tree og renhed inde i sandkassen. | [src](../../../core/services/nexus_principal_exec_worker.py#L191) |
+| function | `_text_param` | `(params, key, *, max_len)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L209) |
+| function | `_changed_paths` | `(diff_text)` | Udled de berørte stier fra diff-teksten (b-siden), dedupliceret og afgrænset. | [src](../../../core/services/nexus_principal_exec_worker.py#L218) |
+| function | `_run` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L233) |
+| function | `_patch_proposal` | `(session, params)` | Gem en version-bundet diff som artefakt under principalens proposals-mappe. | [src](../../../core/services/nexus_principal_exec_worker.py#L275) |
+| function | `_patch_read` | `(session, params)` | Læs en gemt proposal tilbage fra principalens proposals-mappe. | [src](../../../core/services/nexus_principal_exec_worker.py#L355) |
+| function | `_jobs_root` | `(principal)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L380) |
+| function | `_job_log_bytes` | `(root)` | Samlet logdisk (stdout.log + stderr.log) på tværs af principalens jobmapper. | [src](../../../core/services/nexus_principal_exec_worker.py#L384) |
+| function | `_live_job_count` | `(root)` | Jobmapper uden exit.json hvis runner lever: deres logplads er reserveret. | [src](../../../core/services/nexus_principal_exec_worker.py#L406) |
+| function | `_log_reservation` | `()` | Plads et nyt job reserverer: begge streams op til loftet hver. | [src](../../../core/services/nexus_principal_exec_worker.py#L430) |
+| function | `_job_dir` | `(principal, job_id)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L435) |
+| function | `_pid_alive` | `(pid)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L441) |
+| function | `_job_meta` | `(job_dir)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L453) |
+| function | `_truncated_marker` | `(job_dir)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L460) |
+| function | `_mark_truncated` | `(job_dir)` | Sæt en synlig markør mens jobbet lever — exit.json findes først ved afslutning. | [src](../../../core/services/nexus_principal_exec_worker.py#L464) |
+| function | `_output_truncated` | `(job_dir)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L472) |
+| function | `_job_status` | `(job_dir, meta)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L482) |
+| function | `_start` | `(session, params)` | Start én argv i sandkassen som et baggrundsjob og returnér straks. | [src](../../../core/services/nexus_principal_exec_worker.py#L518) |
+| function | `_status` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L604) |
+| function | `_output` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L613) |
+| function | `_cancel` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L659) |
+| function | `_list` | `(session, params)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L698) |
+| function | `_pump` | `(stream, dst_path, truncated)` | Skriv barnets output til logfilen mens jobbet kører, højst MAX_JOB_LOG_BYTES. | [src](../../../core/services/nexus_principal_exec_worker.py#L721) |
+| function | `_job_runner` | `(job_dir_raw)` | Intern runner: kører ét job i sandkassen og skriver exit.json. | [src](../../../core/services/nexus_principal_exec_worker.py#L751) |
+| function | `main` | `(argv=…)` | — | [src](../../../core/services/nexus_principal_exec_worker.py#L830) |
+
+## `core/services/nexus_response_gate.py`
+_Nexus External Response Completion Gate._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_load` | `()` | — | [src](../../../core/services/nexus_response_gate.py#L79) |
+| function | `_save` | `(data)` | — | [src](../../../core/services/nexus_response_gate.py#L84) |
+| function | `_ts` | `(now)` | — | [src](../../../core/services/nexus_response_gate.py#L88) |
+| function | `_audit` | `(rec, event, now, **detail)` | — | [src](../../../core/services/nexus_response_gate.py#L92) |
+| function | `_message` | `(message_id)` | — | [src](../../../core/services/nexus_response_gate.py#L96) |
+| function | `classify_inbound` | `(record)` | ``task_request`` | ``relevant_finding`` | ``ordinary``. Pure: reads only the message's own fields (plus a | [src](../../../core/services/nexus_response_gate.py#L105) |
+| function | `_is_our_reply` | `(message_id)` | — | [src](../../../core/services/nexus_response_gate.py#L129) |
+| function | `intake` | `(message_id, *, now=…)` | Called after a message is stored in the inbox. Idempotent: the same message is one gate item. | [src](../../../core/services/nexus_response_gate.py#L136) |
+| function | `_parse_iso` | `(value)` | — | [src](../../../core/services/nexus_response_gate.py#L200) |
+| class | `_ActivityWindowOverflow` | `` | Truncation could hide a newer instant in a different time zone. | [src](../../../core/services/nexus_response_gate.py#L214) |
+| function | `_owner_activity` | `(*, summary_only=…, since=…)` | Per proven owner app session: when the OWNER last wrote a message himself (default: real chat tables). | [src](../../../core/services/nexus_response_gate.py#L218) |
+| function | `resolve_owner_session` | `(*, now=…, window_s=…, activity=…)` | The ONE session where the owner was last active himself, or ``valid=False`` (fail closed). | [src](../../../core/services/nexus_response_gate.py#L282) |
+| function | `_default_task_creator` | `(rec)` | — | [src](../../../core/services/nexus_response_gate.py#L312) |
+| function | `_default_notifier` | `(rec, notice)` | Orient the owner through his existing inbox (kind ``nexus_owner_notice``): informs, never asks. | [src](../../../core/services/nexus_response_gate.py#L346) |
+| function | `_notify_owner` | `(rec, decision, now, notifier)` | — | [src](../../../core/services/nexus_response_gate.py#L360) |
+| function | `decide` | `(message_id, decision, *, reason, consequences=…, acting_session=…, priority=…, delegate_to=…, assignment_id=…, now=…, activity=…, task_creator=…, notifier=…, sender=…)` | Jarvis' own decision on a gated request. No approval is requested for any of them. | [src](../../../core/services/nexus_response_gate.py#L372) |
+| function | `_compose` | `(outcome, *, summary, evidence, reason, next_step, condition)` | — | [src](../../../core/services/nexus_response_gate.py#L453) |
+| function | `_queue_reply` | `(rec, outcome, ts, *, summary=…, evidence=…, reason=…, next_step=…, condition=…)` | — | [src](../../../core/services/nexus_response_gate.py#L464) |
+| function | `_send_pending` | `(rec, ts, sender)` | Send the queued reply. Touches ONLY the communication fields — never ``work_status``. | [src](../../../core/services/nexus_response_gate.py#L475) |
+| function | `report_outcome` | `(message_id, outcome, *, summary=…, evidence=…, reason=…, next_step=…, condition=…, actor=…, now=…, sender=…)` | Record the WORK outcome and send the matching reply. Idempotent; works for a delegate too (the | [src](../../../core/services/nexus_response_gate.py#L508) |
+| function | `_last_transition_reason` | `(task, target_status)` | — | [src](../../../core/services/nexus_response_gate.py#L556) |
+| function | `_last_failure_reason` | `(task)` | — | [src](../../../core/services/nexus_response_gate.py#L563) |
+| function | `_last_blocked_reason` | `(task)` | — | [src](../../../core/services/nexus_response_gate.py#L567) |
+| function | `_compose_accept_notice` | `(proposal)` | — | [src](../../../core/services/nexus_response_gate.py#L571) |
+| function | `_compose_outcome_notice` | `(proposal, task)` | — | [src](../../../core/services/nexus_response_gate.py#L587) |
+| function | `dispatch_proposal_notifications` | `(*, proposal_id=…, side_task_id=…, now=…, sender=…)` | Deliver pending accept and terminal-outcome system notices for handed-over Nexus proposals. | [src](../../../core/services/nexus_response_gate.py#L611) |
+| function | `archive_for_closed_task` | `(side_task_id=…, *, now=…, stage=…)` | Archive undecided gate items and pending inbound messages targeting closed side tasks. | [src](../../../core/services/nexus_response_gate.py#L697) |
+| function | `reconcile` | `(*, now=…, sender=…, notifier=…, activity=…)` | Retry unsent replies and owner notices, confirm reads, promote queued items. Never re-runs work. | [src](../../../core/services/nexus_response_gate.py#L780) |
+| function | `_phases` | `(rec)` | — | [src](../../../core/services/nexus_response_gate.py#L828) |
+| function | `open_assessments` | `(*, now=…)` | Gate items still in awaiting_assessment: an open, visible commitment (nothing decides them automatically). | [src](../../../core/services/nexus_response_gate.py#L857) |
+| function | `mission_control_surface` | `()` | — | [src](../../../core/services/nexus_response_gate.py#L871) |
+
+## `core/services/nexus_review_store.py`
+_Authoritative review store for Nexus (table `nexus_reviews` in jarvis.db)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ReviewStoreError` | `` | Invalid input or illegal lifecycle transition. | [src](../../../core/services/nexus_review_store.py#L35) |
+| function | `_now` | `()` | — | [src](../../../core/services/nexus_review_store.py#L39) |
+| function | `_ensure` | `(conn)` | — | [src](../../../core/services/nexus_review_store.py#L43) |
+| function | `_row` | `(row)` | — | [src](../../../core/services/nexus_review_store.py#L62) |
+| function | `create_review` | `(*, principal_id, requested_by, target_kind, target_ref, base_commit=…)` | — | [src](../../../core/services/nexus_review_store.py#L66) |
+| function | `list_reviews` | `(principal_id, status=…, limit=…)` | — | [src](../../../core/services/nexus_review_store.py#L85) |
+| function | `get_review` | `(principal_id, review_id)` | — | [src](../../../core/services/nexus_review_store.py#L100) |
+| function | `claim_review` | `(principal_id, review_id)` | requested -> claimed. Unknown/foreign -> ReviewStoreError('not found'). | [src](../../../core/services/nexus_review_store.py#L111) |
+| function | `decide_review` | `(principal_id, review_id, decision, rationale)` | requested|claimed -> decided (a requested review is claimed implicitly). | [src](../../../core/services/nexus_review_store.py#L127) |
+
+## `core/services/nexus_revision_binding.py`
+_Fælles revisions-binding for Nexus exec- og test-operationer._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `BindingError` | `` | Revisions-bindingen afviste kaldet (samme koder i exec og test). | [src](../../../core/services/nexus_revision_binding.py#L17) |
+| method | `BindingError.__init__` | `(self, code, reason=…)` | — | [src](../../../core/services/nexus_revision_binding.py#L20) |
+| function | `parse_expected` | `(params)` | Læs og validér expected_commit/expected_tree/require_clean_tree fra params. | [src](../../../core/services/nexus_revision_binding.py#L26) |
+| function | `_matches` | `(actual, expected)` | — | [src](../../../core/services/nexus_revision_binding.py#L44) |
+| function | `verify` | `(expected, *, revision, tree, dirty)` | Afvis når det faktiske snapshot ikke matcher det forventede. | [src](../../../core/services/nexus_revision_binding.py#L48) |
+
+## `core/services/nexus_sender_proof.py`
+_Afsender-bevis: en signatur der binder en besked til den principal der skrev den._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_master_key` | `()` | Husets master-secret. Samme vej som recall-ownership bruger. | [src](../../../core/services/nexus_sender_proof.py#L53) |
+| function | `_signing_key` | `(principal_id)` | Én nøgle pr. principal, afledt — aldrig delt mellem principaler. | [src](../../../core/services/nexus_sender_proof.py#L63) |
+| function | `key_id` | `(principal_id)` | Et offentligt, ikke-hemmeligt id for nøglen, så en post kan siges at | [src](../../../core/services/nexus_sender_proof.py#L69) |
+| function | `_canonical` | `(record)` | — | [src](../../../core/services/nexus_sender_proof.py#L75) |
+| function | `sign_record` | `(record)` | Tilføj `sender_signature` og `sender_key_id` til en post. Muterer og returnerer den. | [src](../../../core/services/nexus_sender_proof.py#L80) |
+| function | `verify_record` | `(record)` | Genberegn signaturen og sig hvad posten faktisk er. | [src](../../../core/services/nexus_sender_proof.py#L98) |
+
+## `core/services/nexus_shared_links.py`
+_Private and public share links + owner standing public-share mandate for Nexus Shared Workspaces._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `reset_rate_limits` | `()` | Clear in-memory public link rate-limit buckets (for isolated tests). | [src](../../../core/services/nexus_shared_links.py#L75) |
+| function | `_check_public_rate_limit` | `(key, *, now=…, limit=…)` | — | [src](../../../core/services/nexus_shared_links.py#L81) |
+| function | `_links_path` | `(root)` | — | [src](../../../core/services/nexus_shared_links.py#L96) |
+| function | `_policy_path` | `(root)` | — | [src](../../../core/services/nexus_shared_links.py#L100) |
+| function | `_load_links` | `(root)` | — | [src](../../../core/services/nexus_shared_links.py#L104) |
+| function | `_save_links` | `(root, links)` | — | [src](../../../core/services/nexus_shared_links.py#L111) |
+| function | `_load_policy` | `(root)` | — | [src](../../../core/services/nexus_shared_links.py#L115) |
+| function | `_save_policy` | `(root, policy)` | — | [src](../../../core/services/nexus_shared_links.py#L125) |
+| function | `_parse_iso_ts` | `(value)` | — | [src](../../../core/services/nexus_shared_links.py#L129) |
+| function | `_require_human_owner` | `(mandate)` | — | [src](../../../core/services/nexus_shared_links.py#L142) |
+| function | `get_public_policy` | `(mandate, *, root=…)` | Read the standing public-share mandate policy (owner only). | [src](../../../core/services/nexus_shared_links.py#L153) |
+| function | `set_public_policy` | `(mandate, *, enabled=…, principal_id=…, allowed_workspaces=…, allow_live_links=…, max_ttl_seconds=…, expires_at=…, root=…)` | Configure the owner's standing public-share mandate (owner only). | [src](../../../core/services/nexus_shared_links.py#L160) |
+| function | `revoke_public_policy` | `(mandate, *, principal_id, root=…)` | Revoke one principal's standing public-share mandate immediately (owner only). | [src](../../../core/services/nexus_shared_links.py#L223) |
+| function | `_check_standing_public_mandate` | `(sroot, mandate, principal, workspace_id, *, target_mode, ttl_seconds, now_ts=…)` | Enforce owner's standing public-share mandate for non-human-owner principals. | [src](../../../core/services/nexus_shared_links.py#L248) |
+| function | `_public_link_projection` | `(rec)` | Safe metadata projection for list/create responses. NEVER carries raw token or hash. | [src](../../../core/services/nexus_shared_links.py#L310) |
+| function | `_resolve_target_file_and_revision` | `(sroot, mandate, principal, workspace_id, *, file_id, path, target_mode, revision)` | — | [src](../../../core/services/nexus_shared_links.py#L334) |
+| function | `create_private_link` | `(mandate, *, workspace_id, file_id=…, path=…, allowed_principals=…, allowed_room_id=…, target_mode=…, revision=…, expires_in_seconds=…, now_ts=…, root=…)` | Create a private/closed share link requiring explicit authenticated recipients or room. | [src](../../../core/services/nexus_shared_links.py#L370) |
+| function | `create_public_link` | `(mandate, *, workspace_id, file_id=…, path=…, target_mode=…, revision=…, expires_in_seconds=…, now_ts=…, root=…)` | Create an explicit public read-only link (requires share_public capability + standing mandate). | [src](../../../core/services/nexus_shared_links.py#L487) |
+| function | `list_links` | `(mandate, *, workspace_id, include_revoked=…, root=…)` | List share links for a shared workspace (metadata only; never raw tokens). | [src](../../../core/services/nexus_shared_links.py#L592) |
+| function | `revoke_link` | `(mandate, *, link_id, root=…)` | Revoke a private or public share link immediately. | [src](../../../core/services/nexus_shared_links.py#L618) |
+| function | `_fetch_link_payload` | `(sroot, rec, *, public)` | — | [src](../../../core/services/nexus_shared_links.py#L664) |
+| function | `resolve_private_link` | `(mandate, *, link_id, now_ts=…, root=…)` | Resolve a closed/private share link with live ongoing authorization checks. | [src](../../../core/services/nexus_shared_links.py#L708) |
+| function | `resolve_public_link` | `(token, *, client_ip=…, now_ts=…, rate_limit_max=…, root=…)` | Resolve an unauthenticated public share link by raw token (NEVER logged!). | [src](../../../core/services/nexus_shared_links.py#L794) |
+
 ## `core/services/nexus_shared_security.py`
 _Security primitives for the Nexus Shared Workspace._
 
@@ -399,308 +826,4 @@ _Vagt for OAuth-refresh-tokens der udloeber — den advarsel der aldrig fandtes.
 | function | `_levetid_resterende` | `(tok, *, now=…)` | Sekunder tilbage af refresh-tokenet, eller None hvis provideren ikke oplyser det. | [src](../../../core/services/oauth_expiry_watch.py#L99) |
 | function | `check_oauth_expiry` | `(*, now=…, live_probe=…)` | Rapportér sunde, snart udloebne og tilbagekaldte OAuth-forbindelser. | [src](../../../core/services/oauth_expiry_watch.py#L129) |
 | function | `varsle_om_udloeb` | `(*, now=…)` | Kør checken og send advarslen til den durable indbakke. | [src](../../../core/services/oauth_expiry_watch.py#L267) |
-
-## `core/services/oauth_flow.py`
-_OAuth-flow-helper for plugin-connectors (16. jun 2026)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `is_known_provider` | `(provider)` | — | [src](../../../core/services/oauth_flow.py#L49) |
-| function | `redirect_uri` | `(provider)` | — | [src](../../../core/services/oauth_flow.py#L53) |
-| function | `_secret` | `(key, default=…)` | Runtime-noegle, ellers `default`. | [src](../../../core/services/oauth_flow.py#L57) |
-| function | `_state_key` | `()` | — | [src](../../../core/services/oauth_flow.py#L74) |
-| function | `sign_state` | `(user_id, provider, *, now=…)` | Signeret, selvstændigt state — binder bruger+provider, udløber, anti-CSRF. | [src](../../../core/services/oauth_flow.py#L85) |
-| function | `verify_state` | `(state, *, now=…)` | Auth-cluster GENNEM Centralen (observe): anti-CSRF state-validering synlig — en fejlet | [src](../../../core/services/oauth_flow.py#L97) |
-| function | `_verify_state_impl` | `(state, *, now=…)` | → (user_id, provider) hvis gyldig+ikke-udløbet, ellers None. | [src](../../../core/services/oauth_flow.py#L112) |
-| function | `build_authorize_url` | `(provider, user_id, *, scopes=…, now=…)` | Authorize-URL til at åbne i brugerens browser. None hvis ukendt/ukonfigureret. | [src](../../../core/services/oauth_flow.py#L135) |
-| function | `revoke_remote` | `(provider, token)` | Tilbagekald token hos provideren (best-effort). True hvis bekræftet revokeret. | [src](../../../core/services/oauth_flow.py#L157) |
-| function | `refresh_token` | `(provider, refresh, *, now=…)` | Forny adgangstoken via grant_type=refresh_token. None ved fejl/ukendt provider. | [src](../../../core/services/oauth_flow.py#L188) |
-| function | `exchange_code` | `(provider, code, *, now=…)` | Byt authorization code for token (BLOKERENDE netværk — kør i tråd). None ved fejl. | [src](../../../core/services/oauth_flow.py#L221) |
-| function | `fetch_google_email` | `(token)` | Hent den verificerede Google-email via userinfo (BLOKERENDE — kør i tråd). | [src](../../../core/services/oauth_flow.py#L251) |
-
-## `core/services/oauth_store.py`
-_Per-bruger krypteret OAuth-token-hvælv — plugin-fundamentets privatlivs-spine._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_norm` | `(user_id, provider)` | — | [src](../../../core/services/oauth_store.py#L26) |
-| function | `save_token` | `(user_id, provider, token)` | Krypter + gem `token` (fx {access_token, refresh_token, expires_at, scope}) | [src](../../../core/services/oauth_store.py#L30) |
-| function | `get_token` | `(user_id, provider)` | Hent + dekrypter token for (bruger, provider). None hvis intet/fejl. Kan KUN | [src](../../../core/services/oauth_store.py#L57) |
-| function | `has_token` | `(user_id, provider)` | Er der en (dekrypterbar) token for brugeren hos provideren? | [src](../../../core/services/oauth_store.py#L82) |
-| function | `revoke_token` | `(user_id, provider)` | Fjern token for (bruger, provider). True hvis udført (eller intet at fjerne). | [src](../../../core/services/oauth_store.py#L87) |
-| function | `remove_legacy_token_alias` | `(legacy_user_id, canonical_user_id, provider)` | Fjern en lokal aliaspost, men kun når den kanoniske token kan læses. | [src](../../../core/services/oauth_store.py#L107) |
-| function | `get_fresh_token` | `(user_id, provider, *, now=…)` | Som get_token, men auto-fornyer hvis udløbet (≤60s buffer) og refresh_token findes. | [src](../../../core/services/oauth_store.py#L168) |
-| function | `list_providers` | `(user_id)` | Providere brugeren har forbundet (har en gemt token for). | [src](../../../core/services/oauth_store.py#L194) |
-
-## `core/services/offline_recomposition_engine.py`
-_Offline recomposition: recombine recent cognitive material into candidates._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `run_offline_recomposition` | `()` | — | [src](../../../core/services/offline_recomposition_engine.py#L15) |
-| function | `build_offline_recomposition_surface` | `(*, limit=…)` | — | [src](../../../core/services/offline_recomposition_engine.py#L42) |
-| function | `build_offline_recomposition_prompt_section` | `()` | — | [src](../../../core/services/offline_recomposition_engine.py#L55) |
-| function | `_candidate_pieces` | `(*, episodes, drive, curiosity, counterfactuals)` | — | [src](../../../core/services/offline_recomposition_engine.py#L67) |
-| function | `_candidate_policy` | `(pieces)` | — | [src](../../../core/services/offline_recomposition_engine.py#L88) |
-| function | `_feed_learning` | `(item)` | — | [src](../../../core/services/offline_recomposition_engine.py#L99) |
-| function | `_runtime_state` | `(key)` | — | [src](../../../core/services/offline_recomposition_engine.py#L113) |
-| function | `_load` | `()` | — | [src](../../../core/services/offline_recomposition_engine.py#L118) |
-
-## `core/services/ollama_balance.py`
-_Ollama-lanens tilstand — målt, aldrig gættet._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `OllamaReading` | `` | — | [src](../../../core/services/ollama_balance.py#L50) |
-| method | `OllamaReading.blocked` | `(self)` | — | [src](../../../core/services/ollama_balance.py#L56) |
-| function | `reset_cache` | `()` | — | [src](../../../core/services/ollama_balance.py#L63) |
-| function | `_post` | `(base_url, model, timeout)` | — | [src](../../../core/services/ollama_balance.py#L68) |
-| function | `probe_ollama` | `(model, *, base_url=…, timeout=…, prober=…, now=…)` | Ægte 1-token-kald, cachet i :data:`CACHE_TTL_SECONDS`. | [src](../../../core/services/ollama_balance.py#L111) |
-| function | `render_reason` | `(reading)` | — | [src](../../../core/services/ollama_balance.py#L129) |
-
-## `core/services/ollama_kvote_vagt.py`
-_Kvote-vagt: skru ned for Ollama-forbruget FØR pro-planens grænse rammes._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_nulstil_cache` | `()` | Kun til tests — ellers ville en måling lække ind i næste test. | [src](../../../core/services/ollama_kvote_vagt.py#L64) |
-| function | `kvote_status` | `(*, force=…, timeout=…)` | Hvor meget af Ollamas månedlige kvote er brugt — og hvad skal vi gøre? | [src](../../../core/services/ollama_kvote_vagt.py#L70) |
-| function | `skal_bremse` | `()` | Skal det ikke-kritiske arbejde skrues ned nu? | [src](../../../core/services/ollama_kvote_vagt.py#L165) |
-| function | `skal_stoppe` | `()` | Er der kun plads til det der holder mig i live? | [src](../../../core/services/ollama_kvote_vagt.py#L174) |
-
-## `core/services/ollama_model_names.py`
-_Opløs et bart ollama-modelnavn til det tag ollama faktisk serverer._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_base_url` | `()` | — | [src](../../../core/services/ollama_model_names.py#L41) |
-| function | `served_tags` | `()` | De modelnavne ollama serverer lige nu. Cachet 120 s; tom maengde ved fejl. | [src](../../../core/services/ollama_model_names.py#L53) |
-| function | `resolve_model_name` | `(model)` | `glm-5.2` → `glm-5.2:cloud` naar den variant findes. Ellers uaendret. | [src](../../../core/services/ollama_model_names.py#L75) |
-
-## `core/services/ollama_usage.py`
-_Ét sted at bogføre et Ollama-kald — så ingen sti kan glemme det._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `bogfoer_ollama_kald_status` | `(*, provider, model, input_tokens, output_tokens, cache_hit_tokens=…, cache_miss_tokens=…, lane, run_id=…, purpose=…)` | Bogfør ét Ollama-kald og sig BÅDE prisen og om rækken blev skrevet. | [src](../../../core/services/ollama_usage.py#L41) |
-| function | `bogfoer_ollama_kald` | `(*, provider, model, input_tokens, output_tokens, cache_hit_tokens=…, cache_miss_tokens=…, lane, run_id=…, purpose=…)` | Bogfør ét Ollama-kald og returnér prisen — den gamle, ene kontrakt. | [src](../../../core/services/ollama_usage.py#L119) |
-| function | `kvote_reference` | `(*, timeout=…, range_=…)` | Ollamas EGEN forbrugsmåling — det tal der styrer pro-planens 90%-grænse. | [src](../../../core/services/ollama_usage.py#L149) |
-
-## `core/services/ollama_visible_prompt.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `serialize_ollama_visible_prompt` | `(items)` | — | [src](../../../core/services/ollama_visible_prompt.py#L14) |
-| function | `_collect_visible_text_parts` | `(items)` | Del elementerne i en ledende system-blok og selve samtalen. | [src](../../../core/services/ollama_visible_prompt.py#L26) |
-| function | `_serialize_system_block` | `(system_parts)` | — | [src](../../../core/services/ollama_visible_prompt.py#L63) |
-| function | `serialize_ollama_chat_messages` | `(items)` | Convert visible input items to Ollama /api/chat messages format. | [src](../../../core/services/ollama_visible_prompt.py#L75) |
-| function | `_serialize_conversation_block` | `(conversation_parts)` | — | [src](../../../core/services/ollama_visible_prompt.py#L132) |
-
-## `core/services/open_loop_closure_proposal_tracking.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `track_runtime_open_loop_closure_proposals_for_visible_turn` | `(*, session_id, run_id)` | — | [src](../../../core/services/open_loop_closure_proposal_tracking.py#L32) |
-| function | `refresh_runtime_open_loop_closure_proposal_statuses` | `()` | — | [src](../../../core/services/open_loop_closure_proposal_tracking.py#L54) |
-| function | `build_runtime_open_loop_closure_proposal_surface` | `(*, limit=…)` | — | [src](../../../core/services/open_loop_closure_proposal_tracking.py#L85) |
-| function | `_extract_open_loop_closure_proposal_candidates` | `()` | — | [src](../../../core/services/open_loop_closure_proposal_tracking.py#L114) |
-| function | `_persist_open_loop_closure_proposals` | `(*, proposals, session_id, run_id)` | — | [src](../../../core/services/open_loop_closure_proposal_tracking.py#L192) |
-| function | `_build_proposal_snapshots` | `()` | — | [src](../../../core/services/open_loop_closure_proposal_tracking.py#L265) |
-| function | `_with_runtime_view` | `(item, proposal)` | — | [src](../../../core/services/open_loop_closure_proposal_tracking.py#L302) |
-| function | `_with_surface_view` | `(item, *, snapshots)` | — | [src](../../../core/services/open_loop_closure_proposal_tracking.py#L313) |
-| function | `_build_proposal_type` | `(*, item, snapshot)` | — | [src](../../../core/services/open_loop_closure_proposal_tracking.py#L334) |
-| function | `_proposal_status` | `(*, proposal_type, loop_status)` | — | [src](../../../core/services/open_loop_closure_proposal_tracking.py#L348) |
-| function | `_build_proposal_reason` | `(*, proposal_type, loop_status, closure_confidence, loop_title=…)` | — | [src](../../../core/services/open_loop_closure_proposal_tracking.py#L356) |
-| function | `_build_review_anchor` | `(*, snapshot)` | — | [src](../../../core/services/open_loop_closure_proposal_tracking.py#L369) |
-| function | `_stronger_confidence` | `(*values)` | — | [src](../../../core/services/open_loop_closure_proposal_tracking.py#L384) |
-| function | `_open_loop_domain_key` | `(canonical_key)` | — | [src](../../../core/services/open_loop_closure_proposal_tracking.py#L393) |
-| function | `_reflection_domain_key` | `(canonical_key)` | — | [src](../../../core/services/open_loop_closure_proposal_tracking.py#L398) |
-| function | `_witness_domain_key` | `(canonical_key)` | — | [src](../../../core/services/open_loop_closure_proposal_tracking.py#L403) |
-| function | `_review_domain_key` | `(canonical_key)` | — | [src](../../../core/services/open_loop_closure_proposal_tracking.py#L408) |
-| function | `_review_cadence_domain_key` | `(canonical_key)` | — | [src](../../../core/services/open_loop_closure_proposal_tracking.py#L413) |
-| function | `_proposal_domain_key` | `(canonical_key)` | — | [src](../../../core/services/open_loop_closure_proposal_tracking.py#L418) |
-| function | `_domain_title` | `(domain_key)` | — | [src](../../../core/services/open_loop_closure_proposal_tracking.py#L423) |
-| function | `_merge_fragments` | `(*parts)` | — | [src](../../../core/services/open_loop_closure_proposal_tracking.py#L428) |
-| function | `_parse_dt` | `(raw)` | — | [src](../../../core/services/open_loop_closure_proposal_tracking.py#L438) |
-
-## `core/services/open_loop_signal_tracking.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `track_runtime_open_loop_signals_for_visible_turn` | `(*, session_id, run_id)` | — | [src](../../../core/services/open_loop_signal_tracking.py#L73) |
-| function | `refresh_runtime_open_loop_signal_statuses` | `()` | — | [src](../../../core/services/open_loop_signal_tracking.py#L100) |
-| function | `_open_loop_status_counts` | `()` | Tabelsandheden pr. status; aldrig en optælling af en UI-side. | [src](../../../core/services/open_loop_signal_tracking.py#L218) |
-| function | `build_runtime_open_loop_signal_surface` | `(*, limit=…)` | — | [src](../../../core/services/open_loop_signal_tracking.py#L235) |
-| function | `_build_runtime_open_loop_signal_surface_uncached` | `(*, limit=…)` | — | [src](../../../core/services/open_loop_signal_tracking.py#L243) |
-| function | `get_open_loop_creation_readiness` | `()` | — | [src](../../../core/services/open_loop_signal_tracking.py#L310) |
-| function | `_extract_open_loop_candidates` | `()` | — | [src](../../../core/services/open_loop_signal_tracking.py#L389) |
-| function | `_materialize_from_creation_readiness` | `(readiness, existing_domain_keys)` | — | [src](../../../core/services/open_loop_signal_tracking.py#L656) |
-| function | `_extract_closure_maturation_candidates` | `(snapshots, existing_domain_keys)` | — | [src](../../../core/services/open_loop_signal_tracking.py#L726) |
-| function | `_build_governance_snapshots` | `()` | — | [src](../../../core/services/open_loop_signal_tracking.py#L814) |
-| function | `_with_closure_governance` | `(item, *, snapshots)` | — | [src](../../../core/services/open_loop_signal_tracking.py#L872) |
-| function | `_topic_key` | `(title)` | Emnet som identitet ved SKRIVNING — eksakt normaliseret, ikke fuzzy. | [src](../../../core/services/open_loop_signal_tracking.py#L922) |
-| function | `_existing_open_loop_keys` | `()` | Kort over emne → eksisterende ``canonical_key``, plus alle kendte nøgler. | [src](../../../core/services/open_loop_signal_tracking.py#L946) |
-| function | `_persist_open_loop_signals` | `(*, signals, session_id, run_id)` | — | [src](../../../core/services/open_loop_signal_tracking.py#L973) |
-| function | `_build_candidate` | `(*, domain_key, signal_type, status, title, summary, rationale, status_reason, source_items)` | — | [src](../../../core/services/open_loop_signal_tracking.py#L1072) |
-| function | `_bucket` | `(snapshots, item, key_fn, slot)` | Registrér et lag under sit domæne — nøglen først, kørslen som fallback. | [src](../../../core/services/open_loop_signal_tracking.py#L1113) |
-| function | `_run_domain` | `(item)` | Domænet er KØRSLEN når den findes — se ``internal_opposition_signal_tracking``. | [src](../../../core/services/open_loop_signal_tracking.py#L1146) |
-| function | `_focus_domain_key` | `(canonical_key)` | — | [src](../../../core/services/open_loop_signal_tracking.py#L1167) |
-| function | `_critic_domain_key` | `(canonical_key)` | — | [src](../../../core/services/open_loop_signal_tracking.py#L1183) |
-| function | `_goal_domain_key` | `(canonical_key)` | — | [src](../../../core/services/open_loop_signal_tracking.py#L1195) |
-| function | `_reflection_domain_key` | `(canonical_key)` | — | [src](../../../core/services/open_loop_signal_tracking.py#L1199) |
-| function | `_temporal_domain_key` | `(canonical_key)` | — | [src](../../../core/services/open_loop_signal_tracking.py#L1204) |
-| function | `_open_loop_domain_key` | `(canonical_key)` | — | [src](../../../core/services/open_loop_signal_tracking.py#L1209) |
-| function | `_domain_title` | `(domain_key)` | — | [src](../../../core/services/open_loop_signal_tracking.py#L1216) |
-| function | `_strip_loop_label` | `(text)` | Fjern loop-etiketter der allerede står i emnet. | [src](../../../core/services/open_loop_signal_tracking.py#L1226) |
-| function | `_bounded_loop_subject` | `(text, limit=…)` | Klip emnet til en hel saetningsdel — aldrig midt i et ord. | [src](../../../core/services/open_loop_signal_tracking.py#L1245) |
-| function | `_loop_title` | `(*, label, subject, domain_key=…)` | Titlen formuleres her — den arves ikke fra det lag der skabte trykket. | [src](../../../core/services/open_loop_signal_tracking.py#L1270) |
-| function | `_as_mid_sentence` | `(text)` | Saenk kun foerste bogstav — `str.lower()` paa hele emnet oedelagde egennavne. | [src](../../../core/services/open_loop_signal_tracking.py#L1282) |
-| function | `_merge_fragments` | `(*values)` | — | [src](../../../core/services/open_loop_signal_tracking.py#L1290) |
-| function | `_match_live_pressure_item` | `(*, anchors, candidates, minimum_overlap)` | — | [src](../../../core/services/open_loop_signal_tracking.py#L1299) |
-| function | `_thread_overlap` | `(left, right)` | — | [src](../../../core/services/open_loop_signal_tracking.py#L1323) |
-| function | `_thread_tokens` | `(item)` | — | [src](../../../core/services/open_loop_signal_tracking.py#L1327) |
-| function | `_parse_dt` | `(value)` | — | [src](../../../core/services/open_loop_signal_tracking.py#L1361) |
-| function | `_thread_loop_key` | `(signal_type, thread_id)` | — | [src](../../../core/services/open_loop_signal_tracking.py#L1379) |
-| function | `_write_thread_loop` | `(*, thread, run_id, session_id, summary, signal_type=…, status=…)` | — | [src](../../../core/services/open_loop_signal_tracking.py#L1383) |
-| function | `declare_open_loop_thread` | `(*, name, declared_by, run_id, session_id=…, summary=…)` | DET BEVIDSTE VALG-PUNKT: erklær at noget er en tråd, med et navn der sættes | [src](../../../core/services/open_loop_signal_tracking.py#L1428) |
-| function | `touch_open_loop_thread` | `(thread_id, *, run_id, session_id=…, summary=…)` | En ny kørsel berører samme tråd: samme række, ``run_id`` flytter med, | [src](../../../core/services/open_loop_signal_tracking.py#L1455) |
-| function | `close_open_loop_thread` | `(thread_id, *, evidence, answered_in_run_id)` | Luk en tråd KUN med bevis for at spørgsmålet blev besvaret. En kørsels | [src](../../../core/services/open_loop_signal_tracking.py#L1468) |
-
-## `core/services/operator_allowlist.py`
-_Operator app-allowlist (leak-kandidat #5, CHICAGO-guard-mønster, 2026-07-10)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_norm` | `(app)` | — | [src](../../../core/services/operator_allowlist.py#L26) |
-| function | `list_allowlist` | `()` | — | [src](../../../core/services/operator_allowlist.py#L30) |
-| function | `set_allowlist` | `(apps)` | — | [src](../../../core/services/operator_allowlist.py#L39) |
-| function | `add_to_allowlist` | `(app)` | — | [src](../../../core/services/operator_allowlist.py#L45) |
-| function | `remove_from_allowlist` | `(app)` | — | [src](../../../core/services/operator_allowlist.py#L53) |
-| function | `is_enforced` | `()` | — | [src](../../../core/services/operator_allowlist.py#L58) |
-| function | `set_enforced` | `(on)` | — | [src](../../../core/services/operator_allowlist.py#L65) |
-| function | `_matches` | `(app, allowlist)` | En app matcher hvis dens navn/sti indeholder en allowlist-post (substring, | [src](../../../core/services/operator_allowlist.py#L70) |
-| function | `check_app` | `(app)` | Vurdér om Jarvis må GUI-styre `app`. OBSERVE-by-default: | [src](../../../core/services/operator_allowlist.py#L77) |
-| function | `build_operator_allowlist_surface` | `()` | Central-CLI: jc raw /central/operator-allowlist. | [src](../../../core/services/operator_allowlist.py#L102) |
-
-## `core/services/operator_channel.py`
-_Operator-kanalen — owner-gated bro fra containerens bash til Bjørns maskine._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_load` | `()` | — | [src](../../../core/services/operator_channel.py#L48) |
-| function | `_opdater_post` | `(session_id, post)` | Skriv ÉN sessions post — atomisk. | [src](../../../core/services/operator_channel.py#L64) |
-| function | `_aktiv` | `(post)` | — | [src](../../../core/services/operator_channel.py#L106) |
-| function | `_udloebet` | `(post)` | Posten siger stadig åben, men TTL er passeret — ingen lukkede den. | [src](../../../core/services/operator_channel.py#L113) |
-| function | `status` | `(session_id)` | Læse-kun. Ingen owner-gate — at spørge er harmløst. | [src](../../../core/services/operator_channel.py#L126) |
-| function | `is_open` | `(session_id)` | Er kanalen åben? KASTER ved læsefejl — med vilje. | [src](../../../core/services/operator_channel.py#L145) |
-| function | `open_channel` | `(session_id, *, is_owner)` | — | [src](../../../core/services/operator_channel.py#L156) |
-| function | `close_channel` | `(session_id, *, is_owner)` | — | [src](../../../core/services/operator_channel.py#L172) |
-| function | `current_session_id` | `()` | Kanalens nøgle — og den SKAL være den samme som bash'ens. | [src](../../../core/services/operator_channel.py#L185) |
-| function | `current_is_owner` | `()` | Owner-gaten. Fail-CLOSED: kan rollen ikke afgoeres, er svaret nej. | [src](../../../core/services/operator_channel.py#L212) |
-| function | `er_agent_koersel` | `()` | Er kalderen en agent-worker — ikke Bjørn selv? | [src](../../../core/services/operator_channel.py#L226) |
-| function | `_absolutte_stier` | `(command)` | — | [src](../../../core/services/operator_channel.py#L271) |
-| function | `looks_like_workstation_path` | `(command, cwd=…)` | — | [src](../../../core/services/operator_channel.py#L284) |
-| function | `_koer_over_broen` | `(command, cwd)` | Selve bro-kaldet — skilt fra BESLUTNINGEN om at kalde det. | [src](../../../core/services/operator_channel.py#L291) |
-| function | `_naaede_frem` | `(r)` | Kom svaret fra hans maskine — eller var det broen der svigtede? | [src](../../../core/services/operator_channel.py#L309) |
-| function | `_forny` | `(session_id)` | Genåbn en kanal der faldt af sig selv. Kaldes KUN når broen svarede. | [src](../../../core/services/operator_channel.py#L324) |
-| function | `server_read_allowed` | `(session_id)` | Even a dormant channel can reconnect. Never reroute a PTC project read. | [src](../../../core/services/operator_channel.py#L330) |
-| function | `maybe_reroute_bash` | `(command, cwd, *, is_owner, session_id)` | Kør kommandoen på Bjørns maskine hvis kanalen er åben. Ellers None. | [src](../../../core/services/operator_channel.py#L335) |
-| function | `closed_channel_hint` | `(command, cwd, *, is_owner, session_id)` | Én linje til modellen når et kald tydeligvis sigtede mod hans maskine. | [src](../../../core/services/operator_channel.py#L382) |
-| function | `kanal_note` | `(session_id)` | Én linje når kanalen faldt af sig selv — til bash-svaret. | [src](../../../core/services/operator_channel.py#L399) |
-
-## `core/services/orb_phase.py`
-_Desktop orb phase — writes current Jarvis pipeline state to a temp file._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `set_phase` | `(phase)` | Write orb phase. Silently ignores any I/O errors. | [src](../../../core/services/orb_phase.py#L17) |
-
-## `core/services/outbound_nudges.py`
-_Outbound nudge ledger — replaces direct daemon→user sends for Type A/C._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `ensure_schema` | `()` | Idempotently create outbound_nudges table + indexes. | [src](../../../core/services/outbound_nudges.py#L52) |
-| function | `_enabled` | `()` | — | [src](../../../core/services/outbound_nudges.py#L93) |
-| function | `push_nudge` | `(*, source, kind, message, importance=…, parent_session_id=…, parent_message_id=…)` | Daemons call this instead of sending directly. | [src](../../../core/services/outbound_nudges.py#L101) |
-| function | `route_for` | `(*, source, kind)` | 'midway' | 'telemetry' | 'bridge' — pure. | [src](../../../core/services/outbound_nudges.py#L209) |
-| function | `_bridge_priority` | `(importance)` | — | [src](../../../core/services/outbound_nudges.py#L229) |
-| function | `_publish_routed` | `(source, kind, importance, route)` | — | [src](../../../core/services/outbound_nudges.py#L238) |
-| function | `format_midway_for_prompt` | `(*, limit=…)` | Bjørns beskeder sendt MENS et run kørte — de er hans ord, ikke daemon-støj. | [src](../../../core/services/outbound_nudges.py#L247) |
-| function | `list_pending` | `(*, limit=…)` | Return pending nudges, newest first. Used by awareness-injection. | [src](../../../core/services/outbound_nudges.py#L280) |
-| function | `note_shown` | `(nudge_ids)` | Tæl én visning. Pensionerer først ved `_SHOW_LIMIT`, ikke ved første render. | [src](../../../core/services/outbound_nudges.py#L308) |
-| function | `mark_inspected` | `(nudge_ids)` | Bagudkompatibelt alias for `note_shown`. | [src](../../../core/services/outbound_nudges.py#L336) |
-| function | `mark_sent` | `(nudge_id)` | Mark a nudge as actually surfaced to the user by Jarvis. | [src](../../../core/services/outbound_nudges.py#L341) |
-| function | `mark_dismissed` | `(nudge_id)` | Mark a nudge as explicitly skipped by Jarvis (won't reappear). | [src](../../../core/services/outbound_nudges.py#L355) |
-| function | `format_pending_for_awareness` | `()` | Render pending nudges as awareness section. | [src](../../../core/services/outbound_nudges.py#L369) |
-
-## `core/services/outcome_learning.py`
-_Outcome Learning — record observations, let old evidence decay._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_storage_path` | `()` | — | [src](../../../core/services/outcome_learning.py#L39) |
-| function | `_load` | `()` | — | [src](../../../core/services/outcome_learning.py#L43) |
-| function | `_save` | `(items)` | Atomisk skrivning med en UNIK temp-fil pr. kald. | [src](../../../core/services/outcome_learning.py#L57) |
-| function | `record_outcome` | `(*, context, outcome, weight=…, metadata=…)` | Record a single observation. outcome is free-form ('success', 'error', | [src](../../../core/services/outcome_learning.py#L87) |
-| function | `_decay_factor` | `(recorded_at, now)` | — | [src](../../../core/services/outcome_learning.py#L117) |
-| function | `pattern_strength` | `(context, *, outcome=…)` | Return decayed totals for a given context, optionally per-outcome. | [src](../../../core/services/outcome_learning.py#L126) |
-| function | `top_patterns` | `(*, limit=…, outcome=…)` | Return the N strongest patterns (highest decayed strength). | [src](../../../core/services/outcome_learning.py#L158) |
-| function | `prune_old_records` | `(*, min_weight=…)` | Drop records whose decayed weight is below min_weight. Returns count dropped. | [src](../../../core/services/outcome_learning.py#L185) |
-| function | `tick` | `(_seconds=…)` | Heartbeat hook — occasional pruning. Doesn't run full prune every tick. | [src](../../../core/services/outcome_learning.py#L203) |
-| function | `build_outcome_learning_surface` | `()` | — | [src](../../../core/services/outcome_learning.py#L213) |
-| function | `_summary_line` | `(count, total, top)` | — | [src](../../../core/services/outcome_learning.py#L237) |
-| function | `_emit_outcome_learning_event` | `(kind, payload=…)` | Emit a scoped event for cartographer observability. | [src](../../../core/services/outcome_learning.py#L249) |
-
-## `core/services/outcome_payload_trim.py`
-_Trim af fulde værktøjsresultater i `runtime_action_outcomes.result_json` — tilbagevendende._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_settings_extra` | `()` | — | [src](../../../core/services/outcome_payload_trim.py#L36) |
-| function | `_full_result_days` | `()` | — | [src](../../../core/services/outcome_payload_trim.py#L41) |
-| function | `_trim_value` | `(value)` | — | [src](../../../core/services/outcome_payload_trim.py#L53) |
-| function | `_trimmed_json` | `(raw)` | Den afkortede JSON, eller None når rækken skal blive som den er. | [src](../../../core/services/outcome_payload_trim.py#L65) |
-| function | `trim_old_outcome_payloads` | `(*, full_days=…, max_rows=…, batch=…)` | Afkort ``result_json`` i rækker ældre end ``full_days`` (standard 7). Returnerer | [src](../../../core/services/outcome_payload_trim.py#L81) |
-
-## `core/services/outcome_projector.py`
-_`OutcomeProjector` — ét terminalt udfald pr. run, uden at opfinde sandhed._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `SurfaceEvent` | `` | En besked til brugeren med sin EGEN herkomst. | [src](../../../core/services/outcome_projector.py#L60) |
-| class | `RunOutcome` | `` | — | [src](../../../core/services/outcome_projector.py#L75) |
-| class | `DoubleTerminal` | `` | Et run fik to terminale udfald. Så kan ingen rapportere på det. | [src](../../../core/services/outcome_projector.py#L85) |
-| function | `project` | `(settlements, *, terminal_event_id=…, recovered=…, stop_reason=…)` | Ét udfald ud af de afregnede forsøg. Ren funktion. | [src](../../../core/services/outcome_projector.py#L89) |
-| function | `_fejltekst` | `(s, stop_reason)` | Sig hvad der skete. Ingen undskyldninger, ingen opdigtet forklaring. | [src](../../../core/services/outcome_projector.py#L155) |
-| class | `OutcomeLedger` | `` | Nøjagtig ét terminalt udfald pr. run, nøglet på den terminale hændelse. | [src](../../../core/services/outcome_projector.py#L168) |
-| method | `OutcomeLedger.__init__` | `(self)` | — | [src](../../../core/services/outcome_projector.py#L176) |
-| method | `OutcomeLedger.record` | `(self, run_id, outcome)` | — | [src](../../../core/services/outcome_projector.py#L179) |
-| method | `OutcomeLedger.outcome` | `(self, run_id)` | — | [src](../../../core/services/outcome_projector.py#L195) |
-| method | `OutcomeLedger.is_terminal` | `(self, run_id)` | — | [src](../../../core/services/outcome_projector.py#L198) |
-
-## `core/services/outreach_composer.py`
-_Outreach composer — Spor-1 of generative autonomy._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_runtime_db_path` | `()` | — | [src](../../../core/services/outreach_composer.py#L47) |
-| function | `_hours_since` | `(iso_ts)` | — | [src](../../../core/services/outreach_composer.py#L51) |
-| function | `_last_outreach_timestamp` | `()` | Most recent impulse.outreach.sent event timestamp. | [src](../../../core/services/outreach_composer.py#L63) |
-| function | `_last_user_message_context` | `()` | Gather (preview, hours_since, channel_hint) from latest user turn. | [src](../../../core/services/outreach_composer.py#L87) |
-| function | `_gather_signal_context` | `()` | Top-3 pressures + bearing + affect, for the outreach prompt. | [src](../../../core/services/outreach_composer.py#L124) |
-| function | `_build_outreach_prompt` | `(*, direction, topic, strength, user_ctx, signal_ctx)` | Build the prompt that asks Jarvis-the-LLM to write the message. | [src](../../../core/services/outreach_composer.py#L173) |
-| function | `_call_visible_model` | `(prompt, *, timeout=…)` | Call the visible-lane model (Ollama / GLM cloud) for the message text. | [src](../../../core/services/outreach_composer.py#L210) |
-| function | `_send_message` | `(text, *, channel)` | Send the composed message via the USER's reach_out-kanalvalg (notification_router). | [src](../../../core/services/outreach_composer.py#L261) |
-| function | `_decay_longing_after_outreach` | `(reduction=…)` | When Jarvis has reached out, the longing pressure should drop. | [src](../../../core/services/outreach_composer.py#L300) |
-| function | `compose_and_send_outreach` | `(*, direction, topic, strength)` | Spor-1 entry point. Compose a coherent message and send it. | [src](../../../core/services/outreach_composer.py#L317) |
-
-## `core/services/override_command.py`
-_Owner-override-kommando — delt handler for gateways (Discord/Telegram)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `is_override_command` | `(text)` | Recognise out-of-band commands without verifying or executing them. | [src](../../../core/services/override_command.py#L27) |
-| function | `handle_override_command` | `(text, *, session_id, owner_seed, level=…, now=…)` | Håndtér `!override <kode>` / `!revoke-override` — Auth-cluster GENNEM Centralen (observe). | [src](../../../core/services/override_command.py#L32) |
-| function | `_handle_override_command_impl` | `(text, *, session_id, owner_seed, level=…, now=…)` | Håndtér `!override <kode>` / `!revoke-override`. | [src](../../../core/services/override_command.py#L60) |
 

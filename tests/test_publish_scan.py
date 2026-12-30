@@ -166,14 +166,50 @@ def test_ingen_dict_form_paa_eventbus():
     from core.eventbus.publish_scan import dict_form_publish_calls
 
     fund = dict_form_publish_calls()
-    # Scanneren skal faktisk kunne finde noget, ellers består testen på ingenting.
-    assert any("bridge_presence" in f for f in fund), (
-        "scanneren er blind — den fandt ikke det kendte bridge_presence-kald. "
-        f"fund={fund}"
-    )
+    # Scanneren-er-ikke-blind-kontrollen bor i sin egen test nedenfor med et KENDT input: den må ikke afhænge af at
+    # en bestemt linje i produktionskoden tilfældigvis har den form (det gjorde den, og et refaktoreret presence-kald
+    # fik CI til at fejle uden at noget var gået i stykker).
     bus = [f for f in fund if "(event_bus)" in f]
     assert not bus, (
         "Dict-formen raiser på event_bus (kind bliver et dict):\n"
         + "\n".join(f"  {f}" for f in bus)
         + "\n\nBrug event_bus.publish(kind, payload)."
     )
+
+
+def test_dict_form_scanneren_er_ikke_blind_med_et_kendt_input(tmp_path, monkeypatch):
+    """Den positive kontrol: scanneren skal finde alle tre dict-former på event_bus i et input vi selv kender.
+
+    Før lånte testen et rigtigt ``bridge_presence.publish({...})`` i produktionskoden som kontrol. Da det kald blev
+    refaktoreret til ``publish(self._payload())`` fandt scanneren «ingenting» og CI fejlede, selvom scanneren var uden fejl.
+    Nu er kontrollen uafhængig af produktionskoden — og stadig lige skarp: en blind scanner fejler HER.
+
+    Alle tre former (literal, comprehension, ``dict(...)``) tjekkes på ``event_bus``; ``bridge_presence``-kaldet har kun
+    comprehension-formen og listes separat som den legitime signatur. Kontrollen dækker OGSÅ standardkaldet uden rod (Codex'
+    fund): en scanner der returnerede ``[]`` når ``rod`` mangler, ville ellers være falsk grøn BÅDE her og i repo-vagten, fordi
+    begge ellers kun ville ses med en eksplicit rod.
+    """
+    from core.eventbus.publish_scan import dict_form_publish_calls
+
+    for navn in ("core", "apps", "scripts"):
+        (tmp_path / navn).mkdir()
+    (tmp_path / "core" / "kendt.py").write_text(
+        "def f(event_bus, bridge_presence, rows):\n"
+        "    event_bus.publish({'kind': 'x'})\n"                              # linje 2: dict-literal på event_bus
+        "    event_bus.publish({k: 1 for k in rows})\n"                       # linje 3: dict-comprehension på event_bus
+        "    event_bus.publish(dict(kind='x'))\n"                             # linje 4: dict(...) på event_bus
+        "    bridge_presence.publish({k: 1 for k in rows})\n"                 # linje 5: legitim signatur, men listes
+        "    event_bus.publish('familie.hændelse', {'a': 1})\n"               # linje 6: KORREKT form — må ikke flagges
+        "    event_bus.publish(payload_der_er_en_variabel)\n",                # linje 7: ikke et dict-udtryk — flagges ikke
+        encoding="utf-8",
+    )
+    fund = dict_form_publish_calls(tmp_path)
+    assert fund == [
+        "core/kendt.py:2 (event_bus)", "core/kendt.py:3 (event_bus)", "core/kendt.py:4 (event_bus)",
+        "core/kendt.py:5 (bridge_presence)",
+    ]
+    assert [f for f in fund if "(event_bus)" in f] == fund[:3]            # og receiver-filteret skiller bus fra presence
+    # Standardkaldet (ingen rod) skal finde det samme, når repo-roden peger på det kendte input — ellers er den rigtige
+    # repo-vagt ikke bevist at kunne finde noget.
+    monkeypatch.setattr("core.eventbus.publish_scan._repo_root", lambda: tmp_path)
+    assert dict_form_publish_calls() == fund

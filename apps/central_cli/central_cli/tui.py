@@ -7,7 +7,7 @@ from textual.widgets import Input, RichLog
 from central_cli.client import CentralClient, CentralError
 from central_cli.commands import resolve_command
 from central_cli.feed import FeedBuffer, feed_line_from_event
-from central_cli.renderer import render_status, render_generic
+from central_cli.renderer import render_for, render_status, render_generic
 
 
 class CentralApp(App):
@@ -38,7 +38,7 @@ class CentralApp(App):
     async def _poll_feed(self) -> None:
         try:
             snap = self._client.get_json("/central/realtime")
-        except CentralError:
+        except CentralError:  # live-feedet er best effort: næste poll om 3 s prøver igen, og kommandoer viser fejlen
             return
         for i in (snap.get("incidents") or [])[:20]:
             self._buf.add(feed_line_from_event({
@@ -63,12 +63,11 @@ class CentralApp(App):
         try:
             data = (self._client.get_json(spec.path) if spec.method == "GET"
                     else self._client.post_json(spec.path, spec.body or {}))
-        except CentralError as exc:
+        except CentralError as exc:  # fejlen skrives i outputtet med kategori, den sluges ikke
             out.write(f"[red]fejl ({exc.category}): {exc}[/red]")
             return
         out.clear()
-        out.write(render_status(data) if parts[0] in ("status", "realtime") and isinstance(data, dict)
-                  else render_generic(data))
+        out.write(render_for(parts[0], data))
 
 
 def run_tui(ns) -> int:

@@ -91,6 +91,11 @@
       "beskrivelse": "Boredom to Curiosity Bridge — transforms boredom into curiosity.",
       "registreret": "2026-09-25"
     },
+    "bridge_identity": {
+      "ejer": "core/services/bridge_state_events.py",
+      "beskrivelse": "Desk-broens stabile identitet (Continuity-v1): privat salt pr. installation til uigennemsigtige bridge-emner og en boot-tæller til monotone generationer. Gør at en genstart kan lukke en offline-episode den gamle proces efterlod åben. Filen er 0600 og indeholder hverken ejer- eller klient-id.",
+      "registreret": "2026-12-29"
+    },
     "build_log.jsonl": {
       "ejer": "scripts/phase7_build_probes.py",
       "beskrivelse": "Fase 7 — bygger proberne af arkivet.",
@@ -485,6 +490,21 @@
       "ejer": "core/services/session_mandate.py",
       "beskrivelse": "Mandater fra Bjørn der holder gennem flere ture — tidsbestemt (expires_at) eller bundet til en session. Læses ind i prompten hver tur.",
       "registreret": "2026-12-03"
+    },
+    "session_wakeup_delivered": {
+      "ejer": "core/services/session_wakeup.py",
+      "beskrivelse": "Leverede wake-up-hændelser bag et hul i mærket (Continuity-v1 §5); afgrænset til 500 ids pr. session og beskåret når mærket rykker.",
+      "registreret": "2026-12-29"
+    },
+    "session_wakeup_deliveries": {
+      "ejer": "core/services/session_wakeup.py",
+      "beskrivelse": "Afgrænset leveringslog pr. modelforsøg (Continuity-v1 §4): manifest, scope, pseudonym for ejer, run, runde, forsøg, hændelses-id'er og stadie. Aldrig tekst; seneste 100.",
+      "registreret": "2026-12-29"
+    },
+    "session_wakeup_generation": {
+      "ejer": "core/services/session_wakeup.py",
+      "beskrivelse": "Skriver-generation pr. session (Continuity-v1 R2). Hæves når kildens id-sekvens er nulstillet; et manifest bygget på en ældre generation afvises ved commit.",
+      "registreret": "2026-12-29"
     },
     "session_wakeup_marks": {
       "ejer": "core/services/session_wakeup.py",

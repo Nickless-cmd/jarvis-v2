@@ -350,6 +350,83 @@ def stream_visible_model(
     controller=None,
     thinking_mode: str = "think",
 ) -> Iterator[VisibleModelDelta | VisibleModelStreamDone]:
+    """Fælles søm for alle udbydere (Continuity-v1 §5 + §9).
+
+    Måler forsøget udefra og kvitterer for wake-up-manifestet, men KUN ved
+    gyldig afslutning (``VisibleModelStreamDone``). Et første delta lukker ikke
+    en leverance: en stream der brydes midtvejs, afbrydes eller fejler lader
+    hændelserne stå til næste forsøg."""
+    from core.services import turn_spans
+
+    attempt, token = turn_spans.begin()
+    outcome = "abandoned"
+    try:
+        for item in _stream_visible_model_routed(
+            message=message, provider=provider, model=model, session_id=session_id,
+            controller=controller, thinking_mode=thinking_mode,
+        ):
+            turn_spans.note_event(
+                attempt, has_text=isinstance(item, VisibleModelDelta) and bool(item.delta),
+            )
+            if isinstance(item, VisibleModelStreamDone):
+                outcome = "done"
+                _confirm_wakeup_for_attempt(attempt, item, session_id)
+            yield item
+    except VisibleModelStreamCancelled:
+        outcome = "cancelled"
+        raise
+    except Exception:
+        outcome = "error"
+        raise
+    finally:
+        turn_spans.finish(attempt, outcome=outcome, session_id=session_id)
+        turn_spans.release(token)
+
+
+def _confirm_wakeup_for_attempt(attempt, done: VisibleModelStreamDone, session_id: str | None) -> None:
+    """Kvittér for det manifest forsøgets assembly bar — men kun hvis adapteren SÅ
+    providerens egen terminale markør (``completion_confirmed``). En stream der
+    blot sluttede, en afkortet tekst, et lokalt reservesvar og en fortsættelse
+    der fejlede tæller ikke: en gentaget digest koster intet, en tabt hændelse
+    koster det hele. ``finish_reason`` er UI-udfaldet og bruges ikke her."""
+    manifest = attempt.manifest
+    if manifest is None:
+        return
+    # Manifestet hører til en bestemt session. Et manifest for s2 i et forsøg på s1 må
+    # aldrig flytte s2 (Codex' modprøve): sammenlign med samme normalisering som
+    # session_wakeup bruger.
+    if manifest.session_id != str(session_id or "_default"):
+        logger.warning(
+            "wake-up manifest for session %s afvist i forsøg på session %s",
+            manifest.session_id, session_id or "_default",
+        )
+        return
+    if not getattr(done.result, "completion_confirmed", False):
+        return
+    try:
+        from core.services.inference_identity import current_identity
+        from core.services.run_autonomy_context import current_round_key, current_run_id
+        from core.services.session_wakeup import confirm_delivery
+
+        confirm_delivery(
+            manifest,
+            attempt_id=current_identity().get("attempt_id", ""),
+            run_id=current_run_id() or "",
+            round_key=current_round_key() or "",
+        )
+    except Exception:  # kvittering er bogføring; den må ikke vælte et gyldigt svar
+        logger.warning("wake-up delivery confirm failed", exc_info=True)
+
+
+def _stream_visible_model_routed(
+    *,
+    message: str,
+    provider: str,
+    model: str,
+    session_id: str | None = None,
+    controller=None,
+    thinking_mode: str = "think",
+) -> Iterator[VisibleModelDelta | VisibleModelStreamDone]:
     from core.services.routine_visible_fence import assert_model_round_allowed
     assert_model_round_allowed(session_id=session_id)
     _stempl_afsendt_inbox(message, session_id)
@@ -559,6 +636,8 @@ def _build_visible_input(
         })
 
     _insert_typed_system_tail_before_current_user(items, dynamic_tail)
+    from core.services import turn_spans
+    turn_spans.note_request(items)
 
     # Cache-sonde (slukket; touch /tmp/jarvis-msgdump). Sammenligner denne turs
     # beskeds-array med forrige turs og printer hvor langt det byte-identiske
@@ -678,6 +757,8 @@ def _build_visible_chat_messages_for_github(
         messages.append({"role": "user", "content": model_message})
 
     _insert_system_tail_before_current_user(messages, dynamic_tail)
+    from core.services import turn_spans
+    turn_spans.note_request(messages)
 
     # ── Hans egne øjne (6/9-2026) ────────────────────────────────────────
     # Billeder på DENNE tur lægges ind som rigtige indholdsblokke, når den
@@ -838,21 +919,31 @@ def _build_visible_prompt_assembly(
     caller_phase: str = "initial",
 ):
     """Return the full PromptAssembly (including structured transcript)."""
+    from core.services import turn_spans
+
     member_uid = _member_context_user_id()
-    if member_uid:
-        from core.services.visible_member_prompt import build_member_prompt
-        return build_member_prompt(user_id=member_uid, session_id=session_id or "",
-                                   user_message=user_message)
-    return build_visible_chat_prompt_assembly(
-        provider=provider,
-        model=model,
-        user_message=user_message,
-        session_id=session_id,
-        runtime_self_report_context={
-            "visible_execution_readiness": visible_execution_readiness(),
-        },
-        caller_phase=caller_phase,
-    )
+    with turn_spans.build_span():
+        if member_uid:
+            from core.services.visible_member_prompt import build_member_prompt
+            assembly = build_member_prompt(user_id=member_uid, session_id=session_id or "",
+                                           user_message=user_message)
+        else:
+            assembly = build_visible_chat_prompt_assembly(
+                provider=provider,
+                model=model,
+                user_message=user_message,
+                session_id=session_id,
+                runtime_self_report_context={
+                    "visible_execution_readiness": visible_execution_readiness(),
+                },
+                caller_phase=caller_phase,
+            )
+    attempt = turn_spans.current()
+    if attempt is not None:
+        # Forsøget bærer netop den assemblys manifest — også ved et turn-cache-hit,
+        # hvor teksten er genbrugt og dens manifest følger med.
+        attempt.manifest = getattr(assembly, "continuity_manifest", None)
+    return assembly
 
 
 # ── Bottom re-exports (boy-scout split, 2026-07-07) ─────────────────────────

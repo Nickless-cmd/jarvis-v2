@@ -219,6 +219,44 @@ def _weighted(axes: dict[str, float]) -> float:
     ) / total
 
 
+_THINK_BLOCK_RE = re.compile(
+    r"<\s*think(?:ing)?\s*>.*?<\s*/\s*think(?:ing)?\s*>",
+    re.IGNORECASE | re.DOTALL,
+)
+
+#: Åbne løkker ældre end dette udløber som kontekst-kandidat. Valgt ud fra
+#: fordelingen af 139 åbne løkker 30/12-2026: median 2,3 døgn, p90 4,4, max 5,1.
+#: 3 døgn udløser 37 af 139; 1 døgn ville fjerne 105 (inkl. dagens arbejde).
+_OPEN_LOOP_MAX_AGE_DAYS = 3.0
+
+
+def _older_than_days(ts: str, now: datetime, days: float) -> bool:
+    """True hvis `ts` ligger mere end `days` før `now`. Ukendt format → False."""
+    raw = str(ts or "").strip()
+    if not raw:
+        return False
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:  # ukendt tidsformat: behold kandidaten frem for at gætte
+        return False
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return (now - dt).total_seconds() / 86400.0 > days
+
+
+def _strip_think_blocks(text: str) -> str:
+    """Fjern <think>-blokke fra rå recall-tekst.
+
+    session_summary-kilden (FTS5) returnerer opsummerings-modellens egen
+    <think>-monolog ordret. Målt 30/12-2026: fem af seks spor i prompten var
+    sådan en monolog («The user wants me to summarize…») fra juli–november.
+    Blokken fjernes helt; står der ingenting tilbage, droppes kandidaten.
+    """
+    if not text:
+        return ""
+    return _THINK_BLOCK_RE.sub("", text)
+
+
 def _recency_from_ts(ts: str, now: datetime) -> float:
     raw = str(ts or "").strip()
     if not raw:
@@ -442,6 +480,14 @@ def _open_loop_candidates(query: str, now: datetime) -> list[Candidate]:
         ref = str(item.get("signal_id") or "").strip()
         if not (title or summary):
             continue
+        # Udløb måles på created_at, ikke updated_at: refresh-loopen rører
+        # updated_at på ALLE åbne løkker ved hver genvurdering (målt 30/12-2026:
+        # 16 af 16 stod på samme tidsstempel), så alderen dér er altid ~0.
+        # Grænsen er 3 døgn: fordelingen af 139 åbne løkker havde median 2,3
+        # døgn og max 5,1 — 3 døgn udløser 37 af 139, mens 1 døgn ville fjerne
+        # 105 (inkl. dagens arbejde) og 5 døgn kun 4.
+        if _older_than_days(str(item.get("created_at") or ""), now, _OPEN_LOOP_MAX_AGE_DAYS):
+            continue
         axes = {
             "semantics": _coverage(query, f"{title} {summary}"),
             "relations": _coverage(query, title),
@@ -516,7 +562,7 @@ def _recall_candidates(query: str, session_id: str, now: datetime) -> list[Candi
         return []
     out: list[Candidate] = []
     for r in list(res.get("results") or []):
-        text = str(r.get("text") or "").strip()
+        text = _strip_think_blocks(str(r.get("text") or "")).strip()
         ref = str(r.get("ref") or "").strip()
         if not text:
             continue

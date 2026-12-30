@@ -237,3 +237,75 @@ def test_flag_til_giver_sektion_med_kandidat(kilder):
     sec = cr.build_context_resolution_section("paste-proveniens")
     assert "paste-proveniens" in sec
     assert "KONTEKST-RESOLUTION" in sec
+
+
+def test_session_summary_med_think_blok_giver_ren_tekst_eller_ingen_kandidat(kilder):
+    """<think>-monolog fra opsummerings-modellen må ikke blive et spor.
+
+    Målt 30/12-2026: fem af seks spor i prompten var session_summary-resuméer
+    hvis tekst var opsummerings-modellens egen <think>-monolog
+    («The user wants me to summarize…») fra juli–november.
+    """
+    kilder.setattr(
+        "core.services.recall.recall",
+        lambda query, **kw: {
+            "status": "ok",
+            "results": [
+                {
+                    "source": "session_summary",
+                    "ref": "s1",
+                    "text": "<think>The user wants me to summarize the conversation</think>",
+                },
+                {
+                    "source": "session_summary",
+                    "ref": "s2",
+                    "text": "<think>lad mig tænke</think>Rigtig resumé-tekst om paste-proveniens",
+                },
+            ],
+        },
+    )
+    res = cr.resolve_context("paste-proveniens")
+    tekster = [c.text for c in res.candidates if c.kind == "informationsrelation"]
+    assert all("<think>" not in t for t in tekster)
+    assert not any(c.ref == "s1" for c in res.candidates)
+    assert any(c.ref == "s2" and "Rigtig resumé-tekst" in c.text for c in res.candidates)
+
+
+def test_gammel_aaben_loekke_udloeber(kilder):
+    """En åben løkke ældre end _OPEN_LOOP_MAX_AGE_DAYS er ikke et spor.
+
+    Alderen måles på created_at: refresh-loopen rører updated_at på alle åbne
+    løkker ved hver genvurdering, så alderen dér altid er ~0.
+    """
+    from datetime import datetime, timedelta, timezone
+
+    nu = datetime(2026, 12, 30, 20, 0, tzinfo=timezone.utc)
+    gammel = (nu - timedelta(days=cr._OPEN_LOOP_MAX_AGE_DAYS + 1)).isoformat()
+    frisk = (nu - timedelta(days=0.5)).isoformat()
+    kilder.setattr(
+        "core.services.open_loop_signal_tracking.build_runtime_open_loop_signal_surface",
+        lambda limit=8: {
+            "items": [
+                {
+                    "signal_id": "gammel-1",
+                    "status": "open",
+                    "title": "Vejrspørgsmålet for i morgen",
+                    "summary": "vejrspørgsmålet for i morgen står ubesvaret",
+                    "created_at": gammel,
+                    "updated_at": nu.isoformat(),
+                },
+                {
+                    "signal_id": "frisk-1",
+                    "status": "open",
+                    "title": "Vejrspørgsmålet for i morgen",
+                    "summary": "vejrspørgsmålet for i morgen står ubesvaret",
+                    "created_at": frisk,
+                    "updated_at": nu.isoformat(),
+                },
+            ]
+        },
+    )
+    res = cr.resolve_context("vejrspørgsmålet for i morgen", now=nu)
+    refs = [c.ref for c in res.candidates if c.kind == "forpligtelse"]
+    assert "gammel-1" not in refs
+    assert "frisk-1" in refs

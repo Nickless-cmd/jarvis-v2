@@ -89,12 +89,13 @@ _Turn-cache orchestration for visible prompt assembly._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `visible_prompt_assembly_active` | `()` | Whether this context is building a visible prompt, including workers. | [src](../../../core/services/prompt_assembly_runtime.py#L24) |
-| function | `invalidate_owner_prompt_caches` | `(user_id)` | Make one owner's turn, attention, conductor and cognitive caches miss. | [src](../../../core/services/prompt_assembly_runtime.py#L29) |
-| function | `_query_latest_user_msg_id` | `(session_id)` | — | [src](../../../core/services/prompt_assembly_runtime.py#L34) |
-| function | `latest_user_msg_id` | `(session_id)` | — | [src](../../../core/services/prompt_assembly_runtime.py#L45) |
-| function | `build_with_turn_cache` | `(*, builder, latest_message_id, provider, model, user_message, session_id, name, runtime_self_report_context, caller_phase)` | — | [src](../../../core/services/prompt_assembly_runtime.py#L55) |
-| function | `submit_memory_reads` | `(submit, *, relevance, select_memory, recall, workspace_dir, compact, user_message, session_id)` | Start independent reads for this turn only, after the relevance decision. | [src](../../../core/services/prompt_assembly_runtime.py#L153) |
+| function | `visible_prompt_assembly_active` | `()` | Whether this context is building a visible prompt, including workers. | [src](../../../core/services/prompt_assembly_runtime.py#L27) |
+| function | `invalidate_owner_prompt_caches` | `(user_id)` | Make one owner's turn, attention, conductor and cognitive caches miss. | [src](../../../core/services/prompt_assembly_runtime.py#L32) |
+| function | `_query_latest_user_msg_id` | `(session_id)` | — | [src](../../../core/services/prompt_assembly_runtime.py#L37) |
+| function | `latest_user_msg_id` | `(session_id)` | — | [src](../../../core/services/prompt_assembly_runtime.py#L48) |
+| function | `_input_stamp` | `(message, readiness)` | An id alone cannot distinguish overlapping sends or a changed execution gate. | [src](../../../core/services/prompt_assembly_runtime.py#L58) |
+| function | `build_with_turn_cache` | `(*, builder, latest_message_id, provider, model, user_message, session_id, name, runtime_self_report_context, caller_phase)` | — | [src](../../../core/services/prompt_assembly_runtime.py#L67) |
+| function | `submit_memory_reads` | `(submit, *, relevance, select_memory, recall, workspace_dir, compact, user_message, session_id)` | Start independent reads for this turn only, after the relevance decision. | [src](../../../core/services/prompt_assembly_runtime.py#L181) |
 
 ## `core/services/prompt_assembly_telemetri.py`
 _Telemetri for den synlige prompts assembly: hvad fylder, og hvad koster cache._

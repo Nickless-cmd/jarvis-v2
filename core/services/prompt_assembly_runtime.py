@@ -6,6 +6,9 @@ the explicit principal/workspace; it cannot cross a user turn or owner.
 """
 from __future__ import annotations
 
+import hashlib
+import json
+import os
 import time
 from contextvars import ContextVar
 from typing import Any, Callable
@@ -52,6 +55,15 @@ def latest_user_msg_id(session_id: str | None) -> int:
         return 0
 
 
+def _input_stamp(message: str, readiness: dict[str, object] | None) -> bytes | None:
+    """An id alone cannot distinguish overlapping sends or a changed execution gate."""
+    try:
+        data = json.dumps([message, readiness], ensure_ascii=True, sort_keys=True, allow_nan=False)
+        return hashlib.sha256(data.encode("ascii")).digest()
+    except (TypeError, ValueError, RecursionError):  # Opaque inputs must bypass reuse.
+        return None
+
+
 def build_with_turn_cache(
     *,
     builder: Callable[..., Any],
@@ -82,7 +94,9 @@ def build_with_turn_cache(
     owner_epoch = owner_prompt_cache_epoch(user_id)
     scope = current_tool_scope()
     role = current_role()
+    stamp = _input_stamp(user_message, runtime_self_report_context)
 
+    model_index = 3  # (session, persisted user message, provider, prompt model, ...)
     key = (
         (
             str(session_id or ""),
@@ -103,12 +117,26 @@ def build_with_turn_cache(
             scope == "code" and ptc_native_bash.available(
                 role, scope, session_id or current_session_id(), for_prompt=True,
             ),
+            stamp,
         )
-        if latest_message_id > 0 and user_id and workspace and owner_epoch is not None else None
+        if latest_message_id > 0 and user_id and workspace and owner_epoch is not None
+        and stamp is not None else None
     )
     now = time.monotonic()
     lookup_started = time.monotonic()
     lookup = turn_cache.lookup(key, now=now)
+    # The stream canonicalises the request model, while the run can still
+    # carry its original spelling. Only borrow an existing first-pass snapshot.
+    # A cold/unsafe lookup keeps the original build and its model unchanged.
+    if (key is not None and caller_phase == "post_tool" and provider == "deepseek"
+            and model == "deepseek-v4-flash" and lookup.outcome == "miss"
+            and os.environ.get("JARVIS_PROMPT_ALIAS_REUSE", "1") != "0"):
+        from core.services.deepseek_modelnavne import kanoniser_model
+
+        canonical = (*key[:model_index], kanoniser_model(provider, model), *key[model_index + 1:])
+        first = turn_cache.lookup(canonical, now=now)
+        if first.outcome == "hit" and owner_prompt_cache_epoch(user_id) == owner_epoch:
+            key, lookup = canonical, first
     lookup_ms = (time.monotonic() - lookup_started) * 1000
     if lookup.outcome == "hit":
         rapporter_cache_lookup(

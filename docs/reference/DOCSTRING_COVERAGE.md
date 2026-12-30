@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13466/24373 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13467/24374 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13466/24373 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1138 | 1981 | 57% |
-| `core.services` | 9245 | 16806 | 55% |
+| `core.services` | 9246 | 16807 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 173 | 267 | 64% |
@@ -2096,8 +2096,8 @@ Generated from source. 13466/24373 functions/methods documented (55%). The list 
 - `core/services/projection_chat_messages.py` :: `register` (L276)
 - `core/services/projection_runtime.py` :: `registered` (L82)
 - `core/services/projection_tool_router.py` :: `register` (L236)
-- `core/services/prompt_assembly_runtime.py` :: `build_with_turn_cache` (L55)
-- `core/services/prompt_assembly_runtime.py` :: `latest_user_msg_id` (L45)
+- `core/services/prompt_assembly_runtime.py` :: `build_with_turn_cache` (L67)
+- `core/services/prompt_assembly_runtime.py` :: `latest_user_msg_id` (L48)
 - `core/services/prompt_assembly_turn_cache.py` :: `clear` (L46)
 - `core/services/prompt_assembly_turn_cache.py` :: `lookup` (L26)
 - `core/services/prompt_assembly_turn_cache.py` :: `store` (L39)

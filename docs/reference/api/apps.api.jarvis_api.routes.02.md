@@ -555,11 +555,12 @@ _Heap-profil for runtime-processen: hvad der faktisk ligger i hukommelsen._
 | function | `_kun_ejer` | `()` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L42) |
 | function | `_snapshot` | `(limit)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L54) |
 | function | `_gc_snapshot` | `(limit=…, budget_s=…)` | Gruppér trackede objekter efter type — letvaegts, uden tracemalloc. | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L89) |
-| function | `_native_memory` | `()` | Processens egne native-tal fra /proc og cgroup — uden at gætte. | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L155) |
-| function | `_bytes_snapshot` | `(limit=…, budget_s=…)` | Størrelsen paa bytes/str-buffere der hænger paa trackede objekter. | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L188) |
-| function | `heap_snapshot` | `(limit=…)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L306) |
-| function | `heap_gc` | `(limit=…, budget_s=…)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L311) |
-| function | `heap_bytes` | `(limit=…, budget_s=…)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L319) |
+| function | `_egen_cgroup_sti` | `()` | Processens egen cgroup-sti fra /proc/self/cgroup (cgroup v2). | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L155) |
+| function | `_native_memory` | `()` | Processens egne native-tal fra /proc og cgroup — uden at gætte. | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L174) |
+| function | `_bytes_snapshot` | `(limit=…, budget_s=…)` | Størrelsen paa bytes/str-buffere der hænger paa trackede objekter. | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L210) |
+| function | `heap_snapshot` | `(limit=…)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L328) |
+| function | `heap_gc` | `(limit=…, budget_s=…)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L333) |
+| function | `heap_bytes` | `(limit=…, budget_s=…)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L341) |
 
 ## `apps/api/jarvis_api/routes/interlanguage_blind.py`
 _Interlanguage validation — Bjørn blind dommer UI route._

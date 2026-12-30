@@ -152,6 +152,25 @@ def _gc_snapshot(limit: int = 25, budget_s: float = 10.0) -> dict[str, Any]:
     }
 
 
+def _egen_cgroup_sti() -> str | None:
+    """Processens egen cgroup-sti fra /proc/self/cgroup (cgroup v2).
+
+    Uden den læses /sys/fs/cgroup/memory.stat, som i en container er
+    containerens rod-cgroup — ikke processens. Maalt 30/12-2026: ruten
+    rapporterede 9,07 GiB anon for containeren mens service-cgroup'en stod
+    paa 3,63 GiB, saa ``unexplained_mb`` blev 8,1 GiB i stedet for 2,4 GiB.
+    """
+    try:
+        with open("/proc/self/cgroup", encoding="utf-8") as fh:
+            for line in fh:
+                if line.startswith("0::"):
+                    return line.strip().split("::", 1)[1] or "/"
+    except OSError:
+        # /proc/self/cgroup findes ikke (fx ikke-Linux): falder tilbage til roden.
+        pass
+    return None
+
+
 def _native_memory() -> dict[str, Any]:
     """Processens egne native-tal fra /proc og cgroup — uden at gætte."""
     out: dict[str, Any] = {}
@@ -173,8 +192,11 @@ def _native_memory() -> dict[str, Any]:
     except OSError:
         # smaps_rollup er valgfri; uden den bruges cgroup-tallet alene.
         pass
+    sti = _egen_cgroup_sti()
+    out["cgroup_path"] = sti or "/sys/fs/cgroup"
+    cgroup_fil = f"/sys/fs/cgroup{sti}/memory.stat" if sti else "/sys/fs/cgroup/memory.stat"
     try:
-        with open("/sys/fs/cgroup/memory.stat", encoding="utf-8") as fh:
+        with open(cgroup_fil, encoding="utf-8") as fh:
             for line in fh:
                 if line.startswith("anon "):
                     out["cgroup_anon_bytes"] = int(line.split()[1])

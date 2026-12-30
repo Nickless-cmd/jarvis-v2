@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13479/24404 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13480/24405 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 13479/24404 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 70 | 88 | 79% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 853 | 1264 | 67% |
+| `apps.api.jarvis_api.routes` | 854 | 1265 | 67% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 72 | 175 | 41% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -141,9 +141,9 @@ Generated from source. 13479/24404 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/github.py` :: `github_create_pr` (L54)
 - `apps/api/jarvis_api/routes/github.py` :: `github_prs` (L39)
 - `apps/api/jarvis_api/routes/health.py` :: `health` (L11)
-- `apps/api/jarvis_api/routes/heap_profile.py` :: `heap_bytes` (L319)
-- `apps/api/jarvis_api/routes/heap_profile.py` :: `heap_gc` (L311)
-- `apps/api/jarvis_api/routes/heap_profile.py` :: `heap_snapshot` (L306)
+- `apps/api/jarvis_api/routes/heap_profile.py` :: `heap_bytes` (L341)
+- `apps/api/jarvis_api/routes/heap_profile.py` :: `heap_gc` (L333)
+- `apps/api/jarvis_api/routes/heap_profile.py` :: `heap_snapshot` (L328)
 - `apps/api/jarvis_api/routes/interlanguage_blind.py` :: `confusion` (L240)
 - `apps/api/jarvis_api/routes/interlanguage_blind.py` :: `finish_session` (L232)
 - `apps/api/jarvis_api/routes/interlanguage_blind.py` :: `progress` (L222)

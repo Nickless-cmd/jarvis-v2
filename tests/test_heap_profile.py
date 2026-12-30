@@ -98,3 +98,23 @@ def test_bytes_snapshot_budget_afbryder_og_melder_trunkeret():
     assert svar["truncated"] is True
     assert svar["scanned"] == 0
     assert svar["by_type"] == []
+
+
+def test_egen_cgroup_sti_laeser_proc_self_cgroup(monkeypatch):
+    """Cgroup-stien skal komme fra processens egen cgroup, ikke container-roden."""
+    import io
+
+    monkeypatch.setattr(
+        "builtins.open",
+        lambda path, *a, **k: io.StringIO("0::/system.slice/jarvis-runtime.service\n")
+        if path == "/proc/self/cgroup"
+        else (_ for _ in ()).throw(OSError("no file")),
+    )
+    assert hp._egen_cgroup_sti() == "/system.slice/jarvis-runtime.service"
+
+
+def test_egen_cgroup_sti_uden_proc_giver_none(monkeypatch):
+    """Uden /proc/self/cgroup falder opslaget tilbage til None — ikke et gæt."""
+    monkeypatch.setattr("builtins.open", lambda *a, **k: (_ for _ in ()).throw(OSError("no")))
+    assert hp._egen_cgroup_sti() is None
+

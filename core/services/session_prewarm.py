@@ -333,6 +333,14 @@ def warm_session_prefix_async(
     """
     def _run() -> None:
         try:
+            # Session history can be fetched for multiple tabs immediately
+            # after /chat/stream starts. Only the worker checks activity. Do
+            # not queue captured permissions or consume a scope's cooldown.
+            if not kwargs.get("force"):
+                from core.services import in_flight_runs, run_event_log
+                if run_event_log.live_run_ids() or in_flight_runs.levende_koersler(max_alder_s=0):
+                    logger.debug("session_prewarm: skipped during live turn")
+                    return
             res = warm_session_prefix(session_id, **kwargs)
             if res.get("status") == "ok":
                 logger.info(

@@ -375,3 +375,60 @@ def test_cooldown_er_laengere_end_cache_udloebet_kan_redde() -> None:
         "prefix-cache udløber først efter 30-120 min, så et tættere kald "
         "varme(r) ingenting og koster penge."
     )
+
+def test_automatic_warm_yields_to_live_turn_without_spending_cooldown(monkeypatch):
+    from core.services import in_flight_runs, run_event_log
+
+    state = {"local": True, "other": False}
+    monkeypatch.setattr(run_event_log, "live_run_ids", lambda: ["actual"] if state["local"] else [])
+    monkeypatch.setattr(in_flight_runs, "levende_koersler",
+                        lambda **kw: [{"run_id": "other"}] if state["other"] else [])
+    monkeypatch.setattr(sp, "_last_warm", {})
+    pending = []
+    calls = []
+    monkeypatch.setattr(sp, "_dispatch", pending.append)
+
+    def warm(sid, **options):
+        if sp._should_warm(sid, options["tool_scope"]):
+            calls.append((sid, options["tool_scope"]))
+        return {"status": "ok"}
+
+    monkeypatch.setattr(sp, "warm_session_prefix", warm)
+
+    def open_sessions():
+        for sid in ("desk-a", "desk-b"):
+            for mode in ("chat", "code"):
+                sp.warm_session_prefix_async(sid, tool_scope=mode)
+
+    open_sessions()
+    while pending:
+        pending.pop(0)()
+    assert not calls and not sp._last_warm
+    state["local"] = False
+    open_sessions()
+    # Another process started a turn after dispatch, before the worker got time.
+    state["other"] = True
+    while pending:
+        pending.pop(0)()
+    assert not calls and not sp._last_warm
+    state["other"] = False
+    open_sessions()
+    while pending:
+        pending.pop(0)()
+    assert calls == [("desk-a", "chat"), ("desk-a", "code"), ("desk-b", "chat"), ("desk-b", "code")]
+
+
+def test_warm_skips_on_unknown_activity_and_preserves_explicit_force(monkeypatch):
+    from core.services import run_event_log
+
+    def unavailable():
+        raise OSError("no activity signal")
+
+    monkeypatch.setattr(run_event_log, "live_run_ids", unavailable)
+    calls = []
+    monkeypatch.setattr(sp, "_dispatch", lambda job: job())
+    monkeypatch.setattr(sp, "warm_session_prefix", lambda sid, **kw: calls.append(sid) or {"status": "ok"})
+    sp.warm_session_prefix_async("automatic")
+    assert not calls
+    sp.warm_session_prefix_async("explicit", force=True)
+    assert calls == ["explicit"]

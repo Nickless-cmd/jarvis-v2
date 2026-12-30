@@ -612,3 +612,26 @@ def test_wipe_skriver_til_den_givne_sti_ikke_til_db_path(tmp_path, monkeypatch):
     assert index_sql() == foer, (
         "wipen fulgte den omgivende DB_PATH og migrerede produktions-DB'en"
     )
+
+
+def test_significant_terms_ignorerer_pronomen_og_spoergeord():
+    """«hvad husker du om dig og mig» må ikke matche på pronomener.
+
+    Målt 30/12-2026: queryen matchede to «Forsæt»-minder på ordet «dig», fordi
+    stopord-listen kun havde otte funktionsord.
+    """
+    from core.services.associative_recall import (
+        _association_matches,
+        _significant_terms,
+    )
+
+    termer = _significant_terms("hvad husker du om dig og mig?")
+    assert "dig" not in termer and "mig" not in termer and "hvad" not in termer
+    assert not _association_matches(
+        "hvad husker du om dig og mig?",
+        {"topic": "Forsæt, claude hjælpe dig..", "narrative": "Bjørn ville have tempo."},
+    )
+    assert _association_matches(
+        "hvad husker du om muse og nexus?",
+        {"topic": "Muse byggede Nexus-fladen", "narrative": ""},
+    )

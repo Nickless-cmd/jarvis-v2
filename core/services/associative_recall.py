@@ -599,10 +599,26 @@ def _get_topic_multiplier(topic: str) -> float:
     return _get_repetition_multiplier() if count >= _REPETITION_THRESHOLD else 1.0
 
 
+# Funktionsord, pronomener og spørgeord bærer intet emne — «hvad husker du om
+# dig og mig» må ikke matche en «Forsæt»-minde på ordet «dig» (målt 30/12-2026).
+_STOPWORDS = frozenset({
+    "det", "den", "der", "som", "for", "med", "the", "and",
+    "dig", "mig", "jeg", "han", "hun", "dem", "sig", "hende", "ham",
+    "min", "mit", "mine", "din", "dit", "dine", "vores", "deres",
+    "hvad", "hvem", "hvordan", "hvor", "hvornår", "hvorfor",
+    "hvilken", "hvilke", "hvilket",
+    "kan", "kunne", "har", "havde", "var", "være", "blev", "bliver",
+    "skal", "skulle", "vil", "ville", "ikke", "også", "bare", "lige",
+    "noget", "nogen", "mange", "meget", "mere", "her", "sådan", "selv",
+    "over", "under", "efter", "uden", "mellem", "igen", "altid", "aldrig",
+    "godt", "rigtig", "siden", "fra", "til", "ved", "når", "men", "eller",
+})
+
+
 def _significant_terms(text: str) -> set[str]:
     return {
         term.lower() for term in re.findall(r"[0-9A-Za-zÆØÅæøå]{3,}", str(text or ""))
-        if term.lower() not in {"det", "den", "der", "som", "for", "med", "the", "and"}
+        if term.lower() not in _STOPWORDS
     }
 
 

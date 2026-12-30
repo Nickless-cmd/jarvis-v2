@@ -1003,3 +1003,60 @@ def test_uden_fence_skrives_effekten_som_før(db):
     )
     assert result is not None
     assert get_latest_cognitive_taste_profile()["evidence_count"] == 42
+
+
+def test_worker_traad_baerer_contextvar(db, monkeypatch):
+    """ContextVar'en (user_id) skal følge med ind i worker-tråden.
+
+    Målt 30/12-2026: workeren startede med ``threading.Thread(target=_worker)``
+    uden copy_context, så ``recall_scheduler.trigger_background_recall`` så en
+    tom bruger og sprang baggrunds-recall over i stilhed.
+    """
+    from core.identity import workspace_context as wc
+    from core.services import visible_runs as vr
+    import core.services.personality_vector as pv
+    import core.services.taste_profile as tp
+    import core.services.relationship_texture as rt
+    import core.services.experiential_memory as em
+    import core.services.recall_scheduler as rs
+
+    set_token = wc.set_context(workspace_name="bjorn", user_id="user-ctx-test")
+    seen: dict[str, object] = {}
+    done = threading.Event()
+
+    def falsk_arbejde(**_kwargs):
+        traad = threading.Thread(target=lambda: None, daemon=True)
+        traad.start()
+        traad.join()
+        return traad
+
+    def falsk_trigger(_msg, _emo=None):
+        seen["user_id"] = wc.current_user_id()
+        done.set()
+        return True
+
+    patche = [
+        (pv, "update_personality_vector_async"),
+        (tp, "update_taste_async"),
+        (rt, "update_relationship_async"),
+        (em, "create_experiential_memory_async"),
+    ]
+    oprindelige = [(m, n, getattr(m, n)) for m, n in patche]
+    for modul, navn in patche:
+        monkeypatch.setattr(modul, navn, falsk_arbejde)
+    monkeypatch.setattr(rs, "trigger_background_recall", falsk_trigger)
+    try:
+        vr._update_cognitive_systems_async(
+            run_id="run-ctxvar-test",
+            session_id="s1",
+            model="m",
+            user_message="hej",
+            assistant_response="svar",
+            outcome_status="completed",
+        )
+        assert done.wait(timeout=5), "workeren kaldte ikke trigger_background_recall"
+    finally:
+        wc.reset_context(set_token)
+        vr._COGNITIVE_SEEN.pop("run-ctxvar-test", None)
+
+    assert seen["user_id"] == "user-ctx-test"

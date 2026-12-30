@@ -8505,7 +8505,15 @@ def _update_cognitive_systems_async(
                         "_update_cognitive_systems_async: completion-callback "
                         "fejlede for %s", rid[:24], exc_info=True)
 
-    threading.Thread(target=_worker, daemon=True).start()
+    # Worker-tråden skal bære ContextVar'erne (user_id/session_id/workspace):
+    # recall_scheduler.trigger_background_recall kræver en privat scope, og uden
+    # kopien ser den en tom bruger og springer baggrunds-recall over i stilhed
+    # (målt 30/12-2026: nul recall-telemetri i journalen).
+    import contextvars as _cv_worker
+    _worker_ctx = _cv_worker.copy_context()
+    threading.Thread(
+        target=_worker_ctx.run, args=(_worker,), daemon=True
+    ).start()
 
 
 

@@ -1,0 +1,6 @@
+[Unit]
+Description=Jarvis API memory guard (sustained pressure and idle check)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/bin/jarvis-mem-guard.py

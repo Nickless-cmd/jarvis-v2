@@ -400,9 +400,10 @@ def _parse_malloc_info(raw: str) -> dict[str, Any]:
     """Parse glibc's malloc_info-XML til i-brug vs. free pr. arena.
 
     ``system current`` er hvad arenaen har hentet fra OS'et. ``total rest``
-    og ``total fast`` er hvad der er i brug; resten er free space der ikke er
-    returneret til OS'et. ``total mmap`` er de store blokke der gaar uden om
-    arenaerne og derfor ikke indgaar i ``system``.
+    og ``total fast`` er FREE space i binnede bidder — maalt 30/12-2026 i en
+    frisk proces: 196 MB allokering loeftede ``mallinfo2.uordblks`` med 196 MB
+    og lod ``total rest`` staa stille paa 0,1 MB. I-brug er derfor ``system``
+    minus de to. ``total mmap`` er de store blokke der gaar uden om arenaerne.
     """
     rod = ET.fromstring(raw)
     arener: list[dict[str, Any]] = []
@@ -411,17 +412,17 @@ def _parse_malloc_info(raw: str) -> dict[str, Any]:
         for node in heap.findall("system"):
             if node.get("type") == "current":
                 system = int(node.get("size", "0") or 0)
-        i_brug = 0
+        free_binnet = 0
         for node in heap.findall("total"):
             if node.get("type") in {"rest", "fast"}:
-                i_brug += int(node.get("size", "0") or 0)
+                free_binnet += int(node.get("size", "0") or 0)
         arener.append(
             {
                 "nr": heap.get("nr"),
                 "system_bytes": system,
-                "in_use_bytes": i_brug,
-                "free_bytes": max(0, system - i_brug),
-                "free_pct": round((system - i_brug) / system * 100, 1) if system else None,
+                "in_use_bytes": max(0, system - free_binnet),
+                "free_bytes": free_binnet,
+                "free_pct": round(free_binnet / system * 100, 1) if system else None,
             }
         )
 
@@ -429,15 +430,15 @@ def _parse_malloc_info(raw: str) -> dict[str, Any]:
     for node in rod.findall("system"):
         if node.get("type") == "current":
             total_system = int(node.get("size", "0") or 0)
-    total_i_brug = 0
+    total_free = 0
     total_mmap = 0
     for node in rod.findall("total"):
         typ = node.get("type")
         if typ == "mmap":
             total_mmap = int(node.get("size", "0") or 0)
         elif typ in {"rest", "fast"}:
-            total_i_brug += int(node.get("size", "0") or 0)
-    total_free = max(0, total_system - total_i_brug)
+            total_free += int(node.get("size", "0") or 0)
+    total_i_brug = max(0, total_system - total_free)
     return {
         "arena_count": len(arener),
         "arenas": arener,

@@ -138,20 +138,39 @@ _MALLOC_INFO_XML = (
 
 
 def test_parse_malloc_info_skiller_ibrug_fra_free():
-    """free er system minus det der er i brug — og mmap holdes udenfor."""
+    """total rest/fast er free space — i-brug er system minus dem."""
     svar = hp._parse_malloc_info(_MALLOC_INFO_XML)
     assert svar["arena_count"] == 2
     arena0, arena1 = svar["arenas"]
     assert arena0["nr"] == "0"
     assert arena0["system_bytes"] == 4096
-    assert arena0["in_use_bytes"] == 2048
     assert arena0["free_bytes"] == 2048
+    assert arena0["in_use_bytes"] == 2048
     assert arena0["free_pct"] == 50.0
-    # fastbins taeller med i i-brug: 512 + 1536
-    assert arena1["in_use_bytes"] == 2048
-    assert arena1["free_bytes"] == 8192 - 2048
-    assert svar["totals"]["free_pct"] == round((12288 - 3584) / 12288 * 100, 1)
+    # fastbins er ogsaa free: 512 + 1536
+    assert arena1["free_bytes"] == 2048
+    assert arena1["in_use_bytes"] == 8192 - 2048
+    assert svar["totals"]["free_pct"] == round(3584 / 12288 * 100, 1)
     assert svar["totals"]["mmap_mb"] == round(65536 / (1024 * 1024), 1)
+
+
+def test_mallinfo2_og_totals_siger_det_samme():
+    """De to halvdele af svaret maa ikke vaere spejlvendte.
+
+    Maalt 30/12-2026: mallinfo2 sagde 488 MB i brug og XML-totalen 503 MB —
+    praecis omvendt. XML'ens total rest/fast er free space, saa i-brug er
+    system minus dem. Vagten holder de to blokke op mod hinanden.
+    """
+    svar = hp._malloc_snapshot()
+    if not svar.get("active"):
+        pytest.skip("glibc malloc_info findes ikke")
+    mi = svar.get("mallinfo2") or {}
+    if not mi:
+        pytest.skip("mallinfo2 ikke tilgaengelig")
+    tot = svar["totals"]
+    slak = max(2.0, tot["system_mb"] * 0.05)
+    assert abs(mi["in_use_mb"] - tot["in_use_mb"]) <= slak
+    assert abs(mi["free_mb"] - tot["free_mb"]) <= slak
 
 
 def test_malloc_snapshot_uden_glibc_melder_inaktivt(monkeypatch):

@@ -562,11 +562,11 @@ _Heap-profil for runtime-processen: hvad der faktisk ligger i hukommelsen._
 | function | `_libc` | `()` | glibc med ``malloc_info`` — None hvis biblioteket ikke findes her. | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L352) |
 | function | `_malloc_info_xml` | `(libc)` | Hent glibc's malloc_info-XML gennem en memstream — intet filsystem. | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L364) |
 | function | `_parse_malloc_info` | `(raw)` | Parse glibc's malloc_info-XML til i-brug vs. free pr. arena. | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L399) |
-| function | `_malloc_snapshot` | `()` | glibc's egne tal: hvor meget af arenaerne er i brug, og hvor meget er spild. | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L454) |
-| function | `heap_snapshot` | `(limit=…)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L493) |
-| function | `heap_gc` | `(limit=…, budget_s=…)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L498) |
-| function | `heap_bytes` | `(limit=…, budget_s=…)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L506) |
-| function | `heap_malloc` | `()` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L514) |
+| function | `_malloc_snapshot` | `()` | glibc's egne tal: hvor meget af arenaerne er i brug, og hvor meget er spild. | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L455) |
+| function | `heap_snapshot` | `(limit=…)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L494) |
+| function | `heap_gc` | `(limit=…, budget_s=…)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L499) |
+| function | `heap_bytes` | `(limit=…, budget_s=…)` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L507) |
+| function | `heap_malloc` | `()` | — | [src](../../../apps/api/jarvis_api/routes/heap_profile.py#L515) |
 
 ## `apps/api/jarvis_api/routes/interlanguage_blind.py`
 _Interlanguage validation — Bjørn blind dommer UI route._

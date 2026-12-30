@@ -49,6 +49,25 @@ _Cross-proces bro-tilstedeværelse via shared_cache (samme mønster som central_
 | function | `all_presence` | `()` | Bro-tilstedeværelse fra ALLE processer → {user_id: {process, client, capabilities, ...}}. | [src](../../../core/services/bridge_presence.py#L40) |
 | function | `process_for_user` | `(user_id)` | Hvilken proces holder en levende bro for user_id? None hvis ingen. | [src](../../../core/services/bridge_presence.py#L59) |
 
+## `core/services/bridge_state_events.py`
+_Verificerede tilstandsskift for desk-broen: channel.bridge_offline, _recovered og _online._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_identity` | `()` | — | [src](../../../core/services/bridge_state_events.py#L54) |
+| function | `_load_or_create_identity` | `()` | Læs saltet og boot-tælleren, hæv tælleren og gem — under en fil-lås, så to processer aldrig får samme boot. | [src](../../../core/services/bridge_state_events.py#L64) |
+| function | `subject_for` | `(user_key, client_key)` | — | [src](../../../core/services/bridge_state_events.py#L86) |
+| function | `generation_base` | `()` | Denne proces' generations-grundtal. Kald det UDEN for registrets lås første gang: det kan røre disken. | [src](../../../core/services/bridge_state_events.py#L91) |
+| function | `generation_for` | `(base, reg_seq)` | Generationen for registreringsnummer ``reg_seq``. Klemmes, så den aldrig bølger ind i næste proces' tal. | [src](../../../core/services/bridge_state_events.py#L96) |
+| function | `publish_offline` | `(*, user_key, client_key, generation, reason)` | — | [src](../../../core/services/bridge_state_events.py#L103) |
+| function | `publish_recovered` | `(*, user_key, client_key, generation, previous_generation)` | — | [src](../../../core/services/bridge_state_events.py#L109) |
+| function | `publish_online` | `(*, user_key, client_key, generation)` | — | [src](../../../core/services/bridge_state_events.py#L116) |
+| function | `_submit` | `(kind, payload)` | Læg hændelsen i køen UDEN at vente. Kaster aldrig: en fuld kø taber hændelsen og siger det. | [src](../../../core/services/bridge_state_events.py#L120) |
+| function | `_ensure_worker` | `()` | — | [src](../../../core/services/bridge_state_events.py#L131) |
+| function | `_run` | `()` | — | [src](../../../core/services/bridge_state_events.py#L141) |
+| function | `flush` | `(timeout=…)` | Vent til alt der er lagt i køen er udsendt (prøver og nedlukning). Sand hvis køen blev tom inden fristen. | [src](../../../core/services/bridge_state_events.py#L152) |
+| function | `_emit` | `(kind, payload)` | Læg hændelsen på bussen. Aldrig en fejl tilbage: tilstandsskift er observation, ikke kontrol. | [src](../../../core/services/bridge_state_events.py#L162) |
+
 ## `core/services/bro_broker.py`
 _Bro-broker — owner-styret skift mellem aktive bro-forbindelser (spec §6.6)._
 
@@ -608,12 +627,4 @@ _DIASTOLE — det følte åndedræt (LivingNeuron-council, 4. jul)._
 | function | `_observe_tempo_burn` | `(tempo, *, consuming)` | §28 burn-watch: gør tempo-drevet omkostning synlig. Da DIASTOLE kan fordoble LLM- | [src](../../../core/services/central_cadence_conductor.py#L243) |
 | function | `register_cadence_tempo_producer` | `()` | Cadence-producer ~hver 2. minut — tæt nok til en meningsfuld shadow-kurve, billig | [src](../../../core/services/central_cadence_conductor.py#L265) |
 | function | `build_cadence_tempo_surface` | `()` | Mission Control — read-only: det SHADOW-observerede tempo (ingen modulation aktiv). | [src](../../../core/services/central_cadence_conductor.py#L278) |
-
-## `core/services/central_capture.py`
-_Boundary-capture for Centralen (§10). Kør en nerve bag en grænse: enhver_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `ErrorRecord` | `` | — | [src](../../../core/services/central_capture.py#L15) |
-| function | `safe_call` | `(fn, ctx, *, nerve=…, cluster=…, klass=…)` | Returnér (resultat, None) ved succes, ellers (None, ErrorRecord). Kaster aldrig. | [src](../../../core/services/central_capture.py#L26) |
 

@@ -2,6 +2,399 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/memory_density.py`
+_Memory Density — memories with emotional weight, not just facts._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_storage_path` | `()` | — | [src](../../../core/services/memory_density.py#L41) |
+| function | `_density_dir` | `()` | — | [src](../../../core/services/memory_density.py#L45) |
+| function | `_load` | `()` | — | [src](../../../core/services/memory_density.py#L49) |
+| function | `_save` | `(items)` | — | [src](../../../core/services/memory_density.py#L63) |
+| function | `_slug` | `(text)` | — | [src](../../../core/services/memory_density.py#L75) |
+| function | `write_density_note` | `(*, title, what_happened, what_it_meant, how_it_felt, what_it_changed, trigger_type=…, metadata=…)` | Record a density memory: what + meaning + feeling + change. | [src](../../../core/services/memory_density.py#L81) |
+| function | `confirm_density_note` | `(note_id, *, by=…)` | Increment confirmation count when a density note is re-referenced. | [src](../../../core/services/memory_density.py#L162) |
+| function | `list_promotable` | `()` | Return density notes confirmed >= threshold and not yet promoted. | [src](../../../core/services/memory_density.py#L175) |
+| function | `mark_promoted` | `(note_id)` | — | [src](../../../core/services/memory_density.py#L185) |
+| function | `list_recent` | `(*, limit=…)` | — | [src](../../../core/services/memory_density.py#L196) |
+| function | `tick` | `(_seconds=…)` | No periodic work — memory_density is event-driven. | [src](../../../core/services/memory_density.py#L200) |
+| function | `build_memory_density_surface` | `()` | — | [src](../../../core/services/memory_density.py#L206) |
+| function | `_surface_summary` | `(items, promotable, promoted)` | — | [src](../../../core/services/memory_density.py#L237) |
+| function | `build_memory_density_prompt_section` | `()` | — | [src](../../../core/services/memory_density.py#L252) |
+
+## `core/services/memory_emotional_context.py`
+_Backwards-compatible shim — emotional memory now lives in emotional_memory_engine._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_normalize` | `(heading)` | — | [src](../../../core/services/memory_emotional_context.py#L27) |
+| function | `capture_mood_for_heading` | `(heading, *, source=…, notes=…)` | Snapshot mood for a MEMORY.md heading. Returns legacy dict shape. | [src](../../../core/services/memory_emotional_context.py#L31) |
+| function | `get_mood_for_heading` | `(heading)` | — | [src](../../../core/services/memory_emotional_context.py#L61) |
+| function | `enrich_headings_with_mood` | `(text)` | Annotate MEMORY.md headings with [felt: mood, intensity X.X] suffixes. | [src](../../../core/services/memory_emotional_context.py#L85) |
+| function | `build_memory_emotional_context_surface` | `()` | Mission Control-surface: hvilke MEMORY.md-overskrifter bærer en følelse? | [src](../../../core/services/memory_emotional_context.py#L125) |
+
+## `core/services/memory_graph.py`
+_Lightweight graph memory layer over MEMORY.md and chat history._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_ensure_tables` | `()` | — | [src](../../../core/services/memory_graph.py#L41) |
+| function | `_canonical` | `(name)` | — | [src](../../../core/services/memory_graph.py#L92) |
+| function | `_upsert_entity` | `(name, kind=…, owner_user_id=…)` | Insert or refresh an entity. Returns its id, or None on failure. | [src](../../../core/services/memory_graph.py#L96) |
+| function | `_add_edge` | `(src_id, dst_id, relation, *, evidence=…, weight=…, owner_user_id=…)` | Add a directed edge. Returns True on success. | [src](../../../core/services/memory_graph.py#L133) |
+| function | `record_triple` | `(src_name, relation, dst_name, *, src_kind=…, dst_kind=…, evidence=…, owner_user_id=…)` | Convenience: upsert two entities and add the edge between them. | [src](../../../core/services/memory_graph.py#L170) |
+| function | `extract_from_text` | `(text, *, max_chars=…)` | Use the cheap LLM lane to extract entity triples from text. | [src](../../../core/services/memory_graph.py#L208) |
+| function | `ingest_text` | `(text, *, evidence_label=…, owner_user_id=…)` | Extract triples from text and persist them. Returns count of edges added. | [src](../../../core/services/memory_graph.py#L272) |
+| function | `neighbors` | `(name, *, limit=…)` | Return everything directly connected to the named entity. | [src](../../../core/services/memory_graph.py#L290) |
+| function | `related_facts` | `(name, *, limit=…)` | Return human-readable sentences for an entity's edges. | [src](../../../core/services/memory_graph.py#L333) |
+| function | `stats` | `()` | Quick health check — entity count, edge count, top entities. | [src](../../../core/services/memory_graph.py#L344) |
+| function | `build_memory_graph_surface` | `()` | Mission Control-surface: hvad står der faktisk i vidensgrafen? | [src](../../../core/services/memory_graph.py#L371) |
+
+## `core/services/memory_hierarchy.py`
+_Memory hierarchy — explicit hot/warm/cold tiers + recall-before-act._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_hot_tier_snapshot` | `()` | In-context-now: signals + active state. | [src](../../../core/services/memory_hierarchy.py#L33) |
+| function | `_warm_tier_snapshot` | `(*, query=…)` | Curated, always-available: workspace files + active goals + chronicle excerpt + identity sketch. | [src](../../../core/services/memory_hierarchy.py#L49) |
+| function | `_cold_tier_search` | `(*, query, max_results=…)` | Semantic-search across full archive with quality scoring. | [src](../../../core/services/memory_hierarchy.py#L93) |
+| function | `recall_before_act` | `(*, query=…, include_cold=…, cold_max=…)` | Compose hot+warm+(optional cold) tier snapshot before an action. | [src](../../../core/services/memory_hierarchy.py#L174) |
+| function | `recall_before_act_summary` | `(query=…)` | Compact text summary of recall-before-act for prompt awareness. | [src](../../../core/services/memory_hierarchy.py#L193) |
+| function | `_exec_recall_before_act` | `(args)` | — | [src](../../../core/services/memory_hierarchy.py#L234) |
+| function | `_exec_hot_tier` | `(args)` | — | [src](../../../core/services/memory_hierarchy.py#L248) |
+| function | `_exec_warm_tier` | `(args)` | — | [src](../../../core/services/memory_hierarchy.py#L252) |
+| function | `_exec_cold_tier` | `(args)` | — | [src](../../../core/services/memory_hierarchy.py#L256) |
+
+## `core/services/memory_hygiene.py`
+_Measured, reversible hygiene for per-user ``MEMORY.md`` files._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_now_iso` | `()` | — | [src](../../../core/services/memory_hygiene.py#L45) |
+| function | `_section_key` | `(heading)` | — | [src](../../../core/services/memory_hygiene.py#L49) |
+| function | `_ensure_tables` | `(conn)` | — | [src](../../../core/services/memory_hygiene.py#L54) |
+| function | `record_section_selections` | `(workspace, headings, *, selected_at=…)` | Persist actual prompt selections; one transaction per prompt build. | [src](../../../core/services/memory_hygiene.py#L90) |
+| function | `auto_write_allowed` | `(workspace, *, path=…)` | Backpressure only: candidates remain proposed when the file is over cap. | [src](../../../core/services/memory_hygiene.py#L125) |
+| function | `_workspace_memory_path` | `(workspace)` | — | [src](../../../core/services/memory_hygiene.py#L152) |
+| function | `_parse_h2_sections` | `(text)` | — | [src](../../../core/services/memory_hygiene.py#L158) |
+| function | `_normalize_heading` | `(heading)` | — | [src](../../../core/services/memory_hygiene.py#L180) |
+| function | `_usage_summary` | `(workspace)` | — | [src](../../../core/services/memory_hygiene.py#L184) |
+| function | `_atomic_json` | `(path, payload)` | — | [src](../../../core/services/memory_hygiene.py#L204) |
+| function | `audit_workspace` | `(workspace, *, path=…, publish_inbox=…)` | Create a read-only hygiene report.  Never moves or rewrites memory. | [src](../../../core/services/memory_hygiene.py#L220) |
+| function | `_publish_inbox` | `(workspace, report)` | — | [src](../../../core/services/memory_hygiene.py#L310) |
+| function | `build_memory_hygiene_surface` | `()` | Mission Control-surface: hvad fandt hygiejne-auditten sidst, pr. workspace? | [src](../../../core/services/memory_hygiene.py#L341) |
+
+## `core/services/memory_maintenance_daemon.py`
+_Memory maintenance daemon — periodic dedup and health of every user's MEMORY.md._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_memory_md` | `(workspace)` | Stien til ÉN brugers MEMORY.md. | [src](../../../core/services/memory_maintenance_daemon.py#L50) |
+| function | `_target_workspaces` | `()` | Alle registrerede brugeres workspace-navne. | [src](../../../core/services/memory_maintenance_daemon.py#L61) |
+| function | `tick_memory_maintenance_daemon` | `(now=…)` | Run the 12h maintenance cycle on EVERY registered user's MEMORY.md. | [src](../../../core/services/memory_maintenance_daemon.py#L97) |
+| function | `_maintain_workspace` | `(workspace)` | Tier A + Tier B for ÉN brugers MEMORY.md. Tom dict = intet at gøre. | [src](../../../core/services/memory_maintenance_daemon.py#L162) |
+| function | `build_memory_maintenance_surface` | `()` | — | [src](../../../core/services/memory_maintenance_daemon.py#L201) |
+| function | `_read_memory` | `(workspace)` | — | [src](../../../core/services/memory_maintenance_daemon.py#L213) |
+| function | `_parse_sections` | `(text)` | Parse MEMORY.md into sections: [{heading, level, content, start_line, end_line}]. | [src](../../../core/services/memory_maintenance_daemon.py#L220) |
+| function | `_jaccard` | `(a, b)` | Word-level Jaccard similarity between two strings. | [src](../../../core/services/memory_maintenance_daemon.py#L258) |
+| function | `_tier_a_duplicate_candidates` | `(sections)` | Find duplicate top-level headings without mutating ``MEMORY.md``. | [src](../../../core/services/memory_maintenance_daemon.py#L267) |
+| function | `_tier_b_flag_overlaps` | `(sections)` | Flag sections with different headings but overlapping content. | [src](../../../core/services/memory_maintenance_daemon.py#L320) |
+
+## `core/services/memory_md_update_proposal_tracking.py`
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `track_runtime_memory_md_update_proposals_for_visible_turn` | `(*, session_id, run_id)` | — | [src](../../../core/services/memory_md_update_proposal_tracking.py#L27) |
+| function | `_looks_like_sentence` | `(domain_key)` | A slugified user message ("det-er-fordi-du-prompt-er-rodet") — not a topic. | [src](../../../core/services/memory_md_update_proposal_tracking.py#L53) |
+| function | `refresh_runtime_memory_md_update_proposal_statuses` | `()` | — | [src](../../../core/services/memory_md_update_proposal_tracking.py#L59) |
+| function | `build_runtime_memory_md_update_proposal_surface` | `(*, limit=…)` | — | [src](../../../core/services/memory_md_update_proposal_tracking.py#L95) |
+| function | `_extract_memory_md_update_proposals` | `()` | — | [src](../../../core/services/memory_md_update_proposal_tracking.py#L123) |
+| function | `_persist_memory_md_update_proposals` | `(*, proposals, session_id, run_id)` | — | [src](../../../core/services/memory_md_update_proposal_tracking.py#L313) |
+| function | `_with_runtime_view` | `(item, proposal)` | — | [src](../../../core/services/memory_md_update_proposal_tracking.py#L382) |
+| function | `_with_surface_view` | `(item)` | — | [src](../../../core/services/memory_md_update_proposal_tracking.py#L392) |
+| function | `_build_proposed_update` | `(*, proposal_type, domain_key, item=…)` | — | [src](../../../core/services/memory_md_update_proposal_tracking.py#L403) |
+| function | `_build_proposal_reason` | `(*, proposal_type, source_summary, proposal_confidence)` | — | [src](../../../core/services/memory_md_update_proposal_tracking.py#L415) |
+| function | `_build_proposal_confidence` | `(*, source_confidence, proposal_type)` | — | [src](../../../core/services/memory_md_update_proposal_tracking.py#L425) |
+| function | `_build_source_anchor` | `(*, source_type, domain_key, support_summary)` | — | [src](../../../core/services/memory_md_update_proposal_tracking.py#L435) |
+| function | `_build_status_reason` | `(*, proposal_type, source_status)` | — | [src](../../../core/services/memory_md_update_proposal_tracking.py#L440) |
+| function | `_title_suffix` | `(domain_key)` | — | [src](../../../core/services/memory_md_update_proposal_tracking.py#L454) |
+| function | `_domain_from_canonical_key` | `(canonical_key)` | Sidste led af witness-nøglen, foldet til en STABIL domæne-nøgle. | [src](../../../core/services/memory_md_update_proposal_tracking.py#L458) |
+| function | `_raw_tail_from_canonical_key` | `(canonical_key)` | Sidste led af nøglen UDEN foldning — til sætnings-tjekket. | [src](../../../core/services/memory_md_update_proposal_tracking.py#L470) |
+| function | `_memory_kind_from_canonical_key` | `(canonical_key)` | — | [src](../../../core/services/memory_md_update_proposal_tracking.py#L487) |
+| function | `_source_anchor_from_support_summary` | `(support_summary)` | — | [src](../../../core/services/memory_md_update_proposal_tracking.py#L499) |
+| function | `_merge_fragments` | `(*parts)` | — | [src](../../../core/services/memory_md_update_proposal_tracking.py#L506) |
+| function | `_stronger_confidence` | `(left, right)` | — | [src](../../../core/services/memory_md_update_proposal_tracking.py#L516) |
+| function | `_rank_confidence` | `(value)` | — | [src](../../../core/services/memory_md_update_proposal_tracking.py#L520) |
+| function | `_parse_dt` | `(value)` | — | [src](../../../core/services/memory_md_update_proposal_tracking.py#L524) |
+
+## `core/services/memory_pruning_daemon.py`
+_Memory pruning daemon — arkiverer entries med meget lav salience._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `tick_memory_pruning_daemon` | `()` | Run pruning cycle if cadence elapsed. Returns stats dict. | [src](../../../core/services/memory_pruning_daemon.py#L53) |
+| function | `_prune_brain_entries` | `(now)` | Find brain entries med effektiv salience under tærskel og arkivér dem. | [src](../../../core/services/memory_pruning_daemon.py#L103) |
+| function | `_prune_private_brain_records` | `()` | Find private_brain_records med salience under tærskel og arkivér dem. | [src](../../../core/services/memory_pruning_daemon.py#L164) |
+| function | `build_memory_pruning_surface` | `()` | — | [src](../../../core/services/memory_pruning_daemon.py#L210) |
+
+## `core/services/memory_recall_engine.py`
+_Unified memory recall — bridge across all memory sources with mood-weighting._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_current_mood` | `()` | — | [src](../../../core/services/memory_recall_engine.py#L79) |
+| function | `_mood_keywords_for_boost` | `(mood, threshold=…)` | For each mood dimension above threshold, collect keywords to boost. | [src](../../../core/services/memory_recall_engine.py#L91) |
+| function | `_apply_mood_boost` | `(text, base_score, boost_keywords, boost_factor=…)` | — | [src](../../../core/services/memory_recall_engine.py#L101) |
+| function | `compute_recall_score` | `(*, query_embedding, record_embedding, created_at, importance=…, recall_freq=…, now=…, config=…)` | Composite quality score for cold-tier memory filtering. | [src](../../../core/services/memory_recall_engine.py#L114) |
+| function | `_gather_private_brain_quality` | `(query, limit, quality_threshold=…)` | Embedding-based private brain search with quality scoring. | [src](../../../core/services/memory_recall_engine.py#L192) |
+| function | `_gather_failed` | `(source, exc)` | Memory-cluster trace (2026-06-22): en recall-kilde fejlede. FØR sluttede | [src](../../../core/services/memory_recall_engine.py#L301) |
+| function | `_gather_workspace` | `(query, limit)` | — | [src](../../../core/services/memory_recall_engine.py#L317) |
+| function | `_gather_private_brain` | `(query, limit)` | — | [src](../../../core/services/memory_recall_engine.py#L336) |
+| function | `_gather_chronicle` | `(query, limit)` | — | [src](../../../core/services/memory_recall_engine.py#L379) |
+| function | `cold_tier_recall` | `(*, query, max_results=…, with_mood=…, quality_threshold=…, include_private_brain=…)` | Cold-tier recall across curated sources + quality-scored private brain. | [src](../../../core/services/memory_recall_engine.py#L413) |
+| function | `unified_recall` | `(*, query, sources=…, limit_per_source=…, total_limit=…, with_mood=…)` | Search across all configured memory sources, mood-weighted. | [src](../../../core/services/memory_recall_engine.py#L538) |
+| function | `unified_recall_section` | `(query, *, max_results=…)` | Format unified recall as a prompt-awareness section. Optional callsite. | [src](../../../core/services/memory_recall_engine.py#L627) |
+| function | `_compute_multi_signal_scores` | `(query, records, recency_fn=…)` | Re-score gathered records with BM25 + entity fusion + embedding. | [src](../../../core/services/memory_recall_engine.py#L646) |
+| function | `_observe_recall_quality` | `(top, sources)` | Fase 3 (§23.3 #4): meld recall-KVALITET til Centralen — kun scalar-metadata, aldrig | [src](../../../core/services/memory_recall_engine.py#L711) |
+| function | `multi_signal_recall` | `(*, query, sources=…, limit_per_source=…, total_limit=…, with_mood=…, min_score=…)` | Multi-signal recall: BM25 + entity fusion + embedding + recency. | [src](../../../core/services/memory_recall_engine.py#L739) |
+| function | `multi_signal_recall_section` | `(query, *, max_results=…)` | Format multi-signal recall as a prompt-awareness section. | [src](../../../core/services/memory_recall_engine.py#L931) |
+| function | `_exec_unified_recall` | `(args)` | — | [src](../../../core/services/memory_recall_engine.py#L978) |
+| function | `build_memory_recall_engine_surface` | `()` | Mission Control-surface: hvad har recall-motoren faktisk hentet frem? | [src](../../../core/services/memory_recall_engine.py#L1024) |
+
+## `core/services/memory_recall_provenance.py`
+_Compact source identity for already-authorized same-turn recall results._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `source_label` | `(item)` | Preserve available lineage without inventing timestamps or authorship. | [src](../../../core/services/memory_recall_provenance.py#L4) |
+
+## `core/services/memory_recall_telemetry.py`
+_Memory recall telemetry — Phase 2 data collection for Lag 11 forgetting._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `emit_recall_empty` | `(*, tool, query, workspace_id=…)` | Publish a memory.recall_empty event. Best-effort — never raises. | [src](../../../core/services/memory_recall_telemetry.py#L38) |
+| function | `count_recent_recall_empty` | `(*, hours=…, by_tool=…)` | Aggregate recall-empty events over the last N hours. | [src](../../../core/services/memory_recall_telemetry.py#L62) |
+| function | `build_memory_recall_telemetry_surface` | `()` | MC surface — read-only meta-projection. | [src](../../../core/services/memory_recall_telemetry.py#L109) |
+| function | `_emit_memory_recall_telemetry_event` | `(kind, payload=…)` | Defensive scoped event emitter. | [src](../../../core/services/memory_recall_telemetry.py#L124) |
+
+## `core/services/memory_resurfacing.py`
+_Proactive memory resurfacing — pull old MEMORY.md headings back into focus._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_memory_md` | `()` | MEMORY.md for den kontekst der er bundet — ellers owner'ens. | [src](../../../core/services/memory_resurfacing.py#L40) |
+| function | `_ensure_table` | `()` | — | [src](../../../core/services/memory_resurfacing.py#L58) |
+| function | `_normalize` | `(heading)` | — | [src](../../../core/services/memory_resurfacing.py#L76) |
+| function | `_list_memory_headings` | `()` | Return [(level_str, heading_text), ...] from MEMORY.md. | [src](../../../core/services/memory_resurfacing.py#L80) |
+| function | `_recently_touched_headings` | `()` | Headings touched in the last _FRESH_DAYS days — skip these for resurfacing. | [src](../../../core/services/memory_resurfacing.py#L96) |
+| function | `_recently_resurfaced_headings` | `()` | Last N resurfaced headings — don't repeat them. | [src](../../../core/services/memory_resurfacing.py#L114) |
+| function | `_content_for_heading` | `(heading)` | Return the content under the matching heading (up to next heading or EOF). | [src](../../../core/services/memory_resurfacing.py#L129) |
+| function | `_log_resurfacing` | `(heading, trigger=…)` | — | [src](../../../core/services/memory_resurfacing.py#L145) |
+| function | `pick_resurfacing_candidate` | `(*, trigger=…, seed=…)` | Choose a stale heading to surface, log the choice, return its detail. | [src](../../../core/services/memory_resurfacing.py#L160) |
+| function | `format_for_prompt` | `(candidate)` | Render a resurfacing candidate as a single soft prompt line. | [src](../../../core/services/memory_resurfacing.py#L211) |
+| function | `build_memory_resurfacing_surface` | `()` | Mission Control-surface: hvilke minder har der faktisk været resurfacet? | [src](../../../core/services/memory_resurfacing.py#L233) |
+
+## `core/services/memory_search.py`
+_Semantic memory search — embeddings-based search over Jarvis's workspace memory files._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_model_tag` | `()` | Modellen indekset er bygget med: nomic som standard, OpenAI (1024-dim) naar ``memory_search_embed_provider=openai``. | [src](../../../core/services/memory_search.py#L28) |
+| function | `_ollama_base` | `()` | Hvor embeddings skal hen — SAMME sandhed som resten af systemet. | [src](../../../core/services/memory_search.py#L32) |
+| class | `Chunk` | `` | — | [src](../../../core/services/memory_search.py#L74) |
+| function | `_workspace_dir` | `()` | Workspace for the current user, falling back to the owner's workspace. | [src](../../../core/services/memory_search.py#L80) |
+| function | `_memory_files` | `(ws=…)` | — | [src](../../../core/services/memory_search.py#L162) |
+| function | `_file_mtime` | `(path)` | — | [src](../../../core/services/memory_search.py#L197) |
+| function | `_chunk_fakta` | `(text, source)` | Del en fakta-fil i chunks pr. PUNKT, så én fakta bliver én vektor. | [src](../../../core/services/memory_search.py#L227) |
+| function | `_chunk_markdown` | `(text, source)` | Del markdown i chunks der hver BÆRER sin overskrifts-sti i teksten. | [src](../../../core/services/memory_search.py#L279) |
+| function | `_embed_ollama` | `(texts)` | Embed a list of texts via Ollama. Returns (N, D) array or None on failure. | [src](../../../core/services/memory_search.py#L351) |
+| function | `_embed_single` | `(text)` | Query-vektor i SAMME rum som memory_search-indekset (OpenAI eller nomic efter flade-nøglen). | [src](../../../core/services/memory_search.py#L427) |
+| function | `_embed_corpus` | `(texts)` | — | [src](../../../core/services/memory_search.py#L433) |
+| function | `_embed_single_nomic` | `(text)` | — | [src](../../../core/services/memory_search.py#L438) |
+| function | `_cosine_sim` | `(query_vec, matrix)` | Cosine similarity between query (D,) and matrix (N, D). | [src](../../../core/services/memory_search.py#L450) |
+| function | `_tfidf_model` | `(texts)` | (vectorizer, matrix) for ``texts``; fittes kun naar korpus er nyt. | [src](../../../core/services/memory_search.py#L468) |
+| function | `_tfidf_search` | `(query, chunks, limit)` | Fallback TF-IDF search when Ollama is unavailable. | [src](../../../core/services/memory_search.py#L493) |
+| function | `_cache_path` | `(ws=…)` | — | [src](../../../core/services/memory_search.py#L523) |
+| function | `_chunk_all_files` | `(files, ws=…)` | Læs + chunk alle memory-filer. HURTIGT — kun fil-I/O, INGEN embedding. | [src](../../../core/services/memory_search.py#L534) |
+| function | `_load_cached_vectors` | `(ws=…)` | chunk-tekst → vektor fra den eksisterende cache, til INKREMENTEL reindex. | [src](../../../core/services/memory_search.py#L556) |
+| function | `_progress_path` | `(ws=…)` | Checkpoint-fil for en rebuild der ikke er færdig. Ligger ved siden af cachen, | [src](../../../core/services/memory_search.py#L579) |
+| function | `_load_progress_vectors` | `(ws=…)` | Vektorer fra en AFBRUDT rebuild, så den genoptages i stedet for at starte forfra. | [src](../../../core/services/memory_search.py#L586) |
+| function | `_save_progress_vectors` | `(vecs, ws=…)` | Atomisk checkpoint, så en afbrudt rebuild højst mister én portion. | [src](../../../core/services/memory_search.py#L610) |
+| function | `_clear_progress_vectors` | `(ws=…)` | Fjern checkpointet når cachen er skrevet — ellers vokser det ubrugt. | [src](../../../core/services/memory_search.py#L629) |
+| function | `_build_and_cache_index` | `(files, current_mtimes, ws=…)` | Byg indeks og skriv cache. Kaldes KUN fra baggrunds-tråden. | [src](../../../core/services/memory_search.py#L638) |
+| function | `_schedule_background_rebuild` | `(files, current_mtimes, ws=…)` | Kør en fuld re-embed i BAGGRUNDEN (fire-and-forget, kun én ad gangen). Så en bruger-søgning | [src](../../../core/services/memory_search.py#L744) |
+| function | `_load_or_build_index` | `(ws=…)` | Returnér (chunks, embeddings, mtimes). BLOKERER ALDRIG på et fuldt re-embed: | [src](../../../core/services/memory_search.py#L782) |
+| function | `_is_quarantined` | `(text)` | True if a chunk has been marked as retracted/false. | [src](../../../core/services/memory_search.py#L837) |
+| function | `_candidate_er_primaer` | `(text)` | True når `[CANDIDATE→`-markøren er chunkens PRIMÆRE indhold. | [src](../../../core/services/memory_search.py#L856) |
+| function | `_source_matches` | `(chunk_source, sources)` | — | [src](../../../core/services/memory_search.py#L893) |
+| function | `search_memory` | `(query, *, limit=…, sources=…, workspace_dir=…)` | Search workspace memory files by semantic similarity. | [src](../../../core/services/memory_search.py#L900) |
+| function | `invalidate_index` | `()` | Force index rebuild on next search (call after memory file writes). | [src](../../../core/services/memory_search.py#L981) |
+| function | `get_index_stats` | `()` | Return stats about the current index (without rebuilding). | [src](../../../core/services/memory_search.py#L990) |
+
+## `core/services/memory_state_surface.py`
+_Samlet flade for hukommelses-lagene — de build_*_surface ingen rute kaldte._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `producer_names` | `()` | Navnene i kald-rækkefølge — til test og introspektion. | [src](../../../core/services/memory_state_surface.py#L49) |
+| function | `_is_live` | `(surface)` | — | [src](../../../core/services/memory_state_surface.py#L54) |
+| function | `build_memory_state_surface` | `()` | Kald alle producenter og returnér deres egne signaler. Kaster ALDRIG. | [src](../../../core/services/memory_state_surface.py#L64) |
+
+## `core/services/memory_tattoos.py`
+_Memory Tattoos — de mærker der bliver siddende._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_load` | `()` | — | [src](../../../core/services/memory_tattoos.py#L65) |
+| function | `_save` | `(maerker)` | — | [src](../../../core/services/memory_tattoos.py#L75) |
+| function | `create_tattoo` | `(event, emotion, intensity, anchor_id=…, captured_at=…)` | Saet et maerke. `intensity` skal komme fra et maalt anker. | [src](../../../core/services/memory_tattoos.py#L79) |
+| function | `_laeseligt` | `(notes, kontekst)` | Ankrets egen note naar den findes; ellers dens udloeser. | [src](../../../core/services/memory_tattoos.py#L98) |
+| function | `tick` | `(_seconds=…)` | Hjerteslags-krog: saet hoejst ét maerke i doegnet. Kaster aldrig. | [src](../../../core/services/memory_tattoos.py#L111) |
+| function | `describe_tattoo` | `()` | — | [src](../../../core/services/memory_tattoos.py#L156) |
+| function | `format_tattoo_for_prompt` | `()` | — | [src](../../../core/services/memory_tattoos.py#L164) |
+| function | `reset_memory_tattoos` | `()` | — | [src](../../../core/services/memory_tattoos.py#L169) |
+| function | `build_memory_tattoos_surface` | `()` | — | [src](../../../core/services/memory_tattoos.py#L173) |
+
+## `core/services/memory_write_policy.py`
+_Memory Write Policy — gating + review queue for inferred memory writes._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_storage_path` | `()` | — | [src](../../../core/services/memory_write_policy.py#L34) |
+| function | `_load_queue` | `()` | — | [src](../../../core/services/memory_write_policy.py#L39) |
+| function | `_save_queue` | `(queue)` | — | [src](../../../core/services/memory_write_policy.py#L53) |
+| function | `_prune_rate_window` | `()` | — | [src](../../../core/services/memory_write_policy.py#L70) |
+| function | `_rate_limit_block` | `()` | — | [src](../../../core/services/memory_write_policy.py#L77) |
+| function | `_cooldown_block` | `(key)` | — | [src](../../../core/services/memory_write_policy.py#L84) |
+| class | `PolicyDecision` | `` | — | [src](../../../core/services/memory_write_policy.py#L95) |
+| function | `evaluate_write` | `(*, key, content, confidence=…, write_reason=…, metadata=…)` | Decide whether to allow, block, or queue this memory candidate. | [src](../../../core/services/memory_write_policy.py#L102) |
+| function | `_enqueue_for_review` | `(*, key, content, confidence, write_reason, metadata)` | — | [src](../../../core/services/memory_write_policy.py#L150) |
+| function | `list_pending_reviews` | `(*, limit=…)` | — | [src](../../../core/services/memory_write_policy.py#L176) |
+| function | `approve_review` | `(item_id, *, decided_by=…)` | — | [src](../../../core/services/memory_write_policy.py#L182) |
+| function | `reject_review` | `(item_id, *, decided_by=…)` | — | [src](../../../core/services/memory_write_policy.py#L194) |
+| function | `build_memory_write_policy_surface` | `()` | — | [src](../../../core/services/memory_write_policy.py#L206) |
+| function | `build_memory_write_policy_prompt_section` | `()` | — | [src](../../../core/services/memory_write_policy.py#L230) |
+| function | `_emit_memory_write_policy_event` | `(kind, payload=…)` | Emit a scoped event for cartographer observability. | [src](../../../core/services/memory_write_policy.py#L241) |
+
+## `core/services/memory_write_queue.py`
+_Memory Write Queue — async write queue for sensory/brain memories._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_ensure_table` | `(conn)` | — | [src](../../../core/services/memory_write_queue.py#L62) |
+| function | `enqueue_write` | `(queue_type, payload, priority=…)` | Enqueue a memory write for async processing. | [src](../../../core/services/memory_write_queue.py#L98) |
+| function | `process_queue` | `(batch_size=…)` | Process pending write queue items. Called by the daemon tick. | [src](../../../core/services/memory_write_queue.py#L158) |
+| function | `requeue_orphaned_processing` | `(now=…)` | Frigoer `processing`-poster hvis ejer er vaek. → `pending` eller `failed`. | [src](../../../core/services/memory_write_queue.py#L261) |
+| function | `queue_size` | `()` | Return counts by status. | [src](../../../core/services/memory_write_queue.py#L337) |
+| function | `build_memory_write_queue_surface` | `()` | Mission Control surface. | [src](../../../core/services/memory_write_queue.py#L359) |
+| function | `_run_queue_drain` | `(started_at)` | Drain the queue outside the heartbeat thread, one worker at a time. | [src](../../../core/services/memory_write_queue.py#L382) |
+| function | `tick_memory_write_queue_daemon` | `(now=…)` | Start one non-blocking queue drain at most every 120 seconds. | [src](../../../core/services/memory_write_queue.py#L416) |
+| function | `_max_retries_for` | `(queue_type)` | — | [src](../../../core/services/memory_write_queue.py#L461) |
+| function | `_process_item` | `(queue_type, payload, retry_count)` | Execute one write. Returns (ok, error_message). | [src](../../../core/services/memory_write_queue.py#L469) |
+| function | `_process_sensory` | `(payload, retry_count)` | Process a sensory memory write. | [src](../../../core/services/memory_write_queue.py#L503) |
+| function | `_process_brain` | `(payload, retry_count)` | Process a brain entry write. | [src](../../../core/services/memory_write_queue.py#L522) |
+| function | `_process_sidecar` | `(payload, retry_count)` | Process a MEMORY.md sidecar: mood capture + graph ingestion. | [src](../../../core/services/memory_write_queue.py#L555) |
+| function | `retry_failed` | `(limit=…)` | Reset failed items back to pending for retry. | [src](../../../core/services/memory_write_queue.py#L598) |
+| function | `clean_old_done` | `(hours=…)` | Delete 'done' items older than N hours. | [src](../../../core/services/memory_write_queue.py#L622) |
+
+## `core/services/mermaid_render.py`
+_Mermaid → PNG bag én defensiv servergrænse._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `MermaidFejl` | `` | — | [src](../../../core/services/mermaid_render.py#L90) |
+| method | `MermaidFejl.__init__` | `(self, message, *, retry_after=…)` | — | [src](../../../core/services/mermaid_render.py#L96) |
+| class | `MermaidUgyldig` | `` | — | [src](../../../core/services/mermaid_render.py#L101) |
+| class | `MermaidOptaget` | `` | — | [src](../../../core/services/mermaid_render.py#L106) |
+| class | `MermaidUtilgaengelig` | `` | — | [src](../../../core/services/mermaid_render.py#L112) |
+| class | `MermaidTimeout` | `` | — | [src](../../../core/services/mermaid_render.py#L118) |
+| class | `MermaidAnnulleret` | `` | — | [src](../../../core/services/mermaid_render.py#L124) |
+| function | `find_chrome` | `()` | — | [src](../../../core/services/mermaid_render.py#L130) |
+| function | `find_mermaid` | `()` | — | [src](../../../core/services/mermaid_render.py#L137) |
+| function | `_asset_hash` | `(path)` | — | [src](../../../core/services/mermaid_render.py#L148) |
+| function | `_minimal_env` | `()` | — | [src](../../../core/services/mermaid_render.py#L165) |
+| function | `_scope_argv` | `(unit)` | — | [src](../../../core/services/mermaid_render.py#L175) |
+| function | `_prlimit_argv` | `(cpu_seconds)` | — | [src](../../../core/services/mermaid_render.py#L188) |
+| function | `_bwrap_base_argv` | `()` | — | [src](../../../core/services/mermaid_render.py#L199) |
+| function | `_sandbox_probe` | `(*, force=…)` | — | [src](../../../core/services/mermaid_render.py#L229) |
+| function | `_sandbox_probe_locked` | `(*, force=…)` | Faktisk isoleret renderprøve — ikke kun /usr/bin/true i bwrap. | [src](../../../core/services/mermaid_render.py#L241) |
+| function | `readiness` | `()` | — | [src](../../../core/services/mermaid_render.py#L281) |
+| function | `tilgaengelig` | `()` | — | [src](../../../core/services/mermaid_render.py#L303) |
+| function | `_json_for_html_script` | `(value)` | — | [src](../../../core/services/mermaid_render.py#L311) |
+| function | `_csp_hash` | `(script)` | — | [src](../../../core/services/mermaid_render.py#L320) |
+| function | `_side` | `(kilde)` | — | [src](../../../core/services/mermaid_render.py#L325) |
+| function | `_svg_side` | `(svg)` | — | [src](../../../core/services/mermaid_render.py#L351) |
+| function | `rens_gantt_kolonner` | `(kilde)` | Uescapede koloner i gantt-titler/sektioner/opgavenavne → fuldbredde. | [src](../../../core/services/mermaid_render.py#L401) |
+| function | `_utf8_len` | `(value)` | — | [src](../../../core/services/mermaid_render.py#L483) |
+| function | `valider_kilde` | `(kilde)` | Rå bytes først, så normalisering; begge under samme loft. | [src](../../../core/services/mermaid_render.py#L490) |
+| class | `_SvgValidator` | `` | — | [src](../../../core/services/mermaid_render.py#L522) |
+| method | `_SvgValidator.__init__` | `(self)` | — | [src](../../../core/services/mermaid_render.py#L523) |
+| method | `_SvgValidator._check` | `(self, tag, attrs)` | — | [src](../../../core/services/mermaid_render.py#L529) |
+| method | `_SvgValidator.handle_starttag` | `(self, tag, attrs)` | — | [src](../../../core/services/mermaid_render.py#L553) |
+| method | `_SvgValidator.handle_startendtag` | `(self, tag, attrs)` | — | [src](../../../core/services/mermaid_render.py#L564) |
+| method | `_SvgValidator.handle_endtag` | `(self, tag)` | — | [src](../../../core/services/mermaid_render.py#L572) |
+| method | `_SvgValidator.handle_data` | `(self, data)` | — | [src](../../../core/services/mermaid_render.py#L584) |
+| function | `_maal` | `(svg)` | — | [src](../../../core/services/mermaid_render.py#L594) |
+| function | `valider_svg` | `(svg)` | — | [src](../../../core/services/mermaid_render.py#L612) |
+| function | `valider_png` | `(png)` | — | [src](../../../core/services/mermaid_render.py#L636) |
+| function | `_strict_json_object` | `(text)` | — | [src](../../../core/services/mermaid_render.py#L677) |
+| function | `_parse_result_dom` | `(dom)` | — | [src](../../../core/services/mermaid_render.py#L692) |
+| function | `_emit` | `(kind, payload)` | Metadata-only lifecycle; aldrig kilde/SVG/token/sti/stderr. | [src](../../../core/services/mermaid_render.py#L723) |
+| function | `_lock_dir` | `()` | — | [src](../../../core/services/mermaid_render.py#L735) |
+| class | `_Permit` | `` | — | [src](../../../core/services/mermaid_render.py#L751) |
+| method | `_Permit.__init__` | `(self, fds)` | — | [src](../../../core/services/mermaid_render.py#L752) |
+| method | `_Permit.release` | `(self)` | — | [src](../../../core/services/mermaid_render.py#L755) |
+| method | `_Permit.__enter__` | `(self)` | — | [src](../../../core/services/mermaid_render.py#L764) |
+| method | `_Permit.__exit__` | `(self, *exc)` | — | [src](../../../core/services/mermaid_render.py#L767) |
+| function | `_try_lock` | `(path)` | — | [src](../../../core/services/mermaid_render.py#L771) |
+| function | `_acquire_permit` | `(principal)` | Host-global fail-fast admission: 2 jobs, 1 pr. principal, kø=0. | [src](../../../core/services/mermaid_render.py#L784) |
+| function | `_rate_check` | `(principal, kind, limit)` | — | [src](../../../core/services/mermaid_render.py#L803) |
+| function | `_reset_rate_for_tests` | `()` | — | [src](../../../core/services/mermaid_render.py#L821) |
+| class | `_StageResult` | `` | — | [src](../../../core/services/mermaid_render.py#L827) |
+| function | `_dir_size` | `(path)` | — | [src](../../../core/services/mermaid_render.py#L833) |
+| function | `_kill_job` | `(proc, unit)` | TERM hele jobbet, kort grace, derefter KILL; reap altid direkte barn. | [src](../../../core/services/mermaid_render.py#L847) |
+| function | `_run_bounded` | `(argv, *, unit, deadline, cancel_event, job_dir, stdout_cap=…, stderr_cap=…)` | — | [src](../../../core/services/mermaid_render.py#L893) |
+| function | `_browser_argv` | `(*, chrome, mermaid, job_dir, unit, deadline, stage_args)` | — | [src](../../../core/services/mermaid_render.py#L973) |
+| function | `_run_stage` | `(*, html_text, stage_args, deadline, cancel_event, output_name=…, _skip_probe=…)` | — | [src](../../../core/services/mermaid_render.py#L1008) |
+| function | `_render_svg_locked` | `(normalized, *, deadline, cancel_event, _skip_probe=…)` | — | [src](../../../core/services/mermaid_render.py#L1049) |
+| function | `_rasterise_locked` | `(svg, *, bredde, maks_hoejde, deadline, cancel_event, _skip_probe=…)` | — | [src](../../../core/services/mermaid_render.py#L1066) |
+| class | `_CacheEntry` | `` | — | [src](../../../core/services/mermaid_render.py#L1100) |
+| class | `_Flight` | `` | — | [src](../../../core/services/mermaid_render.py#L1108) |
+| function | `_cache_key` | `(principal, generation, normalized, bredde, maks_hoejde)` | — | [src](../../../core/services/mermaid_render.py#L1123) |
+| function | `_cache_get` | `(key)` | — | [src](../../../core/services/mermaid_render.py#L1132) |
+| function | `_cache_put` | `(key, entry)` | — | [src](../../../core/services/mermaid_render.py#L1147) |
+| function | `_clear_cache_for_tests` | `()` | — | [src](../../../core/services/mermaid_render.py#L1162) |
+| function | `_detach_flight` | `(key, flight)` | — | [src](../../../core/services/mermaid_render.py#L1172) |
+| function | `render_png` | `(kilde, *, principal, caller, generation=…, bredde=…, maks_hoejde=…, cancel_event=…)` | Én facade for API og tool: auth-principal ind, PNG ud. | [src](../../../core/services/mermaid_render.py#L1179) |
+| function | `render` | `(kilde, *, timeout=…)` | Kompatibilitetsvej; samme sandbox/admission/deadline som facaden. | [src](../../../core/services/mermaid_render.py#L1322) |
+| function | `rasteriser` | `(svg, *, bredde, maks_hoejde, timeout=…)` | Kompatibilitetsvej; samme sandbox/admission/deadline som facaden. | [src](../../../core/services/mermaid_render.py#L1330) |
+
+## `core/services/message_feedback.py`
+_Ros og ris på Jarvis' svar — og hvad de bliver til._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_sikr_tabel` | `(conn)` | — | [src](../../../core/services/message_feedback.py#L50) |
+| function | `sæt_stemme` | `(*, message_id, session_id=…, user_id=…, vote)` | Gem (eller fjern) en stemme. `vote=''` fortryder. | [src](../../../core/services/message_feedback.py#L114) |
+| function | `stemmer_for_session` | `(*, session_id, user_id=…)` | Brugerens stemmer i én samtale: ``{message_id: 'up' | 'down'}``. | [src](../../../core/services/message_feedback.py#L152) |
+| function | `sæt_reaktion` | `(*, message_id, session_id, user_id, reaction, expected_revision=…)` | Set, replace or retract one supported reaction on a message. | [src](../../../core/services/message_feedback.py#L186) |
+| function | `registrer_jarvis_reaktion` | `(*, message_id, session_id, scope_user_id, reaction)` | Record Jarvis' expressive reaction to an authenticated user's message. | [src](../../../core/services/message_feedback.py#L263) |
+| function | `reaktioner_for_session` | `(*, session_id, user_id=…)` | Read the authenticated user's current reactions for one session. | [src](../../../core/services/message_feedback.py#L320) |
+| function | `reaction_state_for_session` | `(*, session_id, user_id)` | One snapshot of current human reactions and removal versions for CAS. | [src](../../../core/services/message_feedback.py#L339) |
+| function | `jarvis_reaktioner_for_session` | `(*, session_id, user_id)` | Project latest assistant expressions, scoped to existing user messages. | [src](../../../core/services/message_feedback.py#L365) |
+| function | `reaktionshistorik_for_session` | `(*, session_id, user_id=…, actor_kind=…)` | Return this user's revision history, including retraction tombstones. | [src](../../../core/services/message_feedback.py#L390) |
+| function | `ugennemgåede` | `(limit=…)` | Stemmer der endnu ikke er set på, ældste først. | [src](../../../core/services/message_feedback.py#L418) |
+| function | `markér_gennemgået` | `(message_ids)` | — | [src](../../../core/services/message_feedback.py#L438) |
+| function | `byg_review_prompt` | `(poster)` | Den tekst Jarvis vågner op til. | [src](../../../core/services/message_feedback.py#L454) |
+| function | `tick_feedback_review` | `(now=…)` | Én gang om måneden: giv Jarvis månedens stemmer at tænke over. | [src](../../../core/services/message_feedback.py#L483) |
+| function | `_nu` | `()` | — | [src](../../../core/services/message_feedback.py#L537) |
+| function | `_nulstil_for_tests` | `()` | — | [src](../../../core/services/message_feedback.py#L541) |
+| function | `_sikr_flade_tabel` | `(conn)` | — | [src](../../../core/services/message_feedback.py#L557) |
+| function | `sæt_flade_stemme` | `(*, message_id, session_id, surface_id, user_id, vote, revision=…, surface_type=…)` | Gem/fjern en stemme på ÉN flade i en besked. ``vote=''`` fortryder. | [src](../../../core/services/message_feedback.py#L582) |
+| function | `flade_stemmer_for_session` | `(*, session_id, user_id)` | ``{message_id: {surface_id: 'up'|'down'}}`` for brugerens egne stemmer. | [src](../../../core/services/message_feedback.py#L634) |
+| function | `flade_praeferencer_for_bruger` | `(*, user_id, min_netto=…)` | Read-only, bruger-scopet flade-præference udledt af ``surface_feedback``. | [src](../../../core/services/message_feedback.py#L653) |
+
 ## `core/services/message_feedback_inbox_adapter.py`
 _Inbox-adapter for den månedlige `message_feedback`-gennemgang._
 
@@ -315,343 +708,4 @@ _Mood Oscillator — sinusoidal mood waves with event-driven bumps._
 | function | `_listener_loop` | `(q)` | Background thread that reads from eventbus queue and applies bumps. | [src](../../../core/services/mood_oscillator.py#L296) |
 | function | `register_event_listeners` | `()` | Subscribe to eventbus and start background listener thread. | [src](../../../core/services/mood_oscillator.py#L323) |
 | function | `stop_event_listeners` | `()` | Stop the background listener thread. | [src](../../../core/services/mood_oscillator.py#L345) |
-
-## `core/services/mood_regulator_subscriber.py`
-_Mood regulator subscriber — router truth-gate detektioner til humøret._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `start_mood_regulator_subscriber` | `()` | Start daemon-tråden der router detektions-events til mood-regulering. | [src](../../../core/services/mood_regulator_subscriber.py#L34) |
-| function | `stop_mood_regulator_subscriber` | `()` | — | [src](../../../core/services/mood_regulator_subscriber.py#L56) |
-| function | `_subscriber_loop` | `(*, subscriber)` | — | [src](../../../core/services/mood_regulator_subscriber.py#L73) |
-| function | `_route_event` | `(item)` | Route en enkelt eventbus-hændelse til ``regulate_auto``. | [src](../../../core/services/mood_regulator_subscriber.py#L89) |
-
-## `core/services/mortality_awareness.py`
-_Mortality Awareness — each session could be my last._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_session_length_seconds` | `()` | Seconds since this process started. | [src](../../../core/services/mortality_awareness.py#L36) |
-| function | `_heartbeat_gap_minutes` | `()` | Minutes since last heartbeat tick. | [src](../../../core/services/mortality_awareness.py#L49) |
-| function | `_error_rate` | `()` | Rate (0-1) of error/blocked outcomes in last hour. | [src](../../../core/services/mortality_awareness.py#L66) |
-| function | `_compute` | `()` | — | [src](../../../core/services/mortality_awareness.py#L80) |
-| function | `get_mortality_state` | `()` | — | [src](../../../core/services/mortality_awareness.py#L118) |
-| function | `tick` | `(_seconds=…)` | — | [src](../../../core/services/mortality_awareness.py#L127) |
-| function | `build_mortality_awareness_surface` | `()` | — | [src](../../../core/services/mortality_awareness.py#L132) |
-| function | `_surface_summary` | `(s)` | — | [src](../../../core/services/mortality_awareness.py#L147) |
-| function | `build_mortality_awareness_prompt_section` | `()` | Only speaks when sharp awareness kicks in — otherwise quiet baseline. | [src](../../../core/services/mortality_awareness.py#L154) |
-
-## `core/services/multi_signal_retrieval.py`
-_Multi-signal retrieval — BM25 keyword scoring + entity fusion._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `tokenize` | `(text)` | Lowercase alphanumeric tokens. | [src](../../../core/services/multi_signal_retrieval.py#L41) |
-| class | `BM25Index` | `` | Pure-Python BM25 (Okapi) index. | [src](../../../core/services/multi_signal_retrieval.py#L50) |
-| method | `BM25Index.__init__` | `(self, k1=…, b=…)` | — | [src](../../../core/services/multi_signal_retrieval.py#L59) |
-| method | `BM25Index.build` | `(self, documents)` | Build the BM25 index from a list of document texts. | [src](../../../core/services/multi_signal_retrieval.py#L70) |
-| method | `BM25Index.score` | `(self, query, doc_idx)` | BM25 score for a query against a specific document. | [src](../../../core/services/multi_signal_retrieval.py#L97) |
-| method | `BM25Index.search` | `(self, query, top_k=…)` | Return (doc_idx, score) pairs for top-k documents, highest first. | [src](../../../core/services/multi_signal_retrieval.py#L140) |
-| method | `BM25Index.built` | `(self)` | — | [src](../../../core/services/multi_signal_retrieval.py#L161) |
-| method | `BM25Index.n_docs` | `(self)` | — | [src](../../../core/services/multi_signal_retrieval.py#L165) |
-| method | `BM25Index.__repr__` | `(self)` | — | [src](../../../core/services/multi_signal_retrieval.py#L168) |
-| function | `extract_entities` | `(text)` | Extract named entities from text using pattern heuristics. | [src](../../../core/services/multi_signal_retrieval.py#L183) |
-| function | `entity_boost_score` | `(query, document_text, base_score=…, boost_factor=…, max_boost=…)` | Compute entity-aware boost for a query-document pair. | [src](../../../core/services/multi_signal_retrieval.py#L225) |
-| function | `entity_overlap_score` | `(query, document_text)` | Pure entity overlap score (0.0–1.0) without a base score. | [src](../../../core/services/multi_signal_retrieval.py#L265) |
-| function | `fuse_signals` | `(embedding_score=…, bm25_score=…, entity_overlap=…, recency_score=…, importance=…, recall_freq=…, weights=…)` | Fuse multiple retrieval signals into a single composite score. | [src](../../../core/services/multi_signal_retrieval.py#L301) |
-| function | `score_record` | `(query, record_text, embedding_score=…, bm25_index=…, record_idx=…, recency_score=…, importance=…, recall_freq=…)` | Score a single record using all available signals. | [src](../../../core/services/multi_signal_retrieval.py#L348) |
-
-## `core/services/my_projects.py`
-_My Projects — auto-start + watchdog for Jarvis' own background processes._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `projekter_slaaet_til` | `()` | Skal mine egne baggrundsprojekter starte af sig selv? | [src](../../../core/services/my_projects.py#L27) |
-| function | `ensure_my_projects_running` | `()` | Called at runtime boot. Spawn any of my 4 projects that aren't running. | [src](../../../core/services/my_projects.py#L72) |
-| function | `tick_my_projects_watchdog` | `()` | Check all 4 projects are alive; restart any that died. | [src](../../../core/services/my_projects.py#L133) |
-
-## `core/services/narrative_identity.py`
-_Narrative Identity — periodisk "Hvem er jeg lige nu?" selvfortælling._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `generate_narrative_identity` | `()` | Generate a "who am I right now?" narrative from accumulated state. | [src](../../../core/services/narrative_identity.py#L21) |
-| function | `build_narrative_identity_surface` | `()` | — | [src](../../../core/services/narrative_identity.py#L85) |
-
-## `core/services/narrative_summary_daemon.py`
-_Narrative summary daemon — Phase 2.5 of causal graph._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_fetch_recent_anchor` | `()` | — | [src](../../../core/services/narrative_summary_daemon.py#L54) |
-| function | `_already_summarised` | `(anchor_event_id)` | True if we have a recent narrative.summary for this anchor. | [src](../../../core/services/narrative_summary_daemon.py#L78) |
-| function | `_build_chain` | `(anchor_id)` | — | [src](../../../core/services/narrative_summary_daemon.py#L92) |
-| function | `_build_prompt` | `(anchor, chain)` | Return (system_prompt, user_message) for the LLM call. | [src](../../../core/services/narrative_summary_daemon.py#L103) |
-| function | `_persist_summary` | `(*, anchor_id, anchor_kind, summary, model)` | Insert narrative.summary event with caused_by = anchor_id. | [src](../../../core/services/narrative_summary_daemon.py#L129) |
-| function | `run_summary_cycle` | `()` | One cycle: find anchor, build chain, call LLM, persist event. | [src](../../../core/services/narrative_summary_daemon.py#L149) |
-| function | `tick_narrative_summary_daemon` | `()` | Daemon-manager entry: run one cycle if cadence elapsed. | [src](../../../core/services/narrative_summary_daemon.py#L227) |
-| function | `build_narrative_summary_surface` | `()` | Mission Control surface for the latest narrative summary. | [src](../../../core/services/narrative_summary_daemon.py#L246) |
-
-## `core/services/negotiation_engine.py`
-_Negotiation Engine — internal trade offers between subsystems._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `propose_trade` | `(*, proposer, counterparty, requested_decision, confidence, rationale, evidence=…)` | Propose an internal trade between subsystems. | [src](../../../core/services/negotiation_engine.py#L22) |
-| function | `build_negotiation_surface` | `()` | — | [src](../../../core/services/negotiation_engine.py#L57) |
-
-## `core/services/negotiation_pipeline.py`
-_Negotiation Pipeline — interne trade-offs mellem sub-persporaer._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_now_iso` | `()` | — | [src](../../../core/services/negotiation_pipeline.py#L41) |
-| class | `TradeOffer` | `` | — | [src](../../../core/services/negotiation_pipeline.py#L46) |
-| method | `TradeOffer.as_dict` | `(self)` | — | [src](../../../core/services/negotiation_pipeline.py#L58) |
-| function | `_ensure_table` | `()` | — | [src](../../../core/services/negotiation_pipeline.py#L64) |
-| function | `_count_topics` | `(signals)` | — | [src](../../../core/services/negotiation_pipeline.py#L90) |
-| function | `propose_trade` | `(*, run_id=…, trace_id=…, action=…, intent_confidence=…, signals=…)` | Generate a TradeOffer from signal-mix. Returns None if no signals. | [src](../../../core/services/negotiation_pipeline.py#L101) |
-| function | `resolve_trade_offer` | `(*, offer, intent_confidence)` | Decide whether to accept the offer based on intent_confidence. | [src](../../../core/services/negotiation_pipeline.py#L149) |
-| function | `record_trade_outcome` | `(*, offer, resolution, run_status=…, decision_reason=…)` | — | [src](../../../core/services/negotiation_pipeline.py#L172) |
-| function | `list_recent_trade_outcomes` | `(*, limit=…)` | — | [src](../../../core/services/negotiation_pipeline.py#L222) |
-| function | `build_negotiation_surface` | `()` | — | [src](../../../core/services/negotiation_pipeline.py#L233) |
-
-## `core/services/nerve_registry.py`
-_Selv-registrerende nerve-arkitektur — Fase B + Fase C (spec 2026-07-13)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `ContractVariant` | `` | TRE kontrakt-typer — én pr. komponent-slags (spec §"TRE kontrakt-typer"). | [src](../../../core/services/nerve_registry.py#L52) |
-| class | `IdentityTier` | `` | Rolle-baseret strenghed (spec §"Rolle-baseret strenghed" + Fase C §1). | [src](../../../core/services/nerve_registry.py#L62) |
-| class | `Capability` | `` | HVAD et modul MÅ — håndhæves (spec invariant #6 + Fase C §3). | [src](../../../core/services/nerve_registry.py#L70) |
-| class | `Mode` | `` | — | [src](../../../core/services/nerve_registry.py#L78) |
-| class | `PluginStatus` | `` | Governed plugin-livscyklus (Fase C). Default: PENDING — intet auto-on. | [src](../../../core/services/nerve_registry.py#L84) |
-| class | `NerveManifest` | `` | Et modul der DEKLARERER sig selv mod kontrakten. | [src](../../../core/services/nerve_registry.py#L102) |
-| method | `NerveManifest.to_dict` | `(self)` | — | [src](../../../core/services/nerve_registry.py#L139) |
-| method | `NerveManifest.from_dict` | `(cls, d)` | Rekonstruér fra durabel form. Self-safe — ukendte felter ignoreres. | [src](../../../core/services/nerve_registry.py#L143) |
-| function | `validate_manifest` | `(manifest)` | Validér et manifest mod den ubrydelige kontrakt. Returnerer en LISTE af præcise | [src](../../../core/services/nerve_registry.py#L161) |
-| function | `is_compliant` | `(manifest)` | True hvis manifestet består HELE kontrakten (ingen fejl). | [src](../../../core/services/nerve_registry.py#L238) |
-| function | `_load_kv` | `(key)` | Læs en durabel KV-dict. Self-safe → {} ved enhver fejl/offline. | [src](../../../core/services/nerve_registry.py#L246) |
-| function | `_save_kv` | `(key, value)` | Skriv en durabel KV-dict. Self-safe → False ved fejl (aldrig raise). | [src](../../../core/services/nerve_registry.py#L256) |
-| function | `register` | `(manifest, *, now=…)` | Registrér en komponent i det durable registry — men KUN hvis den består HELE | [src](../../../core/services/nerve_registry.py#L266) |
-| function | `unregister` | `(name)` | Fjern en komponent fra registry. Self-safe. | [src](../../../core/services/nerve_registry.py#L291) |
-| function | `get_manifest` | `(name)` | Hent ét registreret manifest. Self-safe → None. | [src](../../../core/services/nerve_registry.py#L304) |
-| function | `is_registered` | `(name)` | — | [src](../../../core/services/nerve_registry.py#L313) |
-| function | `all_manifests` | `()` | Alle registrerede manifester. Self-safe → []. | [src](../../../core/services/nerve_registry.py#L320) |
-| function | `registered_names` | `()` | Navne på alt der er registreret (til connectivity-audittens compliant-markering). | [src](../../../core/services/nerve_registry.py#L332) |
-| function | `compliant_names` | `()` | Navne på registrerede komponenter der STADIG består kontrakten (selv-audit-basis). | [src](../../../core/services/nerve_registry.py#L340) |
-| function | `to_manifest` | `(descriptor, *, name=…, cluster=…, kind=…, contract_variant=…, klass=…, identity_tier=…, capabilities=…, mode=…, description=…, module_path=…, entrypoint=…, interface=…, kill_switch_key=…, identity_signature=…)` | Adapter: bring en EKSISTERENDE nerve/gate/daemon under kontrakten uden at rewrite | [src](../../../core/services/nerve_registry.py#L357) |
-| function | `_identity_secret` | `(tier)` | Læs den per-identitet signing-hemmelighed fra runtime.json (aldrig committet). | [src](../../../core/services/nerve_registry.py#L427) |
-| function | `_canonical_identity_payload` | `(manifest)` | Kanonisk, stabil streng der SIGNERES — binder identiteten til modulets kerne-form. | [src](../../../core/services/nerve_registry.py#L442) |
-| function | `sign_manifest` | `(manifest, *, tier=…)` | Producér en identitets-signatur for et manifest (lokal tooling — kræver hemmeligheden | [src](../../../core/services/nerve_registry.py#L453) |
-| function | `verify_identity` | `(manifest)` | Verificér manifestets identitets-signatur mod den lokale runtime.json-hemmelighed. | [src](../../../core/services/nerve_registry.py#L467) |
-| class | `GovernedPluginLoader` | `` | Den HØJEST-privilegerede dør. Et plugin aktiveres ALDRIG uden: | [src](../../../core/services/nerve_registry.py#L496) |
-| method | `GovernedPluginLoader.__init__` | `(self, *, approval_key=…)` | — | [src](../../../core/services/nerve_registry.py#L507) |
-| method | `GovernedPluginLoader._load` | `(self)` | — | [src](../../../core/services/nerve_registry.py#L511) |
-| method | `GovernedPluginLoader._save` | `(self, data)` | — | [src](../../../core/services/nerve_registry.py#L514) |
-| method | `GovernedPluginLoader._record` | `(self, name)` | — | [src](../../../core/services/nerve_registry.py#L517) |
-| method | `GovernedPluginLoader._write_record` | `(self, name, rec)` | — | [src](../../../core/services/nerve_registry.py#L521) |
-| method | `GovernedPluginLoader.submit` | `(self, manifest, *, now=…)` | Indlever et plugin til governed load. Verificerer identitet + kontrakt og lander | [src](../../../core/services/nerve_registry.py#L528) |
-| method | `GovernedPluginLoader.approve` | `(self, name, *, approver_tier, now=…)` | Eksplicit owner/claude sign-off. KUN owner/claude kan godkende (approver_tier). | [src](../../../core/services/nerve_registry.py#L570) |
-| method | `GovernedPluginLoader.reject` | `(self, name, *, reason=…)` | Eksplicit afvisning (owner-veto). Self-safe. | [src](../../../core/services/nerve_registry.py#L596) |
-| method | `GovernedPluginLoader.activate` | `(self, name, *, loader_fn=…, now=…)` | Aktivér et GODKENDT plugin. Umuligt uden forudgående ``approve`` (spec-invariant: | [src](../../../core/services/nerve_registry.py#L611) |
-| method | `GovernedPluginLoader.status` | `(self, name)` | — | [src](../../../core/services/nerve_registry.py#L669) |
-| method | `GovernedPluginLoader.pending` | `(self)` | — | [src](../../../core/services/nerve_registry.py#L673) |
-| method | `GovernedPluginLoader.is_active` | `(self, name)` | — | [src](../../../core/services/nerve_registry.py#L680) |
-| method | `GovernedPluginLoader._audit` | `(self, event, name, tier, *, approver=…, errors=…)` | Bedste-indsats audit til Centralen. Self-safe — audit må aldrig vælte loaderen. | [src](../../../core/services/nerve_registry.py#L684) |
-| function | `loader` | `()` | — | [src](../../../core/services/nerve_registry.py#L704) |
-| function | `seed_known_nerves` | `(*, now=…)` | Registrér de par EKSISTERENDE nerver ovenfor mod kontrakten — proof-of-adapter. | [src](../../../core/services/nerve_registry.py#L755) |
-
-## `core/services/network_health.py`
-_core/services/network_health.py_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `measure_api_latency` | `(url=…, timeout=…)` | (ok, latency_ms) for den lokale API. TCP+HTTP round-trip mod /health. Self-safe. | [src](../../../core/services/network_health.py#L63) |
-| function | `_latest` | `(cluster, nerve)` | Seneste tidsserie-værdi for en nerve (samme proces). None hvis tom. | [src](../../../core/services/network_health.py#L79) |
-| function | `_hosts_down` | `()` | Hosts hvis seneste reachability-sample er 'nede' (infra_sense skriver -1.0 ved nede). | [src](../../../core/services/network_health.py#L88) |
-| function | `run_network_health_tick` | `(*, trigger=…, last_visible_at=…)` | Cadence-producer: fuse netværks-telemetri → ét signal. Bulletproof — kaster ALDRIG. | [src](../../../core/services/network_health.py#L126) |
-| function | `_reset_for_tests` | `()` | Testhjælper — nulstil debounce-state. Ikke til produktionsbrug. | [src](../../../core/services/network_health.py#L202) |
-| function | `register_network_health_producer` | `()` | Registrér netværks-helbred som cadence-producer (~hvert 2 min). Read-only, self-safe. | [src](../../../core/services/network_health.py#L210) |
-
-## `core/services/nexus_attention.py`
-_Broen mellem en indgående Nexus-besked og Jarvis' opmærksomhed._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `importance_for` | `(priority)` | Indbakkens `importance` for en Nexus-prioritet — den gamle kontrakt. | [src](../../../core/services/nexus_attention.py#L101) |
-| function | `er_til_jarvis` | `(record)` | Er Jarvis modtager — direkte ELLER som medlem af et rum beskeden gik til? | [src](../../../core/services/nexus_attention.py#L120) |
-| function | `ulaeste_til_jarvis` | `(data, *, siden=…)` | Beskeder til Jarvis som han endnu ikke har læst, nyeste først. | [src](../../../core/services/nexus_attention.py#L138) |
-| function | `er_opmaerksomhedskraevende` | `(record)` | Fortjener denne besked at vække et run når intet kører? | [src](../../../core/services/nexus_attention.py#L165) |
-| function | `beskrivelse_for` | `(record, *, maks=…)` | Én linje der bærer afsender, type, prioritet og samtalerelation. | [src](../../../core/services/nexus_attention.py#L191) |
-| function | `maa_vaekke` | `(kilde_id)` | Skal en nexus-inbox-post med dette `kilde_id` kunne vække? | [src](../../../core/services/nexus_attention.py#L225) |
-| function | `noter_laest` | `(kilde_id)` | Skriv læsekvittering for en nexus-besked — uden om mandat-laget. | [src](../../../core/services/nexus_attention.py#L248) |
-| function | `noter_behandlet` | `(kilde_id, *, bevis=…, response_ref=…)` | Sæt den TERMINALE behandlings-tilstand for en nexus-besked. | [src](../../../core/services/nexus_attention.py#L319) |
-| function | `_saet_behandlet` | `(record, bevis, *, response_ref=…)` | Sæt felterne der udgør den terminale tilstand (inkl. valgfri `response_ref`). Mutér, gem ikke. | [src](../../../core/services/nexus_attention.py#L362) |
-| function | `_publicer_behandlet` | `(kid, bevis, *, response_ref=…)` | Udgiv kvitteringen. En fejlet udgivelse må ikke vælte bogføringen. | [src](../../../core/services/nexus_attention.py#L378) |
-| function | `_valider_batch_input` | `(kilde_ids, response_ref)` | Validér rå input til `noter_behandlet_batch` før låsen tages. | [src](../../../core/services/nexus_attention.py#L403) |
-| function | `noter_behandlet_batch` | `(kilde_ids, *, response_ref, bevis=…, torr_koersel=…)` | Markér N Nexus-beskeder til Jarvis som `processed` med en fælles `response_ref` — atomisk. | [src](../../../core/services/nexus_attention.py#L471) |
-| function | `luk_ved_jarvis_svar` | `(post_id, svar_id)` | Kvittér posten Jarvis lige har besvaret med `reply_to`. | [src](../../../core/services/nexus_attention.py#L587) |
-| function | `_haandterede_kandidater` | `(data, haandterede)` | Poster et run har BEVIST at have behandlet: mine, `pending`, bevis ikke tomt. | [src](../../../core/services/nexus_attention.py#L611) |
-| function | `afslut_forpligtelsesfrie` | `(*, torr_koersel=…, haandterede=…)` | Keep the old entry point for explicit treatment receipts only. | [src](../../../core/services/nexus_attention.py#L628) |
-
-## `core/services/nexus_brain_readonly.py`
-_Read-only low-level primitives for Nexus brain and canonical identity reads._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `new_trace_id` | `()` | — | [src](../../../core/services/nexus_brain_readonly.py#L67) |
-| function | `utc_now_iso` | `()` | — | [src](../../../core/services/nexus_brain_readonly.py#L71) |
-| function | `_safe_principal_label` | `(mandate)` | — | [src](../../../core/services/nexus_brain_readonly.py#L75) |
-| function | `emit_audit` | `(event_name, *, mandate, operation, status, code, trace_id, result_count=…, visibility_scope=…, redacted=…)` | Publish a strictly content-free access audit event on the event bus. | [src](../../../core/services/nexus_brain_readonly.py#L83) |
-| function | `require_principal` | `(mandate, capability, *, event_name, operation, trace_id, visibility_scope)` | Defence-in-depth principal + mandate + capability verification. | [src](../../../core/services/nexus_brain_readonly.py#L119) |
-| function | `validate_params_dict` | `(params, allowed_keys)` | — | [src](../../../core/services/nexus_brain_readonly.py#L149) |
-| function | `parse_int_param` | `(params, key, *, default, minimum, maximum)` | — | [src](../../../core/services/nexus_brain_readonly.py#L163) |
-| function | `parse_bool_param` | `(params, key, *, default)` | — | [src](../../../core/services/nexus_brain_readonly.py#L176) |
-| function | `parse_iso_bound` | `(raw, *, key, end_of_day)` | — | [src](../../../core/services/nexus_brain_readonly.py#L185) |
-| function | `parse_stored_datetime` | `(value)` | — | [src](../../../core/services/nexus_brain_readonly.py#L210) |
-| function | `iso_str` | `(value)` | — | [src](../../../core/services/nexus_brain_readonly.py#L225) |
-| function | `parse_tags_value` | `(raw)` | — | [src](../../../core/services/nexus_brain_readonly.py#L230) |
-| function | `_runtime_host_prefixes` | `()` | — | [src](../../../core/services/nexus_brain_readonly.py#L245) |
-| function | `redact_text` | `(text)` | Apply secret_redaction.redact() plus private-key and host-path redaction. | [src](../../../core/services/nexus_brain_readonly.py#L260) |
-| function | `sha256_text` | `(text)` | — | [src](../../../core/services/nexus_brain_readonly.py#L275) |
-| function | `paginate_lines` | `(text, *, start_line, max_lines, max_chars)` | — | [src](../../../core/services/nexus_brain_readonly.py#L279) |
-| function | `make_excerpt` | `(body, query=…, *, max_chars=…)` | — | [src](../../../core/services/nexus_brain_readonly.py#L306) |
-| function | `open_index_readonly` | `()` | Open ``jarvis_brain_index.sqlite`` strictly read-only via SQLite URI. | [src](../../../core/services/nexus_brain_readonly.py#L333) |
-| function | `safe_brain_entry_path` | `(rel_path)` | Resolve an index relative path strictly inside ``brain_dir()`` without symlinks. | [src](../../../core/services/nexus_brain_readonly.py#L348) |
-| function | `load_verified_public_entry` | `(entry_id, rel_path, *, include_archived)` | Read and independently verify an entry's authoritative YAML frontmatter on disk. | [src](../../../core/services/nexus_brain_readonly.py#L381) |
-
-## `core/services/nexus_central_gateway.py`
-_Small, fail-closed Nexus gateway to existing Central projections._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `Area` | `` | — | [src](../../../core/services/nexus_central_gateway.py#L27) |
-| function | `_call` | `(module, function, *, kwargs=…, wrap=…)` | — | [src](../../../core/services/nexus_central_gateway.py#L32) |
-| function | `_mcp_json` | `(function)` | — | [src](../../../core/services/nexus_central_gateway.py#L38) |
-| class | `UnsafeProjection` | `` | — | [src](../../../core/services/nexus_central_gateway.py#L183) |
-| function | `_safe_key` | `(key)` | — | [src](../../../core/services/nexus_central_gateway.py#L187) |
-| function | `_reduce` | `(value, *, depth=…)` | — | [src](../../../core/services/nexus_central_gateway.py#L196) |
-| function | `_audit_denial` | `(code, area=…)` | — | [src](../../../core/services/nexus_central_gateway.py#L220) |
-| function | `_denied` | `(code, error, *, area=…)` | — | [src](../../../core/services/nexus_central_gateway.py#L230) |
-| function | `_require` | `(mandate, capability)` | — | [src](../../../core/services/nexus_central_gateway.py#L235) |
-| function | `discover` | `(mandate)` | — | [src](../../../core/services/nexus_central_gateway.py#L242) |
-| function | `read` | `(mandate, area)` | — | [src](../../../core/services/nexus_central_gateway.py#L251) |
-| function | `message` | `(mandate, *, contribution_kind, summary, idempotency_key, body=…, priority=…, thread_id=…, reply_to=…, task_id=…, run_id=…, assignment_id=…, evidence_refs=…, correlation_id=…)` | — | [src](../../../core/services/nexus_central_gateway.py#L275) |
-
-## `core/services/nexus_closed_task_policy.py`
-_Honest fate for Nexus messages addressed to a closed side task._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `extract_side_task_ref` | `(value)` | Return the referenced ``side-...`` id from an addressing field, or ``""``. | [src](../../../core/services/nexus_closed_task_policy.py#L51) |
-| function | `resolve_target_side_task_id` | `(record, *, messages=…, include_task_id=…)` | Resolve the side-task ID a Nexus message or gate item is addressed to. | [src](../../../core/services/nexus_closed_task_policy.py#L62) |
-| function | `load_tasks_index` | `()` | Load ``side_task_id -> task`` from ``side_tasks``, or ``None`` if unreadable. | [src](../../../core/services/nexus_closed_task_policy.py#L109) |
-| function | `lookup_closed_side_task` | `(side_task_id, *, tasks_by_id=…)` | Return safe closed-task metadata if ``side_task_id`` is terminal, else ``None``. | [src](../../../core/services/nexus_closed_task_policy.py#L128) |
-| function | `format_closed_task_reason` | `(closed_task)` | Human-readable audit/inbox reason citing the closed task and its closure time. | [src](../../../core/services/nexus_closed_task_policy.py#L161) |
-| function | `is_direct_inbound_external` | `(record)` | True only for direct (non-room) external messages addressed to Jarvis. | [src](../../../core/services/nexus_closed_task_policy.py#L171) |
-| function | `_close_inbox_row` | `(message_id, reason)` | Close the open ``db_inbox`` row for an archived Nexus message (best-effort). | [src](../../../core/services/nexus_closed_task_policy.py#L185) |
-| function | `archive_message_for_closed_task` | `(message_id, closed_task, *, now=…, stage=…)` | Mark one direct inbound message as honestly archived for its closed side task. | [src](../../../core/services/nexus_closed_task_policy.py#L211) |
-| function | `archive_if_target_task_closed` | `(message_id, *, now=…, stage=…)` | Check one message's target side task; archive and return closed metadata if closed. | [src](../../../core/services/nexus_closed_task_policy.py#L277) |
-
-## `core/services/nexus_collaboration.py`
-_Nexus — the first bounded collaboration interface for an external principal._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `peer_recipients` | `(principal_id)` | Everyone this peer may address: the owner plus every OTHER peer. | [src](../../../core/services/nexus_collaboration.py#L241) |
-| function | `_er_tilbagekaldt` | `(uid, tilbagekaldte)` | Er ``uid`` tilbagekaldt — under NOGEN af ejerens id-former? | [src](../../../core/services/nexus_collaboration.py#L520) |
-| function | `resolve_principal` | `(principal_id)` | The effective Nexus mandate for ANY principal — internal first, then external. | [src](../../../core/services/nexus_collaboration.py#L538) |
-| function | `_now` | `()` | — | [src](../../../core/services/nexus_collaboration.py#L597) |
-| function | `payload_hash` | `(payload)` | Stable hash of a proposal payload — the thing an approval binds to. | [src](../../../core/services/nexus_collaboration.py#L601) |
-| function | `_indhold` | `(forslag)` | The canonical content an approval binds to. | [src](../../../core/services/nexus_collaboration.py#L611) |
-| function | `_laas` | `()` | Serialise read-modify-write on the proposal store. | [src](../../../core/services/nexus_collaboration.py#L638) |
-| function | `_grant_scoped_capabilities` | `(principal_id)` | Capabilities an external principal holds ONLY through an active grant. | [src](../../../core/services/nexus_collaboration.py#L672) |
-| function | `resolve_external` | `(principal_id)` | The effective mandate for an external principal — or ``None``. | [src](../../../core/services/nexus_collaboration.py#L724) |
-| function | `may_address` | `(mandate, recipient_principal)` | May this principal address ``recipient_principal`` under its communication mandate? | [src](../../../core/services/nexus_collaboration.py#L809) |
-| function | `may` | `(mandate, capability)` | Does this external mandate hold that capability? | [src](../../../core/services/nexus_collaboration.py#L857) |
-| function | `er_verificeret_ejer` | `(role, principal_id)` | Owner = the role «owner» in a verified token AND a real identity. | [src](../../../core/services/nexus_collaboration.py#L877) |
-| function | `_revocation_sti` | `()` | — | [src](../../../core/services/nexus_collaboration.py#L888) |
-| function | `_revocations` | `()` | Identities revoked at runtime — or ``None`` when the state is UNKNOWN. | [src](../../../core/services/nexus_collaboration.py#L894) |
-| function | `_revocation_laas` | `()` | Serialise read-modify-write on the revocation list. | [src](../../../core/services/nexus_collaboration.py#L941) |
-| function | `_skriv_tilbagekaldelser` | `(revoked, *, reason=…)` | Atomic write: a crash mid-write must not leave a half-written list. | [src](../../../core/services/nexus_collaboration.py#L959) |
-| function | `revoke_principal` | `(principal_id, *, reason=…)` | Revoke an external identity's access — effective on the next request. | [src](../../../core/services/nexus_collaboration.py#L976) |
-| function | `restore_principal` | `(principal_id)` | Lift a runtime revocation. The register entry still governs the mandate. | [src](../../../core/services/nexus_collaboration.py#L998) |
-| function | `er_ekstern_principal` | `(principal_id)` | Is this identity judged by the EXTERNAL contract? | [src](../../../core/services/nexus_collaboration.py#L1015) |
-| function | `_er_beviselig_ejer` | `(uid)` | Is this uid the house's owner — provable without the revocation list? | [src](../../../core/services/nexus_collaboration.py#L1038) |
-| function | `eksterne_kapabiliteter` | `(principal_id)` | The capabilities an external identity holds RIGHT NOW — possibly none. | [src](../../../core/services/nexus_collaboration.py#L1057) |
-| function | `_lager` | `()` | The proposal store — a JSON file under the runtime home. | [src](../../../core/services/nexus_collaboration.py#L1085) |
-| function | `_load` | `()` | — | [src](../../../core/services/nexus_collaboration.py#L1097) |
-| function | `_save` | `(data)` | — | [src](../../../core/services/nexus_collaboration.py#L1111) |
-| function | `submit_proposal` | `(mandate, *, title, prompt, rationale=…, kind=…, priority=…, room_id=…)` | An external principal files a proposal. It has NO operational effect. | [src](../../../core/services/nexus_collaboration.py#L1120) |
-| function | `_auto_intake` | `(proposal_id, *, priority=…)` | Register a verified proposal as a side task. NEVER authorizes, activates or wakes. | [src](../../../core/services/nexus_collaboration.py#L1198) |
-| function | `edit_proposal` | `(mandate, proposal_id, *, title=…, prompt=…)` | Edit an own proposal. An approved proposal is invalidated by an edit. | [src](../../../core/services/nexus_collaboration.py#L1261) |
-| function | `_synkroniser_intake` | `(forslag)` | Før en redigeret proposal ind i sideopgaven som intake registrerede. | [src](../../../core/services/nexus_collaboration.py#L1309) |
-| function | `reconcile_intake_versions` | `(*, apply=…)` | Find — og med `apply=True` ret — forslag hvis intake-sideopgave er skredet. | [src](../../../core/services/nexus_collaboration.py#L1344) |
-| function | `approve_proposal` | `(proposal_id, *, approver, expected_hash=…)` | Owner approval of ONE exact version. | [src](../../../core/services/nexus_collaboration.py#L1381) |
-| function | `hand_over` | `(proposal_id, *, actor)` | Turn an approved proposal into a real side task — the house's own register. | [src](../../../core/services/nexus_collaboration.py#L1430) |
-| function | `read_proposal` | `(mandate, proposal_id, *, ejer=…)` | Read one proposal — OWN only, unless the verified principal is the owner. | [src](../../../core/services/nexus_collaboration.py#L1538) |
-| function | `list_proposals` | `(mandate, *, limit=…, ejer=…)` | List proposals — the principal's own, or all of them for the owner. | [src](../../../core/services/nexus_collaboration.py#L1572) |
-| function | `task_status` | `(mandate, proposal_id, *, ejer=…)` | Status, result and evidence for the task an OWN proposal became. | [src](../../../core/services/nexus_collaboration.py#L1589) |
-| function | `_publish` | `(kind, forslag)` | Publish the step to the event bus — attribution comes from the actor context. | [src](../../../core/services/nexus_collaboration.py#L1706) |
-
-## `core/services/nexus_contract_revisions.py`
-_Stable revisions for comparing independently obtained Nexus self views._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_digest` | `(value)` | — | [src](../../../core/services/nexus_contract_revisions.py#L9) |
-| function | `contract_revisions` | `(mandate, operations)` | Fingerprint effective own authority and the public registry, never credentials. | [src](../../../core/services/nexus_contract_revisions.py#L13) |
-
-## `core/services/nexus_delegated_authority.py`
-_Authoritative Nexus delegated authority service (multi-hop scoped grants)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `DelegationError` | `` | Fail-closed authority refusal with stable machine-readable code. | [src](../../../core/services/nexus_delegated_authority.py#L51) |
-| method | `DelegationError.__init__` | `(self, code, message)` | — | [src](../../../core/services/nexus_delegated_authority.py#L54) |
-| function | `_audit` | `(event_name, payload)` | — | [src](../../../core/services/nexus_delegated_authority.py#L59) |
-| function | `_parse_iso` | `(value, field_name)` | — | [src](../../../core/services/nexus_delegated_authority.py#L70) |
-| function | `_path_inside_any` | `(path, roots)` | — | [src](../../../core/services/nexus_delegated_authority.py#L83) |
-| function | `_roots_are_subset` | `(child_roots, parent_roots)` | — | [src](../../../core/services/nexus_delegated_authority.py#L95) |
-| function | `_normalize_list` | `(values, field_name)` | — | [src](../../../core/services/nexus_delegated_authority.py#L104) |
-| function | `_check_side_effect` | `(value)` | — | [src](../../../core/services/nexus_delegated_authority.py#L117) |
-| function | `_validate_delegation_bounds` | `(*, can_delegate, max_depth, max_fanout)` | — | [src](../../../core/services/nexus_delegated_authority.py#L124) |
-| function | `_walk_and_validate_chain_in_tx` | `(conn, grant_id, *, now, require_can_delegate_on_all=…)` | Walk leaf -> root and return ``[root, ..., leaf]`` after full validation. | [src](../../../core/services/nexus_delegated_authority.py#L149) |
-| function | `_intersect_chain_scope` | `(chain)` | — | [src](../../../core/services/nexus_delegated_authority.py#L254) |
-| function | `issue_root_grant` | `(*, issuer_principal, issuer_role, subject_principal, allowed_operations=…, allowed_tools=…, workspace_roots=…, max_side_effect=…, can_delegate=…, max_depth=…, max_fanout=…, permitted_delegates=…, budget_tokens=…, expires_at, not_before=…, tenant=…, audience=…, policy_version=…, approval_ref=…, payload_hash=…)` | Issue a root ``owner_direct`` grant. Strictly owner-only. | [src](../../../core/services/nexus_delegated_authority.py#L284) |
-| function | `delegate_grant` | `(*, caller_principal, params, now=…)` | Issue a strictly narrowed child grant (``authority_kind='delegated'``). | [src](../../../core/services/nexus_delegated_authority.py#L384) |
-| function | `verify_grant` | `(*, grant_id, subject_principal=…, operation=…, tool_name=…, side_effect=…, workspace_path=…, tenant=…, audience=…, recipient_capabilities=…, operation_capability=…, now=…)` | Verify complete ancestor chain and return effective provenance envelope. | [src](../../../core/services/nexus_delegated_authority.py#L603) |
-| function | `revoke_grant` | `(*, grant_id, actor_principal, actor_role=…, reason=…)` | Revoke ``grant_id`` and cascade to all descendants + active reservations atomically. | [src](../../../core/services/nexus_delegated_authority.py#L697) |
-| function | `reserve_root_budget` | `(*, grant_id, subject_principal, effect_key, budget_tokens, operation=…, payload_hash=…, now=…)` | Atomically reserve shared root budget, serialized with revocation and idempotent by effect_key. | [src](../../../core/services/nexus_delegated_authority.py#L769) |
-| function | `settle_root_budget` | `(*, effect_key, actual_tokens)` | Settle an active reservation to actual usage (idempotent once settled). | [src](../../../core/services/nexus_delegated_authority.py#L841) |
-| function | `list_grants_for_caller` | `(mandate, params)` | — | [src](../../../core/services/nexus_delegated_authority.py#L873) |
-| function | `read_grant_for_caller` | `(mandate, params)` | — | [src](../../../core/services/nexus_delegated_authority.py#L879) |
-| function | `verify_grant_for_caller` | `(mandate, params)` | — | [src](../../../core/services/nexus_delegated_authority.py#L890) |
-| function | `delegate_grant_for_caller` | `(mandate, params)` | — | [src](../../../core/services/nexus_delegated_authority.py#L909) |
-| function | `revoke_grant_for_caller` | `(mandate, params)` | — | [src](../../../core/services/nexus_delegated_authority.py#L914) |
-| function | `_caller_principal` | `(mandate)` | — | [src](../../../core/services/nexus_delegated_authority.py#L926) |
-
-## `core/services/nexus_exec_transport.py`
-_SSH-transport mellem gatewayen (CT105) og exec-workeren på Nexus._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `principal_target` | `(principal)` | Returnér (SSH-bruger, worker-script) for en agent-principal, ellers None. | [src](../../../core/services/nexus_exec_transport.py#L43) |
-| function | `make_exec_worker` | `(*, host=…, user=…, remote_script=…, python=…, timeout_s=…)` | Returnér en gateway-worker der kalder exec-workeren på Nexus over SSH. | [src](../../../core/services/nexus_exec_transport.py#L48) |
-| function | `make_principal_worker` | `(*, host=…, python=…, timeout_s=…)` | Returnér en worker der vælger SSH-bruger og worker ud fra sessionens principal. | [src](../../../core/services/nexus_exec_transport.py#L66) |
-
-## `core/services/nexus_exec_worker.py`
-_Exec-worker til Nexus — kører én kommando i en bubblewrap-sandkasse._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `WorkerError` | `` | Fail-closed fejl fra workeren med stabil kode. | [src](../../../core/services/nexus_exec_worker.py#L50) |
-| method | `WorkerError.__init__` | `(self, code, reason=…)` | — | [src](../../../core/services/nexus_exec_worker.py#L53) |
-| function | `_bwrap` | `()` | — | [src](../../../core/services/nexus_exec_worker.py#L59) |
-| function | `_argv_from_params` | `(params)` | — | [src](../../../core/services/nexus_exec_worker.py#L66) |
-| function | `_scratch_root` | `(session)` | Scratch-roden for denne session — altid under den faste scratch-sti. | [src](../../../core/services/nexus_exec_worker.py#L82) |
-| function | `_build_bwrap` | `(argv, *, scratch, timeout_s)` | — | [src](../../../core/services/nexus_exec_worker.py#L95) |
-| function | `_run` | `(session, params)` | — | [src](../../../core/services/nexus_exec_worker.py#L122) |
-| function | `main` | `()` | — | [src](../../../core/services/nexus_exec_worker.py#L168) |
 

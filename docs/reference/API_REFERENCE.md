@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-12-29 from app.routes (live) — 789 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-29 from app.routes (live) — 790 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|
@@ -213,6 +213,7 @@
 | GET | `/central/connections` | dict | central_connections |
 | GET | `/central/construct` | dict | central_matrix |
 | GET | `/central/continuity` | dict | central_matrix |
+| GET | `/central/continuity-v1` | dict | central_continuity_v1 |
 | GET | `/central/cost` | dict | central |
 | GET | `/central/costs-daily` | dict | central_absorb_routes |
 | GET | `/central/council` | dict | central |

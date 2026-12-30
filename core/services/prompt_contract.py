@@ -3322,32 +3322,34 @@ def _build_visible_chat_prompt_assembly_impl(
             derived_inputs.append("undren (user-msg tail)")
     except Exception as _e:
         _sec_err("undren", _e)
-    try:
-        from core.services.contextual_resolution_chat import build_chat_mode_contract_section
-        _t_cr = _t_mod.monotonic()
-        _cr_text = build_chat_mode_contract_section(user_message, session_id)
-        with _phase_timings_lock:
-            _phase_timings["contextual_resolution_chat"] = int(
-                (_t_mod.monotonic() - _t_cr) * 1000
-            )
-        if _cr_text:
-            _dyn_memory_recall.append(_cr_text)
-            derived_inputs.append("contextual resolution (user-msg tail)")
-    except Exception as _e:
-        _sec_err("contextual resolution", _e)
-    try:
-        from core.services.contextual_resolution_code import build_code_mode_contract_section
-        _t_crc = _t_mod.monotonic()
-        _cr_code_text = build_code_mode_contract_section(user_message, session_id)
-        with _phase_timings_lock:
-            _phase_timings["contextual_resolution_code"] = int(
-                (_t_mod.monotonic() - _t_crc) * 1000
-            )
-        if _cr_code_text:
-            _dyn_memory_recall.append(_cr_code_text)
-            derived_inputs.append("contextual resolution (code tail)")
-    except Exception as _e:
-        _sec_err("contextual resolution (code)", _e)
+    from core.services.brain_search.title_matching import paired_title_scores
+    with paired_title_scores(user_message):
+        try:
+            from core.services.contextual_resolution_chat import build_chat_mode_contract_section
+            _t_cr = _t_mod.monotonic()
+            _cr_text = build_chat_mode_contract_section(user_message, session_id)
+            with _phase_timings_lock:
+                _phase_timings["contextual_resolution_chat"] = int(
+                    (_t_mod.monotonic() - _t_cr) * 1000
+                )
+            if _cr_text:
+                _dyn_memory_recall.append(_cr_text)
+                derived_inputs.append("contextual resolution (user-msg tail)")
+        except Exception as _e:
+            _sec_err("contextual resolution", _e)
+        try:
+            from core.services.contextual_resolution_code import build_code_mode_contract_section
+            _t_crc = _t_mod.monotonic()
+            _cr_code_text = build_code_mode_contract_section(user_message, session_id)
+            with _phase_timings_lock:
+                _phase_timings["contextual_resolution_code"] = int(
+                    (_t_mod.monotonic() - _t_crc) * 1000
+                )
+            if _cr_code_text:
+                _dyn_memory_recall.append(_cr_code_text)
+                derived_inputs.append("contextual resolution (code tail)")
+        except Exception as _e:
+            _sec_err("contextual resolution (code)", _e)
     append_memory_group(_dyn_tail, _dyn_memory_recall, session_id, _sec_err)
     append_reaction_feedback(_dyn_tail, session_id, derived_inputs, _sec_err)
     # ── OPERATIONAL group: per-turn dynamic ops (model-pools, subagent completions,

@@ -1,7 +1,6 @@
 """Freeze one prompt per tool round. Retries reuse it unchanged."""
 from __future__ import annotations
 
-
 import asyncio
 import hashlib
 import logging
@@ -24,36 +23,35 @@ def _read_inbox(actor, session_id):
         _VISIBLE_ASSEMBLY_ACTIVE.reset(token)
 
 
-async def _refresh_inbox(messages, run, number):
+def _inbox_slots(messages):
     # Only the typed dynamic system slot can carry this projection. Never
     # search history, user text, tool output, or a previous turn for a match.
-    if (run.autonomous or len(messages) < 3 or messages[-1].get("role") != "user"
+    if (len(messages) < 3 or messages[-1].get("role") != "user"
             or messages[-2].get("role") != "system"):
-        return messages
+        return []
     original = messages[-2].get("content")
     if not isinstance(original, str) or formatter._INBOX_HEADING not in original:
-        return messages
+        return []
+    return [(i, block) for i, block in enumerate(original.split("\n\n"))
+            if formatter.is_inbox_block(block)]
+
+
+async def _refresh_inbox(messages, run, slots):
+    original = messages[-2]["content"]
     blocks = original.split("\n\n")
-    slots = [i for i, block in enumerate(blocks) if formatter.is_inbox_block(block)]
-    if not slots:
-        return messages
-    started = time.monotonic()
     try:
         current = await asyncio.to_thread(_read_inbox, run.user_id, run.session_id)
     except Exception:
         current = formatter._unknown_notice("indbakke-projektionen fejlede")
     # Replace even on failure or verified emptiness. Never fall back to a
     # previously visible item after a role, session or source change.
-    slot = slots[0]
+    slot = slots[0][0]
     header = "[AWARENESS]\n" if blocks[slot].startswith("[AWARENESS]\n") else ""
-    for i in reversed(slots):
+    for i, _ in reversed(slots):
         del blocks[i]
     if current:
         blocks.insert(slot, header + current)
     updated = "\n\n".join(blocks)
-    _log.info("prompt-inbox-round run_hash=%s round=%d ms=%.1f chars=%d changed=%d",
-              hashlib.sha256(run.run_id.encode()).hexdigest()[:16], number,
-              (time.monotonic() - started) * 1000, len(current or ""), updated != original)
     if updated == original:
         return messages
     result = messages.copy()
@@ -64,11 +62,33 @@ async def _refresh_inbox(messages, run, number):
     return result
 
 
-async def _round_prompt(base_messages, run, _agentic_round, *, approval_snapshot=False):
+async def _round_prompt(base_messages, run, round_index, *, approval_snapshot=False):
+    """Refresh the selected inbox once and measure the final round input."""
+    before = [] if run.autonomous else _inbox_slots(base_messages)
+    if not before:
+        return _lean_snapshot(base_messages, run, round_index)
+    started = time.monotonic()
+    updated = base_messages
+    if round_index >= 1 or approval_snapshot:
+        updated = await _refresh_inbox(base_messages, run, before)
+    elapsed = (time.monotonic() - started) * 1000
+    result = _lean_snapshot(updated, run, round_index)
+    try:
+        selected = _inbox_slots(updated) if updated is not base_messages else before
+        expected = [block for _, block in selected]
+        final = [block for _, block in _inbox_slots(result)]
+        _log.info("prompt-inbox-round run_hash=%s round=%d ms=%.1f chars=%d changed=%d selected=%d retained=%d",
+                  hashlib.sha256(run.run_id.encode()).hexdigest()[:16], round_index + 1,
+                  elapsed, sum(map(len, final)), updated is not base_messages,
+                  len(expected), bool(expected) and final == expected)
+    except Exception:  # Telemetry cannot affect delivery.
+        _log.debug("inbox round timing unavailable")
+    return result
+
+
+def _lean_snapshot(base_messages, run, _agentic_round):
     from core.services import visible_followup as _vf
 
-    if _agentic_round >= 1 or approval_snapshot:
-        base_messages = await _refresh_inbox(base_messages, run, _agentic_round + 1)
     _round_base_messages = base_messages
     try:
         if _agentic_round >= 1 and _vf.agentic_lean_prompt_enabled():

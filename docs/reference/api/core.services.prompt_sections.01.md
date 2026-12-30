@@ -110,6 +110,17 @@ _Prepare the owner's MEMORY.md line count and masking ranges on the API worker._
 | function | `line_count` | `(path, raw)` | Use only the count for the current authorized source, including zero. | [src](../../../core/services/prompt_sections/central_memory_source.py#L147) |
 | function | `masked_text` | `(path, raw)` | Reapply masking to live ranges and require full-output equivalence. | [src](../../../core/services/prompt_sections/central_memory_source.py#L156) |
 
+## `core/services/prompt_sections/central_wakeup_source.py`
+_Locate wakeup records for prompt rebuilds without storing their contents._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `_Index` | `` | — | [src](../../../core/services/prompt_sections/central_wakeup_source.py#L23) |
+| function | `_key` | `(source_id, occurrence_id)` | — | [src](../../../core/services/prompt_sections/central_wakeup_source.py#L31) |
+| function | `_identity` | `(row)` | — | [src](../../../core/services/prompt_sections/central_wakeup_source.py#L35) |
+| function | `prepare` | `()` | Prepare offsets while idle on the existing API prewarm worker. | [src](../../../core/services/prompt_sections/central_wakeup_source.py#L40) |
+| function | `read_row` | `(source_id, occurrence_id)` | Read the exact current candidate or defer to the normal full scan. | [src](../../../core/services/prompt_sections/central_wakeup_source.py#L73) |
+
 ## `core/services/prompt_sections/chat_capability.py`
 _Chat Mode B+: kapabilitetssætningen GENERERES fra det faktiske Chat-katalog._
 
@@ -433,21 +444,4 @@ _Rule-engine conclusions — symbolic reasoning surfaced to the LLM._
 | function | `_format_conclusion` | `(c)` | One line per conclusion: '[urgency:domain ±Δ] suggestion (rule)'. | [src](../../../core/services/prompt_sections/rule_conclusions.py#L76) |
 | function | `_build_section_uncached` | `()` | Compute the section fresh. Slow path — should only run via cache miss. | [src](../../../core/services/prompt_sections/rule_conclusions.py#L89) |
 | function | `rule_conclusions_section` | `()` | Build the rule-engine conclusions section for prompt injection. | [src](../../../core/services/prompt_sections/rule_conclusions.py#L121) |
-
-## `core/services/prompt_sections/runtime_self_report.py`
-_Runtime self-report + self-model prompt sections._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_self_model_signal_tracking_section` | `()` | Bridge to self_model_signal_tracking prompt section in visible chat. | [src](../../../core/services/prompt_sections/runtime_self_report.py#L15) |
-| function | `_runtime_resource_signal_section` | `()` | Bridge to runtime_resource_signal in visible support sections. | [src](../../../core/services/prompt_sections/runtime_self_report.py#L32) |
-| function | `_runtime_self_report_instruction` | `(*, user_message, runtime_self_report_context)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L48) |
-| function | `_self_deception_guard_lines` | `(*, question_gate=…, autonomy_pressure=…, open_loops=…)` | Build self-deception guard constraint lines for the visible prompt. | [src](../../../core/services/prompt_sections/runtime_self_report.py#L175) |
-| function | `_visible_core_state_lines` | `()` | De aktive kernetilstande — lagt FOERST i sektionen. | [src](../../../core/services/prompt_sections/runtime_self_report.py#L217) |
-| function | `_visible_self_knowledge_lines` | `()` | Build compact self-knowledge lines for the visible self-report section. | [src](../../../core/services/prompt_sections/runtime_self_report.py#L258) |
-| function | `_runtime_self_report_query_profile` | `(user_message)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L309) |
-| function | `_runtime_self_report_routing_lines` | `(*, query_profile, open_loop_count, current_runtime_state)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L375) |
-| function | `_merge_runtime_self_report_state` | `(*, regulation_state, regulation_pressure, private_tone, private_pressure)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L418) |
-| function | `_runtime_awareness_prompt_surface` | `(*, limit)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L432) |
-| function | `_should_include_self_report` | `(text)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L454) |
 

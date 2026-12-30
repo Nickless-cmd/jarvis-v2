@@ -82,9 +82,11 @@ _Freeze one prompt per tool round. Retries reuse it unchanged._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_read_inbox` | `(actor, session_id)` | — | [src](../../../core/services/visible_runs_sections/round_prompt.py#L15) |
-| function | `_refresh_inbox` | `(messages, run, number)` | — | [src](../../../core/services/visible_runs_sections/round_prompt.py#L27) |
-| function | `_round_prompt` | `(base_messages, run, _agentic_round, *, approval_snapshot=…)` | — | [src](../../../core/services/visible_runs_sections/round_prompt.py#L67) |
+| function | `_read_inbox` | `(actor, session_id)` | — | [src](../../../core/services/visible_runs_sections/round_prompt.py#L14) |
+| function | `_inbox_slots` | `(messages)` | — | [src](../../../core/services/visible_runs_sections/round_prompt.py#L26) |
+| function | `_refresh_inbox` | `(messages, run, slots)` | — | [src](../../../core/services/visible_runs_sections/round_prompt.py#L39) |
+| function | `_round_prompt` | `(base_messages, run, round_index, *, approval_snapshot=…)` | Refresh the selected inbox once and measure the final round input. | [src](../../../core/services/visible_runs_sections/round_prompt.py#L65) |
+| function | `_lean_snapshot` | `(base_messages, run, _agentic_round)` | — | [src](../../../core/services/visible_runs_sections/round_prompt.py#L89) |
 
 ## `core/services/visible_runs_sections/run_control_state.py`
 _Visible-run control state — udskilt fra visible_runs.py (Boy Scout)._

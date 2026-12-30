@@ -100,3 +100,45 @@ async def test_approval_refresh_clears_old_items_on_failure_without_changing_use
     clean = await _round_prompt(base, run, 0, approval_snapshot=True)
     assert clean[-2]["content"] == "surrounding text"
     assert clean[-1] == base[-1]
+
+
+@pytest.mark.asyncio
+async def test_round_reports_inbox_retention_after_shortening_without_disclosing_text(world, monkeypatch, caplog):
+    import logging
+    from core.services import inbox_prompt_section as formatter
+    from core.services.visible_run_types import VisibleRun
+    from core.services.visible_runs_sections.round_prompt import _round_prompt
+
+    sid = world[3]
+    item = register(world, world[-1]())["post"]["id"]
+    run = VisibleRun(run_id="round-test", user_id="owner", session_id=sid, user_message="hej",
+                     provider="deepseek", model="deepseek-flash", lane="primary")
+    token = wc.set_session_id(sid)
+    try:
+        prior = formatter.inbox_prompt_section()
+    finally:
+        wc.reset_context(token)
+    base = _messages("[AWARENESS]\n" + prior + "\n\nnoise\n\n⚖️ Before you answer")
+    monkeypatch.setenv("JARVIS_AGENTIC_LEAN_PROMPT", "1")
+    with caplog.at_level(logging.INFO, logger="uvicorn.error"):
+        for i in range(3):
+            output = await _round_prompt(base, run, i)
+            assert item in output[-2]["content"]
+            assert ("noise" in output[-2]["content"]) == (i == 0)
+    reports = [line for line in caplog.messages if line.startswith("prompt-inbox-round ")]
+    assert len(reports) == 3
+    for i, line in enumerate(reports, 1):
+        assert f"round={i} " in line and "retained=1" in line
+        assert item not in line and sid not in line and "read this inbox" not in line
+
+
+def test_unrelated_registered_fragment_must_not_split_an_inbox_entry(monkeypatch):
+    from collections import OrderedDict
+    from core.services.inbox_prompt_section import _unknown_notice
+
+    monkeypatch.setattr(protected, "_contents", OrderedDict())
+    warning = _unknown_notice("sag-137")
+    protected.register("output style preference", "sag-137")
+    base = _messages("[AWARENESS]\n" + warning + "\n\nnoise\n\n⚖️ Before you answer")
+    result, _ = build_lean_base_messages(base)
+    assert result[-2]["content"].count(warning) == 1

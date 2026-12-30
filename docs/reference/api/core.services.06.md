@@ -564,10 +564,11 @@ _Background byte index for the open side-task source of the visible inbox._
 | class | `_Index` | `` | — | [src](../../../core/services/central_inbox_sources.py#L28) |
 | function | `_version` | `(info)` | — | [src](../../../core/services/central_inbox_sources.py#L36) |
 | function | `_current` | `(path, src, version)` | — | [src](../../../core/services/central_inbox_sources.py#L44) |
-| function | `_spans` | `(raw)` | Decode one complete JSON array, retaining only open elements' UTF-8 ranges. | [src](../../../core/services/central_inbox_sources.py#L48) |
-| function | `_enabled` | `()` | — | [src](../../../core/services/central_inbox_sources.py#L75) |
-| function | `prepare` | `()` | Single API prewarm loop publishes one complete immutable generation. | [src](../../../core/services/central_inbox_sources.py#L82) |
-| function | `open_rows` | `()` | Read fresh candidates, never wait on background work or return partial data. | [src](../../../core/services/central_inbox_sources.py#L108) |
+| function | `_array_records` | `(raw)` | Yield the UTF-8 range of each object. Consume to EOF before publishing. | [src](../../../core/services/central_inbox_sources.py#L48) |
+| function | `_spans` | `(raw)` | Decode one complete JSON array, retaining only open elements' UTF-8 ranges. | [src](../../../core/services/central_inbox_sources.py#L73) |
+| function | `_enabled` | `()` | — | [src](../../../core/services/central_inbox_sources.py#L79) |
+| function | `prepare` | `()` | Single API prewarm loop publishes one complete immutable generation. | [src](../../../core/services/central_inbox_sources.py#L86) |
+| function | `open_rows` | `()` | Read fresh candidates, never wait on background work or return partial data. | [src](../../../core/services/central_inbox_sources.py#L112) |
 
 ## `core/services/central_initiative_ladder.py`
 _central_initiative_ladder — den gradvise, gatede initiativ-stige (rådets #3)._

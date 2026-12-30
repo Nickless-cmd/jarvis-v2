@@ -69,6 +69,16 @@ def find_spans(text: str) -> list[tuple[int, int]]:
     with _lock:
         known = list(_contents)
     found: list[tuple[int, int]] = []
+    # Fold in complete inbox blocks BEFORE merging. A smaller registered
+    # phrase inside a post must never split the post or its data boundary.
+    from core.services.inbox_prompt_section import _INBOX_HEADING, is_inbox_block
+
+    if _INBOX_HEADING in text:
+        offset = 0
+        for block in text.split("\n\n"):
+            if is_inbox_block(block):
+                found.append((offset, offset + len(block)))
+            offset += len(block) + 2
     for content in known:
         start = text.find(content)
         while start != -1:

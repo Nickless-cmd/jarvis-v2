@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import os
 
-from core.services.inbox_prompt_section import is_inbox_block
 from core.services.prompt_protected_sections import find_spans
 
 
@@ -117,7 +116,7 @@ def _lean_strip_user_message(text: str) -> tuple[str, bool, int]:
             _b = _block.strip()
             # A category heading may share the same double-newline block.
             # Preserve the selected state in-place, without a global text registry.
-            if _b.startswith(_LEAN_KEEP_ROW_PREFIXES) or is_inbox_block(_b) or any(
+            if _b.startswith(_LEAN_KEEP_ROW_PREFIXES) or any(
                 line.startswith("[COGNITIVE STATE] ") for line in _b.splitlines()
             ):
                 _kept_rows.append(_b)

@@ -350,14 +350,17 @@ def resolve(source_id: str, occurrence_id: str) -> SourceAuthority | None:
     occ = str(occurrence_id or "").strip()
     if not sid or not occ:
         return None
-    record = next(
-        (
-            r for r in _load()
-            if str(r.get("wakeup_id") or "") == sid
-            and str(r.get("occurrence_id") or r.get("wakeup_id") or "") == occ
-        ),
-        None,
-    )
+    from core.services.prompt_sections.central_wakeup_source import read_row
+    record = read_row(sid, occ)
+    if record is None:
+        record = next(
+            (
+                r for r in _load()
+                if str(r.get("wakeup_id") or "") == sid
+                and str(r.get("occurrence_id") or r.get("wakeup_id") or "") == occ
+            ),
+            None,
+        )
     if record is None:
         return None
     auth = parse_record_binding(record)

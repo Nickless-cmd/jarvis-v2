@@ -45,8 +45,8 @@ def _current(path: Path, src, version: tuple[int, ...]) -> bool:
     return _version(os.fstat(src.fileno())) == version == _version(path.lstat())
 
 
-def _spans(raw: bytes) -> tuple[tuple[int, int], ...]:
-    """Decode one complete JSON array, retaining only open elements' UTF-8 ranges."""
+def _array_records(raw: bytes):
+    """Yield the UTF-8 range of each object. Consume to EOF before publishing."""
     text = raw.decode("utf-8")
     decoder = json.JSONDecoder()
     pos = _WS.match(text).end()
@@ -54,13 +54,12 @@ def _spans(raw: bytes) -> tuple[tuple[int, int], ...]:
         raise ValueError("expected task array")
     pos = _WS.match(text, pos + 1).end()
     offset = pos  # Only ASCII whitespace and the opening bracket so far.
-    result = []
     if text[pos:pos + 1] != "]":
         while True:
             row, end = decoder.raw_decode(text, pos)
             size = len(text[pos:end].encode("utf-8"))
-            if isinstance(row, dict) and row.get("status") in OPEN_STATUSES:
-                result.append((offset, size))
+            if isinstance(row, dict):
+                yield row, offset, size
             after = _WS.match(text, end).end()
             if text[after:after + 1] != ",":
                 pos = after
@@ -69,7 +68,12 @@ def _spans(raw: bytes) -> tuple[tuple[int, int], ...]:
             offset += size + (pos - end)
     if text[pos:pos + 1] != "]" or _WS.match(text, pos + 1).end() != len(text):
         raise ValueError("invalid end of task array")
-    return tuple(result)
+
+
+def _spans(raw: bytes) -> tuple[tuple[int, int], ...]:
+    """Decode one complete JSON array, retaining only open elements' UTF-8 ranges."""
+    return tuple((start, size) for row, start, size in _array_records(raw)
+                 if row.get("status") in OPEN_STATUSES)
 
 
 def _enabled() -> bool:

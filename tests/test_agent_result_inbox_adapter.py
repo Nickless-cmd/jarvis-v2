@@ -103,3 +103,21 @@ def test_failed_assignment_is_settled_by_discarded_worktree(home):
                    'repo','base','branch','worktree',created_at,updated_at FROM agent_assignments
             WHERE assignment_id=?""", (aid,))
     assert not agent.pending_agent_results(scope, with_followups=True)["followups"]
+
+
+def test_ghost_released_worktree_can_receive_the_owners_decision(home):
+    from core.services import agent_worktrees as wtm
+
+    aid, _ = _make_assignment("owner", home[0], terminal_status="completed")
+    scope = inbox_binding.capture_authenticated_scope()
+    assert agent.acknowledge_agent_result(aid)["status"] == "ok"
+    with db_core.connect() as c:
+        c.execute("""INSERT INTO agent_worktrees(worktree_id,assignment_id,status,decision,
+            owner_user_id,agent_id,repo_path,base_commit,branch,path,created_at,updated_at)
+            SELECT 'tree', assignment_id, 'removed', '', owner_user_id, agent_id,
+                   'repo','base','branch','worktree',created_at,updated_at FROM agent_assignments
+            WHERE assignment_id=?""", (aid,))
+    assert agent.pending_agent_results(scope, with_followups=True)["followups"]
+    decided = wtm.decide(owner_user_id="owner", worktree_id="tree", decision="integrated")
+    assert decided["decision"] == "integrated"
+    assert not agent.pending_agent_results(scope, with_followups=True)["followups"]

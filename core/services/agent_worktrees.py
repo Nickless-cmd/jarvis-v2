@@ -478,8 +478,11 @@ def decide(*, owner_user_id: str, worktree_id: str, decision: str) -> dict[str, 
     wt = get(worktree_id=worktree_id)
     if wt is None or wt["owner_user_id"] != owner:
         raise ContractError("INVALID_SCOPE", "ukendt worktree for denne ejer")
-    if wt["status"] != "retained":
+    if wt["status"] not in ("retained", "removed"):
         raise ContractError("INVALID_TRANSITION", f"kan ikke afgoeres fra {wt['status']}")
+    # En ghost-frigivet worktree har mistet sin mappe, men raekken og arbejdet findes
+    # stadig: beslutningen gaelder arbejdet, ikke kataloget. Uden den ville et afgjort
+    # resultat blive staaende i opfoelgningen for altid.
     _set(worktree_id, status="decided", decision=decision, decided_at=_now_iso())
     return get(worktree_id=worktree_id) or {}
 

@@ -359,8 +359,9 @@ def pending_agent_results(scope: inbox_binding.InboxScope | None = None, *, with
                     "AND t.agent_id=a.agent_id AND t.owner_user_id=a.owner_user_id ")
         rows = read_conn.execute(
             "SELECT a.assignment_id, a.status, a.agent_id, a.goal, a.terminal_at, "
-            f"a.source_binding_json, o.message_id, o.delivery_status {fields}"
+            f"a.source_binding_json, o.message_id, o.delivery_status, g.role AS agent_role {fields}"
             "FROM agent_assignments a "
+            "LEFT JOIN agent_registry g ON g.agent_id = a.agent_id "
             "JOIN agent_result_outbox o "
             "  ON o.assignment_id = a.assignment_id "
             " AND o.result_type = ? "
@@ -409,14 +410,27 @@ def pending_agent_results(scope: inbox_binding.InboxScope | None = None, *, with
     return result
 
 
+#: Roller der aldrig leverer kode. Uden worktree er der intet at integrere, og en
+#: ack'et followup ville hænge for altid (målt 30/12-2026: 708 terminale
+#: assignments uden worktree, heraf 464 researcher og 127 reviewer).
+_NO_WORKTREE_ROLES = frozenset({
+    "researcher", "critic", "planner", "watcher", "reviewer", "synthesizer",
+})
+
+
 def _settled(row):
     """Only a worktree decision made after the assignment ended settles this projection.
 
     completed work is settled by an affirmative integration. A run that ended
     without delivered work (failed, cancelled, declined, timed out) is settled when
-    its worktree is discarded - there is nothing to integrate.
+    its worktree is discarded - there is nothing to integrate. En ikke-kode-rolle
+    uden worktree har intet at integrere: der findes intet bevis at vente på.
     """
-    if "tree_status" not in row.keys() or row["tree_status"] not in {"decided", "removed"}:
+    if "tree_status" not in row.keys():
+        return False
+    if row["tree_status"] is None and str(row["agent_role"] or "") in _NO_WORKTREE_ROLES:
+        return True
+    if row["tree_status"] not in {"decided", "removed"}:
         return False
     if row["status"] == "completed":
         if row["decision"] != "integrated":

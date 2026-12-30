@@ -15,6 +15,25 @@ def test_acknowledged_is_separate_from_integrated(home):
     assert agent.acknowledge_agent_result(aid)["status"] == "ok"
     snapshot = agent.pending_agent_results(scope, with_followups=True)
     assert not snapshot["items"] and snapshot["followups"][0]["assignment_id"] == aid
+
+
+def test_research_role_without_worktree_is_settled_by_ack(home):
+    """En ikke-kode-rolle har intet at integrere: ack er slutningen.
+
+    Målt 30/12-2026: 708 terminale assignments uden worktree (464 researcher,
+    127 reviewer) blev hængende som «afventer bevis fra kilden» for altid.
+    """
+    aid, _ = _make_assignment("owner", home[0], terminal_status="completed")
+    with db_core.connect() as c:
+        c.execute(
+            "UPDATE agent_registry SET role='researcher' WHERE agent_id="
+            "(SELECT agent_id FROM agent_assignments WHERE assignment_id=?)",
+            (aid,),
+        )
+    scope = inbox_binding.capture_authenticated_scope()
+    assert agent.acknowledge_agent_result(aid)["status"] == "ok"
+    snapshot = agent.pending_agent_results(scope, with_followups=True)
+    assert not snapshot["items"] and not snapshot["followups"]
     with db_core.connect() as c:
         c.execute("""INSERT INTO agent_worktrees(worktree_id,assignment_id,status,decision,
             decided_at,owner_user_id,agent_id,repo_path,base_commit,branch,path,created_at,updated_at)

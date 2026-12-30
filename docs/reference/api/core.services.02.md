@@ -232,8 +232,8 @@ _Fixed server-owned `agent_result` source authority and atomic scoped ACK (M4)._
 | function | `source_event` | `(post, event)` | Wait-contract wakes use `wait:` prefix; direct agent results stay notify-only. | [src](../../../core/services/agent_result_inbox_adapter.py#L312) |
 | function | `build_execution_prompt` | `(post)` | — | [src](../../../core/services/agent_result_inbox_adapter.py#L321) |
 | function | `pending_agent_results` | `(scope=…, *, with_followups=…)` | Pure SELECT query for unacknowledged terminal agent results in exact canonical owner+session. | [src](../../../core/services/agent_result_inbox_adapter.py#L329) |
-| function | `_settled` | `(row)` | Only a worktree decision made after the assignment ended settles this projection. | [src](../../../core/services/agent_result_inbox_adapter.py#L412) |
-| function | `acknowledge_agent_result` | `(assignment_id, *, actor=…, _tx_hook=…)` | Atomically ACK feed ref + exact `agent_result_outbox` row on a dedicated ClosingConnection. | [src](../../../core/services/agent_result_inbox_adapter.py#L433) |
+| function | `_settled` | `(row)` | Only a worktree decision made after the assignment ended settles this projection. | [src](../../../core/services/agent_result_inbox_adapter.py#L421) |
+| function | `acknowledge_agent_result` | `(assignment_id, *, actor=…, _tx_hook=…)` | Atomically ACK feed ref + exact `agent_result_outbox` row on a dedicated ClosingConnection. | [src](../../../core/services/agent_result_inbox_adapter.py#L447) |
 
 ## `core/services/agent_result_review_proof.py`
 _Exclude acknowledged independent reviews only after a proven integration._

@@ -37,6 +37,10 @@ def test_intern_robusthedskontrol_navngiver_sig_selv():
 def _isoler(monkeypatch, tmp_path):
     """Isolér trådfilen (JARVIS_HOME) og users.json (CONFIG_DIR) til tmp_path."""
     import core.runtime.config as cfg
+    from core.services import scoped_recall_policy as policy
+
+    # ec._setup replaces the live scope function with its synthetic owner.
+    monkeypatch.setattr(policy, "require_private_scope", policy.require_private_scope)
 
     home = tmp_path / ".jarvis-v2"
     (home / "config").mkdir(parents=True, exist_ok=True)

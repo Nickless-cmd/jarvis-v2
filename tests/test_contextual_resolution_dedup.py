@@ -117,6 +117,10 @@ def test_dedup_analyse_rapporterer_foer_og_efter(monkeypatch, tmp_path):
     import scripts.eval_sequential_resolution as es
 
     import core.runtime.config as cfg
+    from core.services import scoped_recall_policy as policy
+
+    # ec._setup replaces the live scope function with its synthetic owner.
+    monkeypatch.setattr(policy, "require_private_scope", policy.require_private_scope)
 
     home = tmp_path / ".jarvis-v2"
     (home / "config").mkdir(parents=True, exist_ok=True)

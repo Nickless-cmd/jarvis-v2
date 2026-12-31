@@ -33,6 +33,10 @@ def _isolér_setup(monkeypatch):
     import os
 
     from core.runtime import config as cfg, db_core
+    from core.services import scoped_recall_policy as policy
+
+    # ec._setup replaces the live scope function with its synthetic owner.
+    monkeypatch.setattr(policy, "require_private_scope", policy.require_private_scope)
 
     monkeypatch.setenv("HOME", os.environ.get("HOME", ""))
     monkeypatch.setattr(db_core, "DB_PATH", db_core.DB_PATH)

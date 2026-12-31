@@ -214,18 +214,18 @@ _Experiential Memory — not just facts, but lived experiences with emotion._
 | function | `_begin_llm_degraded` | `(deadline_s)` | — | [src](../../../core/services/experiential_memory.py#L481) |
 | function | `_scoring_executor` | `()` | — | [src](../../../core/services/experiential_memory.py#L492) |
 | class | `_PendingScore` | `` | One raw call. No stored verdict, no cross-turn lookup or provider changes. | [src](../../../core/services/experiential_memory.py#L501) |
-| method | `_PendingScore.matches` | `(self, mode, target, prompt, deadline)` | — | [src](../../../core/services/experiential_memory.py#L511) |
-| method | `_PendingScore.receive` | `(self)` | — | [src](../../../core/services/experiential_memory.py#L514) |
-| function | `_scoring_in_cooldown` | `()` | — | [src](../../../core/services/experiential_memory.py#L527) |
-| function | `_start_dejavu_scoring` | `(candidates, context_text, deadline_s)` | Overlap only the LLM leg. Live scoring still owns shadow, fallback and cooldown. | [src](../../../core/services/experiential_memory.py#L531) |
-| function | `_call_scoring_llm_within` | `(target, prompt, deadline_s)` | `_call_scoring_llm` med en haard frist. Traaden faar lov at gøre sig færdig i baggrunden. | [src](../../../core/services/experiential_memory.py#L548) |
-| function | `_resolve_scoring_llm_target` | `()` | Resolve local/cheap LLM lane for scoring. | [src](../../../core/services/experiential_memory.py#L557) |
-| function | `_build_scoring_prompt` | `(candidates, context_text, emotional_state)` | Build LLM prompt for memory relevance scoring. | [src](../../../core/services/experiential_memory.py#L573) |
-| function | `_call_scoring_llm` | `(target, prompt)` | Score memories via cheap-lane provider pool. | [src](../../../core/services/experiential_memory.py#L606) |
-| function | `_call_scoring_llm_ollamafreeapi` | `(prompt)` | Score via OllamaFreeAPI cloud with hard wall-clock timeout. | [src](../../../core/services/experiential_memory.py#L639) |
-| function | `_call_scoring_llm_local` | `(target, prompt)` | Local Ollama scoring path. Configurable timeout ceiling (default 3s). | [src](../../../core/services/experiential_memory.py#L691) |
-| function | `_parse_scoring_response` | `(text, candidates)` | Parse LLM JSON scoring response. Validates memory_ids against candidates. | [src](../../../core/services/experiential_memory.py#L748) |
-| function | `_safe` | `(fn, **kwargs)` | — | [src](../../../core/services/experiential_memory.py#L784) |
+| method | `_PendingScore.matches` | `(self, mode, target, prompt, deadline)` | — | [src](../../../core/services/experiential_memory.py#L512) |
+| method | `_PendingScore.receive` | `(self)` | — | [src](../../../core/services/experiential_memory.py#L519) |
+| function | `_scoring_in_cooldown` | `()` | — | [src](../../../core/services/experiential_memory.py#L532) |
+| function | `_start_dejavu_scoring` | `(candidates, context_text, deadline_s)` | Overlap only the LLM leg. Live scoring still owns shadow, fallback and cooldown. | [src](../../../core/services/experiential_memory.py#L536) |
+| function | `_call_scoring_llm_within` | `(target, prompt, deadline_s)` | `_call_scoring_llm` med en haard frist. Traaden faar lov at gøre sig færdig i baggrunden. | [src](../../../core/services/experiential_memory.py#L570) |
+| function | `_resolve_scoring_llm_target` | `()` | Resolve local/cheap LLM lane for scoring. | [src](../../../core/services/experiential_memory.py#L580) |
+| function | `_build_scoring_prompt` | `(candidates, context_text, emotional_state)` | Build LLM prompt for memory relevance scoring. | [src](../../../core/services/experiential_memory.py#L596) |
+| function | `_call_scoring_llm` | `(target, prompt)` | Score memories via cheap-lane provider pool. | [src](../../../core/services/experiential_memory.py#L629) |
+| function | `_call_scoring_llm_ollamafreeapi` | `(prompt)` | Score via OllamaFreeAPI cloud with hard wall-clock timeout. | [src](../../../core/services/experiential_memory.py#L662) |
+| function | `_call_scoring_llm_local` | `(target, prompt)` | Local Ollama scoring path. Configurable timeout ceiling (default 3s). | [src](../../../core/services/experiential_memory.py#L714) |
+| function | `_parse_scoring_response` | `(text, candidates)` | Parse LLM JSON scoring response. Validates memory_ids against candidates. | [src](../../../core/services/experiential_memory.py#L771) |
+| function | `_safe` | `(fn, **kwargs)` | — | [src](../../../core/services/experiential_memory.py#L807) |
 
 ## `core/services/experiential_runtime_context.py`
 

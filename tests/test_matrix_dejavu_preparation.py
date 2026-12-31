@@ -34,6 +34,7 @@ def live(monkeypatch):
     monkeypatch.setattr(em, "_memory_scoring_mode", lambda: state["mode"])
     monkeypatch.setattr(em, "_resolve_scoring_llm_target", lambda: state["target"])
     monkeypatch.setattr(em, "_llm_degraded_until", 0.0)
+    state["adapter"] = em._call_scoring_llm
     monkeypatch.setattr(em, "_call_scoring_llm", call)
     monkeypatch.setattr(em, "_observe_scoring_shadow", lambda *args: state["shadow"].append(args))
     monkeypatch.setattr(em, "_score_memories_by_embedding", lambda *a: {"a": 0.9, "b": 0.51})
@@ -75,7 +76,8 @@ def test_matrix_overlaps_only_scoring_and_preserves_every_observation(live, monk
                         for i, cid in enumerate(ids) if cid != "dejavu"]
     assert len(live["observed"]) == len(live["calls"]) == 1
     log = capsys.readouterr().err
-    assert "PRIVATE" not in log and "prepare/dejavu" in log and "await/dejavu" in log
+    assert "PRIVATE" not in log
+    assert all(name + "/dejavu" in log for name in ("prepare", "admission", "await"))
 
 
 @pytest.mark.parametrize("change", ["ctx", "order", "mutation", "workspace", "session", "owner",
@@ -181,3 +183,82 @@ def test_late_answer_uses_same_embedding_reserve_and_cooldown(live, monkeypatch)
     assert build()["fragment"] == "second"
     assert len(live["calls"]) == 1 and em._llm_degraded_until > time.monotonic()
     assert dj.prepare_matrix_surface() is None
+
+
+def test_saturated_pool_never_dispatches_abandoned_score_after_epoch_change(live, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    gate = Barrier(3)
+    release = Event()
+
+    def hold():
+        gate.wait(3)
+        release.wait(5)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        monkeypatch.setattr(em, "_scoring_pool", pool)
+        pool.submit(hold)
+        pool.submit(hold)
+        gate.wait(3)
+        try:
+            before = time.monotonic()
+            prepared = dj.prepare_matrix_surface()
+            elapsed = time.monotonic() - before
+            live["epoch"] = "e2"
+            live["ctx"] = "new focus"
+            assert not live["calls"]
+            assert elapsed < .5
+        finally:
+            release.set()
+        result = (prepared or dj.build_dejavu_surface)()
+    assert result["fragment"] == "PRIVATE-memory"
+    assert len(live["calls"]) == 1
+    assert "new focus" in live["calls"][0][1]
+    assert em._llm_degraded_until == 0
+
+
+def test_expired_queue_entry_spends_no_provider_budget(live, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    release = Event()
+    monkeypatch.setattr(dj, "_SCORING_DEADLINE_S", .02)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        monkeypatch.setattr(em, "_scoring_pool", pool)
+        pool.submit(release.wait, 3)
+        pool.submit(release.wait, 3)
+        try:
+            result = (dj.prepare_matrix_surface() or dj.build_dejavu_surface)()
+            assert result["fragment"] == "second"
+            assert em._llm_degraded_until > time.monotonic()
+        finally:
+            release.set()
+    assert live["calls"] == []
+
+
+def test_real_daemon_contract_and_recheck_live_lane_when_target_is_unchanged(live, monkeypatch):
+    from core.services import daemon_llm as daemon
+
+    # Exercise the actual scoring adapter. Only the daemon's downstream I/O is replaced.
+    calls = []
+    first = Event()
+    lane = [True]
+
+    def dispatch(prompt, **kwargs):
+        calls.append((prompt, kwargs, daemon._gratis_balancer_foerst()))
+        first.set()
+        return '{"a": 0.61}' if calls[-1][-1] else '{"b": 0.52}'
+
+    monkeypatch.setattr(em, "_call_scoring_llm", live["adapter"])
+    monkeypatch.setattr(daemon, "_gratis_balancer_foerst", lambda: lane[0])
+    monkeypatch.setattr(daemon, "_daemon_llm_call_impl", dispatch)
+    normal = dj.build_dejavu_surface()
+    assert dj.prepare_matrix_surface()() == normal
+    first.clear()
+    build = dj.prepare_matrix_surface()
+    assert first.wait(2)
+    lane[0] = False
+    assert build()["fragment"] == "second"
+    assert [r[2] for r in calls] == [True, True, True, False]
+    assert all(c[:2] == calls[0][:2] for c in calls)
+    assert calls[0][1] == dict(public_safe=True, daemon_name="experiential_memory",
+                              max_len=2000, fallback="")

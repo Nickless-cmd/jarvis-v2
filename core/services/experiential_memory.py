@@ -503,13 +503,18 @@ class _PendingScore:
 
     mode: str
     target: dict[str, object]
+    free_first: bool
     prompt: str
     deadline: float
     start: float
     future: Future
 
     def matches(self, mode, target, prompt, deadline) -> bool:
-        return (self.mode, self.target, self.prompt, self.deadline) == (mode, target, prompt, deadline)
+        # The target is an availability gate. The daemon dispatches to its
+        # live pool, not to an individual provider pinned by that gate.
+        from core.services.daemon_llm import _gratis_balancer_foerst
+        return (self.free_first == _gratis_balancer_foerst()
+                and (self.mode, self.target, self.prompt, self.deadline) == (mode, target, prompt, deadline))
 
     def receive(self) -> tuple[str, int]:
         # A late read can see an on-time response. A late response never wins,
@@ -536,13 +541,30 @@ def _start_dejavu_scoring(candidates, context_text, deadline_s) -> _PendingScore
     target = deepcopy(_resolve_scoring_llm_target())
     if not target:
         return None
+    from core.services.daemon_llm import _gratis_balancer_foerst
+    free_first = _gratis_balancer_foerst()
     prompt = _build_scoring_prompt(candidates, context_text, {})
+    started = threading.Event()
 
     def run():
+        started.set()
+        if time.monotonic() >= start + deadline_s:
+            raise _ScoringDeadline()
         return _call_scoring_llm(target, prompt), time.monotonic()
 
+    def admit():
+        future = pool.submit(run)
+        # Never leave speculative work queued behind other calls. The small
+        # admission window counts against the original deadline. Losing the
+        # cancellation race means the worker is already running or finished.
+        if not started.wait(min(.01, deadline_s)) and future.cancel():
+            return None
+        return _PendingScore(mode, target, free_first, prompt, deadline_s, start, future)
+
+    from core.services import matrix_timing
     pool = _scoring_executor()
-    return _PendingScore(mode, target, prompt, deadline_s, time.monotonic(), pool.submit(run))
+    start = time.monotonic()
+    return matrix_timing.measure("admission/dejavu", admit)
 
 
 def _call_scoring_llm_within(target: dict[str, object], prompt: str, deadline_s: float) -> str:
@@ -551,6 +573,7 @@ def _call_scoring_llm_within(target: dict[str, object], prompt: str, deadline_s:
     try:
         return fut.result(timeout=deadline_s)
     except TimeoutError as exc:
+        fut.cancel()  # No provider budget for an expired, still queued request.
         raise _ScoringDeadline() from exc
 
 

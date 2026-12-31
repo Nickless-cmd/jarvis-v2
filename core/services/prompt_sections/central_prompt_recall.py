@@ -155,6 +155,17 @@ def reading():
     return current is not None and not current.done and not current.state.closed
 
 
+def verified_read_binding():
+    """Prove the current reader again without activating a live tool session."""
+    current = _read.get()
+    if (not current or current.state is not _build.get() or not reading()
+            or os.getenv("JARVIS_CENTRAL_PROMPT_RECALL") == "0"):
+        return None
+    if _checked(_binding, current.state.session) == current.key[0] and reading():
+        return current.key[0]
+    return None
+
+
 def collect(source, stamp, read):
     """Share only a successful raw operation with equal source proofs on both sides.
 

@@ -2,8 +2,9 @@
 
 The query still goes through visibility, tag, vector and ranking logic every
 time. Only the unfiltered SQL rows and identical vector products can be
-shared. No connection is kept open across builds. Concurrent workers never
-wait for another worker's scan.
+shared. The per-build observer closes on exit. Centralen may supply the
+same rows from a separately verified read-only observer. No worker waits
+for another worker's scan.
 """
 from __future__ import annotations
 
@@ -12,6 +13,16 @@ import sqlite3
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from threading import Lock
+from typing import NamedTuple
+
+from core.services.brain_search import recall_timing
+
+
+class _Stamp(NamedTuple):
+    authority: tuple
+    ceiling: str
+    identity: tuple
+    version: int
 
 
 class _Read:
@@ -51,23 +62,36 @@ def assembly_index_reads():
         scope.close()
 
 
-def _product_key(matrix, count, query):
+def _authority():
     from core.identity import workspace_context as wc
     from core.services.prompt_owner_cache_epoch import owner_prompt_cache_epoch
+    from core.services.prompt_sections import central_prompt_recall as central
     from core.tools.tool_scoping import current_tool_scope
 
+    if central.reading():
+        # A Desk worker can have a verified target without a live tool session.
+        # Never fall back to weaker credentials after the target stops matching.
+        proof = central.verified_read_binding()
+        return ("central", proof) if proof else None
     user = wc.current_user_id()
     binding = (user, wc.current_workspace_name(), wc.current_session_id(), wc.current_role())
     if not all(binding):
         return None
     epoch = owner_prompt_cache_epoch(user)
-    if epoch is None:
+    if epoch is not None:
+        return "session", binding, epoch, current_tool_scope()
+    return None
+
+
+def _product_key(matrix, count, query):
+    binding = _authority()
+    if binding is None:
         return None
     stamp = None
     if path := getattr(matrix, "filename", None):
         st = os.stat(path)
         stamp = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
-    return (binding, epoch, current_tool_scope(), stamp, count, matrix.shape, matrix.strides,
+    return (binding, stamp, count, matrix.shape, matrix.strides,
             query.dtype.str, query.shape, query.strides, query.tobytes())
 
 
@@ -110,16 +134,8 @@ def _version(conn):
 
 
 def _stamp(scope, path, ceiling):
-    from core.identity import workspace_context as wc
-    from core.services.prompt_owner_cache_epoch import owner_prompt_cache_epoch
-    from core.tools.tool_scoping import current_tool_scope
-
-    user = wc.current_user_id()
-    binding = (user, wc.current_workspace_name(), wc.current_session_id(), wc.current_role())
-    if not all(binding):
-        return None
-    epoch = owner_prompt_cache_epoch(user)
-    if epoch is None:
+    binding = _authority()
+    if binding is None:
         return None
     path = path.resolve(strict=True)
     stat = path.stat()
@@ -136,7 +152,7 @@ def _stamp(scope, path, ceiling):
         version = _version(scope.observer)
         if version is None:
             return None
-        return binding, epoch, current_tool_scope(), ceiling, identity, version
+        return _Stamp(binding, ceiling, identity, version)
 
 
 def _checked_stamp(scope, db_path, ceiling):
@@ -146,8 +162,10 @@ def _checked_stamp(scope, db_path, ceiling):
         return None
 
 
+@recall_timing.measured("rows")
 def read_index_rows(connect_index, db_path, ceiling, kinds, domain, include_archived):
     scope = _current.get()
+    recall_timing.index_source("fresh")
     # Restrict sharing to the repeated full active-index SELECT. Subsets and
     # archived entries keep using their dedicated queries.
     if scope is None or kinds or domain or include_archived:
@@ -157,7 +175,17 @@ def read_index_rows(connect_index, db_path, ceiling, kinds, domain, include_arch
     if before is not None:
         with scope.lock:
             if not scope.closed and scope.stamp == before:
+                recall_timing.index_source("assembly")
                 return scope.rows
+    if before and before.authority[0] == "central" and ceiling == "personal":
+        from core.services.brain_search import central_index_rows
+        prepared = central_index_rows.current(connect_index, db_path, before.identity)
+        if prepared is not None and before == _checked_stamp(scope, db_path, ceiling):
+            with scope.lock:
+                if not scope.closed:
+                    scope.stamp, scope.rows = before, prepared
+                    recall_timing.index_source("central")
+                    return prepared
     rows = _fresh(connect_index, kinds, domain, include_archived)
     if before is not None and before == _checked_stamp(scope, db_path, ceiling):
         with scope.lock:
@@ -166,7 +194,7 @@ def read_index_rows(connect_index, db_path, ceiling, kinds, domain, include_arch
     return rows
 
 
-def _fresh(connect_index, kinds, domain, include_archived):
+def _select(kinds, domain, include_archived):
     # Blob-kolonnen er IKKE med. Vektorerne kommer fra `brain_vector_cache`,
     # som holder dem som én matrix mellem søgninger. `indexed_at` er cachens
     # nøgle sammen med id'et — se modulets docstring for hvorfor det er nok.
@@ -186,6 +214,11 @@ def _fresh(connect_index, kinds, domain, include_archived):
         sql += " AND domain = ?"
         params.append(domain)
 
+    return sql, params
+
+
+def _fresh(connect_index, kinds, domain, include_archived):
+    sql, params = _select(kinds, domain, include_archived)
     conn = connect_index()
     try:
         return conn.execute(sql, params).fetchall()

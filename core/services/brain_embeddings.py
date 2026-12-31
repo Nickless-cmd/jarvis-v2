@@ -8,6 +8,8 @@ import time
 
 import numpy as np
 
+from core.services.brain_search import recall_timing
+
 logger = logging.getLogger(__name__)
 
 #: Brain-fladens egen embedder (2026-12-22). `_embed_text`/`_embed_texts` er
@@ -198,6 +200,7 @@ def _openai_embed_texts_checked(texts: list[str]) -> tuple[list[np.ndarray], lis
     return out, ok
 
 
+@recall_timing.measured("provider")
 def _openai_embed_texts(texts: list[str]) -> list[np.ndarray]:
     """Embed via OpenAI `text-embedding-3-large` (3072-dim float32).
 
@@ -212,6 +215,7 @@ def _persist_enabled() -> bool:
     return embed_cache_store.enabled()
 
 
+@recall_timing.measured("embedding")
 def _openai_embed_cached(texts: list[str]) -> list[np.ndarray]:
     """OpenAI-embedding med en proces-cache, som ALDRIG gemmer en fejlet (nul-)vektor.
 

@@ -34,7 +34,7 @@ korrekt uden at hvile på invarianten ovenfor.
 
 `bump_salience` rører hverken `embedding` eller `indexed_at`, så en genkaldelse
 invaliderer ikke noget. Al den metadata der FAKTISK ændrer sig — bumps,
-`last_used_at`, `status`, `tags` — læses stadig fra SQL ved hver søgning.
+`last_used_at`, `status`, `tags` — afgøres stadig ud fra SQL-versionen ved hver søgning.
 Cachen holder kun det der står stille.
 """
 
@@ -45,6 +45,8 @@ import threading
 from typing import Sequence
 
 import numpy as np
+
+from core.services.brain_search import recall_timing
 
 logger = logging.getLogger(__name__)
 
@@ -206,6 +208,7 @@ def status() -> dict[str, object]:
         }
 
 
+@recall_timing.measured("vectors")
 def cosinus(
     noegler: Sequence[tuple[str, str]],
     qv: np.ndarray,

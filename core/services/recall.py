@@ -22,6 +22,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, wait
 from typing import Any, Callable
 
+from core.services.brain_search import recall_timing
 from core.services.scoped_recall_policy import (
     disabled_result,
     recall_enabled,
@@ -320,7 +321,11 @@ def _run_source(source, query, limit):
 def _timed_source(source, query, limit, times, slot):
     start = time.monotonic()
     try:
-        return _run_source(source, query, limit)
+        name = ("brain" if source is _source_brain else
+                "private_brain" if source is _source_private_brain else
+                "workspace" if source is _source_workspace else None)
+        with recall_timing.source(name):
+            return _run_source(source, query, limit)
     finally:
         times[slot] = round((time.monotonic() - start) * 1000)
 

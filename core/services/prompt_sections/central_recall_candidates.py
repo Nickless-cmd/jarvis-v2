@@ -5,6 +5,7 @@ from contextlib import closing
 import os
 import sqlite3
 
+from core.services.brain_search import recall_timing
 from core.services.prompt_sections.central_prompt_recall import collect, reading
 
 
@@ -23,6 +24,7 @@ def workspace_scores(rows, query, compute):
     return collect("workspace", stamp, lambda: [compute()])[0]
 
 
+@recall_timing.measured("candidates")
 def private_candidates(index, query, *, source_tables, modalities, owner_ids, keep):
     """Only share the numerical search. Authorize and resolve every hit again."""
     def read():
@@ -41,6 +43,7 @@ def private_candidates(index, query, *, source_tables, modalities, owner_ids, ke
     return collect("private_brain", stamp, read)
 
 
+@recall_timing.measured("records")
 def live_records(raw, allowed, keep, resolvers):
     """Batch only the stock private resolver, after live authorization, on every call."""
     table = "private_brain_records"
@@ -76,6 +79,7 @@ def _files(brain, ids):
     return path, tuple(files)
 
 
+@recall_timing.measured("entries")
 def brain_entries(brain, scored, visibility):
     """Revalidate the ordered live matches. Missing files inhibit publication."""
     if not scored:

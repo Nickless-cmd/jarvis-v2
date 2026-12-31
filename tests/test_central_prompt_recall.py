@@ -683,3 +683,31 @@ def test_workers_do_not_borrow_each_others_results(worker_target, monkeypatch):
                    for rid in ("a", "b")]
         assert [f.result() for f in futures] == ["a", "b"]
     assert len(calls) == 2 and not ctx.current_run_id()
+
+
+def test_post_tool_matrix_needs_live_target_even_in_copied_worker(worker_target, monkeypatch):
+    import numpy as np
+    from core.services.brain_search import index_rows
+    from core.services import prompt_owner_cache_epoch as epoch
+
+    target, _, user = worker_target
+    monkeypatch.setattr(epoch, "owner_prompt_cache_epoch", lambda uid: "e")
+    m = np.eye(2)
+    m.flags.writeable = False
+    q = np.ones(2)
+
+    def product():
+        return index_rows.matrix_product("brain", m, 2, q)
+
+    monkeypatch.setattr(recall, "recall", lambda *a, **k: dict(value=product()))
+
+    def build():
+        with assembly(), index_rows.assembly_index_reads(), ThreadPoolExecutor(1) as pool:
+            first = read()["value"]
+            assert pool.submit(contextvars.copy_context().run, read).result()["value"] is first
+            assert wc.current_session_id() == ""
+            assert product() is not first
+            user["role"] = "member"
+            assert read()["value"] is not first
+
+    rebuild(monkeypatch, target, build)

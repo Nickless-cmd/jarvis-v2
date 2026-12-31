@@ -126,20 +126,21 @@ _Centralen owns raw reads for exactly one prompt assembly._
 | function | `lookup` | `(query, *, limit, session_id)` | Collect once per matching input. Each caller still gets an independent recall. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L96) |
 | function | `_finish` | `(current, result, started)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L129) |
 | function | `reading` | `()` | True only in a live, bound request from one of the prompt consumers. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L152) |
-| function | `collect` | `(source, stamp, read)` | Share only a successful raw operation with equal source proofs on both sides. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L158) |
-| function | `database_source` | `(source, read, *, inputs=…)` | Authorization and row changes participate in the same source generation. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L197) |
+| function | `verified_read_binding` | `()` | Prove the current reader again without activating a live tool session. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L158) |
+| function | `collect` | `(source, stamp, read)` | Share only a successful raw operation with equal source proofs on both sides. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L169) |
+| function | `database_source` | `(source, read, *, inputs=…)` | Authorization and row changes participate in the same source generation. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L208) |
 
 ## `core/services/prompt_sections/central_recall_candidates.py`
 _Raw candidate operations. Final scores, access checks and filtering run live._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_vector` | `(vec)` | — | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L11) |
-| function | `workspace_scores` | `(rows, query, compute)` | Only for the immutable matrix checked against current rows by Centralen. | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L15) |
-| function | `private_candidates` | `(index, query, *, source_tables, modalities, owner_ids, keep)` | Only share the numerical search. Authorize and resolve every hit again. | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L26) |
-| function | `live_records` | `(raw, allowed, keep, resolvers)` | Batch only the stock private resolver, after live authorization, on every call. | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L44) |
-| function | `_files` | `(brain, ids)` | — | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L59) |
-| function | `brain_entries` | `(brain, scored, visibility)` | Revalidate the ordered live matches. Missing files inhibit publication. | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L79) |
+| function | `_vector` | `(vec)` | — | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L12) |
+| function | `workspace_scores` | `(rows, query, compute)` | Only for the immutable matrix checked against current rows by Centralen. | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L16) |
+| function | `private_candidates` | `(index, query, *, source_tables, modalities, owner_ids, keep)` | Only share the numerical search. Authorize and resolve every hit again. | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L28) |
+| function | `live_records` | `(raw, allowed, keep, resolvers)` | Batch only the stock private resolver, after live authorization, on every call. | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L47) |
+| function | `_files` | `(brain, ids)` | — | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L62) |
+| function | `brain_entries` | `(brain, scored, visibility)` | Revalidate the ordered live matches. Missing files inhibit publication. | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L83) |
 
 ## `core/services/prompt_sections/central_recall_versions.py`
 _Transactional source revisions for the three scoped prompt reads._

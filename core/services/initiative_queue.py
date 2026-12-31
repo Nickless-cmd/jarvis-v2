@@ -416,13 +416,31 @@ def push_initiative(
             except Exception:  # observabilitet, ikke kontrol — koordineringen gælder uanset (og record_decision har logget den)
                 pass
             return ""
-        # Tidsporten er en NØDBREMSE for initiativer vi ikke kan dømme (intet
-        # anker/ingen handling). Et konkret, uafhængigt initiativ passerer.
-        _aktiv = "" if has_independent_work_signal(normalized_focus) else _aktiv_synlig_tur()
+        # Anker-porten: en indskydelse uden konkret anker (fil, id,
+        # kode-identifikator) OG handlingsverbum er en refleksion, ikke en
+        # opgave — den kan ikke afsluttes. Målt 31/12-2026 på de 200 nyeste
+        # inner-voice-initiativer: 28 havde begge, 161 kun et verbum, 11
+        # ingen af dem. Hver af dem uden begge blev et run der brugte
+        # 40.000-90.000 input-tokens på at konkludere at der ikke var noget
+        # at lave.
+        _har_signal = has_independent_work_signal(normalized_focus)
+        # Tidsporten gælder det vi ikke kan dømme (intet anker/ingen handling):
+        # et konkret, uafhængigt initiativ passerer.
+        _aktiv = "" if _har_signal else _aktiv_synlig_tur()
         if _aktiv:
             try:
                 event_bus.publish("heartbeat.initiative_rejected", {
                     "focus": normalized_focus[:120], "reason": _aktiv, "source": source,
+                })
+            except Exception:  # observabilitet, ikke kontrol — afvisningen gælder uanset
+                pass
+            return ""
+        if not _har_signal:
+            try:
+                event_bus.publish("heartbeat.initiative_rejected", {
+                    "focus": normalized_focus[:120],
+                    "reason": "uden-anker-og-handling",
+                    "source": source,
                 })
             except Exception:  # observabilitet, ikke kontrol — afvisningen gælder uanset
                 pass

@@ -134,7 +134,7 @@ def test_ægte_indskydelse_slipper_gennem_begge_porte(isolated_runtime, monkeypa
     monkeypatch.setattr(initiative_queue, "_aktiv_synlig_tur", lambda: "")
 
     iid = initiative_queue.push_initiative(
-        focus="Søg Gmail målrettet efter Ollama-usage-mailen og læs tallet ud",
+        focus="Søg Gmail målrettet efter Ollama-usage-mailen og læs tallet ud i costs-tabellen i jarvis.db",
         source="inner-voice",
     )
     assert iid, "en konkret, verbum-styret opgave blev afvist — porten er for stram"

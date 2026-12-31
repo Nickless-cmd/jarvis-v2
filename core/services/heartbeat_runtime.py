@@ -5285,7 +5285,10 @@ def _execute_heartbeat_internal_action(
                 claim_initiative,
                 decline_initiative,
             )
-            from core.services.work_coordination import claim_work
+            from core.services.work_coordination import (
+                claim_work,
+                has_independent_work_signal,
+            )
 
             pending = get_pending_initiatives()
             initiative = None
@@ -5296,6 +5299,19 @@ def _execute_heartbeat_internal_action(
                 if _kid and not claim_initiative(_kid, holder=f"heartbeat:{tick_id}"):
                     continue
                 _fokus = str(_kandidat.get("focus") or "")[:200]
+                # Anker-porten: en inner-voice-refleksion uden anker + handling
+                # har ingen konkret handling at reservere og kan ikke afsluttes.
+                # Målt 31/12-2026: 92 af 93 ventende inner-voice-initiativer
+                # havde hverken anker eller handlingsverbum.
+                if (
+                    str(_kandidat.get("source") or "") == "inner-voice"
+                    and not has_independent_work_signal(_fokus)
+                ):
+                    decline_initiative(
+                        _kid,
+                        reason="uden-anker-og-handling: refleksion uden observerbar handling",
+                    )
+                    continue
                 _res = claim_work(
                     tekst=_fokus, owner="heartbeat-runtime", kind="initiative-followup",
                     origin="heartbeat:initiative", origin_ref=f"{tick_id}|{_kid}",

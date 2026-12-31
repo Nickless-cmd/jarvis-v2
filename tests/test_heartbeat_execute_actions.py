@@ -117,7 +117,7 @@ def test_initiative_queue_retries_blocked_attempts(isolated_runtime) -> None:
     import core.services.initiative_queue as initiative_queue
 
     initiative_id = initiative_queue.push_initiative(
-        focus="Revisit the current repo thread",
+        focus="Inspect the current repo thread in initiative_queue.py",
         source="inner-voice",
         source_id="voice-1",
         priority="high",
@@ -147,7 +147,7 @@ def test_initiative_queue_persists_across_module_reload(isolated_runtime) -> Non
     import core.services.initiative_queue as initiative_queue
 
     initiative_id = initiative_queue.push_initiative(
-        focus="Persist this initiative across runtime reload",
+        focus="Inspect the persisted initiative across runtime reload in initiative_queue.py",
         source="inner-voice",
         source_id="voice-persist",
         priority="high",
@@ -159,7 +159,7 @@ def test_initiative_queue_persists_across_module_reload(isolated_runtime) -> Non
     assert any(item["initiative_id"] == initiative_id for item in pending)
     persisted = isolated_runtime.db.get_runtime_initiative(initiative_id)
     assert persisted is not None
-    assert persisted["focus"] == "Persist this initiative across runtime reload"
+    assert persisted["focus"] == "Inspect the persisted initiative across runtime reload in initiative_queue.py"
 
 
 def test_act_on_initiative_materializes_runtime_work(isolated_runtime, monkeypatch) -> None:
@@ -176,7 +176,7 @@ def test_act_on_initiative_materializes_runtime_work(isolated_runtime, monkeypat
     )
 
     initiative_id = initiative_queue.push_initiative(
-        focus="Inspect the current repo thread",
+        focus="Inspect the current repo thread in initiative_queue.py",
         source="inner-voice",
         source_id="voice-2",
         priority="high",

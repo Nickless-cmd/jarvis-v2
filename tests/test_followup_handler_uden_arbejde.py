@@ -116,7 +116,7 @@ def test_initiativet_er_stadig_pending_efter_materialisering(isolated_runtime, m
     )
 
     initiative_id = initiative_queue.push_initiative(
-        focus="Inspect the current repo thread",
+        focus="Inspect the current repo thread in initiative_queue.py",
         source="inner-voice",
         source_id="voice-test",
         priority="high",
@@ -157,7 +157,7 @@ def test_ingen_initiative_acted_post_ved_materialisering(isolated_runtime, monke
         )
     )
     initiative_queue.push_initiative(
-        focus="Materialiseret men ikke udført",
+        focus="Undersøg hvorfor initiative_queue.py ikke blev udført",
         source="inner-voice",
         source_id="voice-test-2",
         priority="high",
@@ -202,7 +202,7 @@ def test_initiativet_udloeber_efter_loftet_frem_for_at_koere_for_evigt(
     loft = initiative_queue._MAX_ATTEMPTS
 
     initiative_id = initiative_queue.push_initiative(
-        focus="Et mål ingen kan udføre",
+        focus="Undersøg hvorfor initiative_queue.py aldrig bliver færdig",
         source="inner-voice",
         source_id="voice-loft",
         priority="high",

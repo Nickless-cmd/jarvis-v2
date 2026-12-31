@@ -565,11 +565,11 @@ _Background byte index for the open side-task source of the visible inbox._
 | function | `_version` | `(info)` | — | [src](../../../core/services/central_inbox_sources.py#L36) |
 | function | `_current` | `(path, src, version)` | — | [src](../../../core/services/central_inbox_sources.py#L44) |
 | function | `valid_task_row` | `(row)` | Check structure before filtering by status on both read paths. | [src](../../../core/services/central_inbox_sources.py#L48) |
-| function | `_array_records` | `(raw)` | Yield the UTF-8 range of each object. Consume to EOF before publishing. | [src](../../../core/services/central_inbox_sources.py#L53) |
-| function | `_spans` | `(raw)` | Decode one complete JSON array, retaining only open elements' UTF-8 ranges. | [src](../../../core/services/central_inbox_sources.py#L79) |
-| function | `_enabled` | `()` | — | [src](../../../core/services/central_inbox_sources.py#L85) |
-| function | `prepare` | `()` | Single API prewarm loop publishes one complete immutable generation. | [src](../../../core/services/central_inbox_sources.py#L92) |
-| function | `open_rows` | `()` | Read fresh candidates, never wait on background work or return partial data. | [src](../../../core/services/central_inbox_sources.py#L118) |
+| function | `_array_records` | `(raw)` | Yield every array element and its UTF-8 range. Each source validates its own rows. | [src](../../../core/services/central_inbox_sources.py#L53) |
+| function | `_spans` | `(raw)` | Decode one complete JSON array, retaining only open elements' UTF-8 ranges. | [src](../../../core/services/central_inbox_sources.py#L77) |
+| function | `_enabled` | `()` | — | [src](../../../core/services/central_inbox_sources.py#L88) |
+| function | `prepare` | `()` | Single API prewarm loop publishes one complete immutable generation. | [src](../../../core/services/central_inbox_sources.py#L95) |
+| function | `open_rows` | `()` | Read fresh candidates, never wait on background work or return partial data. | [src](../../../core/services/central_inbox_sources.py#L121) |
 
 ## `core/services/central_initiative_ladder.py`
 _central_initiative_ladder — den gradvise, gatede initiativ-stige (rådets #3)._

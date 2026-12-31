@@ -119,7 +119,7 @@ _Locate wakeup records for prompt rebuilds without storing their contents._
 | function | `_key` | `(source_id, occurrence_id)` | — | [src](../../../core/services/prompt_sections/central_wakeup_source.py#L31) |
 | function | `_identity` | `(row)` | — | [src](../../../core/services/prompt_sections/central_wakeup_source.py#L35) |
 | function | `prepare` | `()` | Prepare offsets while idle on the existing API prewarm worker. | [src](../../../core/services/prompt_sections/central_wakeup_source.py#L40) |
-| function | `read_row` | `(source_id, occurrence_id)` | Read the exact current candidate or defer to the normal full scan. | [src](../../../core/services/prompt_sections/central_wakeup_source.py#L73) |
+| function | `read_row` | `(source_id, occurrence_id)` | Read the exact current candidate or defer to the normal full scan. | [src](../../../core/services/prompt_sections/central_wakeup_source.py#L76) |
 
 ## `core/services/prompt_sections/central_workspace_recall.py`
 _Prepare the workspace's two search representations on the idle API worker._

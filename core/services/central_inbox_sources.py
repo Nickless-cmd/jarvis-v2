@@ -51,20 +51,18 @@ def valid_task_row(row: Any) -> bool:
 
 
 def _array_records(raw: bytes):
-    """Yield the UTF-8 range of each object. Consume to EOF before publishing."""
+    """Yield every array element and its UTF-8 range. Each source validates its own rows."""
     text = raw.decode("utf-8")
     decoder = json.JSONDecoder()
     pos = _WS.match(text).end()
     if text[pos:pos + 1] != "[":
-        raise ValueError("expected task array")
+        raise ValueError("expected JSON array")
     pos = _WS.match(text, pos + 1).end()
     offset = pos  # Only ASCII whitespace and the opening bracket so far.
     if text[pos:pos + 1] != "]":
         while True:
             row, end = decoder.raw_decode(text, pos)
             size = len(text[pos:end].encode("utf-8"))
-            if not valid_task_row(row):
-                raise ValueError("invalid side task record")
             yield row, offset, size
             after = _WS.match(text, end).end()
             if text[after:after + 1] != ",":
@@ -78,8 +76,13 @@ def _array_records(raw: bytes):
 
 def _spans(raw: bytes) -> tuple[tuple[int, int], ...]:
     """Decode one complete JSON array, retaining only open elements' UTF-8 ranges."""
-    return tuple((start, size) for row, start, size in _array_records(raw)
-                 if row.get("status") in OPEN_STATUSES)
+    spans = []
+    for row, start, size in _array_records(raw):
+        if not valid_task_row(row):
+            raise ValueError("invalid side task record")
+        if row["status"] in OPEN_STATUSES:
+            spans.append((start, size))
+    return tuple(spans)
 
 
 def _enabled() -> bool:

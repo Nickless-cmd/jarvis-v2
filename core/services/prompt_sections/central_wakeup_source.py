@@ -57,6 +57,9 @@ def prepare() -> bool:
             if not _current(path, src, generation):
                 return False
             for row, start, size in _array_records(src.read(generation[2] + 1)):
+                # Match self_wakeup._load, including wakeup-specific terminal states.
+                if not isinstance(row, dict):
+                    continue
                 # next(...) in the full resolver selects the first duplicate.
                 offsets.setdefault(_key(*_identity(row)), (start, size))
             if not _current(path, src, generation) or visible_streaming():

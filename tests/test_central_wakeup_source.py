@@ -129,3 +129,23 @@ def test_changed_generation_waits_for_idle_and_never_uses_stale_data(prepared, m
     path.write_bytes(b'[{"wakeup_id":"abc"},')
     assert not index.prepare()
     assert index.read_row("abc", "abc") is None
+
+
+def test_mixed_wakeup_lifecycle_preserves_first_duplicate_and_offsets(prepared, monkeypatch):
+    from core.services.prompt_sections import central_wakeup_source as index
+
+    row, path = prepared
+    key = row["wakeup_id"], row["occurrence_id"]
+    terminal = [dict(row, wakeup_id=f"wake-{s}", occurrence_id=f"occ-{s}", status=s)
+                for s in ("fired", "consumed", "cancelled", "interrupted")]
+    rows = [*terminal, row, dict(row, status="consumed")]
+    path.write_bytes(json.dumps(rows, ensure_ascii=False, indent=2).replace("\n", "\r\n").encode())
+    assert index.prepare()
+    assert index.read_row(*key) == row
+    for item in terminal:
+        assert index.read_row(item["wakeup_id"], item["occurrence_id"]) == item
+    monkeypatch.setattr(wakeups, "_load", lambda: pytest.fail("unexpected full scan"))
+    assert adapter.resolve(*key).active
+    state_store.save_json_strict("self_wakeups", [dict(row, status="consumed"), *terminal])
+    assert index.read_row(*key) is None
+    assert index.prepare() and not adapter.resolve(*key).active

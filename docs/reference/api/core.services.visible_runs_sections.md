@@ -107,8 +107,18 @@ _Freeze one prompt per tool round. Retries reuse it unchanged._
 | function | `_read_inbox` | `(actor, session_id)` | — | [src](../../../core/services/visible_runs_sections/round_prompt.py#L14) |
 | function | `_inbox_slots` | `(messages)` | — | [src](../../../core/services/visible_runs_sections/round_prompt.py#L26) |
 | function | `_refresh_inbox` | `(messages, run, slots)` | — | [src](../../../core/services/visible_runs_sections/round_prompt.py#L39) |
-| function | `_round_prompt` | `(base_messages, run, round_index, *, approval_snapshot=…)` | Refresh the selected inbox once and measure the final round input. | [src](../../../core/services/visible_runs_sections/round_prompt.py#L65) |
-| function | `_lean_snapshot` | `(base_messages, run, _agentic_round)` | — | [src](../../../core/services/visible_runs_sections/round_prompt.py#L89) |
+| function | `_read_guard` | `(run, target)` | — | [src](../../../core/services/visible_runs_sections/round_prompt.py#L65) |
+| function | `_guarded_messages` | `(messages, run, target, *, round_number=…)` | Read fresh evidence only for the original Desk owner. Keep the tool-free base untouched. | [src](../../../core/services/visible_runs_sections/round_prompt.py#L79) |
+| function | `_round_prompt` | `(base_messages, run, round_index, *, approval_snapshot=…, prompt_target=…)` | Guard the final snapshot after inbox refresh and lean selection, once per round. | [src](../../../core/services/visible_runs_sections/round_prompt.py#L114) |
+| function | `_inbox_snapshot` | `(base_messages, run, round_index, approval_snapshot)` | Refresh the selected inbox once and measure the final round input. | [src](../../../core/services/visible_runs_sections/round_prompt.py#L120) |
+| function | `_lean_snapshot` | `(base_messages, run, _agentic_round)` | — | [src](../../../core/services/visible_runs_sections/round_prompt.py#L144) |
+
+## `core/services/visible_runs_sections/round_tool_scope_log.py`
+_Observe the actual tools of each visible tool round._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_log_round_tool_scope` | `(run_id, round_num, run_scope, tool_defs)` | Log hvilket tool-scope den agentiske runde FAKTISK koerte med. | [src](../../../core/services/visible_runs_sections/round_tool_scope_log.py#L10) |
 
 ## `core/services/visible_runs_sections/run_control_state.py`
 _Visible-run control state — udskilt fra visible_runs.py (Boy Scout)._

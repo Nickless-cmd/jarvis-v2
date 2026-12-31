@@ -62,7 +62,62 @@ async def _refresh_inbox(messages, run, slots):
     return result
 
 
-async def _round_prompt(base_messages, run, round_index, *, approval_snapshot=False):
+def _read_guard(run, target):
+    from core.services import hallucination_guard, visible_model
+    from core.services.visible_runs_sections.prompt_scope import worker_scope, still_current
+
+    with worker_scope(target, run.user_id, run.session_id, run.tool_scope) as valid:
+        if not valid or visible_model._member_context_user_id():
+            return None, "unverified"
+        guard, reason, _, _ = hallucination_guard._build_guard(
+            run.user_message, workspace=target.scope.workspace)
+        if guard is not None and not still_current():
+            return None, "revoked"
+        return guard, reason
+
+
+async def _guarded_messages(messages, run, target, *, round_number=0):
+    """Read fresh evidence only for the original Desk owner. Keep the tool-free base untouched."""
+    from core.services.visible_runs_sections.desk_timing import interactive_desk
+
+    if (target is None or target.role != "owner" or not interactive_desk(run)
+            or target.run_id != run.run_id or target.origin != run.origin
+            or not messages or messages[0].get("role") != "system"
+            or messages[-1].get("role") != "user"):
+        return messages
+    from core.services.cheap_provider_runtime import _OPENAI_COMPATIBLE_PROVIDERS
+    if run.provider not in _OPENAI_COMPATIBLE_PROVIDERS and run.provider not in ("github-copilot", "openai-codex"):
+        return messages
+
+    started = time.monotonic()
+    try:
+        guard, reason = await asyncio.to_thread(_read_guard, run, target)
+    except Exception:  # Fail closed for memory. Never reuse the previous evidence.
+        guard, reason = None, "unavailable"
+    result = messages
+    if guard:
+        # Keep the dynamic system tail adjacent to the current user, just as on the first pass.
+        slot = len(messages) - 1
+        if slot > 1 and messages[slot - 1].get("role") == "system":
+            slot -= 1
+        result = messages.copy()
+        result.insert(slot, guard)
+    try:
+        _log.info("prompt-guard-round run_hash=%s round=%d ms=%.1f status=%s chars=%d",
+                  hashlib.sha256(run.run_id.encode()).hexdigest()[:16], round_number,
+                  (time.monotonic() - started) * 1000, reason, len(guard["content"]) if guard else 0)
+    except Exception:  # No prompt content or error detail in telemetry.
+        _log.debug("guard timing unavailable")
+    return result
+
+
+async def _round_prompt(base_messages, run, round_index, *, approval_snapshot=False, prompt_target=None):
+    """Guard the final snapshot after inbox refresh and lean selection, once per round."""
+    snapshot = await _inbox_snapshot(base_messages, run, round_index, approval_snapshot)
+    return await _guarded_messages(snapshot, run, prompt_target, round_number=round_index + 1)
+
+
+async def _inbox_snapshot(base_messages, run, round_index, approval_snapshot):
     """Refresh the selected inbox once and measure the final round input."""
     before = [] if run.autonomous else _inbox_slots(base_messages)
     if not before:

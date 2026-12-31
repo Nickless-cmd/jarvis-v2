@@ -661,38 +661,8 @@ from core.services.visible_runs_watchdog import (  # noqa: E402
 
 
 from core.services.visible_runs_sections.prompt_scope import _build_visible_input_with_scope
-from core.services.visible_runs_sections.round_prompt import _round_prompt
-
-
-def _log_round_tool_scope(
-    run_id: str, round_num: int, run_scope: str, tool_defs,
-) -> None:
-    """Log hvilket tool-scope den agentiske runde FAKTISK koerte med.
-
-    Maalt 20/12-2026: 4 af 8 runs skiftede ``tools_sha`` mellem runderne —
-    chat-katalog (51 vaerktoejer) ↔ code-katalog (68). Telemetrien viser HVAD
-    der blev sendt, ikke hvilket scope der var sat. Denne linje baerer begge:
-    runnets eget scope (``pump_tool_scope``) og det ContextVar'en i
-    worker-traaden faktisk holder (``current_tool_scope()``). ``tools_sha``
-    beregnes som i ``cache_telemetry``, saa linjen kan matches mod
-    telemetrien.
-
-    Self-safe: en log-linje maa aldrig vaelte en tur.
-    """
-    try:
-        import hashlib as _hl
-
-        from core.tools.tool_scoping import current_tool_scope as _cur
-        text = json.dumps(tool_defs or [], sort_keys=True, ensure_ascii=False)
-        sha = _hl.sha256(text.encode("utf-8", "replace")).hexdigest()[:16]
-        logger.info(
-            "agentic-round-tool-scope run_id=%s round=%d run_scope=%s "
-            "thread_scope=%s tools=%d tools_sha=%s",
-            run_id, round_num, run_scope or "", _cur() or "",
-            len(tool_defs or []), sha,
-        )
-    except Exception:
-        logger.debug("tool-scope-log fejlede", exc_info=True)
+from core.services.visible_runs_sections.round_prompt import _guarded_messages, _round_prompt
+from core.services.visible_runs_sections.round_tool_scope_log import _log_round_tool_scope
 
 
 def _no_reply_terminal(
@@ -2805,7 +2775,7 @@ async def _stream_visible_run(
                         runde=_agentic_round + 1,
                     )
                     _round_base_messages = await _round_prompt(
-                        base_messages, run, _agentic_round,
+                        base_messages, run, _agentic_round, prompt_target=_prompt_target,
                         approval_snapshot=_approval_visible_input_pre is not None,
                     )
                     # Per-round stream-retry counter (separate from _AGENTIC_MAX_
@@ -5497,7 +5467,7 @@ async def _stream_visible_run(
                             async for _s in _vss.skrubbet_syntese(
                                 _vps.stream_final_synthesis(
                                     provider=run.provider, model=run.model,
-                                    base_messages=locals().get("base_messages") or [],
+                                    base_messages=await _guarded_messages(locals().get("base_messages"), run, _prompt_target) or [],
                                     exchanges=_fu_ex_r,
                                 ),
                                 delta_klasse=_vps.SynthesisDelta,
@@ -5564,7 +5534,7 @@ async def _stream_visible_run(
                         async for _s in _vss.skrubbet_syntese(
                             _vps.stream_final_synthesis(
                                 provider=run.provider, model=run.model,
-                                base_messages=locals().get("base_messages") or [],
+                                base_messages=await _guarded_messages(locals().get("base_messages"), run, _prompt_target) or [],
                                 exchanges=_fu_ex_guard,
                                 min_chars=max(24, len(_real_answer.strip()) + 12),
                             ),
@@ -5645,7 +5615,7 @@ async def _stream_visible_run(
                     work_text=followup_text,
                     reason="pause-timeout" if _expired_ask else "agentic-work-closed",
                     empty_fallback=_empty_fallback,
-                    base_messages=locals().get("base_messages"),
+                    base_messages=await _guarded_messages(locals().get("base_messages"), run, _prompt_target),
                     exchanges=locals().get("_followup_exchanges"),
                     tool_scope=tool_scope,
                     provider=str(locals().get("_active_provider") or run.provider),
@@ -5685,7 +5655,7 @@ async def _stream_visible_run(
                         run,
                         turn=_turn,
                         controller=controller,
-                        base_messages=locals().get("base_messages") or [],
+                        base_messages=await _guarded_messages(locals().get("base_messages"), run, _prompt_target) or [],
                         provider=str(locals().get("_active_provider") or run.provider),
                         model=str(locals().get("_active_model") or run.model),
                     ):
@@ -6307,7 +6277,7 @@ async def _stream_visible_run(
                     _rf_dele: list[str] = []
                     _rf_gen = _vf_k.stream_visible_followup(
                         provider=run.provider, model=run.model,
-                        base_messages=_rf_bm,
+                        base_messages=await _guarded_messages(_rf_bm, run, _prompt_target),
                         trailing_messages=_rf_hale.som_liste(),
                         exchanges=_rf_exch,
                         tool_definitions=None,
@@ -6406,7 +6376,7 @@ async def _stream_visible_run(
             controller=controller,
             work_text=visible_output_text,
             reason="first-pass-work-closed",
-            base_messages=locals().get("base_messages"),
+            base_messages=await _guarded_messages(locals().get("base_messages"), run, _prompt_target),
             exchanges=None,
             tool_scope=tool_scope,
         ):
@@ -6606,7 +6576,7 @@ async def _stream_visible_run(
                         stream_followup=_stream_followup,
                         provider=str(run.provider or ""),
                         model=str(run.model or ""),
-                        base_messages=locals().get("base_messages") or [],
+                        base_messages=await _guarded_messages(locals().get("base_messages"), run, _prompt_target) or [],
                         run_id=str(run.run_id or ""),
                         session_id=str(run.session_id or ""),
                     )

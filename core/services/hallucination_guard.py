@@ -204,6 +204,16 @@ def _find_memory_path() -> Path:
     return repo
 
 
+def _curated_at(base: Path) -> list[tuple[str, Path]]:
+    candidates = [
+        ("MEMORY.md", base / "MEMORY.md"),
+        ("IDENTITY.md", base / "IDENTITY.md"),
+        ("USER.md", base / "USER.md"),
+        ("SOUL.md", base / "SOUL.md"),
+    ]
+    return [(label, path) for label, path in candidates if _ws_has_content(path)]
+
+
 def _find_curated_paths() -> list[tuple[str, Path]]:
     """Locate all curated workspace files for hallucination-guard recall.
 
@@ -220,13 +230,7 @@ def _find_curated_paths() -> list[tuple[str, Path]]:
     try:
         from core.runtime.workspace_paths import workspace_dir
         base = workspace_dir()
-        candidates = [
-            ("MEMORY.md", base / "MEMORY.md"),
-            ("IDENTITY.md", base / "IDENTITY.md"),
-            ("USER.md", base / "USER.md"),
-            ("SOUL.md", base / "SOUL.md"),
-        ]
-        return [(label, path) for label, path in candidates if _ws_has_content(path)]
+        return _curated_at(base)
     except Exception:
         logger.debug("hallucination_guard: no user context for curated paths — falling back to shared/")
         from core.runtime.workspace_paths import shared_dir
@@ -356,8 +360,8 @@ def inject_memory_into_prompt(
 
     If the user's message is classified as 'factual', we read the
     curated workspace files (MEMORY/IDENTITY/USER/SOUL) and insert
-    relevant sections as a system-role message right after the
-    primary system instruction.
+    relevant sections as a system-role message just before the
+    current user turn.
 
     2026-05-22 (Claude): expanded from MEMORY.md-only to all curated
     sources. Identity questions ("what is your role?") or
@@ -367,20 +371,63 @@ def inject_memory_into_prompt(
 
     Returns the updated chat_messages list.
     """
+    guard_message, reason, keywords, relevant = _build_guard(message, memory_path=memory_path)
+    if guard_message is None:
+        _observe_guard_decision(activated=False, reason=reason)
+        return chat_messages
+
+    # INDSÆT SENT — lige før den aktuelle brugerbesked.
+    #
+    # Før lå den efter den primære system-instruktion, altså på plads 1: midt
+    # inde i det STABILE præfiks. Guarden fyrer kun på faktuelle spørgsmål, så
+    # prompten havde reelt to former, og alt efter indstikket forskød sig fra
+    # tur til tur. DeepSeeks cache matcher fra begyndelsen og kræver et FULDT
+    # match af præfiks-enheden — «A+B» efterfulgt af «A+C» rammer ikke. Det er
+    # dét der fik hit-raten til at svinge mellem 12 og 79 % i stedet for at
+    # ligge fast.
+    #
+    # Sent placeret er præfikset byte-identisk uanset om guarden fyrer. Og
+    # indholdet står nu ved siden af det spørgsmål det skal besvare i stedet
+    # for 40.000 tegn før det — hvilket er den bedre plads i forvejen.
+    for index in range(len(chat_messages) - 1, -1, -1):
+        if chat_messages[index].get("role") == "user":
+            chat_messages.insert(index, guard_message)
+            break
+    else:
+        chat_messages.append(guard_message)
+
+    # Log: tæller sektioner via heading-markører, ikke characters.
+    # 2026-05-22 (Claude): tidligere log brugte len(relevant) (char count)
+    # som "sections=" — misvisende.
+    section_count = relevant.count("###")
+    logger.info(
+        "hallucination_guard injected for factual question "
+        f"(keywords={keywords}, sections={section_count}, chars={len(relevant)})"
+    )
+    _observe_guard_decision(activated=True, reason="injected")
+    return chat_messages
+
+
+def _build_guard(message: str, *, memory_path: str | None = None, workspace: str | None = None):
+    """Same selection and wording for both paths. A verified round cannot fall back to shared files."""
     classification = classify_question(message)
     if classification != "factual":
-        _observe_guard_decision(activated=False, reason="not_factual")
-        return chat_messages  # No guard needed
+        return None, "not_factual", [], ""  # No guard needed
 
     keywords = _section_keywords_for_message(message)
     if not keywords:
-        _observe_guard_decision(activated=False, reason="no_keywords")
-        return chat_messages
+        return None, "no_keywords", [], ""
 
     # Read all curated sources and extract relevant sections per file.
     # Hvis `memory_path` er givet (test-override), bruges KUN den path.
     if memory_path is not None:
         sources = [("MEMORY.md", Path(memory_path))]
+    elif workspace is not None:
+        from core.runtime.workspace_paths import workspace_dir
+        base = workspace_dir()
+        if not workspace or base.name != workspace:
+            return None, "workspace_mismatch", [], ""
+        sources = _curated_at(base)
     else:
         sources = _find_curated_paths()
 
@@ -396,7 +443,8 @@ def inject_memory_into_prompt(
             if text is None:
                 continue
         except Exception as exc:
-            logger.warning(f"hallucination_guard: could not read {path}: {exc}")
+            if workspace is None:
+                logger.warning(f"hallucination_guard: could not read {path}: {exc}")
             continue
         excerpt = _extract_relevant_sections(text, keywords, max_chars=per_source_budget)
         if excerpt:
@@ -404,8 +452,7 @@ def inject_memory_into_prompt(
             total_chars += len(excerpt)
 
     if not per_source_excerpts:
-        _observe_guard_decision(activated=False, reason="no_excerpts")
-        return chat_messages
+        return None, "no_excerpts", [], ""
 
     # Combine all excerpts with clear labels so Jarvis can see which file
     # the quotes come from
@@ -454,34 +501,4 @@ def inject_memory_into_prompt(
             "── slut MEMORY.md ──\n"
         ),
     }
-
-    # INDSÆT SENT — lige før den aktuelle brugerbesked.
-    #
-    # Før lå den efter den primære system-instruktion, altså på plads 1: midt
-    # inde i det STABILE præfiks. Guarden fyrer kun på faktuelle spørgsmål, så
-    # prompten havde reelt to former, og alt efter indstikket forskød sig fra
-    # tur til tur. DeepSeeks cache matcher fra begyndelsen og kræver et FULDT
-    # match af præfiks-enheden — «A+B» efterfulgt af «A+C» rammer ikke. Det er
-    # dét der fik hit-raten til at svinge mellem 12 og 79 % i stedet for at
-    # ligge fast.
-    #
-    # Sent placeret er præfikset byte-identisk uanset om guarden fyrer. Og
-    # indholdet står nu ved siden af det spørgsmål det skal besvare i stedet
-    # for 40.000 tegn før det — hvilket er den bedre plads i forvejen.
-    for index in range(len(chat_messages) - 1, -1, -1):
-        if chat_messages[index].get("role") == "user":
-            chat_messages.insert(index, guard_message)
-            break
-    else:
-        chat_messages.append(guard_message)
-
-    # Log: tæller sektioner via heading-markører, ikke characters.
-    # 2026-05-22 (Claude): tidligere log brugte len(relevant) (char count)
-    # som "sections=" — misvisende.
-    section_count = relevant.count("###")
-    logger.info(
-        "hallucination_guard injected for factual question "
-        f"(keywords={keywords}, sections={section_count}, chars={len(relevant)})"
-    )
-    _observe_guard_decision(activated=True, reason="injected")
-    return chat_messages
+    return guard_message, "injected", keywords, relevant

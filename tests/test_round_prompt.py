@@ -142,3 +142,145 @@ def test_unrelated_registered_fragment_must_not_split_an_inbox_entry(monkeypatch
     base = _messages("[AWARENESS]\n" + warning + "\n\nnoise\n\n⚖️ Before you answer")
     result, _ = build_lean_base_messages(base)
     assert result[-2]["content"].count(warning) == 1
+
+
+@pytest.fixture
+def factual_desk(world, monkeypatch, tmp_path):
+    from core.runtime import workspace_paths
+    from core.services import prompt_assembly_runtime as runtime, workspace_crypto
+    from core.services.visible_run_types import VisibleRun
+    from core.services.visible_runs_sections.prompt_scope import capture_prompt_target
+
+    run = VisibleRun(run_id="guard", lane="primary", provider="deepseek", model="deepseek-flash",
+                     user_message="hvilken ip har serveren og hvilken sti bruger den?",
+                     surface="desk", tool_scope="code", user_id="owner", session_id=world[3])
+    monkeypatch.setattr(runtime, "latest_user_msg_id", lambda sid: 77)
+    root = tmp_path / "owner"
+    root.mkdir()
+    memory = root / "MEMORY.md"
+    memory.write_text("## ip og sti\nprivate-marker-1\n")
+    monkeypatch.setattr(workspace_paths, "workspace_dir", lambda: root)
+    monkeypatch.setattr(workspace_crypto, "read_text_for_path", lambda source: source.read_text())
+    target = capture_prompt_target(run, "code")
+    assert target is not None
+    base = _messages("tail\n\n[AWARENESS]\nnoise\n\n⚖️ Before you answer")
+    base[-1]["content"] = run.user_message
+    base[2]["reasoning_content"] = "previous"
+    return run, target, base, memory
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("with_inbox", [True, False])
+async def test_real_guard_survives_rounds_and_reloads_without_changing_base(
+        factual_desk, world, monkeypatch, caplog, with_inbox):
+    from copy import deepcopy
+    from core.services import hallucination_guard as guard, inbox_prompt_section as formatter
+    from core.services.visible_runs_sections.round_prompt import _round_prompt
+
+    run, target, base, memory = factual_desk
+    if with_inbox:
+        item = register(world, world[-1]())["post"]["id"]
+        token = wc.set_session_id(run.session_id)
+        try:
+            inbox = formatter.inbox_prompt_section()
+        finally:
+            wc.reset_context(token)
+        assert item in inbox
+        base[-2]["content"] = base[-2]["content"].replace("noise", inbox)
+    initial = guard.inject_memory_into_prompt(run.user_message, [base[-1]])[0]
+    assert initial["role"] == "system" and "private-marker-1" in initial["content"]
+    observations = []
+    monkeypatch.setattr(guard, "_observe_guard_decision", lambda **kw: observations.append(kw))
+    before = deepcopy(base)
+    caplog.clear()
+    caplog.set_level("INFO")
+    for index in range(17):
+        out = await _round_prompt(base, run, index, prompt_target=target, approval_snapshot=index == 0)
+        assert out[-3] == initial and out.count(initial) == 1
+        assert out[:3] == base[:3] and out[-1] == base[-1]
+        if with_inbox:
+            assert item in out[-2]["content"]
+    memory.write_text("## ip og sti\nprivate-marker-2\n")
+    newer = await _round_prompt(base, run, 17, prompt_target=target)
+    assert "private-marker-2" in newer[-3]["content"] and initial not in newer
+    memory.unlink()
+    assert initial not in await _round_prompt(base, run, 18, prompt_target=target)
+    assert base == before and not observations
+    assert "prompt-guard-round" in caplog.text and "private-marker" not in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fault", ["target", "run", "member", "message", "autonomous", "workspace",
+                                   "role", "unavailable", "casual", "mid_read", "no_tail"])
+async def test_round_guard_requires_live_target(factual_desk, monkeypatch, fault):
+    from dataclasses import replace
+    from core.runtime import workspace_paths
+    from core.services import prompt_assembly_runtime as runtime, workspace_crypto
+    from core.services.visible_runs_sections.round_prompt import _round_prompt
+    run, target, base, memory = factual_desk
+    if fault == "target":
+        target = None
+    elif fault == "run":
+        run.run_id += "-other"
+    elif fault == "member":
+        target = replace(target, role="member")
+    elif fault == "message":
+        monkeypatch.setattr(runtime, "latest_user_msg_id", lambda sid: 78)
+    elif fault == "autonomous":
+        run.autonomous = True
+    elif fault == "workspace":
+        monkeypatch.setattr(workspace_paths, "workspace_dir", lambda: memory.parent.parent)
+    elif fault == "role":
+        run.user_id = "other"
+    elif fault == "unavailable":
+        monkeypatch.setattr(workspace_paths, "workspace_dir", lambda: 1 / 0)
+        monkeypatch.setattr(workspace_paths, "shared_dir", lambda: pytest.fail("shared fallback"))
+    elif fault == "casual":
+        run.user_message = base[-1]["content"] = "hej"
+    elif fault == "mid_read":
+        def revoke(path):
+            monkeypatch.setattr(runtime, "latest_user_msg_id", lambda sid: 0)
+            return path.read_text()
+        monkeypatch.setattr(workspace_crypto, "read_text_for_path", revoke)
+    else:
+        del base[-2]
+    result = await _round_prompt(base, run, 0, prompt_target=target)
+    if fault == "no_tail":
+        assert "private-marker-1" in result[-2]["content"] and result[:-2] == base[:-1]
+    else:
+        assert result == base
+
+
+@pytest.mark.asyncio
+async def test_real_deepseek_payload_keeps_same_factual_guard_and_replay(factual_desk, monkeypatch):
+    from types import SimpleNamespace
+    from core.services import provider_adapter as adapter, visible_chat_pragmatics, visible_model as visible
+    from core.services.ollama_visible_prompt import serialize_ollama_chat_messages
+    from core.services.visible_runs_sections.prompt_scope import _build_visible_input_with_scope
+    from core.services.visible_runs_sections.round_prompt import _round_prompt
+
+    run, target, base, _ = factual_desk
+    run.model = "deepseek-v4-flash"
+    args = dict(session_id=run.session_id, provider=run.provider, model=run.model)
+    assembled = SimpleNamespace(text="instruction", transcript_messages=[*base[1:3], base[-1]])
+    monkeypatch.setattr(visible, "_build_visible_prompt_assembly", lambda **kw: assembled)
+    monkeypatch.setattr(visible, "_giv_modellen_oejne", lambda *a, **kw: None)
+    monkeypatch.setattr(visible_chat_pragmatics, "build_chat_mode_dynamic_tail", lambda *a, **kw: "tail")
+    first = visible._build_visible_chat_messages_for_github(run.user_message, **args)
+    built = _build_visible_input_with_scope(run.tool_scope, run.user_message, **args,
+                                            caller_phase="post_tool", run_user_id=run.user_id,
+                                            prompt_target=target)
+    raw = serialize_ollama_chat_messages(built)
+
+    def send(messages):
+        return adapter.adapt_messages_for_profile(
+            messages, target_profile=adapter.resolve_profile(run.provider, run.model),
+            has_tools=True, strict=False).messages
+
+    expected = send(first)
+    assert "private-marker-1" in expected[-3]["content"] and expected[2]["reasoning_content"] == "previous"
+    assert send(raw) != expected
+    for i in (0, 1, 16):
+        snapshot = await _round_prompt(raw, run, i, prompt_target=target)
+        assert send(snapshot) == expected
+        assert send(snapshot) == expected  # retry

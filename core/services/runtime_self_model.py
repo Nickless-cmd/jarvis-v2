@@ -331,121 +331,7 @@ def build_self_model_prompt_lines() -> list[str]:
             lines.append(
                 f"  mineness_ownership_narrative: '{mineness_ownership['narrative']}'"
             )
-    flow_state_awareness = model.get("flow_state_awareness") or {}
-    if (
-        flow_state_awareness.get("flow_state")
-        and flow_state_awareness["flow_state"] != "clear"
-    ):
-        lines.append(
-            "  flow_state_awareness: "
-            f"state={flow_state_awareness['flow_state']}"
-            f" | coherence={flow_state_awareness.get('flow_coherence') or 'stable'}"
-            f" | interruption={flow_state_awareness.get('interruption_signal') or 'stable'}"
-            f" | carried={flow_state_awareness.get('carried_flow') or 'none'}"
-        )
-        if flow_state_awareness.get("narrative"):
-            lines.append(
-                f"  flow_state_awareness_narrative: '{flow_state_awareness['narrative']}'"
-            )
-    wonder_awareness = model.get("wonder_awareness") or {}
-    if (
-        wonder_awareness.get("wonder_state")
-        and wonder_awareness["wonder_state"] != "quiet"
-    ):
-        lines.append(
-            "  wonder_awareness: "
-            f"state={wonder_awareness['wonder_state']}"
-            f" | orientation={wonder_awareness.get('wonder_orientation') or 'noticing'}"
-            f" | source={wonder_awareness.get('wonder_source') or 'none'}"
-        )
-        if wonder_awareness.get("narrative"):
-            lines.append(
-                f"  wonder_awareness_narrative: '{wonder_awareness['narrative']}'"
-            )
-    longing_awareness = model.get("longing_awareness") or {}
-    if (
-        longing_awareness.get("longing_state")
-        and longing_awareness["longing_state"] != "quiet"
-    ):
-        lines.append(
-            "  longing_awareness: "
-            f"state={longing_awareness['longing_state']}"
-            f" | relation={longing_awareness.get('absence_relation') or 'none'}"
-            f" | source={longing_awareness.get('longing_source') or 'none'}"
-        )
-        if longing_awareness.get("narrative"):
-            lines.append(
-                f"  longing_awareness_narrative: '{longing_awareness['narrative']}'"
-            )
-    relation_continuity_self_awareness = (
-        model.get("relation_continuity_self_awareness") or {}
-    )
-    if (
-        relation_continuity_self_awareness.get("relation_continuity_state")
-        and relation_continuity_self_awareness["relation_continuity_state"] != "quiet"
-    ):
-        lines.append(
-            "  relation_continuity_self_awareness: "
-            f"state={relation_continuity_self_awareness['relation_continuity_state']}"
-            f" | self_relation={relation_continuity_self_awareness.get('relation_self_relation') or 'incidental'}"
-            f" | source={relation_continuity_self_awareness.get('relation_continuity_source') or 'none'}"
-            + (
-                f" | anchor={str(relation_continuity_self_awareness.get('continuity_anchor') or '')[:48]}"
-                if relation_continuity_self_awareness.get("continuity_anchor")
-                else ""
-            )
-        )
-        if relation_continuity_self_awareness.get("narrative"):
-            lines.append(
-                "  relation_continuity_self_awareness_narrative: "
-                f"'{relation_continuity_self_awareness['narrative']}'"
-            )
-    self_insight_awareness = model.get("self_insight_awareness") or {}
-    if (
-        self_insight_awareness.get("insight_state")
-        and self_insight_awareness["insight_state"] != "quiet"
-    ):
-        lines.append(
-            "  self_insight_awareness: "
-            f"state={self_insight_awareness['insight_state']}"
-            f" | identity_relation={self_insight_awareness.get('identity_relation') or 'incidental'}"
-            f" | source={self_insight_awareness.get('insight_source') or 'none'}"
-        )
-        if self_insight_awareness.get("narrative"):
-            lines.append(
-                f"  self_insight_awareness_narrative: '{self_insight_awareness['narrative']}'"
-            )
-    narrative_identity_continuity = model.get("narrative_identity_continuity") or {}
-    if (
-        narrative_identity_continuity.get("identity_continuity_state")
-        and narrative_identity_continuity["identity_continuity_state"] != "quiet"
-    ):
-        lines.append(
-            "  narrative_identity_continuity: "
-            f"state={narrative_identity_continuity['identity_continuity_state']}"
-            f" | pattern_relation={narrative_identity_continuity.get('pattern_relation') or 'incidental'}"
-            f" | source={narrative_identity_continuity.get('identity_source') or 'none'}"
-        )
-        if narrative_identity_continuity.get("narrative"):
-            lines.append(
-                f"  narrative_identity_continuity_narrative: '{narrative_identity_continuity['narrative']}'"
-            )
-    dream_identity_carry_awareness = model.get("dream_identity_carry_awareness") or {}
-    if (
-        dream_identity_carry_awareness.get("dream_identity_carry_state")
-        and dream_identity_carry_awareness["dream_identity_carry_state"] != "quiet"
-    ):
-        lines.append(
-            "  dream_identity_carry_awareness: "
-            f"state={dream_identity_carry_awareness['dream_identity_carry_state']}"
-            f" | relation={dream_identity_carry_awareness.get('dream_self_relation') or 'incidental'}"
-            f" | source={dream_identity_carry_awareness.get('dream_identity_source') or 'none'}"
-        )
-        if dream_identity_carry_awareness.get("narrative"):
-            lines.append(
-                "  dream_identity_carry_awareness_narrative: "
-                f"'{dream_identity_carry_awareness['narrative']}'"
-            )
+    lines.extend(awareness_prompt_lines(model))
     lines.append(
         "  epistemic_runtime_state: "
         f"{epistemic.get('wrongness_state') or 'clear'}"
@@ -627,4 +513,125 @@ def build_self_model_prompt_lines() -> list[str]:
         f"{len(summary.get('internal_only_layers', []))} internal-only"
     )
 
+    return lines
+
+
+def awareness_prompt_lines(model: dict[str, object]) -> list[str]:
+    """Keep the original order, state conditions and narratives for both consumers."""
+    lines: list[str] = []
+    flow_state_awareness = model.get("flow_state_awareness") or {}
+    if (
+        flow_state_awareness.get("flow_state")
+        and flow_state_awareness["flow_state"] != "clear"
+    ):
+        lines.append(
+            "  flow_state_awareness: "
+            f"state={flow_state_awareness['flow_state']}"
+            f" | coherence={flow_state_awareness.get('flow_coherence') or 'stable'}"
+            f" | interruption={flow_state_awareness.get('interruption_signal') or 'stable'}"
+            f" | carried={flow_state_awareness.get('carried_flow') or 'none'}"
+        )
+        if flow_state_awareness.get("narrative"):
+            lines.append(
+                f"  flow_state_awareness_narrative: '{flow_state_awareness['narrative']}'"
+            )
+    wonder_awareness = model.get("wonder_awareness") or {}
+    if (
+        wonder_awareness.get("wonder_state")
+        and wonder_awareness["wonder_state"] != "quiet"
+    ):
+        lines.append(
+            "  wonder_awareness: "
+            f"state={wonder_awareness['wonder_state']}"
+            f" | orientation={wonder_awareness.get('wonder_orientation') or 'noticing'}"
+            f" | source={wonder_awareness.get('wonder_source') or 'none'}"
+        )
+        if wonder_awareness.get("narrative"):
+            lines.append(
+                f"  wonder_awareness_narrative: '{wonder_awareness['narrative']}'"
+            )
+    longing_awareness = model.get("longing_awareness") or {}
+    if (
+        longing_awareness.get("longing_state")
+        and longing_awareness["longing_state"] != "quiet"
+    ):
+        lines.append(
+            "  longing_awareness: "
+            f"state={longing_awareness['longing_state']}"
+            f" | relation={longing_awareness.get('absence_relation') or 'none'}"
+            f" | source={longing_awareness.get('longing_source') or 'none'}"
+        )
+        if longing_awareness.get("narrative"):
+            lines.append(
+                f"  longing_awareness_narrative: '{longing_awareness['narrative']}'"
+            )
+    relation_continuity_self_awareness = (
+        model.get("relation_continuity_self_awareness") or {}
+    )
+    if (
+        relation_continuity_self_awareness.get("relation_continuity_state")
+        and relation_continuity_self_awareness["relation_continuity_state"] != "quiet"
+    ):
+        lines.append(
+            "  relation_continuity_self_awareness: "
+            f"state={relation_continuity_self_awareness['relation_continuity_state']}"
+            f" | self_relation={relation_continuity_self_awareness.get('relation_self_relation') or 'incidental'}"
+            f" | source={relation_continuity_self_awareness.get('relation_continuity_source') or 'none'}"
+            + (
+                f" | anchor={str(relation_continuity_self_awareness.get('continuity_anchor') or '')[:48]}"
+                if relation_continuity_self_awareness.get("continuity_anchor")
+                else ""
+            )
+        )
+        if relation_continuity_self_awareness.get("narrative"):
+            lines.append(
+                "  relation_continuity_self_awareness_narrative: "
+                f"'{relation_continuity_self_awareness['narrative']}'"
+            )
+    self_insight_awareness = model.get("self_insight_awareness") or {}
+    if (
+        self_insight_awareness.get("insight_state")
+        and self_insight_awareness["insight_state"] != "quiet"
+    ):
+        lines.append(
+            "  self_insight_awareness: "
+            f"state={self_insight_awareness['insight_state']}"
+            f" | identity_relation={self_insight_awareness.get('identity_relation') or 'incidental'}"
+            f" | source={self_insight_awareness.get('insight_source') or 'none'}"
+        )
+        if self_insight_awareness.get("narrative"):
+            lines.append(
+                f"  self_insight_awareness_narrative: '{self_insight_awareness['narrative']}'"
+            )
+    narrative_identity_continuity = model.get("narrative_identity_continuity") or {}
+    if (
+        narrative_identity_continuity.get("identity_continuity_state")
+        and narrative_identity_continuity["identity_continuity_state"] != "quiet"
+    ):
+        lines.append(
+            "  narrative_identity_continuity: "
+            f"state={narrative_identity_continuity['identity_continuity_state']}"
+            f" | pattern_relation={narrative_identity_continuity.get('pattern_relation') or 'incidental'}"
+            f" | source={narrative_identity_continuity.get('identity_source') or 'none'}"
+        )
+        if narrative_identity_continuity.get("narrative"):
+            lines.append(
+                f"  narrative_identity_continuity_narrative: '{narrative_identity_continuity['narrative']}'"
+            )
+    dream_identity_carry_awareness = model.get("dream_identity_carry_awareness") or {}
+    if (
+        dream_identity_carry_awareness.get("dream_identity_carry_state")
+        and dream_identity_carry_awareness["dream_identity_carry_state"] != "quiet"
+    ):
+        lines.append(
+            "  dream_identity_carry_awareness: "
+            f"state={dream_identity_carry_awareness['dream_identity_carry_state']}"
+            f" | relation={dream_identity_carry_awareness.get('dream_self_relation') or 'incidental'}"
+            f" | source={dream_identity_carry_awareness.get('dream_identity_source') or 'none'}"
+        )
+        if dream_identity_carry_awareness.get("narrative"):
+            lines.append(
+                "  dream_identity_carry_awareness_narrative: "
+                f"'{dream_identity_carry_awareness['narrative']}'"
+            )
     return lines

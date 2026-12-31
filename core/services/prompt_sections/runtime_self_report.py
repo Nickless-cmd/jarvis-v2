@@ -5,11 +5,13 @@ kode-flytning, 0 logik-ændring). Re-importeret i prompt_contract under de
 oprindelige private navne, så eksisterende call-sites (orchestratoren i
 build_visible_chat_prompt_assembly) + tests' monkeypatch fortsat virker.
 
-Kun ren flytning — ingen adfærdsændring.
+Desk bygger de aktive tilstande her. Fuld selvmodel bruges fortsat ved fejl og uden for Desk.
 """
 from __future__ import annotations
 
 from core.runtime.db import list_runtime_awareness_signals
+from core.services.prompt_sections import central_self_report as central
+from core.services.prompt_sections.self_report_budget import VisibleReport, current_facts
 
 
 def _self_model_signal_tracking_section() -> str | None:
@@ -49,10 +51,18 @@ def _runtime_self_report_instruction(
     *,
     user_message: str,
     runtime_self_report_context: dict[str, object],
-) -> str | None:
+    _visible: bool = False,
+) -> str | VisibleReport | None:
     if not _should_include_self_report(user_message):
         return None
 
+    if _visible:
+        with central.timing():
+            return _compose_report(user_message, runtime_self_report_context, True)
+    return _compose_report(user_message, runtime_self_report_context, False)
+
+
+def _compose_report(user_message, runtime_self_report_context, _visible):
     from core.services.open_loop_signal_tracking import (
         build_runtime_open_loop_signal_surface,
     )
@@ -73,13 +83,13 @@ def _runtime_self_report_instruction(
     )
 
     readiness = runtime_self_report_context.get("visible_execution_readiness") or {}
-    runtime_awareness = _runtime_awareness_prompt_surface(limit=4)
-    open_loops = build_runtime_open_loop_signal_surface(limit=4)
-    autonomy = build_runtime_autonomy_pressure_signal_surface(limit=4)
-    proactive_loops = build_runtime_proactive_loop_lifecycle_surface(limit=4)
-    question_gate = build_runtime_proactive_question_gate_surface(limit=4)
-    regulation = build_runtime_regulation_homeostasis_signal_surface(limit=4)
-    private_state = build_runtime_private_state_snapshot_surface(limit=4)
+    runtime_awareness = central.measure("awareness", _runtime_awareness_prompt_surface, limit=4)
+    open_loops = central.measure("loops", build_runtime_open_loop_signal_surface, limit=4)
+    autonomy = central.measure("autonomy", build_runtime_autonomy_pressure_signal_surface, limit=4)
+    proactive_loops = central.measure("proactive", build_runtime_proactive_loop_lifecycle_surface, limit=4)
+    question_gate = central.measure("gate", build_runtime_proactive_question_gate_surface, limit=4)
+    regulation = central.measure("regulation", build_runtime_regulation_homeostasis_signal_surface, limit=4)
+    private_state = central.measure("private_state", build_runtime_private_state_snapshot_surface, limit=4)
 
     awareness_summary = runtime_awareness.get("summary") or {}
     open_summary = open_loops.get("summary") or {}
@@ -123,15 +133,24 @@ def _runtime_self_report_instruction(
     # The epistemic surface can read the guard trace. Evaluate it before the
     # model, keeping its *text* in the original place below. Both views of
     # the self-model belong to this report only, including after a tool call.
-    guard_lines = _self_deception_guard_lines(
+    guard_lines = central.measure(
+        "guard", _self_deception_guard_lines,
         question_gate=question_gate,
         autonomy_pressure=autonomy,
         open_loops=open_loops,
     )
-    model_lines = _read_self_model_lines()
-    # Keep the second chance and the flat knowledge fallback on failure.
-    knowledge_lines = model_lines or _visible_self_knowledge_lines()
-    return "\n".join(
+    model_lines = central.measure("live_model", _read_visible_model_lines) if _visible else None
+    projected = model_lines is not None
+    if model_lines is None:
+        # Keep the full builder, retry and flat fallback for a failed projection.
+        model_lines = central.measure("full_model", _read_self_model_lines)
+        knowledge_lines = model_lines or _visible_self_knowledge_lines()
+    else:
+        # A quiet model is a successful reading. Only the active states appear
+        # inside the visible allowance. The full model remains available to
+        # other callers, including the independent Centralen mirror.
+        knowledge_lines = []
+    text = "\n".join(
         [
             f"RUNTIME SELF-REPORT GROUNDING ({_ent}-specific):",
             *_active_core_state_lines(model_lines),
@@ -178,6 +197,22 @@ def _runtime_self_report_instruction(
             "Use only as subordinate support. Runtime and visible truth outrank it.",
         ]
     )
+    if not _visible:
+        return text
+    return VisibleReport(text, current_facts(
+        readiness=readiness, count=open_loop_count, status=open_loop_status,
+        regulation=regulation_summary, private=private_state_summary,
+    ), catalogue_pending=projected)
+
+
+def _read_visible_model_lines() -> list[str] | None:
+    if central.enabled():
+        try:
+            return central.visible_lines()
+        except Exception:  # Retry through the full builder in the same scope.
+            return None
+    return None
+
 
 def _self_deception_guard_lines(
     *,

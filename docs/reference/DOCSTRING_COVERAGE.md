@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13584/24601 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13597/24620 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,11 +28,11 @@ Generated from source. 13584/24601 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1141 | 1984 | 57% |
-| `core.services` | 9297 | 16893 | 55% |
+| `core.services` | 9300 | 16896 | 55% |
 | `core.services.brain_search` | 11 | 31 | 35% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
-| `core.services.prompt_sections` | 199 | 326 | 61% |
+| `core.services.prompt_sections` | 209 | 342 | 61% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 56 | 98 | 57% |
 | `core.skills` | 0 | 0 | 0% |
@@ -1594,7 +1594,7 @@ Generated from source. 13584/24601 functions/methods documented (55%). The list 
 - `core/services/flow_state_detection.py` :: `build_flow_state_surface` (L37)
 - `core/services/flow_state_detection.py` :: `get_flow_state` (L33)
 - `core/services/flow_state_detection.py` :: `update_flow_detection` (L11)
-- `core/services/forgetting_curve.py` :: `build_forgetting_curve_surface` (L470)
+- `core/services/forgetting_curve.py` :: `build_forgetting_curve_surface` (L478)
 - `core/services/forgetting_engine.py` :: `is_fredet_path` (L64)
 - `core/services/forgetting_engine.py` :: `is_fredet_table` (L68)
 - `core/services/gate_execution.py` :: `check_command` (L298)
@@ -2116,13 +2116,13 @@ Generated from source. 13584/24601 functions/methods documented (55%). The list 
 - `core/services/prompt_capture_store.py` :: `write_record` (L85)
 - `core/services/prompt_chat_slim.py` :: `current_mode` (L16)
 - `core/services/prompt_continuity_tail.py` :: `append_continuity_tail` (L42)
-- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3765)
-- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3636)
-- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3902)
+- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3754)
+- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3625)
+- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3891)
 - `core/services/prompt_contract.py` :: `build_runtime_inner_visible_prompt_bridge_surface` (L174)
 - `core/services/prompt_contract.py` :: `build_runtime_memory_selection_surface` (L122)
 - `core/services/prompt_contract.py` :: `build_runtime_relevance_decision_surface` (L149)
-- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4826)
+- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4815)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_from_inputs` (L229)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_runtime_surface` (L473)
 - `core/services/prompt_future_resolution.py` :: `resolve_future` (L12)

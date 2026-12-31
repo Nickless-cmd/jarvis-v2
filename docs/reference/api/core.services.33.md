@@ -220,6 +220,7 @@ _Bounded runtime self-model._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `build_self_model_prompt_lines` | `()` | Build compact prompt lines for the visible self-report section. | [src](../../../core/services/runtime_self_model.py#L61) |
+| function | `awareness_prompt_lines` | `(model)` | Keep the original order, state conditions and narratives for both consumers. | [src](../../../core/services/runtime_self_model.py#L519) |
 
 ## `core/services/runtime_self_model_affect.py`
 _Runtime self-model — affective awareness (flow, wonder, longing, relation)._
@@ -268,9 +269,10 @@ _Runtime self-model — top-level builder (assembles the full snapshot)._
 |---|---|---|---|---|
 | function | `_facade` | `()` | Return the facade module so monkeypatch-through-facade is honored. | [src](../../../core/services/runtime_self_model_builder.py#L24) |
 | function | `build_runtime_self_model` | `()` | Build a bounded runtime self-model snapshot. | [src](../../../core/services/runtime_self_model_builder.py#L36) |
-| function | `_collect_layers` | `()` | Collect all known layers with type annotations. | [src](../../../core/services/runtime_self_model_builder.py#L204) |
-| function | `_truth_boundaries` | `()` | Express the key distinctions Jarvis should maintain. | [src](../../../core/services/runtime_self_model_builder.py#L911) |
-| function | `_build_summary` | `(layers, boundaries)` | Build a compact summary for prompt injection. | [src](../../../core/services/runtime_self_model_builder.py#L966) |
+| function | `build_awareness_fields` | `()` | The same dependency graph for the full model and the live report. | [src](../../../core/services/runtime_self_model_builder.py#L127) |
+| function | `_collect_layers` | `()` | Collect all known layers with type annotations. | [src](../../../core/services/runtime_self_model_builder.py#L214) |
+| function | `_truth_boundaries` | `()` | Express the key distinctions Jarvis should maintain. | [src](../../../core/services/runtime_self_model_builder.py#L921) |
+| function | `_build_summary` | `(layers, boundaries)` | Build a compact summary for prompt injection. | [src](../../../core/services/runtime_self_model_builder.py#L976) |
 
 ## `core/services/runtime_self_model_identity.py`
 _Runtime self-model — identity awareness (self-insight, narrative identity,_

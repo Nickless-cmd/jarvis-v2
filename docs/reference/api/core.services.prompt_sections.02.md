@@ -2,6 +2,23 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/prompt_sections/output_discipline.py`
+_Output discipline guidance for visible model prompts._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_output_discipline_instruction` | `(*, strength, scope=…)` | Return the output guidance appropriate to a model's strength and room. | [src](../../../core/services/prompt_sections/output_discipline.py#L5) |
+| function | `_uden_code_dubletter` | `(text)` | Fjern de to blokke som ``code_mode.py`` regel 15-16 allerede bærer. | [src](../../../core/services/prompt_sections/output_discipline.py#L149) |
+
+## `core/services/prompt_sections/pattern_counterfactuals.py`
+_Surface pattern-counterfactual hypotheses in the prompt._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_fetch_recent_counterfactuals` | `()` | — | [src](../../../core/services/prompt_sections/pattern_counterfactuals.py#L30) |
+| function | `pattern_counterfactuals_section` | `()` | Build awareness section from recent pattern counterfactuals. | [src](../../../core/services/prompt_sections/pattern_counterfactuals.py#L57) |
+| function | `invalidate_cache` | `()` | — | [src](../../../core/services/prompt_sections/pattern_counterfactuals.py#L94) |
+
 ## `core/services/prompt_sections/plan_revision_patterns.py`
 _Plan-revision pattern analyzer._
 
@@ -70,19 +87,21 @@ _Runtime self-report + self-model prompt sections._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_self_model_signal_tracking_section` | `()` | Bridge to self_model_signal_tracking prompt section in visible chat. | [src](../../../core/services/prompt_sections/runtime_self_report.py#L15) |
-| function | `_runtime_resource_signal_section` | `()` | Bridge to runtime_resource_signal in visible support sections. | [src](../../../core/services/prompt_sections/runtime_self_report.py#L32) |
-| function | `_runtime_self_report_instruction` | `(*, user_message, runtime_self_report_context)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L48) |
-| function | `_self_deception_guard_lines` | `(*, question_gate=…, autonomy_pressure=…, open_loops=…)` | Build self-deception guard constraint lines for the visible prompt. | [src](../../../core/services/prompt_sections/runtime_self_report.py#L182) |
-| function | `_read_self_model_lines` | `()` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L224) |
-| function | `_visible_core_state_lines` | `()` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L233) |
-| function | `_active_core_state_lines` | `(all_lines)` | De aktive kernetilstande — lagt FOERST i sektionen. | [src](../../../core/services/prompt_sections/runtime_self_report.py#L237) |
-| function | `_visible_self_knowledge_lines` | `()` | Build compact self-knowledge lines for the visible self-report section. | [src](../../../core/services/prompt_sections/runtime_self_report.py#L271) |
-| function | `_runtime_self_report_query_profile` | `(user_message)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L315) |
-| function | `_runtime_self_report_routing_lines` | `(*, query_profile, open_loop_count, current_runtime_state)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L381) |
-| function | `_merge_runtime_self_report_state` | `(*, regulation_state, regulation_pressure, private_tone, private_pressure)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L424) |
-| function | `_runtime_awareness_prompt_surface` | `(*, limit)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L438) |
-| function | `_should_include_self_report` | `(text)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L460) |
+| function | `_self_model_signal_tracking_section` | `()` | Bridge to self_model_signal_tracking prompt section in visible chat. | [src](../../../core/services/prompt_sections/runtime_self_report.py#L17) |
+| function | `_runtime_resource_signal_section` | `()` | Bridge to runtime_resource_signal in visible support sections. | [src](../../../core/services/prompt_sections/runtime_self_report.py#L34) |
+| function | `_runtime_self_report_instruction` | `(*, user_message, runtime_self_report_context, _visible=…)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L50) |
+| function | `_compose_report` | `(user_message, runtime_self_report_context, _visible)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L65) |
+| function | `_read_visible_model_lines` | `()` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L208) |
+| function | `_self_deception_guard_lines` | `(*, question_gate=…, autonomy_pressure=…, open_loops=…)` | Build self-deception guard constraint lines for the visible prompt. | [src](../../../core/services/prompt_sections/runtime_self_report.py#L217) |
+| function | `_read_self_model_lines` | `()` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L259) |
+| function | `_visible_core_state_lines` | `()` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L268) |
+| function | `_active_core_state_lines` | `(all_lines)` | De aktive kernetilstande — lagt FOERST i sektionen. | [src](../../../core/services/prompt_sections/runtime_self_report.py#L272) |
+| function | `_visible_self_knowledge_lines` | `()` | Build compact self-knowledge lines for the visible self-report section. | [src](../../../core/services/prompt_sections/runtime_self_report.py#L306) |
+| function | `_runtime_self_report_query_profile` | `(user_message)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L350) |
+| function | `_runtime_self_report_routing_lines` | `(*, query_profile, open_loop_count, current_runtime_state)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L416) |
+| function | `_merge_runtime_self_report_state` | `(*, regulation_state, regulation_pressure, private_tone, private_pressure)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L459) |
+| function | `_runtime_awareness_prompt_surface` | `(*, limit)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L473) |
+| function | `_should_include_self_report` | `(text)` | — | [src](../../../core/services/prompt_sections/runtime_self_report.py#L495) |
 
 ## `core/services/prompt_sections/section_placement.py`
 _Hvilke budget-valgte sektioner der hører i præfikset, og hvilke i halen._
@@ -90,6 +109,16 @@ _Hvilke budget-valgte sektioner der hører i præfikset, og hvilke i halen._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `placer_sektioner` | `(*, selected, labels, parts, dyn_tail, derived_inputs)` | Læg hver budget-valgt sektion i præfikset eller i halen. | [src](../../../core/services/prompt_sections/section_placement.py#L112) |
+
+## `core/services/prompt_sections/self_report_budget.py`
+_Visible section selection with a bounded, typed self-report supplement._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `VisibleReport` | `` | — | [src](../../../core/services/prompt_sections/self_report_budget.py#L9) |
+| function | `_tag` | `(value, limit=…)` | — | [src](../../../core/services/prompt_sections/self_report_budget.py#L15) |
+| function | `current_facts` | `(*, readiness, count, status, regulation, private)` | Render bounded identifiers and counts from this report's existing inputs. | [src](../../../core/services/prompt_sections/self_report_budget.py#L23) |
+| function | `select_visible` | `(*, select, profile, self_report, mode_orientation, chat_tone, capability_truth, output_discipline, cognitive_frame, cognitive_state, self_state, inner_visible_bridge, support_signals, continuity)` | Allocate exactly the old budget first. No displacement of voice or other sections. | [src](../../../core/services/prompt_sections/self_report_budget.py#L45) |
 
 ## `core/services/prompt_sections/shared_workflow.py`
 _Fælles arbejdsgangskontrakt for både chat og code (sektion D, 24/12-2026)._

@@ -431,7 +431,15 @@ def carried_integrity() -> dict[str, object]:
     `tracked_all` hele kurven. Tom kurve = 1.0: intet sporet er ikke det samme
     som intet tilbage — en manglende maaling maa ikke laeses som glemsel.
     """
-    reg = _load()
+    from core.services.prompt_sections import central_self_source
+    prepared = central_self_source.current()
+    if prepared is not None:
+        return prepared
+    return _integrity_from_registry(_load())
+
+
+def _integrity_from_registry(reg: dict) -> dict[str, object]:
+    """Use one calculation for the live reader and Centralen's verified input."""
     if not reg:
         return {
             "integrity": 1.0,

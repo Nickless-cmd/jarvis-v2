@@ -304,38 +304,34 @@ def test_visible_support_blocks_remain_small_subordinate_helper_sections(
     _insert_goal_signal(isolated_runtime.db)
     _insert_runtime_awareness_signal(isolated_runtime.db)
 
-    # The five support sections are generated in full, then joined and fed
-    # through the attention-budget layer in _build_visible_input, which trims
-    # the visible system prompt's support_signals section to ~400 chars — so
-    # only ~2 of the 5 blocks survive in the assembled prompt. To verify each
-    # generated block is a small subordinate helper section (this test's
-    # intent), call the section generator directly, before that budget trim.
+    # Verify each eligible section before the ordinary prompt budget trims
+    # the bundle. As of 70344718f a global private self-model lacks a proven
+    # run owner. It must remain absent even when its row exists.
     from core.services import prompt_contract
 
-    support_blocks = [
-        block
-        for block in prompt_contract._visible_support_signal_sections(
-            compact=False, include=True, user_message="Hello",
-            session_id="test-session",
-        )
-        if block.startswith(
-            (
-                "Self-model support signal:",
-                "Reflection support signal:",
-                "Verified/observed world facts:",
-                "Goal support signal:",
-                "Runtime-awareness support signal:",
-            )
-        )
-    ]
+    sections = prompt_contract._visible_support_signal_sections(
+        compact=False, include=True, user_message="Hello", session_id="test-session",
+    )
+    for section in sections:
+        assert "Self-model support signal:" not in section
+        assert "bounded runtime truth" not in section
+        assert "concise scoped changes" not in section
 
-    assert len(support_blocks) == 5
-    assert sum(
-        block.count(
-            "Use only as subordinate support. Runtime and visible truth outrank it."
-        )
-        for block in support_blocks
-    ) >= 4
+    expected = (
+        "Reflection support signal:",
+        "Verified/observed world facts:",
+        "Goal support signal:",
+        "Runtime-awareness support signal:",
+    )
+    support_blocks = [block for block in sections if block.startswith(expected)]
+    assert sorted(block.splitlines()[0] for block in support_blocks) == sorted(expected)
+    for block in support_blocks:
+        if block.startswith("Verified/observed world facts:"):
+            assert "verified and observed evidence outrank them" in block
+        else:
+            assert block.count(
+                "Use only as subordinate support. Runtime and visible truth outrank it."
+            ) == 1
     world_fact_block = next(
         block
         for block in support_blocks

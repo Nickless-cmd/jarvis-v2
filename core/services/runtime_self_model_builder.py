@@ -43,73 +43,7 @@ def build_runtime_self_model() -> dict[str, object]:
         layers = _collect_layers()
         boundaries = _truth_boundaries()
         summary = _build_summary(layers, boundaries)
-        experiential = _experiential_runtime_context_surface()
-        inner_voice = _inner_voice_daemon_surface()
-        support_stream = _derive_support_stream_awareness(experiential, inner_voice)
-        temporal_feel = _facade()._derive_subjective_temporal_feel(experiential, inner_voice)
-        mineness_sources = _mineness_source_snapshot()
-        mineness_ownership = _facade()._derive_mineness_ownership(
-            experiential=experiential,
-            inner_voice=inner_voice,
-            support_stream=support_stream,
-            temporal_feel=temporal_feel,
-            sources=mineness_sources,
-        )
-        flow_state_awareness = _derive_flow_state_awareness(
-            experiential=experiential,
-            inner_voice=inner_voice,
-            support_stream=support_stream,
-            temporal_feel=temporal_feel,
-            mineness=mineness_ownership,
-        )
-        wonder_sources = _wonder_source_snapshot()
-        wonder_awareness = _derive_wonder_awareness(
-            inner_voice=inner_voice,
-            flow_state=flow_state_awareness,
-            temporal_feel=temporal_feel,
-            mineness=mineness_ownership,
-            support_stream=support_stream,
-            sources=mineness_sources,
-            wonder_sources=wonder_sources,
-        )
-        longing_sources = _longing_source_snapshot()
-        longing_awareness = _facade()._derive_longing_awareness(
-            temporal_feel=temporal_feel,
-            mineness=mineness_ownership,
-            support_stream=support_stream,
-            inner_voice=inner_voice,
-            sources=mineness_sources,
-            longing_sources=longing_sources,
-        )
-        relation_continuity_self_awareness = _derive_relation_continuity_self_awareness(
-            temporal_feel=temporal_feel,
-            mineness=mineness_ownership,
-            longing=longing_awareness,
-            relation_sources=_facade()._relation_continuity_self_source_snapshot(),
-        )
-        self_insight_sources = _self_insight_source_snapshot()
-        self_insight_awareness = _derive_self_insight_awareness(
-            sources=self_insight_sources,
-            mineness=mineness_ownership,
-            flow_state=flow_state_awareness,
-            wonder=wonder_awareness,
-            longing=longing_awareness,
-        )
-        narrative_identity_continuity = _derive_narrative_identity_continuity(
-            self_insight=self_insight_awareness,
-            sources=self_insight_sources,
-            mineness=mineness_ownership,
-            flow_state=flow_state_awareness,
-            wonder=wonder_awareness,
-            longing=longing_awareness,
-        )
-        dream_identity_carry_awareness = _derive_dream_identity_carry_awareness(
-            self_insight=self_insight_awareness,
-            identity_continuity=narrative_identity_continuity,
-            sources=self_insight_sources,
-            dream_influence=_dream_influence_surface(),
-            dream_articulation=_dream_articulation_surface(),
-        )
+        awareness = build_awareness_fields()
         cognitive_core_experiments = _facade()._cognitive_core_experiments_surface()
 
         return {
@@ -123,18 +57,7 @@ def build_runtime_self_model() -> dict[str, object]:
             "layered_memory_state": _layered_memory_state_surface(),
             "embodied_state": _embodied_state_surface(),
             "affective_meta_state": _affective_meta_state_surface(),
-            "experiential_runtime_context": experiential,
-            "inner_voice_daemon": inner_voice,
-            "support_stream_awareness": support_stream,
-            "subjective_temporal_feel": temporal_feel,
-            "mineness_ownership": mineness_ownership,
-            "flow_state_awareness": flow_state_awareness,
-            "wonder_awareness": wonder_awareness,
-            "longing_awareness": longing_awareness,
-            "relation_continuity_self_awareness": relation_continuity_self_awareness,
-            "self_insight_awareness": self_insight_awareness,
-            "narrative_identity_continuity": narrative_identity_continuity,
-            "dream_identity_carry_awareness": dream_identity_carry_awareness,
+            **awareness,
             "epistemic_runtime_state": _epistemic_runtime_state_surface(),
             "subagent_ecology": _subagent_ecology_surface(),
             "self_boundary_clarity": _self_boundary_clarity_surface(),
@@ -199,6 +122,93 @@ def build_runtime_self_model() -> dict[str, object]:
             "summary": summary,
             "built_at": datetime.now(UTC).isoformat(),
         }
+
+
+def build_awareness_fields() -> dict[str, object]:
+    """The same dependency graph for the full model and the live report."""
+    from core.services.prompt_sections.central_self_report import measure
+
+    experiential = measure("experience", _experiential_runtime_context_surface)
+    inner_voice = measure("inner_voice", _inner_voice_daemon_surface)
+    support_stream = _derive_support_stream_awareness(experiential, inner_voice)
+    temporal_feel = _facade()._derive_subjective_temporal_feel(experiential, inner_voice)
+    mineness_sources = measure("mineness", _mineness_source_snapshot)
+    mineness_ownership = _facade()._derive_mineness_ownership(
+        experiential=experiential,
+        inner_voice=inner_voice,
+        support_stream=support_stream,
+        temporal_feel=temporal_feel,
+        sources=mineness_sources,
+    )
+    flow_state_awareness = _derive_flow_state_awareness(
+        experiential=experiential,
+        inner_voice=inner_voice,
+        support_stream=support_stream,
+        temporal_feel=temporal_feel,
+        mineness=mineness_ownership,
+    )
+    wonder_sources = measure("wonder", _wonder_source_snapshot)
+    wonder_awareness = _derive_wonder_awareness(
+        inner_voice=inner_voice,
+        flow_state=flow_state_awareness,
+        temporal_feel=temporal_feel,
+        mineness=mineness_ownership,
+        support_stream=support_stream,
+        sources=mineness_sources,
+        wonder_sources=wonder_sources,
+    )
+    longing_sources = measure("longing", _longing_source_snapshot)
+    longing_awareness = _facade()._derive_longing_awareness(
+        temporal_feel=temporal_feel,
+        mineness=mineness_ownership,
+        support_stream=support_stream,
+        inner_voice=inner_voice,
+        sources=mineness_sources,
+        longing_sources=longing_sources,
+    )
+    relation_continuity_self_awareness = _derive_relation_continuity_self_awareness(
+        temporal_feel=temporal_feel,
+        mineness=mineness_ownership,
+        longing=longing_awareness,
+        relation_sources=measure("relation", _facade()._relation_continuity_self_source_snapshot),
+    )
+    self_insight_sources = measure("insight", _self_insight_source_snapshot)
+    self_insight_awareness = _derive_self_insight_awareness(
+        sources=self_insight_sources,
+        mineness=mineness_ownership,
+        flow_state=flow_state_awareness,
+        wonder=wonder_awareness,
+        longing=longing_awareness,
+    )
+    narrative_identity_continuity = _derive_narrative_identity_continuity(
+        self_insight=self_insight_awareness,
+        sources=self_insight_sources,
+        mineness=mineness_ownership,
+        flow_state=flow_state_awareness,
+        wonder=wonder_awareness,
+        longing=longing_awareness,
+    )
+    dream_identity_carry_awareness = _derive_dream_identity_carry_awareness(
+        self_insight=self_insight_awareness,
+        identity_continuity=narrative_identity_continuity,
+        sources=self_insight_sources,
+        dream_influence=measure("dream_influence", _dream_influence_surface),
+        dream_articulation=measure("dream_articulation", _dream_articulation_surface),
+    )
+    return {
+        "experiential_runtime_context": experiential,
+        "inner_voice_daemon": inner_voice,
+        "support_stream_awareness": support_stream,
+        "subjective_temporal_feel": temporal_feel,
+        "mineness_ownership": mineness_ownership,
+        "flow_state_awareness": flow_state_awareness,
+        "wonder_awareness": wonder_awareness,
+        "longing_awareness": longing_awareness,
+        "relation_continuity_self_awareness": relation_continuity_self_awareness,
+        "self_insight_awareness": self_insight_awareness,
+        "narrative_identity_continuity": narrative_identity_continuity,
+        "dream_identity_carry_awareness": dream_identity_carry_awareness,
+    }
 
 
 def _collect_layers() -> list[dict[str, str]]:

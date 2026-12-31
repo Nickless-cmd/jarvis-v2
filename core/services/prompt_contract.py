@@ -914,6 +914,7 @@ def _build_visible_chat_prompt_assembly_impl(
         _runtime_self_report_instruction,
         user_message=user_message,
         runtime_self_report_context=runtime_self_report_context or {},
+        _visible=True,
     )
     from core.services.decision_action_gate import (
         opportunities as _decision_opportunities,
@@ -2830,27 +2831,15 @@ def _build_visible_chat_prompt_assembly_impl(
         _flush_awareness_entry(_prio, _label, _content)
     _awareness_flushed_upto = len(_awareness)
 
-    raw_sections = {
-        "mode_orientation": mode_orientation,
-        "chat_tone": chat_tone,
-        "capability_truth": capability_truth,
-        "output_discipline": _output_discipline,
-        "cognitive_frame": frame_content,
-        "cognitive_state": cognitive_state_content,
-        "self_state": self_state_content,
-        "self_report": self_report_content,
-        "inner_visible_bridge": bridge_content,
-        "support_signals": support_content,
-        "continuity": continuity_content,
-        # These are heartbeat-only; supply None so budget correctly omits them
-        "private_brain": None,
-        "self_knowledge": None,
-        "liveness": None,
-    }
+    from core.services.prompt_sections.self_report_budget import select_visible
 
-    selected, attention_trace_obj = _run_budget_selection(
-        profile=budget_profile,
-        sections=raw_sections,
+    selected, attention_trace_obj = select_visible(
+        select=_run_budget_selection, profile=budget_profile, self_report=self_report_content,
+        mode_orientation=mode_orientation, chat_tone=chat_tone,
+        capability_truth=capability_truth, output_discipline=_output_discipline,
+        cognitive_frame=frame_content, cognitive_state=cognitive_state_content,
+        self_state=self_state_content, inner_visible_bridge=bridge_content,
+        support_signals=support_content, continuity=continuity_content,
     )
 
     # Assemble budget-selected sections in priority order

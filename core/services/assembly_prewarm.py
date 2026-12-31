@@ -275,7 +275,7 @@ def _wait_and_prepare_inbox(interval: float) -> None:
     """Track source changes on the existing worker without triggering extra prompts."""
     from core.services import central_inbox_sources
     from core.services.brain_search import central_index_rows
-    from core.services.prompt_sections import central_recall_versions
+    from core.services.prompt_sections import central_recall_versions, central_self_source
     from core.services.prompt_sections import central_memory_source, central_wakeup_source, central_workspace_recall
     deadline = time.monotonic() + interval
     while True:
@@ -285,6 +285,7 @@ def _wait_and_prepare_inbox(interval: float) -> None:
         central_memory_source.prepare()
         central_workspace_recall.prepare()
         central_index_rows.prepare()
+        central_self_source.prepare()
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return

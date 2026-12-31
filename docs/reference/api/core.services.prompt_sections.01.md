@@ -164,6 +164,30 @@ _Transactional source revisions for the three scoped prompt reads._
 | function | `prepare` | `()` | Only during idle API preparation. Never block a prompt or an active writer. | [src](../../../core/services/prompt_sections/central_recall_versions.py#L69) |
 | function | `stamp` | `(group)` | Check all trigger definitions and the current generation on the source connection. | [src](../../../core/services/prompt_sections/central_recall_versions.py#L87) |
 
+## `core/services/prompt_sections/central_self_report.py`
+_Centralen prepares model dependencies and computes only the live Desk view._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `enabled` | `()` | Allow live projection unless the full-model fallback has been requested. | [src](../../../core/services/prompt_sections/central_self_report.py#L17) |
+| function | `_emit` | `(fields)` | — | [src](../../../core/services/prompt_sections/central_self_report.py#L22) |
+| function | `timing` | `()` | Record one visible build without user text, model output or state values. | [src](../../../core/services/prompt_sections/central_self_report.py#L30) |
+| function | `measure` | `(name, fn, *args, **kwargs)` | Time a producer inside a report and leave its value or exception untouched. | [src](../../../core/services/prompt_sections/central_self_report.py#L44) |
+| function | `resolve` | `(future, timeout)` | Measure only the blocking wait using the caller’s existing deadline. | [src](../../../core/services/prompt_sections/central_self_report.py#L59) |
+| function | `visible_lines` | `()` | Fresh values in the assembly worker's existing user and workspace scope. | [src](../../../core/services/prompt_sections/central_self_report.py#L75) |
+
+## `core/services/prompt_sections/central_self_source.py`
+_Prepare counts and decay scores at idle, never the material they describe._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `_Input` | `` | — | [src](../../../core/services/prompt_sections/central_self_source.py#L23) |
+| function | `visible` | `()` | Limit eligibility to the current live model in its existing worker context. | [src](../../../core/services/prompt_sections/central_self_source.py#L34) |
+| function | `_enabled` | `()` | — | [src](../../../core/services/prompt_sections/central_self_source.py#L43) |
+| function | `_read` | `(path, version)` | — | [src](../../../core/services/prompt_sections/central_self_source.py#L50) |
+| function | `prepare` | `()` | Refresh only on a new stable generation and outside visible streaming. | [src](../../../core/services/prompt_sections/central_self_source.py#L63) |
+| function | `current` | `()` | Revalidate the live owner's input. A miss always uses the ordinary reader. | [src](../../../core/services/prompt_sections/central_self_source.py#L108) |
+
 ## `core/services/prompt_sections/central_wakeup_source.py`
 _Locate wakeup records for prompt rebuilds without storing their contents._
 
@@ -446,21 +470,4 @@ _MEMORY.md line/section selection for the visible prompt._
 | function | `memory_could_change_answer` | `(user_message, memory_text)` | Cheap gate: inject memory only when it can affect this answer's substance. | [src](../../../core/services/prompt_sections/memory_selection.py#L307) |
 | function | `_filter_answer_changing_memory` | `(user_message, lines)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L327) |
 | function | `_bounded_nl_memory_selection` | `(*, user_message, entries, max_lines, workspace_dir, mode=…)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L331) |
-
-## `core/services/prompt_sections/output_discipline.py`
-_Output discipline guidance for visible model prompts._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_output_discipline_instruction` | `(*, strength, scope=…)` | Return the output guidance appropriate to a model's strength and room. | [src](../../../core/services/prompt_sections/output_discipline.py#L5) |
-| function | `_uden_code_dubletter` | `(text)` | Fjern de to blokke som ``code_mode.py`` regel 15-16 allerede bærer. | [src](../../../core/services/prompt_sections/output_discipline.py#L149) |
-
-## `core/services/prompt_sections/pattern_counterfactuals.py`
-_Surface pattern-counterfactual hypotheses in the prompt._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_fetch_recent_counterfactuals` | `()` | — | [src](../../../core/services/prompt_sections/pattern_counterfactuals.py#L30) |
-| function | `pattern_counterfactuals_section` | `()` | Build awareness section from recent pattern counterfactuals. | [src](../../../core/services/prompt_sections/pattern_counterfactuals.py#L57) |
-| function | `invalidate_cache` | `()` | — | [src](../../../core/services/prompt_sections/pattern_counterfactuals.py#L94) |
 

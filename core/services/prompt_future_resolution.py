@@ -17,7 +17,10 @@ def resolve_future(future, name: str, *, started: float, phase_timeout,
     elapsed = time.monotonic() - started
     timeout = phase_timeout(elapsed, max_s=max_s)
     try:
-        if name == "frame":
+        if name == "self_report":
+            from core.services.prompt_sections import central_self_report
+            result = central_self_report.resolve(future, timeout)
+        elif name == "frame":
             result = wait_for_frame(future, timeout)
         elif name == "matrix_observation":
             result = wait_for_matrix(future, timeout)

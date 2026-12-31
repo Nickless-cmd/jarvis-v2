@@ -77,6 +77,19 @@ def test_uden_anker_eller_handling_gaettes_der_ikke(isolated_runtime):
     assert wc.work_fingerprint("Tjek om det går godt") == ""  # handling uden anker
 
 
+def test_domaene_ord_er_ankre(isolated_runtime):
+    """«pfsense» og «adb» peger på én konkret ting — målt 28/11-2026 manglede de."""
+    assert "ting:pfsense" in wc.extract_anchors("Tjek pfsense' DHCP-lease")
+    assert "ting:adb" in wc.extract_anchors("Genstart adb-serveren")
+    assert wc.work_fingerprint("Tjek pfsense gatewayen") != ""
+
+
+def test_for_brede_ord_er_ikke_ankre(isolated_runtime):
+    """«git» og «ssh» skelner ikke arbejde — de må ikke åbne porten."""
+    assert wc.work_fingerprint("Tjek git status") == ""
+    assert wc.work_fingerprint("Undersøg ssh-forbindelsen") == ""
+
+
 def test_fingeraftryk_er_scopet_til_bruger(isolated_runtime):
     assert wc.work_fingerprint(VERIFICER, user_id="a") != wc.work_fingerprint(VERIFICER, user_id="b")
 

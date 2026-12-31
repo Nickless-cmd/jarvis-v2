@@ -51,6 +51,19 @@ _SNAKE_RE = re.compile(r"\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b")
 _CAMEL_RE = re.compile(r"\b[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+\b")
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 
+#: Navne på ting i DETTE system — maskiner, tjenester, værktøjer. De peger på
+#: én konkret ting, lige så konkret som et filnavn: «tjek pfsense» handler om
+#: én maskine. Målt 28/11-2026 manglede de og blev afvist som «ingen anker».
+#: Kun entydige navne — ikke «git», «ssh» eller «desk», som ikke skelner arbejde.
+_DOMAENE_ORD: frozenset[str] = frozenset({
+    "pfsense", "pihole", "proxmox", "pve", "pve-02", "cheifone", "chiefone",
+    "chefone", "pi3b", "ntfy", "tailscale", "ollama", "caddy", "cloudflare",
+    "m900", "srvlab", "ct104", "ct105", "ct106", "ct107", "adb", "systemd",
+    "journalctl", "sqlite", "zfs", "lxc", "homeassistant", "home-assistant",
+    "deepseek", "gmail", "discord",
+})
+_ORD_RE = re.compile(r"[a-z0-9][a-z0-9-]*")
+
 #: Handlingsklasser: STAMMER af verber, ikke sætningsstart. Første forekomst i
 #: teksten afgør klassen, så en refleksion der indeholder en konkret handling
 #: stadig genkendes (se `action_class`).
@@ -93,6 +106,12 @@ def extract_anchors(tekst: str) -> frozenset[str]:
         ankre.add(f"kode:{m.lower()}")
     for m in _CAMEL_RE.findall(raa):
         ankre.add(f"kode:{m.lower()}")
+    for m in _ORD_RE.findall(raa.lower()):
+        if m in _DOMAENE_ORD:
+            ankre.add(f"ting:{m}")
+    for m in _TOKEN_RE.findall(raa.lower()):
+        if m in _DOMAENE_ORD:
+            ankre.add(f"ting:{m}")
     return frozenset(ankre)
 
 

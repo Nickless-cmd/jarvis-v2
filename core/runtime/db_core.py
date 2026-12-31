@@ -457,6 +457,18 @@ def discard_busy_connection() -> None:
     if conn is not None:
         try:
             busy = conn.in_transaction
+            if not busy:
+                # in_transaction only covers explicit transactions. An unfinished
+                # SELECT can also hold the old WAL snapshot. Only the inspection
+                # itself may be busy. Retire on SQLite builds without sqlite_stmt.
+                cur = conn.cursor()
+                try:
+                    cur.row_factory = None
+                    busy = cur.execute(
+                        "SELECT count(*) FROM main.sqlite_stmt WHERE busy"
+                    ).fetchone() != (1,)
+                finally:
+                    cur.close()
         except sqlite3.Error:
             busy = True  # A broken connection must also be retired.
         if busy:

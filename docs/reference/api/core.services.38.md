@@ -75,11 +75,11 @@ _Tool description embedding cache._
 | function | `_cosine` | `(a, b)` | — | [src](../../../core/services/tool_embeddings.py#L171) |
 | function | `_ordered_scores` | `(query, rows)` | Same left-to-right binary64 products and sums as _cosine on CPython 3.11. | [src](../../../core/services/tool_embeddings.py#L182) |
 | function | `score_known_candidates` | `(query, candidates)` | Read an already complete skill catalogue once, in the caller's order. | [src](../../../core/services/tool_embeddings.py#L215) |
-| function | `top_k_similar` | `(query, k=…, *, timeout_s=…)` | Return (tool_name, similarity) sorted desc by cosine similarity. | [src](../../../core/services/tool_embeddings.py#L246) |
-| function | `_openai_embed_batch` | `(texts, *, timeout_s=…)` | Batch-embed til warmup: ét HTTP-kald pr. 256 beskrivelser. | [src](../../../core/services/tool_embeddings.py#L272) |
-| function | `warmup_all` | `()` | Compute embeddings for every registered tool. Returns count computed. | [src](../../../core/services/tool_embeddings.py#L291) |
-| function | `_warmup_all_openai` | `(items)` | Batch-warmup når provider=openai — 485 serielle kald ville tage minutter. | [src](../../../core/services/tool_embeddings.py#L316) |
-| function | `build_tool_embeddings_surface` | `()` | Mission Control-surface: hvor mange vaerktoejer har en embedding, og hvor frisk er den? | [src](../../../core/services/tool_embeddings.py#L349) |
+| function | `top_k_similar` | `(query, k=…, *, timeout_s=…)` | Return (tool_name, similarity) sorted desc by cosine similarity. | [src](../../../core/services/tool_embeddings.py#L251) |
+| function | `_openai_embed_batch` | `(texts, *, timeout_s=…)` | Batch-embed til warmup: ét HTTP-kald pr. 256 beskrivelser. | [src](../../../core/services/tool_embeddings.py#L277) |
+| function | `warmup_all` | `()` | Compute embeddings for every registered tool. Returns count computed. | [src](../../../core/services/tool_embeddings.py#L296) |
+| function | `_warmup_all_openai` | `(items)` | Batch-warmup når provider=openai — 485 serielle kald ville tage minutter. | [src](../../../core/services/tool_embeddings.py#L321) |
+| function | `build_tool_embeddings_surface` | `()` | Mission Control-surface: hvor mange vaerktoejer har en embedding, og hvor frisk er den? | [src](../../../core/services/tool_embeddings.py#L354) |
 
 ## `core/services/tool_execution_trace.py`
 _Process-local timing and bounded live-output state for visible tool calls._

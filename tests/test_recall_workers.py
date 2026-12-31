@@ -123,3 +123,56 @@ def test_deadline_retires_late_reader_without_stalling_next_lookup(world, monkey
             assert seen["brain"][0][1] is not seen["brain"][1][1]
     finally:
         finish.set()
+
+
+def test_unconsumed_cursor_does_not_pin_old_wal_snapshot(world, monkeypatch):
+    seen, proof, lookup = world
+    with db_core.connect() as db:
+        assert db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+        db.execute("INSERT INTO prompt_fixture VALUES ('second')")
+    cursors = []
+    read = recall.SOURCE_FUNCS["brain"]
+
+    def reader(q, k):
+        result = read(q, k)
+        if not cursors:
+            conn = db_core.connect()
+            cursor = conn.execute("SELECT value FROM prompt_fixture ORDER BY rowid")
+            assert cursor.fetchone()[0] == "havn" and not conn.in_transaction
+            cursors.append(cursor)
+        return result
+
+    monkeypatch.setitem(recall.SOURCE_FUNCS, "brain", reader)
+    with central.assembly("havn", "s", 8):
+        assert lookup("bundle")["delivery_status"] == "delivered" and cursors
+        with db_core.connect() as db:
+            db.execute("UPDATE prompt_fixture SET value='new'")
+        assert "new brain" in lookup("chat")["text"]
+        assert seen["brain"][0][1] is not seen["brain"][1][1]
+
+
+def test_same_prefix_uses_declared_source_order_independent_of_completion(world, monkeypatch):
+    _, _, lookup = world
+    original = recall.wait
+    prefix = "havn " * 18
+    reverse = [False]
+
+    def ordered_wait(fs, timeout):
+        done, pending = original(fs, timeout=timeout)
+        assert not pending
+        return sorted(done, key=lambda future: list(fs).index(future), reverse=reverse[0]), pending
+
+    def source(name, score):
+        return lambda q, limit: [dict(source=name, text=prefix+name, ref=name, score=score)]
+
+    monkeypatch.setattr(recall, "wait", ordered_wait)
+    monkeypatch.setitem(recall.SOURCE_FUNCS, "workspace", source("workspace", 1.0))
+    monkeypatch.setitem(recall.SOURCE_FUNCS, "brain", source("brain", .93))
+    for enabled in ("0", "1"):
+        monkeypatch.setenv("JARVIS_CENTRAL_RECALL_WORKERS", enabled)
+        with central.assembly("havn", "s", 8):
+            reverse[0] = False
+            first = lookup("bundle")
+            assert [r["source"] for r in first["results"]] == ["workspace"]
+            reverse[0] = True
+            assert lookup("chat") == first

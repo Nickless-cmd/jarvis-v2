@@ -409,8 +409,11 @@ def recall(
         done, pending = wait(
             futures, timeout=max(0.01, min(float(deadline_s), 30.0))
         )
-        for future in done:
-            name = futures[future]
+        # fuse keeps the first matching prefix. Use the requested source
+        # order, never Future hashes or worker timing. Skip late results.
+        for future, name in futures.items():
+            if future not in done:
+                continue
             try:
                 candidates.extend(future.result())
             except Exception as exc:

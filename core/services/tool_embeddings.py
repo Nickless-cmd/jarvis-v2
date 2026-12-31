@@ -237,7 +237,12 @@ def score_known_candidates(query: list[float], candidates: list[tuple[str, str]]
             ordered.append((text, blob))
         if _embed_model_id() != model:
             return None
-        return _ordered_scores(query, ordered)
+        scores = _ordered_scores(query, ordered)
+        if scores is not None:
+            return scores
+        # Python 3.12+ has a different sum(). Use its original scalar
+        # arithmetic on these already validated rows without reopening SQLite.
+        return [(text, _cosine(query, _unpack(blob))) for text, blob in ordered]
     except (OSError, sqlite3.Error, TypeError, ValueError) as exc:
         logger.debug("Skill catalogue batch unavailable (%s)", type(exc).__name__)
         return None

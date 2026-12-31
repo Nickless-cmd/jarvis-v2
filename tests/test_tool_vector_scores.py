@@ -44,7 +44,8 @@ def test_same_every_score_stable_ties_and_order_without_python_per_component(tmp
     assert seen == [("tjek havnen", 1.75)] * 2
 
 
-def test_skill_matches_read_once_per_catalogue_and_refresh_changed_candidates(tmp_path, monkeypatch):
+@pytest.mark.parametrize("scalar", [False, True])
+def test_skill_matches_read_once_per_catalogue_and_refresh_changed_candidates(tmp_path, monkeypatch, scalar):
     from core.tools import skill_engine_tools as tools
 
     monkeypatch.setattr(te, "_DB_PATH", tmp_path / "vectors.sqlite")
@@ -54,6 +55,8 @@ def test_skill_matches_read_once_per_catalogue_and_refresh_changed_candidates(tm
         {"name": name, "description": "find " + name}
         for name in ("havnekort", "broplan", "vejkort", "skibsrute")
     ])
+    if scalar:
+        monkeypatch.setattr(te, "_ordered_scores", lambda *_: None)
     embeddings = []
     opens = []
     connect = te._connect

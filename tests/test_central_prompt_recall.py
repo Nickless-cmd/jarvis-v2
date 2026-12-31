@@ -488,3 +488,198 @@ def test_revision_install_only_by_idle_api_and_transactional_rollback(bound, mon
         db.rollback()
         assert expected == read() and len(calls) == 1
         assert versions.stamp("session_summary") == before
+
+
+@pytest.fixture
+def worker_target(bound, monkeypatch):
+    from types import SimpleNamespace
+    from core.runtime import db
+    from core.services import inbox_binding
+    from core.services.visible_runs_sections import prompt_scope as ps
+
+    conn, calls = bound
+    conn.executescript("""
+        CREATE TABLE chat_sessions(session_id, owner_user_id, kind, archived, workspace_kind, workspace_root);
+        INSERT INTO chat_sessions VALUES('s','account','code',0,'project','/p');
+    """)
+    user = dict(role="owner", workspace="w")
+    monkeypatch.setattr(db, "get_user_row", lambda uid: user if uid == "account" else None)
+    canonical = lambda uid: "account" if uid == "u" else uid
+    monkeypatch.setattr(inbox_binding, "canonical_owner", canonical)
+    monkeypatch.setattr(policy, "require_private_scope", lambda *_: canonical(wc.current_user_id()))
+    monkeypatch.setattr(db_fts, "_equivalent_principals", lambda conn, uid: ("account", "u"))
+    run = SimpleNamespace(run_id="r", session_id="s", user_id="u", origin="interactive",
+                          surface="desk", tool_scope="code", autonomous=False, local_tool_exec=False)
+    token = wc.set_context(workspace_name="w", session_id="", user_id="u", role="owner",
+                           channel="desk", enhed="d", app_id="a")
+    try:
+        target = ps.capture_prompt_target(run, "code")
+        assert target is not None
+        yield target, calls, user
+    finally:
+        wc.reset_context(token)
+
+
+def rebuild(monkeypatch, target, builder, *, scope="code", actor="u", sid="s"):
+    from core.services import visible_runs
+    monkeypatch.setattr(visible_runs, "_build_visible_input", lambda *a, **k: builder())
+    return visible_runs._build_visible_input_with_scope(
+        scope, "havn", run_user_id=actor, session_id=sid, caller_phase="post_tool",
+        prompt_target=target,
+    )
+
+
+def test_desk_rebuild_after_sse_shares_only_in_one_assembly(worker_target, monkeypatch):
+    import asyncio
+    from core.services import run_autonomy_context as ctx
+    from core.tools.tool_scoping import current_tool_scope
+    target, calls, _ = worker_target
+
+    def build():
+        assert wc.current_session_id() == ""  # never set a live session for unrelated readers
+        assert ctx.current_run_id() == "r" and current_tool_scope() == "code"
+        with assembly(), ThreadPoolExecutor(1) as pool:
+            selected = pool.submit(contextvars.copy_context().run, read).result()
+            assert read() == selected == read()
+            return selected
+
+    async def run_two():
+        a = await asyncio.to_thread(rebuild, monkeypatch, target, build)
+        assert len(calls) == 1
+        b = await asyncio.to_thread(rebuild, monkeypatch, target, build)
+        assert a == b and len(calls) == 2
+
+    asyncio.run(run_two())
+    assert not ctx.current_run_id() and not current_tool_scope() and not wc.current_session_id()
+
+
+@pytest.mark.parametrize("change", ["user_id", "session_id", "role", "workspace_name", "enhed",
+                                    "app_id", "channel", "blank", "run", "tool", "actor",
+                                    "sid", "message", "deleted", "owner", "archive", "root",
+                                    "revoked", "local", "autonomous"])
+def test_worker_conflict_never_shares(worker_target, bound, monkeypatch, change):
+    from core.services import run_autonomy_context as ctx
+    from core.tools.tool_scoping import set_local_exec, reset_local_exec
+    target, _, user = worker_target
+    conn, _ = bound
+    fields = dict(user_id="u", session_id="", role="owner", workspace_name="w",
+                  channel="desk", enhed="d", app_id="a")
+    if change in fields:
+        fields[change] = "other"
+    if change == "blank":
+        fields = dict(workspace_name="w")
+    if change in ("owner", "archive", "root"):
+        expr = {"owner": "owner_user_id='other'", "archive": "archived=1",
+                "root": "workspace_root='/other'"}[change]
+        conn.execute(f"UPDATE chat_sessions SET {expr}")
+        conn.commit()
+    if change == "revoked":
+        user["role"] = "member"
+    if change == "deleted":
+        user["deleted_at"] = "now"
+    if change == "message":
+        monkeypatch.setattr(runtime, "latest_user_msg_id", lambda _: 9)
+    token = wc.set_context(**fields)
+    local = set_local_exec(change == "local")
+    auto = ctx.set_autonomous(change == "autonomous")
+    try:
+        with ctx.run_identity_scope("foreign" if change == "run" else ""):
+            assert rebuild(monkeypatch, target, lambda: central._binding("s"),
+                           actor="v" if change == "actor" else "u",
+                           scope="chat" if change == "tool" else "code",
+                           sid="t" if change == "sid" else "s") is None
+            assert ctx.current_run_id() == ("foreign" if change == "run" else "")
+            assert wc.current_session_id() == fields.get("session_id", "")
+    finally:
+        ctx.reset_autonomous(auto)
+        reset_local_exec(local)
+        wc.reset_context(token)
+
+
+def test_matching_session_still_rechecks_durable_access_during_build(worker_target, monkeypatch):
+    from core.services import run_autonomy_context as ctx
+    from core.tools.tool_scoping import current_tool_scope
+    target, calls, user = worker_target
+
+    def build():
+        with assembly():
+            assert central._binding("s")
+            read()
+            read()
+            assert len(calls) == 1
+            user["role"] = "member"
+            assert central._binding("s") is None
+            read()
+            assert len(calls) == 2
+            raise RuntimeError("cancel")
+
+    t = wc.set_session_id("s")
+    try:
+        with pytest.raises(RuntimeError, match="cancel"):
+            rebuild(monkeypatch, target, build)
+        assert not ctx.current_run_id() and not current_tool_scope() and wc.current_session_id() == "s"
+    finally:
+        wc.reset_context(t)
+
+
+def test_post_tool_three_real_readers_identical_to_unshared_and_fresh(worker_target, bound, monkeypatch, capsys):
+    import json
+    from datetime import UTC, datetime
+    from core.services import contextual_resolution, frame_timing
+    from core.services.prompt_sections import memory_recall
+
+    target, calls, _ = worker_target
+    conn, _ = bound
+    monkeypatch.setattr(memory_recall, "_recent_tool_recall_lines", lambda *a, **k: [])
+    monkeypatch.setattr("core.services.associative_recall.build_same_turn_association_section",
+                        lambda *a, **k: ("", []))
+    now = datetime.now(UTC)
+
+    def build():
+        with frame_timing.assembly("post_tool"), assembly():
+            main = memory_recall._visible_memory_recall_bundle_section(
+                user_message="havn", session_id="s", compact=False)
+            chat = contextual_resolution._recall_candidates("havn", "s", now)
+            code = contextual_resolution._recall_candidates("havn", "s", now)
+            assert "havn" in main and chat and code
+            return main, chat, code
+
+    monkeypatch.setenv("JARVIS_CENTRAL_PROMPT_RECALL", "0")
+    expected = rebuild(monkeypatch, target, build)
+    assert len(calls) == 3
+    monkeypatch.delenv("JARVIS_CENTRAL_PROMPT_RECALL")
+    assert rebuild(monkeypatch, target, build) == expected
+    assert len(calls) == 4
+    lines = [json.loads(line.split(" ", 1)[1]) for line in capsys.readouterr().err.splitlines()
+             if line.startswith("prompt-central-recall ")]
+    assert [r["shared"] for r in lines] == [[], ["session_summary"], ["session_summary"]]
+    assert all(r["phase"] == "post_tool" and r["run_hash"] for r in lines)
+    assert "havn" not in str(lines)
+    conn.execute("UPDATE session_summaries SET summary='havn ny oplysning'")
+    conn.commit()
+    assert "ny oplysning" in rebuild(monkeypatch, target, build)[0]
+    assert len(calls) == 5
+
+
+def test_workers_do_not_borrow_each_others_results(worker_target, monkeypatch):
+    from dataclasses import replace
+    from core.services import run_autonomy_context as ctx, visible_runs
+    from core.services.visible_runs_sections import prompt_scope as ps
+    target, calls, _ = worker_target
+    barrier = threading.Barrier(2)
+
+    def build(*args, **kwargs):
+        with assembly():
+            first = read()
+            barrier.wait(timeout=5)
+            assert read() == first
+            return ctx.current_run_id()
+
+    monkeypatch.setattr(visible_runs, "_build_visible_input", build)
+    with ThreadPoolExecutor(2) as pool:
+        futures = [pool.submit(contextvars.copy_context().run, ps._build_visible_input_with_scope,
+                               "code", "havn", session_id="s", run_user_id="u",
+                               prompt_target=replace(target, run_id=rid), caller_phase="post_tool")
+                   for rid in ("a", "b")]
+        assert [f.result() for f in futures] == ["a", "b"]
+    assert len(calls) == 2 and not ctx.current_run_id()

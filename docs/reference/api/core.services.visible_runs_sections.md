@@ -73,15 +73,23 @@ _One opportunity for native first-pass calls, one guarded recovery on a bare pro
 | function | `recovering` | `(provider, session_id)` | — | [src](../../../core/services/visible_runs_sections/first_pass_action.py#L43) |
 | function | `with_action_note` | `(messages, provider, session_id, tools)` | Keep the original user, replayed reasoning, stable prefix and tool definitions. | [src](../../../core/services/visible_runs_sections/first_pass_action.py#L47) |
 | function | `_record_recovery` | `(run, result, attempt_id)` | The first answer keeps its own usage, even when recovery produced no calls. | [src](../../../core/services/visible_runs_sections/first_pass_action.py#L68) |
-| function | `_retry` | `(run, tool_scope, controller)` | — | [src](../../../core/services/visible_runs_sections/first_pass_action.py#L81) |
-| function | `resolve_first_action` | `(run, result, tool_scope, collected, controller)` | Forward heartbeats and append native calls only once, before normal approval. | [src](../../../core/services/visible_runs_sections/first_pass_action.py#L107) |
+| function | `_retry` | `(run, tool_scope, controller, target)` | — | [src](../../../core/services/visible_runs_sections/first_pass_action.py#L81) |
+| function | `resolve_first_action` | `(run, result, tool_scope, collected, controller, target=…)` | Forward heartbeats and append native calls only once, before normal approval. | [src](../../../core/services/visible_runs_sections/first_pass_action.py#L110) |
 
 ## `core/services/visible_runs_sections/prompt_scope.py`
-_Worker-local context for the three paths that rebuild a visible prompt._
+_Read-only run targets for recovery and the three post-tool prompt paths._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_build_visible_input_with_scope` | `(tool_scope, *args, run_user_id=…, **kwargs)` | Bind the run's tool scope in the worker, even after an SSE task change. | [src](../../../core/services/visible_runs_sections/prompt_scope.py#L5) |
+| class | `PromptTarget` | `` | An expected identity only. It cannot supply credentials, role or a tool session. | [src](../../../core/services/visible_runs_sections/prompt_scope.py#L18) |
+| method | `PromptTarget.matches` | `(self, actor, sid, mode)` | — | [src](../../../core/services/visible_runs_sections/prompt_scope.py#L29) |
+| function | `_live` | `(target, principal, latest)` | — | [src](../../../core/services/visible_runs_sections/prompt_scope.py#L42) |
+| function | `capture_prompt_target` | `(run, tool_scope)` | Capture in the first pump, never by looking for the latest run in a session. | [src](../../../core/services/visible_runs_sections/prompt_scope.py#L51) |
+| function | `_verified` | `(target, actor, sid, mode)` | — | [src](../../../core/services/visible_runs_sections/prompt_scope.py#L73) |
+| function | `worker_scope` | `(target, actor, sid, mode)` | Bind run telemetry only. Never set session_id, role, device, workspace or trust. | [src](../../../core/services/visible_runs_sections/prompt_scope.py#L84) |
+| function | `still_current` | `()` | Check again immediately before recovery dispatch and before handing calls back. | [src](../../../core/services/visible_runs_sections/prompt_scope.py#L97) |
+| function | `recall_matches` | `(session, principal, latest)` | Revalidate each consumer and each shared copy, even with a populated session. | [src](../../../core/services/visible_runs_sections/prompt_scope.py#L104) |
+| function | `_build_visible_input_with_scope` | `(tool_scope, *args, run_user_id=…, prompt_target=…, **kwargs)` | Set the normal tool scope only after checking for a conflicting incoming context. | [src](../../../core/services/visible_runs_sections/prompt_scope.py#L114) |
 
 ## `core/services/visible_runs_sections/recovery_context.py`
 _Identity for a recovered stream, separate from interactive device authority._

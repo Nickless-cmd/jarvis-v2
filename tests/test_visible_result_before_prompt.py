@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import threading
+from uuid import uuid4
 
 import pytest
 
@@ -21,7 +23,7 @@ def _patch_run(monkeypatch, result: dict) -> None:
         yield VisibleModelToolCalls(tool_calls=[{
             "id": "call-1",
             "type": "function",
-            "function": {"name": "read_file", "arguments": '{"path":"x"}'},
+            "function": {"name": result["tool_name"], "arguments": json.dumps(result["arguments"])},
         }])
         yield VisibleModelStreamDone(result=VisibleModelResult(
             text="", input_tokens=1, output_tokens=1, cost_usd=0.0,
@@ -48,7 +50,7 @@ def _patch_run(monkeypatch, result: dict) -> None:
 
 def _run() -> visible_runs.VisibleRun:
     return visible_runs.VisibleRun(
-        run_id="result-before-prompt",
+        run_id=f"result-before-prompt-{uuid4().hex}",  # independent execution budgets
         lane="primary",
         provider="stub",
         model="stub",
@@ -158,4 +160,5 @@ async def test_approval_prompt_snapshot_precedes_persisted_approved_result(monke
     with visible_followup.fault_injection(visible_followup.FAULT_CLEAN_FAIL_BEFORE_DELTA):
         async for _chunk in visible_runs._stream_visible_run(_run()):
             pass
+    assert persisted.is_set()
     assert built_before_persist == [True]

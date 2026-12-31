@@ -928,6 +928,9 @@ def _build_visible_prompt_assembly(
     """Return the full PromptAssembly (including structured transcript)."""
     from core.services import turn_spans
 
+    from core.services.visible_runs_sections.first_pass_action import recovering
+    if caller_phase == "initial" and recovering(provider, session_id):
+        caller_phase = "first_pass_recovery"
     member_uid = _member_context_user_id()
     with turn_spans.build_span():
         if member_uid:

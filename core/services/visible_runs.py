@@ -1513,6 +1513,7 @@ async def _stream_visible_run(
     # (core/services/visible_first_pass_text.py).
     from core.services.visible_first_pass_text import FirstPassText
     _fp_text = FirstPassText()
+    _prompt_target = None
     _all_first_pass_reasoning: list[str] = []   # kun til observation/telemetri
     _degenerated_reason: str | None = None
 
@@ -1569,6 +1570,9 @@ async def _stream_visible_run(
             from core.services.visible_first_pass_pump import pump_first_pass
 
             def _pump_model_stream() -> None:
+                nonlocal _prompt_target
+                from core.services.visible_runs_sections.prompt_scope import capture_prompt_target
+                _prompt_target = capture_prompt_target(run, tool_scope)
                 pump_first_pass(
                     run, controller=controller, tool_scope=tool_scope or "",
                     loop=loop, queue=queue, sentinel=_sentinel,
@@ -1990,7 +1994,7 @@ async def _stream_visible_run(
 
         from core.services.visible_runs_sections.first_pass_action import resolve_first_action
         async for _beat in resolve_first_action(
-            run, result, tool_scope, _collected_native_tool_calls, controller,
+            run, result, tool_scope, _collected_native_tool_calls, controller, _prompt_target,
         ):
             try:
                 touch_active_visible_run(run.run_id)
@@ -2095,7 +2099,7 @@ async def _stream_visible_run(
                             session_id=run.session_id,
                             provider=run.provider,
                             model=run.model,
-                            run_user_id=run.user_id,
+                            run_user_id=run.user_id, prompt_target=_prompt_target,
                             caller_phase="post_tool",
                         )
                 _resolved_result_texts = _published["resolved_result_texts"]
@@ -2120,7 +2124,7 @@ async def _stream_visible_run(
                         session_id=run.session_id,
                         provider=run.provider,
                         model=run.model,
-                        run_user_id=run.user_id,
+                        run_user_id=run.user_id, prompt_target=_prompt_target,
                         caller_phase="post_tool",
                     ))
                     _bvi_start = time.monotonic()
@@ -6291,7 +6295,8 @@ async def _stream_visible_run(
                             _build_visible_input_with_scope,
                             tool_scope or "", run.user_message,
                             session_id=run.session_id, provider=run.provider,
-                            model=run.model, run_user_id=run.user_id, caller_phase="post_tool",
+                            model=run.model, run_user_id=run.user_id,
+                            prompt_target=_prompt_target, caller_phase="post_tool",
                         )
                         from core.services.ollama_visible_prompt import (
                             serialize_ollama_chat_messages as _ser,

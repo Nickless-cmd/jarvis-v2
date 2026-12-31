@@ -25,21 +25,25 @@ def _binding(session):
     from core.identity import workspace_context as wc
     from core.services import prompt_assembly_runtime as runtime, scoped_recall_policy as policy
     from core.services.agentic_checkpoints import _classified_source_restricted
-    from core.services.run_autonomy_context import current_run_id
-    from core.tools.tool_scoping import current_tool_scope
+    from core.services.run_autonomy_context import current_run_id, current_round_key, is_autonomous
+    from core.services.inference_identity import current_identity
+    from core.services.visible_runs_sections.prompt_scope import recall_matches
+    from core.tools.tool_scoping import current_local_exec, current_tool_scope
 
     if (not runtime.visible_prompt_assembly_active() or _classified_source_restricted()
             or not wc.current_user_id() or not wc.current_workspace_name() or not wc.current_role()
-            or session != wc.current_session_id()):
+            or wc.current_session_id() not in ("", session)):
         return None
     principal = policy.require_private_scope(session)
     epoch = runtime.owner_prompt_cache_epoch(wc.current_user_id())
     latest = runtime.latest_user_msg_id(session)
-    if not principal or epoch is None or not latest:
+    if (not principal or epoch is None or not latest
+            or not recall_matches(session, principal, latest)):
         return None
     return (latest, principal, epoch, session, wc.current_user_id(), wc.current_workspace_name(),
             wc.current_role(), wc.current_channel(), wc.current_token_enhed(),
-            current_tool_scope(), current_run_id())
+            current_tool_scope(), current_run_id(), current_local_exec(), is_autonomous(),
+            current_round_key(), current_identity().get("attempt_id"))
 
 
 def _checked(fn, *args):
@@ -103,6 +107,13 @@ def lookup(query, *, limit, session_id):
                 if not state.closed:
                     state.sequence += 1
                     current = _Read(state, binding, limit, state.sequence)
+        if current is None:
+            try:
+                from core.services import frame_timing
+                frame_timing._emit({"bypass": "binding" if not binding else "changed_or_closed",
+                                    "limit": limit}, "prompt-central-recall")
+            except Exception:
+                pass  # Never log identifiers, queries or source rows.
     token = _read.set(current)
     result = None
     started = time.monotonic()

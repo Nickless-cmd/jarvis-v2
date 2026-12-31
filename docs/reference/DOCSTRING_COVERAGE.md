@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13561/24555 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13565/24562 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -34,7 +34,7 @@ Generated from source. 13561/24555 functions/methods documented (55%). The list 
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 196 | 314 | 62% |
 | `core.services.trading` | 4 | 20 | 20% |
-| `core.services.visible_runs_sections` | 49 | 87 | 56% |
+| `core.services.visible_runs_sections` | 53 | 94 | 56% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
 | `core.tools` | 760 | 1440 | 52% |
@@ -48,7 +48,7 @@ Generated from source. 13561/24555 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3385)
+## Undocumented public functions (3386)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L242)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -2906,7 +2906,7 @@ Generated from source. 13561/24555 functions/methods documented (55%). The list 
 - `core/services/visible_model.py` :: `available_ollama_models_for_visible_target` (L501)
 - `core/services/visible_model.py` :: `available_provider_models` (L177)
 - `core/services/visible_model.py` :: `execute_visible_model` (L278)
-- `core/services/visible_model_adapters.py` :: `visible_execution_readiness` (L735)
+- `core/services/visible_model_adapters.py` :: `visible_execution_readiness` (L738)
 - `core/services/visible_model_prompt.py` :: `visible_capability_continuity_summary` (L295)
 - `core/services/visible_model_prompt.py` :: `visible_continuity_summary` (L336)
 - `core/services/visible_model_prompt.py` :: `visible_session_continuity_summary` (L327)
@@ -2933,19 +2933,20 @@ Generated from source. 13561/24555 functions/methods documented (55%). The list 
 - `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L540)
 - `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L537)
 - `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L547)
-- `core/services/visible_runs.py` :: `cancel_visible_run` (L7621)
-- `core/services/visible_runs.py` :: `get_active_visible_run` (L7646)
-- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7684)
-- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7680)
-- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7617)
-- `core/services/visible_runs.py` :: `register_visible_run` (L7579)
-- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7701)
-- `core/services/visible_runs.py` :: `unregister_visible_run` (L7632)
+- `core/services/visible_runs.py` :: `cancel_visible_run` (L7626)
+- `core/services/visible_runs.py` :: `get_active_visible_run` (L7651)
+- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7689)
+- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7685)
+- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7622)
+- `core/services/visible_runs.py` :: `register_visible_run` (L7584)
+- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7706)
+- `core/services/visible_runs.py` :: `unregister_visible_run` (L7637)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L936)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)
 - `core/services/visible_runs_sections/desk_timing.py` :: `interactive_desk` (L18)
 - `core/services/visible_runs_sections/first_pass_action.py` :: `recovering` (L43)
+- `core/services/visible_runs_sections/prompt_scope.py` :: `PromptTarget.matches` (L29)
 - `core/services/visible_runs_sections/run_control_state.py` :: `append_visible_run_steer` (L224)
 - `core/services/visible_runs_sections/run_control_state.py` :: `consume_visible_run_steers` (L234)
 - `core/services/visible_runs_sections/run_control_state.py` :: `visible_steer_session` (L220)

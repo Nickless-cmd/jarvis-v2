@@ -66,7 +66,7 @@ def assembly(phase: str):
         run = current_run_id()
         fields = {
             "build": secrets.token_hex(8),
-            "phase": phase if phase in ("initial", "post_tool", "delivery") else "other",
+            "phase": phase if phase in ("initial", "post_tool", "delivery", "first_pass_recovery") else "other",
             "run_hash": hashlib.sha256(run.encode()).hexdigest()[:16] if run else None,
         }
     except Exception:  # Skip measurement if a correlation id is unavailable.

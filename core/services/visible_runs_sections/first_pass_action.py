@@ -78,7 +78,7 @@ def _record_recovery(run, result, attempt_id):
         logger.warning("Failed to record recovery usage run_id=%s", run.run_id)
 
 
-def _retry(run, tool_scope, controller):
+def _retry(run, tool_scope, controller, target):
     from core.services.first_pass_recovery import nudge_for_tool_calls
 
     kwargs = dict(message=run.user_message, provider=run.provider, model=run.model,
@@ -87,24 +87,27 @@ def _retry(run, tool_scope, controller):
     if not _eligible(run):
         return nudge_for_tool_calls(**kwargs)
 
-    from core.identity import workspace_context as wc
-    from core.services.inbox_prompt_assembly import rebuilding_for
     from core.services import inference_identity as identity, run_autonomy_context as ctx
+    from core.services.visible_runs_sections.prompt_scope import worker_scope, still_current
 
-    if (ctx.current_run_id() not in ("", run.run_id) or wc.current_session_id() not in ("", run.session_id)
-            or not run.user_id or wc.current_user_id() != run.user_id):
+    if not target or target.run_id != run.run_id or target.origin != run.origin:
         return []
-    with (ctx.run_identity_scope(run.run_id, run.origin), rebuilding_for(run.user_id, run.session_id),
-          identity.attempt("visible_run", "first_pass_recovery") as attempt_id,
-          action_context(run, recovery=True)):
-        token = ctx.set_round_key(f"{run.run_id}:first-pass-recovery")
-        try:
-            return nudge_for_tool_calls(**kwargs, on_done=lambda r: _record_recovery(run, r, attempt_id))
-        finally:
-            ctx.reset_round_key(token)
+    with worker_scope(target, run.user_id, run.session_id, tool_scope) as valid:
+        if not valid:
+            return []
+        with (identity.attempt("visible_run", "first_pass_recovery") as attempt_id,
+              action_context(run, recovery=True)):
+            token = ctx.set_round_key(ctx.current_round_key() or f"{run.run_id}:first-pass-recovery")
+            try:
+                calls = nudge_for_tool_calls(
+                    **kwargs, on_done=lambda r: _record_recovery(run, r, attempt_id),
+                )
+                return calls if calls and still_current() else []
+            finally:
+                ctx.reset_round_key(token)
 
 
-async def resolve_first_action(run, result, tool_scope, collected, controller):
+async def resolve_first_action(run, result, tool_scope, collected, controller, target=None):
     """Forward heartbeats and append native calls only once, before normal approval."""
     if collected or result is None:
         return
@@ -121,7 +124,7 @@ async def resolve_first_action(run, result, tool_scope, collected, controller):
     task = None
     try:
         hollow_promise_round.note_detected(**fields)
-        task = asyncio.create_task(asyncio.to_thread(_retry, run, tool_scope, controller))
+        task = asyncio.create_task(asyncio.to_thread(_retry, run, tool_scope, controller, target))
         beat = 0
         while not task.done():
             await asyncio.wait([task], timeout=fp.KEEPALIVE_S)

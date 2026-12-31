@@ -117,17 +117,17 @@ _Centralen owns raw reads for exactly one prompt assembly._
 |---|---|---|---|---|
 | function | `_query` | `(value)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L20) |
 | function | `_binding` | `(session)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L24) |
-| function | `_checked` | `(fn, *args)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L45) |
-| class | `_Assembly` | `` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L52) |
-| method | `_Assembly.__init__` | `(self, query, session, message)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L53) |
-| function | `assembly` | `(query, session, latest_message_id)` | The executor copies this context. Discard its storage even on cancellation. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L64) |
-| class | `_Read` | `` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L81) |
-| method | `_Read.__init__` | `(self, state, binding, limit, number)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L82) |
-| function | `lookup` | `(query, *, limit, session_id)` | Collect once per matching input. Each caller still gets an independent recall. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L92) |
-| function | `_finish` | `(current, result, started)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L118) |
-| function | `reading` | `()` | True only in a live, bound request from one of the prompt consumers. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L141) |
-| function | `collect` | `(source, stamp, read)` | Share only a successful raw operation with equal source proofs on both sides. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L147) |
-| function | `database_source` | `(source, read, *, inputs=…)` | Authorization and row changes participate in the same source generation. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L186) |
+| function | `_checked` | `(fn, *args)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L49) |
+| class | `_Assembly` | `` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L56) |
+| method | `_Assembly.__init__` | `(self, query, session, message)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L57) |
+| function | `assembly` | `(query, session, latest_message_id)` | The executor copies this context. Discard its storage even on cancellation. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L68) |
+| class | `_Read` | `` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L85) |
+| method | `_Read.__init__` | `(self, state, binding, limit, number)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L86) |
+| function | `lookup` | `(query, *, limit, session_id)` | Collect once per matching input. Each caller still gets an independent recall. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L96) |
+| function | `_finish` | `(current, result, started)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L129) |
+| function | `reading` | `()` | True only in a live, bound request from one of the prompt consumers. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L152) |
+| function | `collect` | `(source, stamp, read)` | Share only a successful raw operation with equal source proofs on both sides. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L158) |
+| function | `database_source` | `(source, read, *, inputs=…)` | Authorization and row changes participate in the same source generation. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L197) |
 
 ## `core/services/prompt_sections/central_recall_candidates.py`
 _Raw candidate operations. Final scores, access checks and filtering run live._

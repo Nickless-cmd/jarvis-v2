@@ -339,8 +339,6 @@ def _stream_openai_compatible_model(
     )
 
     from core.services.visible_runs_sections.first_pass_action import recovering, with_action_note
-    if recovering(provider, session_id) and (not tools or (controller and controller.is_cancelled())):
-        return
     chat_messages = with_action_note(chat_messages, provider, session_id, tools)
     from core.services import turn_spans as _turn_spans
     _turn_spans.note_request(chat_messages)  # den endelige request i STREAM-grenen, efter profil-tilpasning
@@ -382,6 +380,11 @@ def _stream_openai_compatible_model(
     from core.services import visible_run_firstpass as _vf
     from core.services.visible_model_fence_seam import RoutineFenceDenied, assert_request_allowed
     for _forsoeg in range(_vf.MAKS_FOERSTE_KALD_GENFORSOEG + 1):
+        if recovering(provider, session_id):
+            from core.services.visible_runs_sections.prompt_scope import still_current
+            if (not tools or (controller and controller.is_cancelled()) or not still_current()
+                    or not chat_messages or chat_messages[-1].get("role") != "user"):
+                return
         assert_request_allowed(session_id=session_id)
         _har_streamet_event = False
         try:

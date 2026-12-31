@@ -16,8 +16,11 @@ ORIGINAL_STREAM = visible.stream_visible_model
 
 
 def run_recovery(run, result, calls, controller=None):
+    from core.services.visible_runs_sections.prompt_scope import capture_prompt_target
+    target = capture_prompt_target(run, "code")
+
     async def collect():
-        async for _ in action.resolve_first_action(run, result, "code", calls, controller):
+        async for _ in action.resolve_first_action(run, result, "code", calls, controller, target):
             pass
         return calls
     return asyncio.run(collect())
@@ -26,7 +29,7 @@ def run_recovery(run, result, calls, controller=None):
 def desk(**kw):
     return SimpleNamespace(**(dict(
         run_id="run1", user_id="u", surface="desk", origin="interactive", autonomous=False,
-        session_id="s", user_message="Tjek indbakken", provider="deepseek",
+        session_id="s", tool_scope="code", user_message="Tjek indbakken", provider="deepseek",
         model="deepseek-v4-flash", thinking_mode="think", local_tool_exec=False,
     ) | kw))
 
@@ -63,6 +66,13 @@ def wire(monkeypatch):
     monkeypatch.setattr(cheap, "_iter_openai_compatible_chat_events", stream)
     monkeypatch.setattr(visible, "stream_visible_model", adapters._stream_openai_compatible_model)
     from core.identity import workspace_context as wc
+    from core.services import inbox_binding as ib, prompt_assembly_runtime as runtime
+    scope = ib.InboxScope("u", "code", "s", "w", "project", "/tmp/p")
+    monkeypatch.setattr(ib, "capture_booking_scope", lambda _: scope)
+    monkeypatch.setattr(ib, "validate_scope", lambda candidate: candidate == scope)
+    monkeypatch.setattr("core.runtime.db.get_user_row", lambda uid: {"role": "owner"})
+    monkeypatch.setattr("core.services.scoped_recall_policy.require_private_scope", lambda _: "u")
+    monkeypatch.setattr(runtime, "latest_user_msg_id", lambda _: 8)
     token = wc.set_context(workspace_name="w", session_id="", role="owner", user_id="u")
     try:
         yield state
@@ -245,3 +255,35 @@ def test_slow_recovery_emits_heartbeat_then_stops_without_handing_off(monkeypatc
 def test_recovery_does_not_dispatch_incomplete_tool_arguments(wire):
     wire.events = [[PROMISE], [CALL, dict(PROMISE, finish_reason="length", full_text="")]]
     assert not turn(desk())
+
+
+def test_changed_user_turn_after_recovery_build_blocks_send(wire, monkeypatch):
+    from core.services import prompt_assembly_runtime as runtime
+    build = adapters._build_visible_chat_messages_for_github
+
+    def advance(**kw):
+        answer = build(**kw)
+        if len(wire.queries) == 2:
+            monkeypatch.setattr(runtime, "latest_user_msg_id", lambda _: 9)
+        return answer
+
+    monkeypatch.setattr(adapters, "_build_visible_chat_messages_for_github", advance)
+    wire.events = [[PROMISE], [CALL, PROMISE]]
+    assert not turn(desk())
+    assert len(wire.requests) == 1
+
+
+def test_revoke_during_provider_call_blocks_handoff(wire, monkeypatch):
+    from core.services import inbox_binding
+    stream = cheap._iter_openai_compatible_chat_events
+
+    def revoke(**kw):
+        for event in stream(**kw):
+            if len(wire.requests) == 2 and event.get("kind") == "done":
+                monkeypatch.setattr(inbox_binding, "validate_scope", lambda _: False)
+            yield event
+
+    monkeypatch.setattr(cheap, "_iter_openai_compatible_chat_events", revoke)
+    wire.events = [[PROMISE], [CALL, PROMISE]]
+    assert not turn(desk())
+    assert len(wire.requests) == 2

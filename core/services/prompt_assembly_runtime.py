@@ -76,6 +76,7 @@ def build_with_turn_cache(
     name: str,
     runtime_self_report_context: dict[str, object] | None,
     caller_phase: str,
+    anchor_reply: bool = False,
 ) -> Any:
     from core.services.prompt_assembly_telemetri import rapporter_cache_lookup
     from core.services import prompt_section_accounting as audit
@@ -158,15 +159,23 @@ def build_with_turn_cache(
         from core.services.prompt_sections import central_prompt_recall
 
         with (prompt_assembly_local_only(), audit.collect() as account,
-              central_prompt_recall.assembly(user_message, session_id, latest_message_id),
-              paired_title_scores(user_message), assembly_index_reads(), frame_timing.assembly(caller_phase)):
+              frame_timing.assembly(caller_phase)):
             token = _VISIBLE_ASSEMBLY_ACTIVE.set(True)
             try:
-                result = builder(
-                    provider=provider, model=model, user_message=user_message,
-                    session_id=session_id, name=name,
-                    runtime_self_report_context=runtime_self_report_context,
-                )
+                # The turn key above always uses the original message. Only a
+                # real build reads history. Bind every reader to the exact same
+                # effective input before copying the context into any worker.
+                timing = {}
+                if anchor_reply:
+                    from core.services.prompt_sections.assembly_inputs import anchored_query
+                    user_message, timing["_pre_anchor_ms"] = anchored_query(user_message, session_id)
+                with (central_prompt_recall.assembly(user_message, session_id, latest_message_id),
+                      paired_title_scores(user_message), assembly_index_reads()):
+                    result = builder(
+                        provider=provider, model=model, user_message=user_message,
+                        session_id=session_id, name=name,
+                        runtime_self_report_context=runtime_self_report_context, **timing,
+                    )
             finally:
                 _VISIBLE_ASSEMBLY_ACTIVE.reset(token)
             if account is not None:

@@ -183,3 +183,30 @@ def test_worker_opt_out_and_idle_background_loop(index, monkeypatch):
     monkeypatch.setenv("JARVIS_CENTRAL_PROMPT_RECALL", "0")
     assert not stage.prepare()
     assert stage._ready is None
+
+
+def test_wal_commit_during_active_scan_prevents_publication(index, monkeypatch):
+    db, stage = index
+    assert db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+    db.executemany("""INSERT INTO brain_index
+        (id,path,kind,visibility,domain,title,created_at,updated_at,file_hash,embedding,embedding_dim,indexed_at)
+        VALUES(?,?,'fakta','public_safe','test','skib','2026-01-01T00:00:00Z','t','h',X'00',1,'t')""",
+        [(str(i), f"note-{i}") for i in range(1023)])
+    db.commit()
+    observed = []
+
+    def streaming():
+        # prepare checks once before the scan, then after each fetchmany(512).
+        observed.append(True)
+        if len(observed) == 2:
+            db.execute("UPDATE brain_index SET status='archived' WHERE id='1022'")
+            db.commit()
+        return False
+
+    monkeypatch.setattr("core.services.visible_stream_gate.visible_streaming", streaming)
+    assert not stage.prepare()
+    assert len(observed) >= 4
+    assert stage._ready is None
+    assert stage.prepare()
+    result = lookup(monkeypatch)
+    assert len(result) == 1024 and all(row[0] != "1022" for row in result)

@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/prompt_sections/plan_revision_patterns.py`
+_Plan-revision pattern analyzer._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_bucket` | `(reason)` | — | [src](../../../core/services/prompt_sections/plan_revision_patterns.py#L36) |
+| function | `plan_revision_patterns_section` | `()` | Surface recurring revision-reason patterns if any cluster ≥ N. | [src](../../../core/services/prompt_sections/plan_revision_patterns.py#L44) |
+
 ## `core/services/prompt_sections/pool_status_section.py`
 _Pool-status prompt-sektion — så Jarvis ALTID kender forskellen på de to_
 

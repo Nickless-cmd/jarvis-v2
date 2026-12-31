@@ -712,3 +712,114 @@ def test_post_tool_matrix_needs_live_target_even_in_copied_worker(worker_target,
             assert read()["value"] is not first
 
     rebuild(monkeypatch, target, build)
+
+
+@pytest.mark.parametrize("reply", ["Kør", "Nej tak"])
+def test_short_reply_binds_all_three_reads_to_the_effective_query(worker_target, bound, monkeypatch, reply):
+    """The prompt wrapper must bind the expanded query once, including on a post-tool rebuild."""
+    from core.services import affirmation_anchor, prompt_contract as pc, prompt_assembly_turn_cache as cache
+    target, calls, _ = worker_target
+    db, _ = bound
+    history_reads = []
+
+    def history(sid, limit):
+        history_reads.append((sid, limit))
+        return [{"role": "assistant", "content": "Skal jeg undersøge havn?"},
+                {"role": "user", "content": reply}]
+
+    monkeypatch.setattr(affirmation_anchor, "recent_chat_session_messages", history)
+    monkeypatch.setattr(pc, "_latest_user_msg_id", lambda sid: 8)
+    monkeypatch.delenv("JARVIS_PROMPT_ALIAS_REUSE", raising=False)
+    expanded = affirmation_anchor.maybe_anchor_short_reply(reply, "s")
+    assert "undersøge havn" in expanded and reply in expanded
+    history_reads.clear()
+    db.execute("UPDATE session_summaries SET summary=?", (expanded,))
+    db.commit()
+
+    def consumers(*, user_message, session_id, **kwargs):
+        # The real builder already anchors the input today. Exercise its three
+        # consumers without executing the rest of the model-facing assembly.
+        assert session_id == "s"
+        q = user_message if user_message == expanded else affirmation_anchor.maybe_anchor_short_reply(user_message, session_id)
+        assert q == expanded
+        with ThreadPoolExecutor(1) as pool:
+            selected = pool.submit(contextvars.copy_context().run, read, q=q).result()
+        assert "undersøge havn" in selected["text"]
+        assert read(q=" ".join(q.split())) == selected == read(q=q)
+        return selected
+
+    monkeypatch.setattr(pc, "_build_visible_chat_prompt_assembly_impl", consumers)
+    cache.clear()
+    try:
+        for i, phase in enumerate(["initial", "post_tool"], 1):
+            result = rebuild(monkeypatch, target, lambda: pc.build_visible_chat_prompt_assembly(
+                provider="deepseek", model="deepseek-v4-flash" if i == 1 else "deepseek-flash",
+                user_message=reply, session_id="s", caller_phase=phase))
+            assert result["delivery_status"] == "delivered"
+            assert history_reads == [("s", 6)] * i
+            assert len(calls) == i
+            assert not wc.current_session_id()
+    finally:
+        cache.clear()
+
+
+@pytest.mark.parametrize("change", ["switch", "archive"])
+def test_worker_rechecks_session_after_central_index_offer(worker_target, bound, tmp_path, monkeypatch, change):
+    """Keep the original _binding, worker_scope, SQLite generation and visibility filtering."""
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    import numpy as np
+    from core.identity import users
+    from core.services import assembly_prewarm, brain_vector_cache, jarvis_brain as brain
+    from core.services.brain_search import central_index_rows as stage, index_rows as rows
+
+    db, _ = bound
+    target, _, _ = worker_target
+    monkeypatch.setattr(brain, "_state_root", lambda: tmp_path)
+    monkeypatch.setattr(users, "get_owner", lambda: SimpleNamespace(discord_id="u", workspace="w"))
+    monkeypatch.setattr(assembly_prewarm, "brain_index_prewarm_enabled", lambda: True)
+    monkeypatch.setattr("core.services.visible_stream_gate.visible_streaming", lambda: False)
+    monkeypatch.setattr(brain, "_brain_embed_text", lambda _: np.ones(1))
+    monkeypatch.setattr(brain_vector_cache, "cosinus", lambda keys, _: np.ones(len(keys)))
+    monkeypatch.setattr(brain, "_compute_search_temporal_boost", lambda ids: {})
+    with closing(brain.connect_index()) as conn:
+        conn.executemany("""INSERT INTO brain_index
+            (id,path,kind,visibility,domain,title,created_at,updated_at,file_hash,embedding,embedding_dim,indexed_at)
+            VALUES(?,?,'fakta',?,'test',?,'2026-01-01T00:00:00Z','t','h',X'00',1,'t')""",
+            [('a', 'p', 'personal', 'en havn'), ('b', 'q', 'public_safe', 'et skib')])
+        conn.commit()
+    offers, scans = [], []
+    original, fresh = stage.current, rows._fresh
+
+    def change_after_offer(*args):
+        data = original(*args)
+        if data:
+            offers.append(len(data))
+            if change == "switch":
+                wc.set_session_id("other")
+            else:
+                db.execute("UPDATE chat_sessions SET archived=1 WHERE session_id='s'")
+                db.commit()
+        return data
+
+    def rescan(*args):
+        scans.append(1)
+        return fresh(*args)
+
+    def scores(*args, **kwargs):
+        assert central.verified_read_binding()
+        result = brain.search_brain_scored(query_text="havn", visibility_ceiling="public_safe",
+                                            now=datetime(2026, 12, 1, tzinfo=timezone.utc))
+        assert not central.verified_read_binding()
+        return {"value": [eid for _, eid in result]}
+
+    monkeypatch.setattr(recall, "recall", scores)
+    monkeypatch.setattr(stage, "current", change_after_offer)
+    monkeypatch.setattr(rows, "_fresh", rescan)
+    try:
+        assert stage.prepare()
+        with rows.assembly_index_reads(), assembly():
+            assert contextvars.copy_context().run(rebuild, monkeypatch, target, read)["value"] == ["b"]
+        assert offers == [2] and scans == [1]
+    finally:
+        stage.clear()

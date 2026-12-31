@@ -729,7 +729,7 @@ def build_visible_chat_prompt_assembly(
     the post-tool rebuild so a tool turn assembles ONCE, not twice. Keyed on the newest USER
     message id (NOT the text) so a repeated short reply never reuses a stale assembly."""
     return _assembly_runtime.build_with_turn_cache(
-        builder=_build_visible_chat_prompt_assembly_impl,
+        builder=_build_visible_chat_prompt_assembly_impl, anchor_reply=True,
         latest_message_id=_latest_user_msg_id(session_id),
         provider=provider, model=model, user_message=user_message,
         session_id=session_id, name=name,
@@ -746,38 +746,13 @@ def _build_visible_chat_prompt_assembly_impl(
     session_id: str | None = None,
     name: str = "default",
     runtime_self_report_context: dict[str, object] | None = None,
+    _pre_anchor_ms: int | None = None,
 ) -> PromptAssembly:
-    # Short replies like "ja"/"yes"/"ok" lose their binding to the previous
-    # assistant turn during prompt assembly — the model ends up answering
-    # them as standalone messages and produces generic affirmations instead
-    # of executing what Jarvis just proposed. Anchor short replies before
-    # the rest of the assembly runs so the model sees the binding.
     import time as _t_pre_mod
-    _t_pre_anchor = _t_pre_mod.monotonic()
-    try:
-        from core.services.affirmation_anchor import maybe_anchor_short_reply
-        user_message = maybe_anchor_short_reply(user_message, session_id)
-    except Exception:
-        pass
-    _pre_anchor_ms = int((_t_pre_mod.monotonic() - _t_pre_anchor) * 1000)
-
-    # `compact` = the trimmed prompt (halved identity files, shorter rules, fewer
-    # awareness sections, less history) meant for SMALL LOCAL models with a tight
-    # context/capability budget. Was `provider == "ollama"` (2026-07-23 fix) — which
-    # wrongly trimmed CAPABLE cloud-via-ollama models like glm-5.2:cloud / qwen3.5:cloud
-    # (full 1M-context, as capable as deepseek), so Jarvis was "less himself" there for
-    # no reason. Now: only genuinely small local ollama models get compact. Cloud models
-    # (":cloud") and large-window models get the FULL prompt like deepseek.
-    _model_l = (model or "").lower()
-    _is_cloud_model = ":cloud" in _model_l
-    _t_pre_mcw = _t_pre_mod.monotonic()
-    try:
-        from core.services.model_context import model_context_window as _mcw
-        _win = int(_mcw(provider, model) or 0)
-    except Exception:
-        _win = 0
-    _pre_mcw_ms = int((_t_pre_mod.monotonic() - _t_pre_mcw) * 1000)
-    compact = (provider == "ollama") and not _is_cloud_model and (0 < _win < 200_000)
+    from core.services.prompt_sections.assembly_inputs import anchored_query, compact_model
+    if _pre_anchor_ms is None:  # Direct builds outside the turn wrapper.
+        user_message, _pre_anchor_ms = anchored_query(user_message, session_id)
+    compact, _pre_mcw_ms = compact_model(provider, model)
     _t_pre_ws = _t_pre_mod.monotonic()
     workspace_dir = ensure_default_workspace(name=name)
     _pre_ws_ms = int((_t_pre_mod.monotonic() - _t_pre_ws) * 1000)

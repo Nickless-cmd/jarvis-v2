@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13579/24589 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13581/24591 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -32,7 +32,7 @@ Generated from source. 13579/24589 functions/methods documented (55%). The list 
 | `core.services.brain_search` | 11 | 31 | 35% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
-| `core.services.prompt_sections` | 197 | 317 | 62% |
+| `core.services.prompt_sections` | 199 | 319 | 62% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 56 | 98 | 57% |
 | `core.skills` | 0 | 0 | 0% |
@@ -2116,13 +2116,13 @@ Generated from source. 13579/24589 functions/methods documented (55%). The list 
 - `core/services/prompt_capture_store.py` :: `write_record` (L85)
 - `core/services/prompt_chat_slim.py` :: `current_mode` (L16)
 - `core/services/prompt_continuity_tail.py` :: `append_continuity_tail` (L42)
-- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3790)
-- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3661)
-- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3927)
+- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3765)
+- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3636)
+- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3902)
 - `core/services/prompt_contract.py` :: `build_runtime_inner_visible_prompt_bridge_surface` (L174)
 - `core/services/prompt_contract.py` :: `build_runtime_memory_selection_surface` (L122)
 - `core/services/prompt_contract.py` :: `build_runtime_relevance_decision_surface` (L149)
-- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4851)
+- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4826)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_from_inputs` (L229)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_runtime_surface` (L473)
 - `core/services/prompt_future_resolution.py` :: `resolve_future` (L12)

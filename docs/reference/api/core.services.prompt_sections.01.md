@@ -29,6 +29,14 @@ _Jarvis' orkestratorprompt for agenter (leverance F3, spec 7.3)._
 | function | `stable_orchestrator_section` | `()` | Den konstante kontrakt i V3-prefixet; kun code har agentværktøjerne. | [src](../../../core/services/prompt_sections/agent_orchestration.py#L121) |
 | function | `orchestrator_state` | `(*, owner_user_id, session_id)` | Levende, ren LAESE-status for netop denne ejers og sessions agentarbejde, eller "". | [src](../../../core/services/prompt_sections/agent_orchestration.py#L135) |
 
+## `core/services/prompt_sections/assembly_inputs.py`
+_Resolve the prompt's effective query and model budget, keeping separate timings._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `anchored_query` | `(message, session_id)` | Bind short replies to the previous offer, without changing the saved turn. | [src](../../../core/services/prompt_sections/assembly_inputs.py#L7) |
+| function | `compact_model` | `(provider, model)` | Only small local models need the trimmed identity, awareness and history. | [src](../../../core/services/prompt_sections/assembly_inputs.py#L18) |
+
 ## `core/services/prompt_sections/attention_frame.py`
 _Cognitive-frame cache + attention-budget selection for prompts._
 
@@ -455,12 +463,4 @@ _Surface pattern-counterfactual hypotheses in the prompt._
 | function | `_fetch_recent_counterfactuals` | `()` | — | [src](../../../core/services/prompt_sections/pattern_counterfactuals.py#L30) |
 | function | `pattern_counterfactuals_section` | `()` | Build awareness section from recent pattern counterfactuals. | [src](../../../core/services/prompt_sections/pattern_counterfactuals.py#L57) |
 | function | `invalidate_cache` | `()` | — | [src](../../../core/services/prompt_sections/pattern_counterfactuals.py#L94) |
-
-## `core/services/prompt_sections/plan_revision_patterns.py`
-_Plan-revision pattern analyzer._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_bucket` | `(reason)` | — | [src](../../../core/services/prompt_sections/plan_revision_patterns.py#L36) |
-| function | `plan_revision_patterns_section` | `()` | Surface recurring revision-reason patterns if any cluster ≥ N. | [src](../../../core/services/prompt_sections/plan_revision_patterns.py#L44) |
 

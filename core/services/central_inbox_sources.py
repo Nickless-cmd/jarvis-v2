@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from core.runtime import state_store
-from core.services.side_task_lifecycle import OPEN_STATUSES
+from core.services.side_task_lifecycle import OPEN_STATUSES, VALID_STATUSES
 
 _log = logging.getLogger(__name__)
 _MAX_BYTES = 32 * 1024 * 1024
@@ -45,6 +45,11 @@ def _current(path: Path, src, version: tuple[int, ...]) -> bool:
     return _version(os.fstat(src.fileno())) == version == _version(path.lstat())
 
 
+def valid_task_row(row: Any) -> bool:
+    """Check structure before filtering by status on both read paths."""
+    return isinstance(row, dict) and row.get("status") in VALID_STATUSES
+
+
 def _array_records(raw: bytes):
     """Yield the UTF-8 range of each object. Consume to EOF before publishing."""
     text = raw.decode("utf-8")
@@ -58,8 +63,9 @@ def _array_records(raw: bytes):
         while True:
             row, end = decoder.raw_decode(text, pos)
             size = len(text[pos:end].encode("utf-8"))
-            if isinstance(row, dict):
-                yield row, offset, size
+            if not valid_task_row(row):
+                raise ValueError("invalid side task record")
+            yield row, offset, size
             after = _WS.match(text, end).end()
             if text[after:after + 1] != ",":
                 pos = after

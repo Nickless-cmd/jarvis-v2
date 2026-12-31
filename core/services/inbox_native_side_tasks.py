@@ -47,18 +47,29 @@ def _candidates(rows):
         yield dict(row, occurrence_id=adapter.occurrence(row))
 
 
+def _read_unindexed():
+    """Keep uncertainty alongside valid candidates. list_open drops malformed rows."""
+    from core.services.central_inbox_sources import valid_task_row
+    from core.services.side_task_lifecycle import OPEN_STATUSES
+
+    raw = state_store.load_json("side_tasks", None)
+    if not isinstance(raw, list):
+        raise ValueError("unreadable side task source")
+    for row in raw:
+        if not valid_task_row(row):
+            # A missing id is unresolved. Never pass through unvalidated content.
+            yield {}
+        elif row["status"] in OPEN_STATUSES:
+            yield row
+
+
 def read(scope):
-    from core.services import inbox_view_scope as view, side_tasks
+    from core.services import inbox_view_scope as view
     from core.services.central_inbox_sources import open_rows
     version = _version()
     rows = open_rows()
     if rows is None:
-        rows = side_tasks.list_open()
-        # The general-purpose list treats malformed JSON like an absent file.
-        if not rows and version is not None:
-            raw = state_store.load_json("side_tasks", None)
-            if not isinstance(raw, list) or not all(isinstance(r, dict) for r in raw):
-                raise ValueError("unreadable side task source")
+        rows = _read_unindexed() if version is not None else []
     result = view._filter_raw_rows(
         "side_opgaver", list(_candidates(rows)), scope,
         default_kind="side_task", id_keys=("side_task_id",),

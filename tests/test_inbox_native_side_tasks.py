@@ -86,3 +86,49 @@ def test_broken_task_file_cannot_certify_empty(world, code):
     state_store._path("side_tasks").write_text("[{", encoding="utf-8")
     result = view._read_side_opgaver(code, None)
     assert not result.coverage.complete and not result.authorized
+
+
+@pytest.mark.parametrize("prepared", [False, True])
+@pytest.mark.parametrize("bad", [None, 42, False, "ignored", {}, {"status": ""},
+                                 {"status": "future"}, {"status": []}])
+def test_unreadable_row_cannot_certify_empty_even_after_generation_change(
+    world, code, monkeypatch, prepared, bad
+):
+    from core.runtime import state_store
+    monkeypatch.setattr(index, "_enabled", lambda: prepared)
+    monkeypatch.setattr(index, "_ready", None)
+    for rows in ([], [{"status": "completed"}, {"status": "dismissed"}]):
+        state_store.save_json_strict("side_tasks", rows)
+        assert index.prepare() is prepared
+        result = view._read_side_opgaver(code, None)
+        assert result.coverage.complete and result.coverage.known_total == 0
+        assert "Ingen poster" in formatter.inbox_prompt_section()
+        state_store.save_json_strict("side_tasks", rows + [bad])
+        assert index.open_rows() is None
+        before = view._read_side_opgaver(code, None)
+        assert not before.coverage.complete and not before.coverage.count_exact
+        assert not index.prepare() and index.open_rows() is None
+        assert view._read_side_opgaver(code, None) == before
+        text = formatter.inbox_prompt_section()
+        assert "delvis" in text and "Ingen poster" not in text
+
+
+@pytest.mark.parametrize("prepared", [False, True])
+def test_broken_neighbour_keeps_authorized_post_but_not_exact_count(world, code, monkeypatch, prepared):
+    from core.runtime import state_store
+    monkeypatch.setattr(index, "_enabled", lambda: prepared)
+    monkeypatch.setattr(index, "_ready", None)
+    tid, _ = bound_task(world)
+    rows = side_tasks._load_all()
+    assert index.prepare() is prepared
+    for bad in (None, {"status": "unknown", "title": "NEVER DISPLAY"}):
+        state_store.save_json_strict("side_tasks", rows + [bad])
+        result = view._read_side_opgaver(code, None)
+        assert not result.coverage.complete and not result.coverage.count_exact
+        assert [r["side_task_id"] for r, _ in result.authorized] == [tid]
+        assert not index.prepare() and index.open_rows() is None
+        text = formatter.inbox_prompt_section()
+        assert tid in text and "delvis" in text and "NEVER DISPLAY" not in text
+    state_store.save_json_strict("side_tasks", rows)
+    assert index.prepare() is prepared
+    assert view._read_side_opgaver(code, None).coverage.complete

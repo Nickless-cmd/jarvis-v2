@@ -32,8 +32,7 @@ def test_all_open_statuses_in_order_and_no_private_text_in_index(source):
     text = 'PRIVATE-æ🙂 ]\\",'
     rows = [{"status": status, "title": text, "nested": [n, {"key": "},]"}]}
             for n, status in enumerate(("completed", "activated", "running", "queued", "paused",
-                                         "failed", "blocked", "pending", "dismissed", "pending", ""))]
-    rows.extend([None, 42, False, "ignored"])
+                                         "failed", "blocked", "pending", "dismissed", "pending"))]
     source.write_bytes((json.dumps(rows, indent=3, ensure_ascii=False) + "\n").replace("\n", "\r\n").encode())
     expected = side_tasks.list_open()
     assert len(expected) == 8
@@ -59,7 +58,8 @@ def test_replacement_same_size_mtime_and_removal_cannot_reuse_offsets(source):
     assert index.open_rows() is None
 
 
-@pytest.mark.parametrize("data", ["[", "null", '[{"status":"pending"},]', '[]{}', '[1,,2]', '[{"status":[]}]'])
+@pytest.mark.parametrize("data", ["[", "null", '[{"status":"pending"},]', '[]{}', '[1,,2]', '[null]', '[42]', '[{}]',
+                                  '[{"status":"pending"},null]', '[{"status":"future"}]', '[{"status":[]}]'])
 def test_bad_files_defer_to_normal_source(source, data):
     store([])
     assert index.prepare()
@@ -124,13 +124,14 @@ def test_source_index_does_not_replace_scoped_authority_or_live_status(source, m
     assert [r["title"] for r, _ in before.authorized] == ["mine"]
     assert index.prepare()
     calls = []
-    original = side_tasks.list_open
+    original = state_store.load_json
 
-    def scan():
-        calls.append(1)
-        return original()
+    def scan(name, default):
+        if name == "side_tasks":
+            calls.append(1)
+        return original(name, default)
 
-    monkeypatch.setattr(side_tasks, "list_open", scan)
+    monkeypatch.setattr(state_store, "load_json", scan)
     assert read() == before
     assert not calls
     allowed["mine"] = other

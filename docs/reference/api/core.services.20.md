@@ -277,7 +277,8 @@ _Translate native work records into inbox candidates, never into grants._
 |---|---|---|---|---|
 | function | `_version` | `()` | — | [src](../../../core/services/inbox_native_side_tasks.py#L7) |
 | function | `_candidates` | `(rows)` | — | [src](../../../core/services/inbox_native_side_tasks.py#L15) |
-| function | `read` | `(scope)` | — | [src](../../../core/services/inbox_native_side_tasks.py#L50) |
+| function | `_read_unindexed` | `()` | Keep uncertainty alongside valid candidates. list_open drops malformed rows. | [src](../../../core/services/inbox_native_side_tasks.py#L50) |
+| function | `read` | `(scope)` | — | [src](../../../core/services/inbox_native_side_tasks.py#L66) |
 
 ## `core/services/inbox_operational_rules.py`
 _One stable, role-aware inbox instruction shared by live and warmer prompts._

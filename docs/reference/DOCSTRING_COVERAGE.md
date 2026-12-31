@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13534/24505 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13536/24507 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13534/24505 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1139 | 1982 | 57% |
-| `core.services` | 9283 | 16870 | 55% |
+| `core.services` | 9285 | 16872 | 55% |
 | `core.services.brain_search` | 5 | 16 | 31% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
@@ -1681,7 +1681,7 @@ Generated from source. 13534/24505 functions/methods documented (55%). The list 
 - `core/services/inbox_idle_review.py` :: `run_once` (L221)
 - `core/services/inbox_importance.py` :: `is_round_worthy` (L16)
 - `core/services/inbox_importance.py` :: `normalize_importance` (L11)
-- `core/services/inbox_native_side_tasks.py` :: `read` (L50)
+- `core/services/inbox_native_side_tasks.py` :: `read` (L66)
 - `core/services/inbox_operational_rules.py` :: `operational_rules` (L5)
 - `core/services/inbox_prompt_assembly.py` :: `add_inbox_attention` (L44)
 - `core/services/inbox_prompt_assembly.py` :: `rebuilding_for` (L13)

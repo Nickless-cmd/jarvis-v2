@@ -451,6 +451,18 @@ def pool_connection_stats() -> dict:
     }
 
 
+def discard_busy_connection() -> None:
+    """Do not carry an unfinished transaction between separate source reads."""
+    conn = getattr(_conn_pool, "conn", None)
+    if conn is not None:
+        try:
+            busy = conn.in_transaction
+        except sqlite3.Error:
+            busy = True  # A broken connection must also be retired.
+        if busy:
+            close_pooled_connection()
+
+
 def close_pooled_connection() -> None:
     """Luk DENNE tråds pooled forbindelse rigtigt (shutdown/tests). Self-safe."""
     conn = getattr(_conn_pool, "conn", None)

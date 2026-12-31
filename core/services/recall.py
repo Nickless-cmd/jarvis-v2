@@ -308,25 +308,30 @@ def empty_message(query: str) -> str:
     return f"Ingen hukommelse matchede: «{query}». Prøv færre eller andre ord."
 
 
-def _run_source(source, query, limit):
-    # This executor only lives for one recall. Close in the owning thread
-    # even on error or late completion. Otherwise the next reader may need
-    # a full GC to reclaim dead threads' SQLite connections.
-    from core.runtime.db_core import close_pooled_connection
+def _run_source(source, query, limit, reusable=False):
+    from core.runtime.db_core import close_pooled_connection, discard_busy_connection
 
+    complete = False
     try:
-        return source(query, limit)
+        result = source(query, limit)
+        complete = True
+        return result
     finally:
-        close_pooled_connection()
+        if reusable and complete:
+            discard_busy_connection()
+        else:
+            close_pooled_connection()
 
 
-def _timed_source(source, query, limit, times, slot):
+def _timed_source(source, query, limit, times, slot, reusable=False):
     start = time.monotonic()
     try:
         name = ("brain" if source is _source_brain else
                 "private_brain" if source is _source_private_brain else
                 "workspace" if source is _source_workspace else None)
         with recall_timing.source(name):
+            if reusable:
+                return _run_source(source, query, limit, reusable=True)
             return _run_source(source, query, limit)
     finally:
         times[slot] = round((time.monotonic() - start) * 1000)
@@ -388,14 +393,19 @@ def recall(
 
     candidates: list[dict[str, Any]] = []
     errors: dict[str, str] = {}
-    pool = ThreadPoolExecutor(max_workers=min(len(wanted), 6))
+    from core.services.prompt_sections import recall_workers
+    readers = recall_workers.acquire(wanted) if sources is None else None
+    pool = None if readers else ThreadPoolExecutor(max_workers=min(len(wanted), 6))
+    completed = False
     futures = {}
     pending = set()
     try:
         times = [None] * len(wanted)
         for i, name in enumerate(wanted):
             ctx = contextvars.copy_context()
-            futures[pool.submit(ctx.run, _timed_source, SOURCE_FUNCS[name], q, k, times, i)] = name
+            executor = readers.pools[name] if readers else pool
+            future = executor.submit(ctx.run, _timed_source, SOURCE_FUNCS[name], q, k, times, i, bool(readers))
+            futures[future] = name
         done, pending = wait(
             futures, timeout=max(0.01, min(float(deadline_s), 30.0))
         )
@@ -408,8 +418,12 @@ def recall(
                 logger.debug("recall: source %s failed: %s", name, exc)
         for future in pending:
             future.cancel()
+        completed = not errors and not pending
     finally:
-        pool.shutdown(wait=False, cancel_futures=True)
+        if readers:
+            readers.release(completed)
+        else:
+            pool.shutdown(wait=False, cancel_futures=True)
 
     _report_timings(futures, pending, times)
     missed_deadline = len(pending)

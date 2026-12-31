@@ -254,10 +254,10 @@ _One recall path over every memory source (memory repair 2026-09-04, R5)._
 | function | `_source_chronicle` | `(query, limit)` | — | [src](../../../core/services/recall.py#L233) |
 | function | `fuse` | `(query, candidates)` | Re-score candidates: 0.6 × native + 0.4 × BM25 (over the candidate texts), | [src](../../../core/services/recall.py#L263) |
 | function | `empty_message` | `(query)` | — | [src](../../../core/services/recall.py#L307) |
-| function | `_run_source` | `(source, query, limit)` | — | [src](../../../core/services/recall.py#L311) |
-| function | `_timed_source` | `(source, query, limit, times, slot)` | — | [src](../../../core/services/recall.py#L323) |
-| function | `_report_timings` | `(futures, pending, times)` | — | [src](../../../core/services/recall.py#L335) |
-| function | `recall` | `(query, *, limit=…, sources=…, session_id=…, min_score=…, per_source=…, deadline_s=…)` | Search every memory source with one fused ranking. | [src](../../../core/services/recall.py#L348) |
+| function | `_run_source` | `(source, query, limit, reusable=…)` | — | [src](../../../core/services/recall.py#L311) |
+| function | `_timed_source` | `(source, query, limit, times, slot, reusable=…)` | — | [src](../../../core/services/recall.py#L326) |
+| function | `_report_timings` | `(futures, pending, times)` | — | [src](../../../core/services/recall.py#L340) |
+| function | `recall` | `(query, *, limit=…, sources=…, session_id=…, min_score=…, per_source=…, deadline_s=…)` | Search every memory source with one fused ranking. | [src](../../../core/services/recall.py#L353) |
 
 ## `core/services/recall_observability.py`
 _Scalar-only outcome telemetry for scoped recall._

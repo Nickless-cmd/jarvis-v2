@@ -128,15 +128,15 @@ _Centralen owns raw reads for exactly one prompt assembly._
 | function | `_checked` | `(fn, *args)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L49) |
 | class | `_Assembly` | `` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L56) |
 | method | `_Assembly.__init__` | `(self, query, session, message)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L57) |
-| function | `assembly` | `(query, session, latest_message_id)` | The executor copies this context. Discard its storage even on cancellation. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L68) |
-| class | `_Read` | `` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L85) |
-| method | `_Read.__init__` | `(self, state, binding, limit, number)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L86) |
-| function | `lookup` | `(query, *, limit, session_id)` | Collect once per matching input. Each caller still gets an independent recall. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L96) |
-| function | `_finish` | `(current, result, started)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L129) |
-| function | `reading` | `()` | True only in a live, bound request from one of the prompt consumers. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L152) |
-| function | `verified_read_binding` | `()` | Prove the current reader again without activating a live tool session. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L158) |
-| function | `collect` | `(source, stamp, read)` | Share only a successful raw operation with equal source proofs on both sides. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L169) |
-| function | `database_source` | `(source, read, *, inputs=…)` | Authorization and row changes participate in the same source generation. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L208) |
+| function | `assembly` | `(query, session, latest_message_id)` | The executor copies this context. Discard its storage even on cancellation. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L69) |
+| class | `_Read` | `` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L89) |
+| method | `_Read.__init__` | `(self, state, binding, limit, number)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L90) |
+| function | `lookup` | `(query, *, limit, session_id)` | Collect once per matching input. Each caller still gets an independent recall. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L101) |
+| function | `_finish` | `(current, result, started)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L134) |
+| function | `reading` | `()` | True only in a live, bound request from one of the prompt consumers. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L157) |
+| function | `verified_read_binding` | `()` | Prove the current reader again without activating a live tool session. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L163) |
+| function | `collect` | `(source, stamp, read)` | Share only a successful raw operation with equal source proofs on both sides. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L174) |
+| function | `database_source` | `(source, read, *, inputs=…)` | Authorization and row changes participate in the same source generation. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L213) |
 
 ## `core/services/prompt_sections/central_recall_candidates.py`
 _Raw candidate operations. Final scores, access checks and filtering run live._

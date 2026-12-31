@@ -42,6 +42,18 @@ _PT-006: PTC-toolboxen erklæret for modellen — uden at kataloget injiceres._
 | function | `build_ptc_toolbox_sdk` | `()` | Generér det typede TypeScript-SDK for præcis den autoriserede PTC-toolbox. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L280) |
 | function | `build_ptc_toolbox_surface` | `(user_message=…, session_id=…)` | Observationsflade — hvad sektionen ville sige, uden at bygge prompten. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L298) |
 
+## `core/services/prompt_sections/recall_workers.py`
+_Keep a source's SQLite schema open only between reads of one verified prompt._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_identity` | `()` | — | [src](../../../core/services/prompt_sections/recall_workers.py#L14) |
+| class | `Readers` | `` | — | [src](../../../core/services/prompt_sections/recall_workers.py#L23) |
+| method | `Readers.__init__` | `(self, state, key, names)` | — | [src](../../../core/services/prompt_sections/recall_workers.py#L24) |
+| method | `Readers.close` | `(self)` | — | [src](../../../core/services/prompt_sections/recall_workers.py#L30) |
+| method | `Readers.release` | `(self, complete)` | — | [src](../../../core/services/prompt_sections/recall_workers.py#L41) |
+| function | `acquire` | `(names)` | — | [src](../../../core/services/prompt_sections/recall_workers.py#L50) |
+
 ## `core/services/prompt_sections/rule_conclusions.py`
 _Rule-engine conclusions — symbolic reasoning surfaced to the LLM._
 

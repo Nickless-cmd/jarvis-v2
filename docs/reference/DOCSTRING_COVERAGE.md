@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13581/24591 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13582/24597 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,12 +27,12 @@ Generated from source. 13581/24591 functions/methods documented (55%). The list 
 | `core.identity` | 90 | 179 | 50% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1140 | 1983 | 57% |
+| `core.runtime` | 1141 | 1984 | 57% |
 | `core.services` | 9295 | 16891 | 55% |
 | `core.services.brain_search` | 11 | 31 | 35% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
-| `core.services.prompt_sections` | 199 | 319 | 62% |
+| `core.services.prompt_sections` | 199 | 324 | 61% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 56 | 98 | 57% |
 | `core.skills` | 0 | 0 | 0% |
@@ -48,7 +48,7 @@ Generated from source. 13581/24591 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3386)
+## Undocumented public functions (3389)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L242)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -566,8 +566,8 @@ Generated from source. 13581/24591 functions/methods documented (55%). The list 
 - `core/runtime/db_concept_baseline.py` :: `upsert_concept_baseline_stat` (L29)
 - `core/runtime/db_core.py` :: `PooledConnection.close` (L106)
 - `core/runtime/db_core.py` :: `PooledConnection.set_authorizer` (L92)
-- `core/runtime/db_core.py` :: `get_runtime_state_value` (L803)
-- `core/runtime/db_core.py` :: `set_runtime_state_value` (L783)
+- `core/runtime/db_core.py` :: `get_runtime_state_value` (L815)
+- `core/runtime/db_core.py` :: `set_runtime_state_value` (L795)
 - `core/runtime/db_decisions.py` :: `count_decisions` (L662)
 - `core/runtime/db_decisions.py` :: `create_decision` (L157)
 - `core/runtime/db_decisions.py` :: `delete_decision` (L647)
@@ -2156,6 +2156,9 @@ Generated from source. 13581/24591 functions/methods documented (55%). The list 
 - `core/services/prompt_sections/heartbeat_budget.py` :: `append_heartbeat_budget_sections` (L11)
 - `core/services/prompt_sections/learned_about_user.py` :: `selection_counts` (L184)
 - `core/services/prompt_sections/pattern_counterfactuals.py` :: `invalidate_cache` (L94)
+- `core/services/prompt_sections/recall_workers.py` :: `Readers.close` (L30)
+- `core/services/prompt_sections/recall_workers.py` :: `Readers.release` (L41)
+- `core/services/prompt_sections/recall_workers.py` :: `acquire` (L50)
 - `core/services/prompt_sections/tail_procedural.py` :: `add_procedural_tail_sections` (L12)
 - `core/services/prompt_sections/transcript_sections.py` :: `chat_session_messages_since_last_compact` (L154)
 - `core/services/prompt_sections/transcript_sections.py` :: `recent_chat_session_messages` (L175)

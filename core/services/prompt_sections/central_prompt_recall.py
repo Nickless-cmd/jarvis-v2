@@ -62,6 +62,7 @@ class _Assembly:
         self.closed = False
         self.observations = {}
         self.sequence = 0
+        self.workers = None
 
 
 @contextmanager
@@ -80,6 +81,9 @@ def assembly(query, session, latest_message_id):
             with state.lock:
                 state.closed = True
                 state.observations.clear()
+                workers, state.workers = state.workers, None
+            if workers is not None:
+                workers.close()
 
 
 class _Read:
@@ -91,6 +95,7 @@ class _Read:
         self.hits = set()
         self.reads = set()
         self.done = False
+        self.dispatched = False
 
 
 def lookup(query, *, limit, session_id):

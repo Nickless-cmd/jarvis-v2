@@ -179,6 +179,70 @@ def _cosine(a: list[float], b: list[float]) -> float:
     return dot / (na * nb)
 
 
+def _ordered_scores(query, rows):
+    """Same left-to-right binary64 products and sums as _cosine on CPython 3.11.
+
+    A BLAS dot or pairwise reduction may move a tie or cross the router's
+    threshold. Keep the final square roots and division in Python. Never
+    retain a query, tool vector or score beyond this selection.
+    """
+    import sys
+
+    if (sys.implementation.name != "cpython" or sys.version_info[:2] != (3, 11)
+            or not query or not all(type(v) is float and math.isfinite(v) for v in query)):
+        return None
+    try:
+        import numpy as np
+    except ImportError:  # Keep the scalar path on installations without NumPy.
+        return None
+    q = np.asarray(query, dtype=np.float64)
+    norm = math.sqrt(sum(x * x for x in query))
+    out = []
+    with np.errstate(over="ignore", invalid="ignore", under="ignore"):
+        for name, blob in rows:
+            if not isinstance(blob, bytes) or len(blob) % 4:
+                return None  # Preserve the decoder's error behaviour.
+            if len(blob) != 4 * len(query):
+                continue
+            v = np.frombuffer(blob, dtype="<f4")
+            dot = float(np.add.accumulate(np.multiply(q, v, dtype=np.float64))[-1])
+            square = float(np.add.accumulate(np.multiply(v, v, dtype=np.float64))[-1])
+            length = math.sqrt(square)
+            out.append((name, dot / (norm * length) if norm and length else 0.0))
+    return out
+
+
+def score_known_candidates(query: list[float], candidates: list[tuple[str, str]]):
+    """Read an already complete skill catalogue once, in the caller's order.
+
+    Any miss goes back to get_embedding, including its original full-precision
+    return for the first observation of a changed description.
+    """
+    if not candidates or len(candidates) > 900 or not _DB_PATH.is_file():
+        return None
+    try:
+        model = _embed_model_id()
+        names = [name for name, _ in candidates]
+        marks = ",".join("?" for _ in names)
+        with _connect() as conn:
+            rows = {name: (stamp, blob) for name, stamp, blob in conn.execute(
+                f"SELECT name, description_hash, embedding FROM tool_embeddings WHERE name IN ({marks})",
+                names,
+            )}
+        ordered = []
+        for name, text in candidates:
+            stamp, blob = rows.get(name, (None, None))
+            if stamp != _hash_desc(f"{model}:{text}") or not blob or len(blob) != 4 * len(query):
+                return None
+            ordered.append((text, blob))
+        if _embed_model_id() != model:
+            return None
+        return _ordered_scores(query, ordered)
+    except (OSError, sqlite3.Error, TypeError, ValueError) as exc:
+        logger.debug("Skill catalogue batch unavailable (%s)", type(exc).__name__)
+        return None
+
+
 def top_k_similar(query: str, k: int = 30, *,
                   timeout_s: float = _DEFAULT_TIMEOUT_S) -> list[tuple[str, float]]:
     """Return (tool_name, similarity) sorted desc by cosine similarity.
@@ -193,12 +257,14 @@ def top_k_similar(query: str, k: int = 30, *,
     out: list[tuple[str, float]] = []
     with _connect() as c:
         rows = c.execute("SELECT name, embedding FROM tool_embeddings").fetchall()
-    for name, blob in rows:
-        vec = _unpack(blob)
-        if len(vec) != len(qv):
-            continue  # gammel dimension fra en anden model — kan ikke sammenlignes
-        sim = _cosine(qv, vec)
-        out.append((name, sim))
+    scored = _ordered_scores(qv, rows)
+    if scored is not None:
+        out = scored
+    else:
+        for name, blob in rows:
+            vec = _unpack(blob)
+            if len(vec) == len(qv):
+                out.append((name, _cosine(qv, vec)))
     out.sort(key=lambda r: r[1], reverse=True)
     return out[:k]
 

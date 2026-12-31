@@ -197,15 +197,18 @@ def _suggest_skills_for_query(
     # bruger (178 af 400 seneste beslutninger), svarer på ~0,1 s og cacher i
     # sqlite. Den afhængighed kan ikke løbe tør for kredit.
     try:
-        from core.services.tool_embeddings import get_embedding
+        from core.services.tool_embeddings import get_embedding, score_known_candidates
         qv = get_embedding("skillq", query)
         if not qv:
             return []
-        scores: list[tuple[str, float]] = []
-        for cand in candidates:
-            cv = get_embedding("skillcand:" + _noegle(cand), cand)
-            if cv:
-                scores.append((cand, _cosinus(qv, cv)))
+        keyed = [("skillcand:" + _noegle(cand), cand) for cand in candidates]
+        scores = score_known_candidates(qv, keyed)
+        if scores is None:
+            scores = []
+            for key, cand in keyed:
+                cv = get_embedding(key, cand)
+                if cv:
+                    scores.append((cand, _cosinus(qv, cv)))
     except Exception as exc:
         logger.warning("skill_suggest: lokal embedding fejlede: %s", exc)
         return []

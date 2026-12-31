@@ -232,8 +232,8 @@ def test_brain_files_rechecked_and_time_scores_recomputed(bound, tmp_path, monke
     monkeypatch.setattr("core.identity.owner_resolver.owner_user_id", lambda: "u")
     index = tmp_path / "brain.sqlite"
     with closing(sqlite3.connect(index)) as conn:
-        conn.executescript("CREATE TABLE brain_index(id,path,visibility);"
-                           "INSERT INTO brain_index VALUES ('b','memo.md','personal');")
+        conn.executescript("CREATE TABLE brain_index(id,path,visibility,status);"
+                           "INSERT INTO brain_index VALUES ('b','memo.md','personal','active');")
     path = tmp_path / "memo.md"
     path.write_text("havn A")
     calls, searches = [], []
@@ -242,14 +242,15 @@ def test_brain_files_rechecked_and_time_scores_recomputed(bound, tmp_path, monke
         searches.append(kwargs["visibility_ceiling"])
         return [(0.8 - 0.02 * len(searches), "b")]
 
-    def entry(eid):
-        calls.append(eid)
-        return SimpleNamespace(title="note", content=path.read_text())
+    def entry(file):
+        calls.append("b")
+        return {"id": "b", "title": "note", "visibility": "personal", "status": "active"}, file.read_text()
 
     monkeypatch.setattr(jb, "index_db_path", lambda: index)
     monkeypatch.setattr(jb, "_workspace_root", lambda: tmp_path)
     monkeypatch.setattr(jb, "search_brain_scored", search)
-    monkeypatch.setattr(jb, "read_entry", entry)
+    monkeypatch.setattr(jb, "parse_frontmatter", entry)
+    monkeypatch.setattr(jb, "entry_from_frontmatter", lambda fm, body: SimpleNamespace(**fm, content=body))
     with assembly():
         assert read()["results"][0]["score"] != read()["results"][0]["score"]
         assert calls == ["b"]
@@ -257,7 +258,7 @@ def test_brain_files_rechecked_and_time_scores_recomputed(bound, tmp_path, monke
         assert "ændret" in read()["text"]
         path.unlink()
         assert read()["count"] == 0
-    assert len(searches) == 4 and len(calls) == 3
+    assert len(searches) == 4 and len(calls) == 2  # Deleted files never reach the parser.
 
 
 def test_workspace_live_filters_and_changed_query_vector(bound, monkeypatch):

@@ -139,8 +139,10 @@ _Raw candidate operations. Final scores, access checks and filtering run live._
 | function | `workspace_scores` | `(rows, query, compute)` | Only for the immutable matrix checked against current rows by Centralen. | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L16) |
 | function | `private_candidates` | `(index, query, *, source_tables, modalities, owner_ids, keep)` | Only share the numerical search. Authorize and resolve every hit again. | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L28) |
 | function | `live_records` | `(raw, allowed, keep, resolvers)` | Batch only the stock private resolver, after live authorization, on every call. | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L47) |
-| function | `_files` | `(brain, ids)` | — | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L62) |
-| function | `brain_entries` | `(brain, scored, visibility)` | Revalidate the ordered live matches. Missing files inhibit publication. | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L83) |
+| function | `_file_proof` | `(root, row, levels, ceiling)` | — | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L62) |
+| function | `_files` | `(brain, ids, visibility)` | — | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L78) |
+| function | `_aligned` | `(ids, reader)` | — | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L89) |
+| function | `brain_entries` | `(brain, scored, visibility)` | Check the live index and each file on both sides of a single batch. | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L100) |
 
 ## `core/services/prompt_sections/central_recall_versions.py`
 _Transactional source revisions for the three scoped prompt reads._

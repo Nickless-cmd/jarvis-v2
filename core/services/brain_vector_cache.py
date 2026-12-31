@@ -19,23 +19,12 @@ Derfor cachen.
 
 ## Hvorfor den er sikker at cache
 
-En embedding skrives ÉN gang pr. post og ændres aldrig bagefter:
-
-* `write_entry` indsætter altid `embedding = NULL`.
-* `embed_pending_entries` er den eneste der sætter en værdi, og den vælger kun
-  rækker `WHERE embedding IS NULL` — altså rækker der pr. definition ikke kan
-  ligge i cachen, for cachen indeholder kun rækker med en embedding.
-* Intet andet sted i repoet skriver til `brain_index.embedding`.
-
-Nøglen er alligevel `(id, indexed_at)` og ikke bare `id`. Skulle en række en
-dag blive skrevet forfra (`write_entry`/`rebuild_index_from_files` sætter
-`indexed_at = now`), skifter nøglen og vektoren hentes igen. Det gør cachen
-korrekt uden at hvile på invarianten ovenfor.
-
-`bump_salience` rører hverken `embedding` eller `indexed_at`, så en genkaldelse
-invaliderer ikke noget. Al den metadata der FAKTISK ændrer sig — bumps,
-`last_used_at`, `status`, `tags` — afgøres stadig ud fra SQL-versionen ved hver søgning.
-Cachen holder kun det der står stille.
+Nøglen er (id, indexed_at). Når en post bruges, opdaterer bump_salience
+også indexed_at. Vi læser derfor vektoren fra indekset igen. Er dimension,
+id og samtlige bytes identiske med en række i den låste matrix, kan den nye
+nøgle pege på samme række. Ændrede vektorer får en ny række. Gamle nøgler
+bevares til igangværende opslag under samme loft som før. En ny databasefil
+eller dimension nulstiller hele matricen, også når alle nøgler findes.
 """
 
 from __future__ import annotations
@@ -63,6 +52,7 @@ _NORMER: np.ndarray | None = None
 #: JARVIS_HOME, eller en nulstillet fil), smides alt væk. Uden det ville
 #: modul-niveau-tilstanden lække mellem tests med genbrugte id'er.
 _DB: str | None = None
+_DB_ID: tuple | None = None
 
 _LAAS = threading.Lock()
 
@@ -185,7 +175,7 @@ def _take_prepared(dim, binding):
 
 def ryd() -> None:
     """Smid alt væk. Bruges af tests og af en eksplicit genopbygning."""
-    global _M, _NORMER, _DB, _GENERATION, _PENDING
+    global _M, _NORMER, _DB, _DB_ID, _GENERATION, _PENDING
     with _LAAS:
         _GENERATION += 1
         if _PENDING is not None:
@@ -194,14 +184,14 @@ def ryd() -> None:
         _RAEKKE.clear()
         _M = None
         _NORMER = None
-        _DB = None
+        _DB = _DB_ID = None
 
 
 def status() -> dict[str, object]:
     """Hvad ligger der lige nu. Til diagnostik — ikke en del af søgevejen."""
     with _LAAS:
         return {
-            "raekker": len(_RAEKKE),
+            "raekker": len(_M) if _M is not None else 0,
             "dim": int(_M.shape[1]) if _M is not None and _M.size else 0,
             "bytes": int(_M.nbytes) if _M is not None else 0,
             "db": _DB,
@@ -237,7 +227,7 @@ def cosinus(
         except Exception as exc:
             logger.debug("Index prewarm fallback (%s)", type(exc).__name__)
     with _LAAS:
-        _nulstil_hvis_anden_db()
+        _nulstil_hvis_anden_db(dim)
         if _PENDING is not None:
             _take_prepared(dim, binding)
         mangler = [nk for nk in noegler if nk not in _RAEKKE]
@@ -265,33 +255,27 @@ def cosinus(
     return ud.astype(np.float32, copy=False)
 
 
-def _nulstil_hvis_anden_db() -> None:
-    """Kaldes under `_LAAS`."""
-    global _M, _NORMER, _DB
+def _nulstil_hvis_anden_db(dim: int) -> None:
+    """Kontrollér også ved fuldt nøglehit. Kaldes under _LAAS."""
+    global _M, _NORMER, _DB, _DB_ID
     from core.services.jarvis_brain import index_db_path
 
-    sti = str(index_db_path())
-    if _DB is not None and _DB != sti:
+    path = index_db_path()
+    try:
+        identity = _identity(path.resolve(strict=True))
+    except OSError:
+        identity = None  # Ny eller utilgængelig fil må aldrig arve en matrix.
+    if (identity is None or identity != _DB_ID or str(path) != _DB
+            or (_M is not None and _M.shape[1] != dim)):
         _RAEKKE.clear()
         _M = None
         _NORMER = None
-    _DB = sti
+    _DB, _DB_ID = str(path), identity
 
 
 def _hent_ind(mangler: list[tuple[str, str]], dim: int) -> None:
     """Hent de manglende vektorer og udvid matricen. Kaldes under `_LAAS`."""
     global _M, _NORMER
-
-    if _M is not None and _M.size and _M.shape[1] != dim:
-        # Embedderen er skiftet (fx 768 → 3072). Den gamle matrix kan ikke
-        # blandes med de nye vektorer i én matmul — ryd og hent forfra.
-        logger.info(
-            "brain_vector_cache: dimension skiftet %s → %s — rydder cachen",
-            _M.shape[1], dim,
-        )
-        _RAEKKE.clear()
-        _M = None
-        _NORMER = None
 
     if len(_RAEKKE) + len(mangler) > _MAKS_RAEKKER:
         logger.info(
@@ -326,6 +310,9 @@ def _hent_ind(mangler: list[tuple[str, str]], dim: int) -> None:
     # spurgte om. Ved en fuld hentning er blob'en allerede læst; at smide den
     # væk ville betyde en ny fuld hentning næste gang nogen søger med et andet
     # `kind`-filter.
+    # Ét nyt tidsstempel må ikke udløse en kopi af hele matricen. En
+    # dublet genbruger kun en række for samme id efter kontrol af live blob.
+    existing = {eid: i for (eid, _), i in _RAEKKE.items()} if _M is not None else {}
     nye_noegler: list[tuple[str, str]] = []
     nye_vektorer: list[np.ndarray] = []
     for eid, indexed_at, blob, emb_dim in raekker:
@@ -336,6 +323,10 @@ def _hent_ind(mangler: list[tuple[str, str]], dim: int) -> None:
             # Afvigende dimension er ikke noget cachen kan regne med i samme
             # matrix. Den udelades, og kalderen får cosinus 0,0 for posten —
             # frem for en ValueError midt i en søgning.
+            continue
+        i = existing.get(eid)
+        if i is not None and _M[i].tobytes() == blob:
+            _RAEKKE[nk] = i
             continue
         nye_noegler.append(nk)
         nye_vektorer.append(

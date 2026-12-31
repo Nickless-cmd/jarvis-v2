@@ -122,15 +122,17 @@ def _source_brain(query: str, limit: int) -> list[dict[str, Any]]:
     from core.identity.owner_resolver import owner_user_id
 
     out = []
-    visibility = (
-        "personal" if require_private_scope() == owner_user_id() else "public_safe"
-    )
+    principal = require_private_scope()
+    visibility = "personal" if principal == owner_user_id() else "public_safe"
     scored = jarvis_brain.search_brain_scored(
         query_text=query, limit=limit, min_cosine=0.5,
         visibility_ceiling=visibility,
     )
     from core.services.prompt_sections.central_recall_candidates import brain_entries
-    for (score, eid), e in zip(scored, brain_entries(jarvis_brain, scored, visibility)):
+    entries = brain_entries(jarvis_brain, scored, visibility)
+    if principal != require_private_scope() or (visibility == "personal" and principal != owner_user_id()):
+        return []
+    for (score, eid), e in zip(scored, entries):
         if e is None:
             continue
         out.append({

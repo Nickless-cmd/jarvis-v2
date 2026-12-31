@@ -422,3 +422,37 @@ def test_concurrent_change_never_publishes_old_scan(prepared_owner, monkeypatch,
     assert not bvc.prepare_base()
     assert bvc._PENDING is None
     assert bvc.cosinus(keys, q)[0] == pytest.approx(0. if change == "write" else 2**-0.5)
+
+
+def test_new_stamp_rechecks_live_bytes_without_copying_unchanged_matrix(brain_db):
+    x = np.array([3., 4., 1.], dtype=np.float32)
+    y = np.array([-1., 2., 4.], dtype=np.float32)
+    _indsaet({"x": x, "y": y}, indexed_at="a")
+    original = bvc.cosinus([("x", "a"), ("y", "a")], x)
+    base = bvc._M
+    for stamp in ("b", "c", "d"):
+        _indsaet({"x": x}, indexed_at=stamp)
+        scores = bvc.cosinus([("x", stamp), ("y", "a")], x)
+        np.testing.assert_array_equal(scores, original)
+        assert bvc._M is base and len(base) == 2
+    _indsaet({"x": y}, indexed_at="e")
+    updated = bvc.cosinus([("x", "e"), ("x", "d")], x)
+    np.testing.assert_allclose(updated, original[::-1])
+    assert len(bvc._M) == 3
+
+
+def test_identical_key_after_replacing_database_or_changing_dimension(brain_db, monkeypatch):
+    x = np.array([1., 0.], dtype=np.float32)
+    keys = [("a", "t")]
+    _indsaet({"a": x}, indexed_at="t")
+    np.testing.assert_array_equal(bvc.cosinus(keys, x), [1.])
+    with monkeypatch.context() as m:
+        alt = brain_db.with_name("new.sqlite")
+        m.setattr(jb, "index_db_path", lambda: alt)
+        _indsaet({"a": x[::-1]}, indexed_at="t")
+    alt.replace(brain_db)
+    np.testing.assert_array_equal(bvc.cosinus(keys, x), [0.])
+    z = np.array([0., 0., 1.], dtype=np.float32)
+    _indsaet({"a": z}, indexed_at="t")
+    np.testing.assert_array_equal(bvc.cosinus(keys, z), [1.])
+    np.testing.assert_array_equal(bvc.cosinus(keys, x), [0.])

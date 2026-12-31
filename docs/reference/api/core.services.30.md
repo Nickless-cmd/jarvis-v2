@@ -246,18 +246,18 @@ _One recall path over every memory source (memory repair 2026-09-04, R5)._
 | function | `_default_sources_for_query` | `(query)` | — | [src](../../../core/services/recall.py#L94) |
 | function | `_source_workspace` | `(query, limit)` | — | [src](../../../core/services/recall.py#L104) |
 | function | `_source_brain` | `(query, limit)` | — | [src](../../../core/services/recall.py#L120) |
-| function | `_source_private_brain` | `(query, limit)` | — | [src](../../../core/services/recall.py#L145) |
-| function | `_source_sensory` | `(query, limit)` | — | [src](../../../core/services/recall.py#L170) |
-| function | `_rank_score` | `(index)` | FTS5 bm25() giver 0,05-0,09 efter 1/(1+|rank|) — aldrig konkurrencedygtig | [src](../../../core/services/recall.py#L188) |
-| function | `_source_session_summary` | `(query, limit)` | — | [src](../../../core/services/recall.py#L198) |
-| function | `_source_chat` | `(query, limit)` | — | [src](../../../core/services/recall.py#L215) |
-| function | `_source_chronicle` | `(query, limit)` | — | [src](../../../core/services/recall.py#L231) |
-| function | `fuse` | `(query, candidates)` | Re-score candidates: 0.6 × native + 0.4 × BM25 (over the candidate texts), | [src](../../../core/services/recall.py#L261) |
-| function | `empty_message` | `(query)` | — | [src](../../../core/services/recall.py#L305) |
-| function | `_run_source` | `(source, query, limit)` | — | [src](../../../core/services/recall.py#L309) |
-| function | `_timed_source` | `(source, query, limit, times, slot)` | — | [src](../../../core/services/recall.py#L321) |
-| function | `_report_timings` | `(futures, pending, times)` | — | [src](../../../core/services/recall.py#L333) |
-| function | `recall` | `(query, *, limit=…, sources=…, session_id=…, min_score=…, per_source=…, deadline_s=…)` | Search every memory source with one fused ranking. | [src](../../../core/services/recall.py#L346) |
+| function | `_source_private_brain` | `(query, limit)` | — | [src](../../../core/services/recall.py#L147) |
+| function | `_source_sensory` | `(query, limit)` | — | [src](../../../core/services/recall.py#L172) |
+| function | `_rank_score` | `(index)` | FTS5 bm25() giver 0,05-0,09 efter 1/(1+|rank|) — aldrig konkurrencedygtig | [src](../../../core/services/recall.py#L190) |
+| function | `_source_session_summary` | `(query, limit)` | — | [src](../../../core/services/recall.py#L200) |
+| function | `_source_chat` | `(query, limit)` | — | [src](../../../core/services/recall.py#L217) |
+| function | `_source_chronicle` | `(query, limit)` | — | [src](../../../core/services/recall.py#L233) |
+| function | `fuse` | `(query, candidates)` | Re-score candidates: 0.6 × native + 0.4 × BM25 (over the candidate texts), | [src](../../../core/services/recall.py#L263) |
+| function | `empty_message` | `(query)` | — | [src](../../../core/services/recall.py#L307) |
+| function | `_run_source` | `(source, query, limit)` | — | [src](../../../core/services/recall.py#L311) |
+| function | `_timed_source` | `(source, query, limit, times, slot)` | — | [src](../../../core/services/recall.py#L323) |
+| function | `_report_timings` | `(futures, pending, times)` | — | [src](../../../core/services/recall.py#L335) |
+| function | `recall` | `(query, *, limit=…, sources=…, session_id=…, min_score=…, per_source=…, deadline_s=…)` | Search every memory source with one fused ranking. | [src](../../../core/services/recall.py#L348) |
 
 ## `core/services/recall_observability.py`
 _Scalar-only outcome telemetry for scoped recall._

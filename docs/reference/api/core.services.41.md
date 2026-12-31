@@ -2,6 +2,16 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/visible_run_steers.py`
+_Keep real mid-flight user steers distinct from runtime turn notices._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `append_real_user_steers` | `(exchanges, steers)` | Læg ægte klient-styringer i HISTORIKKEN — ikke i halen. | [src](../../../core/services/visible_run_steers.py#L12) |
+| function | `deliver_steers` | `(exchanges, steers, run_id, round_number)` | Project accepted input once into history and once into the client stream. | [src](../../../core/services/visible_run_steers.py#L43) |
+| function | `pending_question` | `(run, rows)` | Only pause on the actual successful tool, never on a text lookalike. | [src](../../../core/services/visible_run_steers.py#L67) |
+| function | `wait_for_answer` | `(run, controller, exchanges, round_number)` | Emit heartbeats until one atomic drain, cancellation or deadline. | [src](../../../core/services/visible_run_steers.py#L83) |
+
 ## `core/services/visible_run_terminal_recovery.py`
 _Resolve whether an agentic run segment completed or needs recovery._
 
@@ -546,16 +556,4 @@ _Voice daemon — runs the Hey Jarvis voice loop as a background thread._
 | function | `start_voice_daemon` | `()` | — | [src](../../../core/services/voice_daemon.py#L60) |
 | function | `stop_voice_daemon` | `()` | — | [src](../../../core/services/voice_daemon.py#L73) |
 | function | `build_voice_daemon_surface` | `()` | Mission Control surface — read-only meta-projection. | [src](../../../core/services/voice_daemon.py#L84) |
-
-## `core/services/wake_gateway.py`
-_Canonical inbox registration: verified source occurrence, exact home, no starts._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `maa_vaekke_chat` | `(kilde)` | Closed policy; actual admission also requires verified exact binding. | [src](../../../core/services/wake_gateway.py#L20) |
-| function | `_kvittering` | `(status, grund, **ekstra)` | — | [src](../../../core/services/wake_gateway.py#L35) |
-| function | `vaekning_kilde_id` | `(sag)` | Stabil post-nøgle for en sag. Tom streng hvis sagen er tom. | [src](../../../core/services/wake_gateway.py#L39) |
-| function | `wakeup_id_fra_vaekning` | `(kilde_id)` | Wakeup-id'et bag en `vaekning`-post, eller tom streng. | [src](../../../core/services/wake_gateway.py#L50) |
-| function | `_bruger` | `()` | — | [src](../../../core/services/wake_gateway.py#L69) |
-| function | `anmod_om_vaekning` | `(*, kilde, sag, tekst, bruger_id=…, session_id=…, importance=…, task_id=…, permission_session=…, origin=…, max_tool_calls=…, max_seconds=…, tool_scope=…, source_kind=…, source_id=…, occurrence_id=…)` | Register a source occurrence. Missing verified authority parks, never guesses. | [src](../../../core/services/wake_gateway.py#L76) |
 

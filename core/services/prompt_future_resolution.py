@@ -5,6 +5,7 @@ import concurrent.futures
 import time
 
 from core.services.frame_timing import wait_for_frame
+from core.services.matrix_timing import wait as wait_for_matrix
 from core.services.prompt_section_accounting import note
 
 
@@ -18,6 +19,8 @@ def resolve_future(future, name: str, *, started: float, phase_timeout,
     try:
         if name == "frame":
             result = wait_for_frame(future, timeout)
+        elif name == "matrix_observation":
+            result = wait_for_matrix(future, timeout)
         else:
             result = future.result(timeout=timeout)
     except concurrent.futures.TimeoutError:

@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/visible_followup_codex_adapter.py`
+_Codex Responses API followup adapter._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `CodexFollowupAdapter` | `` | Follow-up via the OpenAI Codex Responses API (chatgpt.com/backend-api). | [src](../../../core/services/visible_followup_codex_adapter.py#L10) |
+| method | `CodexFollowupAdapter._build_input` | `(self, base_messages, exchanges, *, trailing_messages=…)` | — | [src](../../../core/services/visible_followup_codex_adapter.py#L24) |
+| method | `CodexFollowupAdapter.stream_followup` | `(self, *, model, base_messages, exchanges, tool_definitions=…, round_index=…, thinking_mode=…, trailing_messages=…)` | — | [src](../../../core/services/visible_followup_codex_adapter.py#L66) |
+
 ## `core/services/visible_followup_events.py`
 _Follow-up event/carrier types + the adapter protocol (split from_
 
@@ -530,14 +539,4 @@ _Ét sted hvor et unormalt segment-ophør bliver durabelt — før noget lukkes.
 | class | `SegmentUdfald` | `` | Dommen, den durable post, og hvad kalderen skal sende ud. | [src](../../../core/services/visible_run_segment_settlement.py#L90) |
 | function | `settle_user_stop` | `(*, run_id, session_id=…, task_id=…, reason=…)` | Brugeren trykkede stop. Det er endeligt — og skal skrives ned FØRST. | [src](../../../core/services/visible_run_segment_settlement.py#L106) |
 | function | `settle_segment_exit` | `(*, run_id, session_id, exit_reason, final_text=…, finish_reason=…, forced_finalize=…, pending_tool_intent=…, explicit_user_cancel=…, waiting_for_user=…, recovery_attempt=…, recovery_limit=…, task_id=…, summary=…, checkpoint_ref=…, generation=…, owner=…, final_synthesis_attempted=…, failure_class=…)` | Gør segmentets ophør durabelt og sig hvad der skal sendes. | [src](../../../core/services/visible_run_segment_settlement.py#L134) |
-
-## `core/services/visible_run_steers.py`
-_Keep real mid-flight user steers distinct from runtime turn notices._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `append_real_user_steers` | `(exchanges, steers)` | Læg ægte klient-styringer i HISTORIKKEN — ikke i halen. | [src](../../../core/services/visible_run_steers.py#L12) |
-| function | `deliver_steers` | `(exchanges, steers, run_id, round_number)` | Project accepted input once into history and once into the client stream. | [src](../../../core/services/visible_run_steers.py#L43) |
-| function | `pending_question` | `(run, rows)` | Only pause on the actual successful tool, never on a text lookalike. | [src](../../../core/services/visible_run_steers.py#L67) |
-| function | `wait_for_answer` | `(run, controller, exchanges, round_number)` | Emit heartbeats until one atomic drain, cancellation or deadline. | [src](../../../core/services/visible_run_steers.py#L83) |
 

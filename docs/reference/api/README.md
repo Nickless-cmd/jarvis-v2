@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 24507 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 24515 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -56,27 +56,27 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 24507 functions/
 - [`core.services.19`](core.services.19.md) — `guided_learning_runtime` … `idle_thinking`
 - [`core.services.20`](core.services.20.md) — `import_head_guard` … `initiative_queue`
 - [`core.services.21`](core.services.21.md) — `inner_dialectic_engine` … `learning_policy_engine`
-- [`core.services.22`](core.services.22.md) — `ledger_canary` … `meaning_significance_signal_tracking`
-- [`core.services.23`](core.services.23.md) — `media_artifact` … `model_probe`
-- [`core.services.24`](core.services.24.md) — `model_trust` … `nexus_ops_context`
-- [`core.services.25`](core.services.25.md) — `nexus_ops_events` … `notifikations_emittere`
-- [`core.services.26`](core.services.26.md) — `notifikations_opstart` … `permission_axes`
-- [`core.services.27`](core.services.27.md) — `permission_classifier` … `process_watcher`
-- [`core.services.28`](core.services.28.md) — `producer_novelty` … `prompt_request_capture`
-- [`core.services.29`](core.services.29.md) — `prompt_section_accounting` … `radar_catalog_verify`
-- [`core.services.30`](core.services.30.md) — `raesonnering_eksperiment` … `repeated_requests`
-- [`core.services.31`](core.services.31.md) — `repetition_guard` … `routine_delivery`
-- [`core.services.32`](core.services.32.md) — `routine_diagnostics` … `runtime_browser_body`
-- [`core.services.33`](core.services.33.md) — `runtime_cognitive_conductor` … `self_deception_guard`
-- [`core.services.34`](core.services.34.md) — `self_dream_state_surface` … `session_header`
-- [`core.services.35`](core.services.35.md) — `session_inbox` … `signal_pressure_accumulator`
-- [`core.services.36`](core.services.36.md) — `signal_surface_gc` … `surprise_daemon`
-- [`core.services.37`](core.services.37.md) — `surprise_detector` … `tool_chip_payload`
-- [`core.services.38`](core.services.38.md) — `tool_client_projection` … `untrusted_fencing`
-- [`core.services.39`](core.services.39.md) — `upload_sandbox` … `visible_followup_codex_adapter`
-- [`core.services.40`](core.services.40.md) — `visible_followup_events` … `visible_run_steers`
-- [`core.services.41`](core.services.41.md) — `visible_run_terminal_recovery` … `wake_gateway`
-- [`core.services.42`](core.services.42.md) — `wakeup_dispatcher` … `world_model_signal_tracking`
+- [`core.services.22`](core.services.22.md) — `ledger_canary` … `mcp_trust`
+- [`core.services.23`](core.services.23.md) — `meaning_significance_signal_tracking` … `model_pair_resolver`
+- [`core.services.24`](core.services.24.md) — `model_probe` … `nexus_ops_brain`
+- [`core.services.25`](core.services.25.md) — `nexus_ops_context` … `notifikationer_hydrering`
+- [`core.services.26`](core.services.26.md) — `notifikations_emittere` … `periodic_jobs_scheduler`
+- [`core.services.27`](core.services.27.md) — `permission_axes` … `process_supervisor`
+- [`core.services.28`](core.services.28.md) — `process_watcher` … `prompt_relevance_backend`
+- [`core.services.29`](core.services.29.md) — `prompt_request_capture` … `r2_5_haandhaevelse`
+- [`core.services.30`](core.services.30.md) — `radar_catalog_verify` … `reminder_inbox_adapter`
+- [`core.services.31`](core.services.31.md) — `repeated_requests` … `routine_crypto`
+- [`core.services.32`](core.services.32.md) — `routine_delivery` … `runtime_awareness_signal_tracking`
+- [`core.services.33`](core.services.33.md) — `runtime_browser_body` … `self_critique_runtime`
+- [`core.services.34`](core.services.34.md) — `self_deception_guard` … `session_distillation`
+- [`core.services.35`](core.services.35.md) — `session_header` … `signal_noise_guard`
+- [`core.services.36`](core.services.36.md) — `signal_pressure_accumulator` … `suggest_standing_guard`
+- [`core.services.37`](core.services.37.md) — `surprise_daemon` … `tool_catalog`
+- [`core.services.38`](core.services.38.md) — `tool_chip_payload` … `unfinished_intent`
+- [`core.services.39`](core.services.39.md) — `untrusted_fencing` … `visible_followup_adapters`
+- [`core.services.40`](core.services.40.md) — `visible_followup_codex_adapter` … `visible_run_segment_settlement`
+- [`core.services.41`](core.services.41.md) — `visible_run_steers` … `voice_daemon`
+- [`core.services.42`](core.services.42.md) — `wake_gateway` … `world_model_signal_tracking`
 - [`core.services.brain_search`](core.services.brain_search.md)
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)

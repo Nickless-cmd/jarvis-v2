@@ -2,6 +2,18 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/prompt_request_capture.py`
+_Final outbound request measurements used by the existing prompt_dump facade._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `source_provenance` | `()` | First-capture disk evidence; deliberately not a loaded-code attestation. | [src](../../../core/services/prompt_request_capture.py#L13) |
+| class | `Capture` | `` | — | [src](../../../core/services/prompt_request_capture.py#L30) |
+| function | `_run_id` | `(explicit=…)` | — | [src](../../../core/services/prompt_request_capture.py#L36) |
+| function | `capture_request` | `(payload, *, provider, phase, encoding, run_id=…, round_index=…, wire_body=…)` | Observe an already-final payload without modifying it or request headers. | [src](../../../core/services/prompt_request_capture.py#L43) |
+| function | `capture_result` | `(capture, *, usage, observed_model=…, first_event_ms=…, outcome=…)` | Separate append-only outcome; absent usage/latency stays unknown. | [src](../../../core/services/prompt_request_capture.py#L90) |
+| function | `compare_wire` | `(a, b)` | Exact UTF-8/JSON byte difference, not a provider-token cache prediction. | [src](../../../core/services/prompt_request_capture.py#L106) |
+
 ## `core/services/prompt_section_accounting.py`
 _Opt-in accounting of existing section decisions; never selects content._
 
@@ -626,15 +638,4 @@ _R2.5-håndhævelse — en blok der ikke kan ignoreres._
 | function | `_aaben_blok` | `(nu)` | Den åbne blok, eller None. Løfter den hvis den er udløbet eller besvaret. | [src](../../../core/services/r2_5_haandhaevelse.py#L168) |
 | function | `afvis_mutation` | `(navn, argumenter=…, *, run_id=…, session_id=…, nu=…)` | Afvisningsteksten hvis værktøjet ikke må køre nu, ellers None. | [src](../../../core/services/r2_5_haandhaevelse.py#L200) |
 | function | `_rapporter_gentagelse` | `(navn, antal, *, run_id, session_id)` | Han prøver igen uden at kigge: gør det synligt (dedup = eskalerende tæller). | [src](../../../core/services/r2_5_haandhaevelse.py#L266) |
-
-## `core/services/radar_catalog_verify.py`
-_Offline-verifikation af signeret Radar-katalog (OmniRoute /v1/catalog/latest)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `VerifyResult` | `` | — | [src](../../../core/services/radar_catalog_verify.py#L26) |
-| function | `_canonical` | `(envelope)` | — | [src](../../../core/services/radar_catalog_verify.py#L34) |
-| function | `_parse_ts` | `(value)` | — | [src](../../../core/services/radar_catalog_verify.py#L40) |
-| function | `_fail` | `(reason, **details)` | — | [src](../../../core/services/radar_catalog_verify.py#L50) |
-| function | `verify_catalog` | `(envelope, *, trusted_keys, revoked_key_ids=…, last_good_generated_at=…, now=…, max_age_s=…)` | trusted_keys: key_id -> base64 rå Ed25519 public key (pinned, uafhængigt verificeret). | [src](../../../core/services/radar_catalog_verify.py#L54) |
 

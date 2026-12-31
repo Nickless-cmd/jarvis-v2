@@ -960,9 +960,9 @@ def _build_visible_chat_prompt_assembly_impl(
     _mark("after_phase1_submit")
     # Only observations run in workers. Rendering and lifecycle updates retain
     # their original positions and the caller's context is copied on submit.
-    from core.services.prompt_sections.matrix_voices import observe_matrix
+    from core.services.prompt_sections.matrix_voices import build_matrix_voices_section_from_future, submit_matrix
     from core.services.prompt_sections.formative_state import formative_state_section
-    matrix_observation = _measured_submit("matrix_observation", observe_matrix)
+    matrix_observation = submit_matrix(_measured_submit)
     formative = _measured_submit("formative_state", formative_state_section)
 
     # 0.5 Lane identity — inject before everything else
@@ -1581,11 +1581,7 @@ def _build_visible_chat_prompt_assembly_impl(
     # har noget at sige, så de kommer og går efter behov. Relevansen ligger i hver
     # karakters egen `check` mod en levende surface; eskaleringen i unaddressed-tælleren.
     try:
-        from core.services.prompt_sections.matrix_voices import build_matrix_voices_section_for_prompt
-        observations = _timed_result(matrix_observation, "matrix_observation")
-        if observations is not None:
-            _awareness_add(6, "matrix ensemble voices",
-                           build_matrix_voices_section_for_prompt(grundlag=observations))
+        build_matrix_voices_section_from_future(matrix_observation, _timed_result, _awareness_add)
     except Exception as _e:
         _sec_err("matrix ensemble voices", _e)
 

@@ -2,6 +2,17 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/radar_catalog_verify.py`
+_Offline-verifikation af signeret Radar-katalog (OmniRoute /v1/catalog/latest)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `VerifyResult` | `` | — | [src](../../../core/services/radar_catalog_verify.py#L26) |
+| function | `_canonical` | `(envelope)` | — | [src](../../../core/services/radar_catalog_verify.py#L34) |
+| function | `_parse_ts` | `(value)` | — | [src](../../../core/services/radar_catalog_verify.py#L40) |
+| function | `_fail` | `(reason, **details)` | — | [src](../../../core/services/radar_catalog_verify.py#L50) |
+| function | `verify_catalog` | `(envelope, *, trusted_keys, revoked_key_ids=…, last_good_generated_at=…, now=…, max_age_s=…)` | trusted_keys: key_id -> base64 rå Ed25519 public key (pinned, uafhængigt verificeret). | [src](../../../core/services/radar_catalog_verify.py#L54) |
+
 ## `core/services/raesonnering_eksperiment.py`
 _A/B: raesonnerer han paa mellem-runderne, eller ikke?_
 
@@ -799,25 +810,4 @@ _Server-owned inbox source adapter for scheduled reminders (M2/M3)._
 | function | `source_event` | `(post, event)` | Serialized accepted/terminal receipt handler verified against canonical inbox_items under TX. | [src](../../../core/services/reminder_inbox_adapter.py#L536) |
 | function | `_reject` | `(reason, error)` | — | [src](../../../core/services/reminder_inbox_adapter.py#L736) |
 | function | `source_decision` | `(post, action, *, reason=…, bevis=…)` | Fenced manual done/drop decision per inbox-source-decision-contract.md. | [src](../../../core/services/reminder_inbox_adapter.py#L745) |
-
-## `core/services/repeated_requests.py`
-_Gentagne anmodninger → regel-forslag (lærings-sløjfe 2026-09-04, blok C)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_now` | `()` | — | [src](../../../core/services/repeated_requests.py#L60) |
-| function | `_stems` | `(text)` | Betydningsbærende ord, forkortet til deres første `_STEM_CHARS` tegn. | [src](../../../core/services/repeated_requests.py#L64) |
-| function | `normalize` | `(text)` | Anmodningens stammer, sorteret — noeglen en anmodning gemmes under. | [src](../../../core/services/repeated_requests.py#L80) |
-| function | `similarity` | `(a, b)` | Jaccard mellem to anmodningers stammer (0-1). | [src](../../../core/services/repeated_requests.py#L85) |
-| function | `ensure_table` | `(conn)` | — | [src](../../../core/services/repeated_requests.py#L93) |
-| function | `_row` | `(r)` | — | [src](../../../core/services/repeated_requests.py#L117) |
-| function | `_sessions` | `(raw)` | — | [src](../../../core/services/repeated_requests.py#L121) |
-| function | `note_request` | `(*, text, session_id=…, kind=…)` | Tæl én anmodning. Returnerer rækken plus ``matured`` når den nu er en regel-kandidat. | [src](../../../core/services/repeated_requests.py#L125) |
-| function | `build_question` | `(*, text, mention_count, session_count, kind)` | Det ene spørgsmål Bjørn får at se. Konkret, med tallet der udløste det. | [src](../../../core/services/repeated_requests.py#L209) |
-| function | `mark_asked` | `(request_id)` | — | [src](../../../core/services/repeated_requests.py#L224) |
-| function | `record_decision` | `(*, request_id, accepted)` | Bjørns svar. Ja → linjen skrives i `## Kerne` med begrundelse. | [src](../../../core/services/repeated_requests.py#L236) |
-| function | `surface_matured` | `(result, *, kind=…, session_id=…)` | Læg et modnet regel-forslag i den proaktive kø. Ét spørgsmål, én gang. | [src](../../../core/services/repeated_requests.py#L273) |
-| function | `note_and_surface` | `(*, text, session_id=…, kind=…)` | Tæl, og stil spørgsmålet hvis anmodningen netop modnede. Self-safe. | [src](../../../core/services/repeated_requests.py#L303) |
-| function | `counts` | `()` | — | [src](../../../core/services/repeated_requests.py#L315) |
-| function | `build_repeated_requests_surface` | `()` | — | [src](../../../core/services/repeated_requests.py#L325) |
 

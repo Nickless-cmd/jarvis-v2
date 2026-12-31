@@ -324,8 +324,10 @@ _Matrix-stemmernes livscyklus og visning i én synlig prompt._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `observe_matrix` | `()` | Mål kilder én gang pr. prompt uden at flytte visning eller aldring. | [src](../../../core/services/prompt_sections/matrix_voices.py#L5) |
-| function | `build_matrix_voices_section_for_prompt` | `(*, grundlag=…)` | Opdatér behov før visning, også for stemmer uden plads i prompten. | [src](../../../core/services/prompt_sections/matrix_voices.py#L12) |
+| function | `submit_matrix` | `(submit)` | Queue only the observation and carry a monotonic timestamp to its worker. | [src](../../../core/services/prompt_sections/matrix_voices.py#L7) |
+| function | `observe_matrix` | `(*, queued=…)` | Mål kilder én gang pr. prompt uden at flytte visning eller aldring. | [src](../../../core/services/prompt_sections/matrix_voices.py#L12) |
+| function | `build_matrix_voices_section_from_future` | `(future, resolve, insert)` | Resolve at the original position. A timeout must not trigger a second read. | [src](../../../core/services/prompt_sections/matrix_voices.py#L20) |
+| function | `build_matrix_voices_section_for_prompt` | `(*, grundlag=…)` | Opdatér behov før visning, også for stemmer uden plads i prompten. | [src](../../../core/services/prompt_sections/matrix_voices.py#L29) |
 
 ## `core/services/prompt_sections/memory_md_selection.py`
 _MEMORY.md selection by SECTION for the visible prompt (memory repair 2026-09-04, R2)._

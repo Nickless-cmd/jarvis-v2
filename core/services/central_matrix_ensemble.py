@@ -14,6 +14,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from core.services import matrix_timing as _timing
+
 logger = logging.getLogger(__name__)
 
 # ── unaddressed_count — track når Jarvis ignorerer Matrix-karakterer ─────────
@@ -901,6 +903,14 @@ def _trainman_stemme(surf: dict[str, Any]) -> str:
     return ""
 
 
+# Only the fixed registry names are permitted in timing records.
+_TIMING_IDS = frozenset(_SURFACE_BUILDERS)
+
+
+def _timing_id(cid: str) -> str:
+    return cid if cid in _TIMING_IDS else "other"
+
+
 _Grundlag = list[tuple[dict[str, Any], dict[str, Any], str]]
 
 
@@ -912,10 +922,10 @@ def _karakterer_med_behov() -> _Grundlag:
         if builder is None:
             continue
         try:
-            surf = builder()
+            surf = _timing.measure("surface/" + _timing_id(ch["id"]), builder)
         except Exception:  # self-safe: én defekt surface maa ikke draebe de oevrige
             continue
-        behov = _behov(ch, surf)
+        behov = _timing.measure("need/" + _timing_id(ch["id"]), _behov, ch, surf)
         if behov:
             ud.append((ch, surf, behov))
     return ud
@@ -928,7 +938,7 @@ def tick_matrix_lifecycle(*, grundlag: _Grundlag | None = None) -> dict[str, int
     pointen: et behov ældes af at bestå, ikke af at blive nævnt. Derfor kan en
     karakter heller ikke nagle i det uendelige ved at blive ved med at blive vist.
     """
-    liv = _load_lifecycle()
+    liv = _timing.measure("read_lifecycle", _load_lifecycle)
     nu = datetime.now(UTC)
     sidst = str(liv.get("_sidst_aldret") or "")
     if sidst:
@@ -964,7 +974,7 @@ def tick_matrix_lifecycle(*, grundlag: _Grundlag | None = None) -> dict[str, int
         if cid != "_sidst_aldret" and cid not in til_stede:
             del liv[cid]
     liv["_sidst_aldret"] = nu.isoformat()
-    _save_lifecycle(liv)
+    _timing.measure("write_lifecycle", _save_lifecycle, liv)
     return {"til_stede": len(til_stede), "trukket_sig": trukket, "sporede": len(til_stede)}
 
 
@@ -981,7 +991,7 @@ def active_character_voices(
     Ubesvarede og oversete stemmer kommer først. Ved lighed bevares
     karakterernes oprindelige rækkefølge.
     """
-    liv = _load_lifecycle()
+    liv = _timing.measure("read_lifecycle", _load_lifecycle)
     kandidater: list[tuple[dict[str, Any], dict[str, Any], str, int]] = []
     if grundlag is None:
         grundlag = _karakterer_med_behov()
@@ -1002,7 +1012,7 @@ def active_character_voices(
     # blev alligevel ældet. Nu kommer de mest oversete først: høj ubesvaret-
     # tælling, derefter dem der aldrig har talt, derefter længst ventende.
     # Læs tællerne én gang, så rangering og formulering bruger samme tal.
-    ubesvaret = _load_unaddressed() if kandidater else {}
+    ubesvaret = _timing.measure("read_counts", _load_unaddressed) if kandidater else {}
     kandidater.sort(key=lambda k: (
         -ubesvaret.get(k[0]["id"], 0),
         k[3],
@@ -1014,7 +1024,7 @@ def active_character_voices(
         if len(out) >= max(1, int(limit)):
             break
         cid = ch["id"]
-        raw = _stemme(surf, ch)
+        raw = _timing.measure("voice/" + _timing_id(cid), _stemme, surf, ch)
         unaddressed = ubesvaret.get(cid, 0)
         out.append({
             "cid": cid,
@@ -1035,7 +1045,7 @@ def build_matrix_voices_section(*, grundlag: _Grundlag | None = None) -> str | N
     behov, ikke stå der hele tiden.
     """
     try:
-        voices = active_character_voices(grundlag=grundlag)
+        voices = _timing.measure("choose", active_character_voices, grundlag=grundlag)
     except Exception:
         return None
     if not voices:
@@ -1050,19 +1060,19 @@ def build_matrix_voices_section(*, grundlag: _Grundlag | None = None) -> str | N
     # livscyklussens `sagt`, aldrig `unaddressed`. Uden det ville `sagt` aldrig
     # blive 1, og med reglen om at et behov ikke må trække sig uhørt, kunne ingen
     # karakter nogensinde gå igen.
-    _note_sagt([v["cid"] for v in voices])
+    _timing.measure("mark_shown", _note_sagt, [v["cid"] for v in voices])
     return "\n".join(lines)
 
 
 def _note_sagt(cids: list[str]) -> None:
     """Registrér at karaktererne blev VIS'T — ikke at de blev besvaret."""
     try:
-        liv = _load_lifecycle()
+        liv = _timing.measure("read_lifecycle", _load_lifecycle)
         for cid in cids:
             post = liv.get(str(cid))
             if isinstance(post, dict):
                 post["sagt"] = int(post.get("sagt") or 0) + 1
-        _save_lifecycle(liv)
+        _timing.measure("write_lifecycle", _save_lifecycle, liv)
     except Exception as exc:  # self-safe: livscyklussen er raadgivende, ikke kritisk
         logger.debug("matrix_voice_lifecycle: sagt-registrering fejlede: %s", exc)
 

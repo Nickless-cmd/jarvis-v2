@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13536/24507 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13542/24515 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,11 +28,11 @@ Generated from source. 13536/24507 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1139 | 1982 | 57% |
-| `core.services` | 9285 | 16872 | 55% |
+| `core.services` | 9289 | 16878 | 55% |
 | `core.services.brain_search` | 5 | 16 | 31% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
-| `core.services.prompt_sections` | 182 | 289 | 62% |
+| `core.services.prompt_sections` | 184 | 291 | 63% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 45 | 79 | 56% |
 | `core.skills` | 0 | 0 | 0% |
@@ -1137,9 +1137,9 @@ Generated from source. 13536/24507 functions/methods documented (55%). The list 
 - `core/services/central_lexicon.py` :: `operators` (L194)
 - `core/services/central_machines.py` :: `build_machines_surface` (L73)
 - `core/services/central_machines.py` :: `record_machines` (L77)
-- `core/services/central_matrix_ensemble.py` :: `get_unaddressed` (L44)
-- `core/services/central_matrix_ensemble.py` :: `increment_unaddressed` (L48)
-- `core/services/central_matrix_ensemble.py` :: `reset_unaddressed` (L55)
+- `core/services/central_matrix_ensemble.py` :: `get_unaddressed` (L46)
+- `core/services/central_matrix_ensemble.py` :: `increment_unaddressed` (L50)
+- `core/services/central_matrix_ensemble.py` :: `reset_unaddressed` (L57)
 - `core/services/central_merovingian.py` :: `list_challenges` (L331)
 - `core/services/central_mourning.py` :: `list_epitaphs` (L180)
 - `core/services/central_prompt_composer.py` :: `is_live_enabled` (L246)
@@ -2116,16 +2116,16 @@ Generated from source. 13536/24507 functions/methods documented (55%). The list 
 - `core/services/prompt_capture_store.py` :: `write_record` (L85)
 - `core/services/prompt_chat_slim.py` :: `current_mode` (L16)
 - `core/services/prompt_continuity_tail.py` :: `append_continuity_tail` (L42)
-- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3794)
-- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3665)
-- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3931)
+- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3790)
+- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3661)
+- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3927)
 - `core/services/prompt_contract.py` :: `build_runtime_inner_visible_prompt_bridge_surface` (L174)
 - `core/services/prompt_contract.py` :: `build_runtime_memory_selection_surface` (L122)
 - `core/services/prompt_contract.py` :: `build_runtime_relevance_decision_surface` (L149)
-- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4855)
+- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4851)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_from_inputs` (L229)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_runtime_surface` (L473)
-- `core/services/prompt_future_resolution.py` :: `resolve_future` (L11)
+- `core/services/prompt_future_resolution.py` :: `resolve_future` (L12)
 - `core/services/prompt_mutation_loop.py` :: `build_prompt_mutation_loop_prompt_section` (L529)
 - `core/services/prompt_mutation_loop.py` :: `build_prompt_mutation_loop_surface` (L476)
 - `core/services/prompt_mutation_loop.py` :: `get_mutation` (L457)

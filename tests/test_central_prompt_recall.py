@@ -823,3 +823,173 @@ def test_worker_rechecks_session_after_central_index_offer(worker_target, bound,
         assert offers == [2] and scans == [1]
     finally:
         stage.clear()
+
+
+@pytest.fixture
+def decision_brain(worker_target, tmp_path, monkeypatch):
+    """Real lookup, file, index and worker scope. No embedding service or private data."""
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    import numpy as np
+    from core.identity import users
+    from core.services import assembly_prewarm, brain_vector_cache, jarvis_brain as brain, frame_timing
+    from core.services.brain_search import central_index_rows as stage
+
+    monkeypatch.setattr(brain, "_state_root", lambda: tmp_path)
+    monkeypatch.setattr(brain, "_workspace_root", lambda: tmp_path)
+    monkeypatch.setattr(users, "get_owner", lambda: SimpleNamespace(discord_id="u", workspace="w"))
+    monkeypatch.setattr(assembly_prewarm, "brain_index_prewarm_enabled", lambda: True)
+    monkeypatch.setattr("core.services.visible_stream_gate.visible_streaming", lambda: False)
+    monkeypatch.setattr(recall, "_default_sources_for_query", lambda q: ["brain"])
+    monkeypatch.setattr(brain, "_brain_embed_text", lambda _: np.ones(1))
+    monkeypatch.setattr(brain_vector_cache, "cosinus", lambda keys, _: np.ones(len(keys)))
+    monkeypatch.setattr(brain, "_compute_search_temporal_boost", lambda ids: {})
+    monkeypatch.delenv("JARVIS_CENTRAL_BRAIN_ROWS", raising=False)
+    monkeypatch.delenv("JARVIS_PROMPT_ALIAS_REUSE", raising=False)
+    now = datetime.now(timezone.utc)
+    entry = brain.BrainEntry("a", "fakta", "public_safe", "test", "havn", "Kaj nummer syv",
+                             now, now, None, 1., 0, status="active")
+    (tmp_path / "entry.md").write_text(brain.render_entry_markdown(entry))
+    with closing(brain.connect_index()) as conn:
+        conn.execute("""INSERT INTO brain_index
+            (id,path,kind,visibility,domain,title,created_at,updated_at,file_hash,embedding,embedding_dim,indexed_at)
+            VALUES('a','entry.md','fakta','public_safe','test','havn','2026-01-01T00:00:00Z','t','h',X'00',1,'t')""")
+        conn.commit()
+        events = []
+        monkeypatch.setattr(frame_timing, "_emit", lambda fields, prefix: events.append((prefix, fields)))
+        try:
+            assert stage.prepare()
+            yield conn, events
+        finally:
+            stage.clear()
+
+
+def test_decision_reuses_only_rows_for_a_distinct_query(decision_brain, worker_target, monkeypatch):
+    from core.services import affirmation_anchor, decision_action_gate as gate, frame_timing
+    from core.services.brain_search import index_rows
+
+    _, events = decision_brain
+    target, _, _ = worker_target
+    monkeypatch.setattr(affirmation_anchor, "recent_chat_session_messages", lambda *a, **k: [
+        {"role": "assistant", "content": "Vi aftalte sidst at undersøge havn. " + "kaj " * 85}])
+    message = affirmation_anchor.maybe_anchor_short_reply("fortsæt", "s")
+    assert len(message) > 500 and "memory" in gate.opportunities(message)
+
+    def exercise():
+        with frame_timing.assembly("post_tool"), index_rows.assembly_index_reads(), central.assembly(message, "s", 8):
+            with ThreadPoolExecutor(1) as pool:
+                decision = pool.submit(contextvars.copy_context().run, gate.query_current_memory, message, "s").result()
+            full = read(limit=3, q=message)
+            assert full["delivery_status"] == "delivered"
+            assert full["query"] == " ".join(message.split())
+            assert "Kaj nummer syv" in full["text"]
+            assert "Kaj nummer syv" in decision and decision.startswith(
+                "Hukommelse for «" + " ".join(message[:500].split()) + "»")
+            return decision, full
+
+    with monkeypatch.context() as m:
+        m.setenv("JARVIS_CENTRAL_PROMPT_RECALL", "0")
+        expected = rebuild(m, target, exercise)
+    events.clear()
+    assert rebuild(monkeypatch, target, exercise) == expected
+    details = [d for label, d in events if label == "prompt-recall-detail"]
+    assert [d["index"] for d in details] == ["central", "assembly"]
+    assert [d.get("consumer") for d in details] == ["decision_current_recall", None]
+    assert len([1 for label, _ in events if label == "prompt-central-recall"]) == 1
+    assert "Kaj nummer" not in repr(events) and "havn" not in repr(events)
+
+
+@pytest.mark.parametrize("change", ["new_message", "different_query", "different_session", "disabled", "deleted"])
+def test_decision_requires_matching_turn_and_fresh_index(
+        decision_brain, worker_target, monkeypatch, change):
+    from core.services import decision_action_gate as gate, frame_timing
+    from core.services.brain_search import index_rows
+
+    conn, events = decision_brain
+    target, _, _ = worker_target
+    message = "Hvad aftalte vi sidst om havn?"
+    if change == "deleted":
+        conn.execute("DELETE FROM brain_index")
+        conn.commit()
+    if change == "disabled":
+        monkeypatch.setenv("JARVIS_CENTRAL_BRAIN_ROWS", "0")
+
+    def exercise():
+        with frame_timing.assembly("initial"), index_rows.assembly_index_reads(), central.assembly(
+                message, "s", 7 if change == "new_message" else 8):
+            return gate.query_current_memory(message + (" igen" if change == "different_query" else ""),
+                                             "other" if change == "different_session" else "s")
+
+    value = rebuild(monkeypatch, target, exercise)
+    if change == "deleted":
+        assert value.startswith("Ingen hukommelse matchede") and "Kaj nummer syv" not in value
+    else:
+        assert "Kaj nummer syv" in value
+    details = [d for label, d in events if label == "prompt-recall-detail"]
+    assert [d["index"] for d in details] == ["fresh"]
+    assert details[0]["consumer"] == "decision_current_recall"
+
+
+def test_decision_with_the_same_limit_never_borrows_a_candidate_or_a_reader(bound):
+    from core.services import decision_action_gate as gate
+
+    _, calls = bound
+    with assembly():
+        before = read(limit=3)
+        assert "havn privat" in before["text"]
+        assert gate.query_current_memory("havn", "s") == before["text"]
+        assert read(limit=3) == before
+    assert calls == [("havn", 10, "u"), ("havn", 10, "u")]
+
+
+def test_decision_isolated_while_reading_and_drops_late_authority(worker_target, monkeypatch):
+    from core.services.prompt_sections import recall_workers
+
+    target, _, _ = worker_target
+
+    def exercise():
+        with assembly():
+            with central.decision_index("havn", "s"):
+                assert central.verified_read_binding(index=True)
+                assert not central.verified_read_binding()
+                assert recall_workers.acquire(["brain"]) is None
+                late = contextvars.copy_context()
+            assert not late.run(central.verified_read_binding, index=True)
+            assert not central.verified_read_binding(index=True)
+    rebuild(monkeypatch, target, exercise)
+
+
+@pytest.mark.parametrize("concurrent", [False, True])
+def test_decision_after_or_with_full_query_keeps_own_results(
+        decision_brain, worker_target, monkeypatch, concurrent):
+    from core.services import decision_action_gate as gate, frame_timing
+    from core.services.brain_search import index_rows
+
+    _, events = decision_brain
+    target, _, _ = worker_target
+    message = "Hvad aftalte vi sidst om havn? " + ("havnen " * 85) + "færgetider"
+    barrier = threading.Barrier(2, timeout=5) if concurrent else None
+
+    def decide():
+        if barrier:
+            barrier.wait()
+        return gate.query_current_memory(message, "s")
+
+    def exercise():
+        with frame_timing.assembly("initial"), index_rows.assembly_index_reads(), central.assembly(message, "s", 8):
+            with ThreadPoolExecutor(1) as pool:
+                if barrier:
+                    task = pool.submit(contextvars.copy_context().run, decide)
+                    barrier.wait()
+                full = read(limit=5, q=message)
+                decision = task.result() if barrier else decide()
+            assert "Kaj nummer syv" in full["text"] and "færgetider" in full["text"]
+            assert "Kaj nummer syv" in decision and "færgetider" not in decision
+            assert read(limit=5, q=message) == full
+    rebuild(monkeypatch, target, exercise)
+    details = [d for label, d in events if label == "prompt-recall-detail"]
+    assert len(details) == 3
+    assert details[-1]["index"] == "assembly"
+    assert sum(d.get("consumer") == "decision_current_recall" for d in details) == 1
+    if not concurrent:
+        assert [d["index"] for d in details] == ["central", "assembly", "assembly"]

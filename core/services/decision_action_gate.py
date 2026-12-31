@@ -97,9 +97,12 @@ def opportunities(user_message: str) -> set[str]:
 
 def query_current_memory(user_message: str, session_id: str | None) -> str | None:
     """Read current-turn memory; the caller gives this a bounded future."""
+    from core.services.brain_search import recall_timing
+    from core.services.prompt_sections.central_prompt_recall import decision_index
     from core.services.recall import recall
 
-    result = recall(_turn_text(user_message)[:500], limit=3, session_id=session_id)
+    with recall_timing.decision(), decision_index(user_message, session_id):
+        result = recall(_turn_text(user_message)[:500], limit=3, session_id=session_id)
     if result.get("status") != "ok":
         return None
     return str(result.get("text") or "")[:1200] or None

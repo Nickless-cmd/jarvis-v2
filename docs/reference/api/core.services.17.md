@@ -517,5 +517,6 @@ _Content-free prompt-frame timings, one worker record and one wait per build._
 | function | `acquired` | `(start)` | Record contention separately from the time spent reading inputs. | [src](../../../core/services/frame_timing.py#L129) |
 | function | `timed` | `(label, read, **kwargs)` | Call one input reader exactly once, recording only its fixed label and times. | [src](../../../core/services/frame_timing.py#L135) |
 | function | `knowledge_step` | `(label, *, group=…)` | Measure fixed map groups and their real reads inside the frame only. | [src](../../../core/services/frame_timing.py#L160) |
-| function | `wait_for_frame` | `(future, timeout)` | Measure just the blocking result call, preserving its original deadline. | [src](../../../core/services/frame_timing.py#L197) |
+| function | `wait_for_frame` | `(future, timeout)` | Keep the original prompt-frame wait event and deadline. | [src](../../../core/services/frame_timing.py#L197) |
+| function | `wait_for_producer` | `(future, timeout, prefix)` | Measure just the blocking result call, preserving its original deadline. | [src](../../../core/services/frame_timing.py#L202) |
 

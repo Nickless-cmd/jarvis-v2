@@ -148,7 +148,7 @@ def current(connect_index, db_path, identity):
 
         if (_ready is None or connect_index is not jarvis_brain.connect_index
                 or db_path is not jarvis_brain.index_db_path or not _enabled()
-                or wc.current_role() != "owner" or not central.verified_read_binding()):
+                or wc.current_role() != "owner" or not central.verified_read_binding(index=True)):
             return None
         owner = registry._owner_binding(reader=True)
         if not owner or not _guard.acquire(False):

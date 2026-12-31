@@ -11,6 +11,17 @@ from functools import wraps
 import time
 
 _active = ContextVar("brain_recall_detail", default=None)
+_decision = ContextVar("decision_recall_timing", default=False)
+
+
+@contextmanager
+def decision():
+    """Keep the caller identifiable even when the index proof fails."""
+    token = _decision.set(True)
+    try:
+        yield
+    finally:
+        _decision.reset(token)
 
 
 def _clock():
@@ -36,6 +47,8 @@ def source(name):
         yield
         return
     fields = {"source": name}
+    if _decision.get():
+        fields["consumer"] = "decision_current_recall"
     token = _active.set(fields)
     start = _clock()
     try:

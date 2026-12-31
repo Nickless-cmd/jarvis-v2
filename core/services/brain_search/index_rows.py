@@ -62,16 +62,16 @@ def assembly_index_reads():
         scope.close()
 
 
-def _authority():
+def _authority(*, index=False):
     from core.identity import workspace_context as wc
     from core.services.prompt_owner_cache_epoch import owner_prompt_cache_epoch
     from core.services.prompt_sections import central_prompt_recall as central
     from core.tools.tool_scoping import current_tool_scope
 
-    if central.reading():
+    if central.reading(index=index):
         # A Desk worker can have a verified target without a live tool session.
         # Never fall back to weaker credentials after the target stops matching.
-        proof = central.verified_read_binding()
+        proof = central.verified_read_binding(index=index)
         return ("central", proof) if proof else None
     user = wc.current_user_id()
     binding = (user, wc.current_workspace_name(), wc.current_session_id(), wc.current_role())
@@ -134,7 +134,7 @@ def _version(conn):
 
 
 def _stamp(scope, path, ceiling):
-    binding = _authority()
+    binding = _authority(index=True)
     if binding is None:
         return None
     path = path.resolve(strict=True)

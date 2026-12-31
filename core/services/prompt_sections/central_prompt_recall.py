@@ -1,6 +1,7 @@
 """Centralen owns raw reads for exactly one prompt assembly.
 
 The memory bundle and the two context resolvers request observations here.
+The current-turn decision may share only the unfiltered Brain index rows.
 They retain their own selection, ranking, association, deadlines and reporting.
 No prompt, completed recall, model decision or result from another turn is stored.
 """
@@ -15,6 +16,7 @@ import time
 
 _build = ContextVar("central_prompt_recall", default=None)
 _read = ContextVar("central_prompt_read", default=None)
+_decision = ContextVar("central_decision_index", default=None)
 
 
 def _query(value):
@@ -98,10 +100,8 @@ class _Read:
         self.dispatched = False
 
 
-def lookup(query, *, limit, session_id):
-    """Collect once per matching input. Each caller still gets an independent recall."""
-    from core.services.recall import recall
-
+def _bound_read(query, session_id, limit, *, index_only=False):
+    """Require the current message and access proof before opening a reader."""
     state = _build.get()
     current = None
     if (state and session_id == state.session and _query(query) == state.query
@@ -110,8 +110,9 @@ def lookup(query, *, limit, session_id):
         if binding and binding[0] == state.message:
             with state.lock:
                 if not state.closed:
-                    state.sequence += 1
-                    current = _Read(state, binding, limit, state.sequence)
+                    if not index_only:
+                        state.sequence += 1
+                    current = _Read(state, binding, limit, None if index_only else state.sequence)
         if current is None:
             try:
                 from core.services import frame_timing
@@ -119,6 +120,34 @@ def lookup(query, *, limit, session_id):
                                     "limit": limit}, "prompt-central-recall")
             except Exception:
                 pass  # Never log identifiers, queries or source rows.
+    return current
+
+
+@contextmanager
+def decision_index(message, session_id):
+    """Prove the full assembly input but only expose query-independent index rows.
+
+    The decision consumer strips attachments and truncates its own query. Never
+    let it read or populate the full query's candidates or source worker pools.
+    """
+    current = _bound_read(message, session_id, None, index_only=True)
+    outer = _read.set(None)
+    token = _decision.set(current)
+    try:
+        yield
+    finally:
+        if current:
+            with current.state.lock:
+                current.done = True
+        _decision.reset(token)
+        _read.reset(outer)
+
+
+def lookup(query, *, limit, session_id):
+    """Collect once per matching input. Each caller still gets an independent recall."""
+    from core.services.recall import recall
+
+    current = _bound_read(query, session_id, limit)
     token = _read.set(current)
     result = None
     started = time.monotonic()
@@ -154,19 +183,24 @@ def _finish(current, result, started):
         pass  # Diagnostics must not change a return value or mask a caller's error.
 
 
-def reading():
+def _reader(index):
+    """Only unfiltered index rows can use the separate decision binding."""
+    return _read.get() or (_decision.get() if index else None)
+
+
+def reading(*, index=False):
     """True only in a live, bound request from one of the prompt consumers."""
-    current = _read.get()
+    current = _reader(index)
     return current is not None and not current.done and not current.state.closed
 
 
-def verified_read_binding():
+def verified_read_binding(*, index=False):
     """Prove the current reader again without activating a live tool session."""
-    current = _read.get()
-    if (not current or current.state is not _build.get() or not reading()
+    current = _reader(index)
+    if (not current or current.state is not _build.get() or not reading(index=index)
             or os.getenv("JARVIS_CENTRAL_PROMPT_RECALL") == "0"):
         return None
-    if _checked(_binding, current.state.session) == current.key[0] and reading():
+    if _checked(_binding, current.state.session) == current.key[0] and reading(index=index):
         return current.key[0]
     return None
 

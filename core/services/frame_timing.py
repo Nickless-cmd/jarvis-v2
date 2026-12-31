@@ -195,6 +195,11 @@ def knowledge_step(label: str, *, group: bool = False):
 
 
 def wait_for_frame(future, timeout):
+    """Keep the original prompt-frame wait event and deadline."""
+    return wait_for_producer(future, timeout, "prompt-frame-timing")
+
+
+def wait_for_producer(future, timeout, prefix):
     """Measure just the blocking result call, preserving its original deadline."""
     if _build.get() is None:
         return future.result(timeout=timeout)
@@ -209,4 +214,4 @@ def wait_for_frame(future, timeout):
         raise
     finally:
         end = _clock()
-        _emit({**_interval(start, end), "wait_ms": _duration(start, end)[0], "result": outcome})
+        _emit({**_interval(start, end), "wait_ms": _duration(start, end)[0], "result": outcome}, prefix)

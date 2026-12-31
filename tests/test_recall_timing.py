@@ -51,3 +51,27 @@ def test_actual_brain_source_path_and_unchanged_embedding(monkeypatch):
     assert calls == [["text"]]
     assert "provider_ms" in events[0] and "provider_ms" not in events[1]
     assert all("embedding_ms" in event for event in events)
+
+
+@pytest.mark.parametrize("status", ["ready", "timeout"])
+def test_decision_wait_measures_only_result_and_preserves_deadline(monkeypatch, status):
+    import time
+    from concurrent.futures import Future
+    from core.services import frame_timing as frame
+    from core.services.prompt_future_resolution import resolve_future
+
+    events = []
+    monkeypatch.setattr(frame, "_emit", lambda fields, prefix: events.append((prefix, fields)))
+    future = Future()
+    if status == "ready":
+        future.set_result("private memory")
+    with frame.assembly("initial"):
+        value = resolve_future(future, "decision_current_recall", started=time.monotonic(),
+                               phase_timeout=lambda *a, **kw: 0, default="fallback")
+    assert value == ("private memory" if status == "ready" else "fallback")
+    assert len(events) == 1
+    prefix, fields = events[0]
+    assert prefix == "prompt-decision-recall-wait"
+    assert fields["result"] == status and fields["wait_ms"] >= 0
+    assert fields["end_ms"] >= fields["start_ms"] >= 0
+    assert "private memory" not in repr(events)

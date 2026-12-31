@@ -27,7 +27,7 @@ _One version-checked metadata scan within a visible prompt build._
 | method | `_Read.__init__` | `(self)` | — | [src](../../../core/services/brain_search/index_rows.py#L29) |
 | method | `_Read.close` | `(self)` | — | [src](../../../core/services/brain_search/index_rows.py#L38) |
 | function | `assembly_index_reads` | `()` | — | [src](../../../core/services/brain_search/index_rows.py#L52) |
-| function | `_authority` | `()` | — | [src](../../../core/services/brain_search/index_rows.py#L65) |
+| function | `_authority` | `(*, index=…)` | — | [src](../../../core/services/brain_search/index_rows.py#L65) |
 | function | `_product_key` | `(matrix, count, query)` | — | [src](../../../core/services/brain_search/index_rows.py#L86) |
 | function | `_checked_product_key` | `(matrix, count, query)` | — | [src](../../../core/services/brain_search/index_rows.py#L98) |
 | function | `matrix_product` | `(source, matrix, count, query)` | Reuse only arithmetic on the immutable base for this one prompt. | [src](../../../core/services/brain_search/index_rows.py#L105) |
@@ -43,11 +43,12 @@ _Aggregate monotonic spans in one visible recall worker, without source data._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_clock` | `()` | — | [src](../../../core/services/brain_search/recall_timing.py#L16) |
-| function | `_add` | `(fields, name, start)` | — | [src](../../../core/services/brain_search/recall_timing.py#L23) |
-| function | `source` | `(name)` | Emit one record per measured source, including on an exceptional exit. | [src](../../../core/services/brain_search/recall_timing.py#L32) |
-| function | `measured` | `(label)` | Accumulate one fixed stage, never the arguments or returned values. | [src](../../../core/services/brain_search/recall_timing.py#L52) |
-| function | `index_source` | `(origin)` | Report where the raw rows came from, without a key or row count. | [src](../../../core/services/brain_search/recall_timing.py#L69) |
+| function | `decision` | `()` | Keep the caller identifiable even when the index proof fails. | [src](../../../core/services/brain_search/recall_timing.py#L18) |
+| function | `_clock` | `()` | — | [src](../../../core/services/brain_search/recall_timing.py#L27) |
+| function | `_add` | `(fields, name, start)` | — | [src](../../../core/services/brain_search/recall_timing.py#L34) |
+| function | `source` | `(name)` | Emit one record per measured source, including on an exceptional exit. | [src](../../../core/services/brain_search/recall_timing.py#L43) |
+| function | `measured` | `(label)` | Accumulate one fixed stage, never the arguments or returned values. | [src](../../../core/services/brain_search/recall_timing.py#L65) |
+| function | `index_source` | `(origin)` | Report where the raw rows came from, without a key or row count. | [src](../../../core/services/brain_search/recall_timing.py#L82) |
 
 ## `core/services/brain_search/title_matching.py`
 _Exact lexical component of brain ranking._

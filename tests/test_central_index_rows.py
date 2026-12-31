@@ -61,11 +61,15 @@ def test_identical_order_scores_and_filters_across_threads(index, monkeypatch):
     assert original and stage.prepare()
     assert list(lookup(monkeypatch)) == expected
     assert isinstance(read(), list)  # No scoped assembly.
-    for kwargs in (dict(ceiling="public_safe"), dict(kinds=["fakta"]), dict(domain="test"), dict(archived=True)):
+    for kwargs in (dict(ceiling="intimate"), dict(kinds=["fakta"]), dict(domain="test"), dict(archived=True)):
         assert isinstance(lookup(monkeypatch, lambda: read(**kwargs)), list)
     monkeypatch.setattr(rows, "_fresh", lambda *a: pytest.fail("unexpected SQL scan"))
     with ThreadPoolExecutor(1) as pool:
         assert lookup(monkeypatch, lambda: pool.submit(copy_context().run, scores).result()) == original
+    def public():
+        return brain.search_brain_scored(query_text="havn", visibility_ceiling="public_safe",
+                                         now=datetime(2026, 12, 1, tzinfo=timezone.utc))
+    assert [eid for _, eid in lookup(monkeypatch, public)] == ["b"]
     frozen = lookup(monkeypatch)
     with pytest.raises(TypeError):
         frozen[0][0] = "changed"

@@ -20,11 +20,10 @@ Derfor cachen.
 ## Hvorfor den er sikker at cache
 
 Nøglen er (id, indexed_at). Når en post bruges, opdaterer bump_salience
-også indexed_at. Vi læser derfor vektoren fra indekset igen. Er dimension,
-id og samtlige bytes identiske med en række i den låste matrix, kan den nye
-nøgle pege på samme række. Ændrede vektorer får en ny række. Gamle nøgler
-bevares til igangværende opslag under samme loft som før. En ny databasefil
-eller dimension nulstiller hele matricen, også når alle nøgler findes.
+også indexed_at. Enhver ny nøgle får stadig en ny række med de aktuelle
+bytes. Vi bevarer dermed også den præcise matrixform og flydende afrunding.
+En ny databasefil eller dimension nulstiller hele matricen, også hvis
+alle nøgler findes i forvejen.
 """
 
 from __future__ import annotations
@@ -42,9 +41,9 @@ logger = logging.getLogger(__name__)
 #: Nøgle -> række i `_M`. Nøglen er `(id, indexed_at)`; se modulets docstring.
 _RAEKKE: dict[tuple[str, str], int] = {}
 
-#: Vektorerne, én pr. række. Erstattes ALTID af en ny matrix når den vokser —
-#: aldrig muteret på stedet — så en læser der allerede har taget en reference
-#: kan regne videre uden at holde låsen.
+#: Kun den upublicerede hale må skrives, og kun under låsen. Eksisterende
+#: læsere beholder deres uforanderlige udsnit med nøjagtig samme dimensioner.
+_STORAGE: tuple[np.ndarray, np.ndarray] | None = None
 _M: np.ndarray | None = None
 _NORMER: np.ndarray | None = None
 
@@ -87,6 +86,23 @@ def _stamp(conn, path):
     return _identity(path), row[0]
 
 
+def _allocate(count, dim, *, preparing=False):
+    """Allow up to 1024 appends without copying the published prefix."""
+    extra = min(1024, max(0, _MAKS_RAEKKER - count), (16 * 1024**2) // (4 * max(1, dim)))
+    if preparing:
+        extra = min(extra, max(0, _MAX_WARM_BYTES // (4 * dim) - count))
+    return np.empty((count + extra, dim), np.float32), np.empty(count + extra, np.float32)
+
+
+def _publish(storage, count):
+    """Expose exactly the old row count, order and layout, never spare capacity."""
+    global _M, _NORMER, _STORAGE
+    matrix, norms = storage
+    data = np.frombuffer(memoryview(matrix[:count]).toreadonly(), dtype=np.float32)
+    values = np.frombuffer(memoryview(norms[:count]).toreadonly(), dtype=np.float32)
+    _M, _NORMER, _STORAGE = data.reshape(count, matrix.shape[1]), values, storage
+
+
 def _read_base(conn, generation):
     """Build the same row order as the cold full scan, in bounded chunks."""
     count, dim, largest = conn.execute(
@@ -96,8 +112,7 @@ def _read_base(conn, generation):
     if (not _FULD_HENTNING_GRAENSE < count <= _MAKS_RAEKKER or type(dim) is not int
             or not 0 < dim == largest or count * dim * 4 > _MAX_WARM_BYTES):
         return None
-    matrix = np.empty((count, dim), np.float32)
-    norms = np.empty(count, np.float32)
+    matrix, norms = _allocate(count, dim, preparing=True)
     positions = {}
     cursor = conn.execute("SELECT id, indexed_at, embedding, embedding_dim FROM brain_index "
                           "WHERE embedding IS NOT NULL")
@@ -114,7 +129,6 @@ def _read_base(conn, generation):
             matrix[i] = np.frombuffer(blob, dtype=np.float32)
         norms[start:len(positions)] = np.linalg.norm(matrix[start:len(positions)], axis=1)
     if len(positions) == count:
-        matrix.flags.writeable = False
         return positions, matrix, norms
     return None
 
@@ -166,7 +180,8 @@ def _take_prepared(dim, binding):
         from pathlib import Path
         if (binding == owner and matrix.shape[1] == dim and _M is None
                 and before == _stamp(conn, Path(_DB).resolve(strict=True))):
-            _RAEKKE, _M, _NORMER = positions, matrix, norms
+            _publish((matrix, norms), len(positions))
+            _RAEKKE = positions
     except Exception as exc:
         logger.debug("Prepared brain index unavailable (%s)", type(exc).__name__)
     finally:
@@ -175,7 +190,7 @@ def _take_prepared(dim, binding):
 
 def ryd() -> None:
     """Smid alt væk. Bruges af tests og af en eksplicit genopbygning."""
-    global _M, _NORMER, _DB, _DB_ID, _GENERATION, _PENDING
+    global _M, _NORMER, _STORAGE, _DB, _DB_ID, _GENERATION, _PENDING
     with _LAAS:
         _GENERATION += 1
         if _PENDING is not None:
@@ -184,6 +199,7 @@ def ryd() -> None:
         _RAEKKE.clear()
         _M = None
         _NORMER = None
+        _STORAGE = None
         _DB = _DB_ID = None
 
 
@@ -257,7 +273,7 @@ def cosinus(
 
 def _nulstil_hvis_anden_db(dim: int) -> None:
     """Kontrollér også ved fuldt nøglehit. Kaldes under _LAAS."""
-    global _M, _NORMER, _DB, _DB_ID
+    global _M, _NORMER, _STORAGE, _DB, _DB_ID
     from core.services.jarvis_brain import index_db_path
 
     path = index_db_path()
@@ -270,12 +286,13 @@ def _nulstil_hvis_anden_db(dim: int) -> None:
         _RAEKKE.clear()
         _M = None
         _NORMER = None
+        _STORAGE = None
     _DB, _DB_ID = str(path), identity
 
 
 def _hent_ind(mangler: list[tuple[str, str]], dim: int) -> None:
     """Hent de manglende vektorer og udvid matricen. Kaldes under `_LAAS`."""
-    global _M, _NORMER
+    global _M, _NORMER, _STORAGE
 
     if len(_RAEKKE) + len(mangler) > _MAKS_RAEKKER:
         logger.info(
@@ -285,6 +302,7 @@ def _hent_ind(mangler: list[tuple[str, str]], dim: int) -> None:
         _RAEKKE.clear()
         _M = None
         _NORMER = None
+        _STORAGE = None
 
     from core.services.jarvis_brain import connect_index
 
@@ -310,9 +328,6 @@ def _hent_ind(mangler: list[tuple[str, str]], dim: int) -> None:
     # spurgte om. Ved en fuld hentning er blob'en allerede læst; at smide den
     # væk ville betyde en ny fuld hentning næste gang nogen søger med et andet
     # `kind`-filter.
-    # Ét nyt tidsstempel må ikke udløse en kopi af hele matricen. En
-    # dublet genbruger kun en række for samme id efter kontrol af live blob.
-    existing = {eid: i for (eid, _), i in _RAEKKE.items()} if _M is not None else {}
     nye_noegler: list[tuple[str, str]] = []
     nye_vektorer: list[np.ndarray] = []
     for eid, indexed_at, blob, emb_dim in raekker:
@@ -324,10 +339,6 @@ def _hent_ind(mangler: list[tuple[str, str]], dim: int) -> None:
             # matrix. Den udelades, og kalderen får cosinus 0,0 for posten —
             # frem for en ValueError midt i en søgning.
             continue
-        i = existing.get(eid)
-        if i is not None and _M[i].tobytes() == blob:
-            _RAEKKE[nk] = i
-            continue
         nye_noegler.append(nk)
         nye_vektorer.append(
             np.frombuffer(blob, dtype=np.float32).reshape(int(emb_dim))
@@ -336,15 +347,17 @@ def _hent_ind(mangler: list[tuple[str, str]], dim: int) -> None:
     if not nye_noegler:
         return
 
-    ny = np.stack(nye_vektorer).astype(np.float32, copy=False)
-    ny_normer = np.linalg.norm(ny, axis=1).astype(np.float32, copy=False)
-    if _M is None or _M.size == 0:
-        _M, _NORMER = ny, ny_normer
-        start = 0
-    else:
-        start = _M.shape[0]
-        _M = np.concatenate([_M, ny])
-        _NORMER = np.concatenate([_NORMER, ny_normer])
-    _M.flags.writeable = False
+    start = len(_M) if _M is not None else 0
+    end = start + len(nye_vektorer)
+    storage = _STORAGE
+    if storage is None or end > len(storage[0]):
+        storage = _allocate(end, dim)
+        if start:
+            storage[0][:start] = _M
+            storage[1][:start] = _NORMER
+    # Stack straight into unpublished space, avoiding a second cold-start matrix.
+    ny = np.stack(nye_vektorer, out=storage[0][start:end])
+    storage[1][start:end] = np.linalg.norm(ny, axis=1)
+    _publish(storage, end)
     for i, nk in enumerate(nye_noegler):
         _RAEKKE[nk] = start + i

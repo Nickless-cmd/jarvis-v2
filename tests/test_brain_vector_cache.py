@@ -430,15 +430,18 @@ def test_new_stamp_rechecks_live_bytes_without_copying_unchanged_matrix(brain_db
     _indsaet({"x": x, "y": y}, indexed_at="a")
     original = bvc.cosinus([("x", "a"), ("y", "a")], x)
     base = bvc._M
-    for stamp in ("b", "c", "d"):
+    for size, stamp in enumerate(("b", "c", "d"), 3):
         _indsaet({"x": x}, indexed_at=stamp)
         scores = bvc.cosinus([("x", stamp), ("y", "a")], x)
         np.testing.assert_array_equal(scores, original)
-        assert bvc._M is base and len(base) == 2
+        assert np.shares_memory(bvc._M, base)
+        assert len(bvc._M) == size and len(base) == 2
+        np.testing.assert_array_equal(base, [x, y])
+        assert not base.flags.writeable and not bvc._M.flags.writeable
     _indsaet({"x": y}, indexed_at="e")
     updated = bvc.cosinus([("x", "e"), ("x", "d")], x)
     np.testing.assert_allclose(updated, original[::-1])
-    assert len(bvc._M) == 3
+    assert len(bvc._M) == 6
 
 
 def test_identical_key_after_replacing_database_or_changing_dimension(brain_db, monkeypatch):
@@ -456,3 +459,25 @@ def test_identical_key_after_replacing_database_or_changing_dimension(brain_db, 
     _indsaet({"a": z}, indexed_at="t")
     np.testing.assert_array_equal(bvc.cosinus(keys, z), [1.])
     np.testing.assert_array_equal(bvc.cosinus(keys, x), [0.])
+
+
+def test_growth_keeps_exact_layout_and_matmul_when_capacity_is_exhausted(brain_db, monkeypatch):
+    rng = np.random.default_rng(42)
+    query = rng.standard_normal(3072, dtype=np.float32)
+    rows = rng.standard_normal((17, 3072), dtype=np.float32)
+    allocate = bvc._allocate
+    monkeypatch.setattr(bvc, "_allocate", lambda n, dim: tuple(a[:n + 1] for a in allocate(n, dim)))
+    _indsaet({f"{i:02}": x for i, x in enumerate(rows)}, indexed_at="t")
+    keys = [(f"{i:02}", "t") for i in range(len(rows))]
+    bvc.cosinus(keys, query)
+    first = bvc._M
+    np.testing.assert_array_equal(first, rows)
+    for stamp, vector in (("u", rows[0]), ("v", -rows[0])):
+        _indsaet({"00": vector}, indexed_at=stamp)
+        keys.append(("00", stamp))
+        rows = np.concatenate([rows, vector[None, :]])
+        expected = (rows @ query) / (np.linalg.norm(rows, axis=1) * float(np.linalg.norm(query)))
+        np.testing.assert_array_equal(bvc.cosinus(keys, query), expected)
+        np.testing.assert_array_equal(first, rows[:17])
+        assert not bvc._M.flags.writeable and not bvc._NORMER.flags.writeable
+    assert not np.shares_memory(first, bvc._M)

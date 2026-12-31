@@ -25,16 +25,18 @@ _Embedding-matricen for `jarvis_brain`, holdt i hukommelsen mellem søgninger._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_identity` | `(path)` | — | [src](../../../core/services/brain_vector_cache.py#L78) |
-| function | `_stamp` | `(conn, path)` | — | [src](../../../core/services/brain_vector_cache.py#L83) |
-| function | `_read_base` | `(conn, generation)` | Build the same row order as the cold full scan, in bounded chunks. | [src](../../../core/services/brain_vector_cache.py#L90) |
-| function | `prepare_base` | `()` | Stage only numeric index data. Never load a model, prompt, or conversation. | [src](../../../core/services/brain_vector_cache.py#L122) |
-| function | `_take_prepared` | `(dim, binding)` | Adopt once under _LAAS, or fall back to the original database lookup. | [src](../../../core/services/brain_vector_cache.py#L160) |
-| function | `ryd` | `()` | Smid alt væk. Bruges af tests og af en eksplicit genopbygning. | [src](../../../core/services/brain_vector_cache.py#L176) |
-| function | `status` | `()` | Hvad ligger der lige nu. Til diagnostik — ikke en del af søgevejen. | [src](../../../core/services/brain_vector_cache.py#L190) |
-| function | `cosinus` | `(noegler, qv)` | Cosinus mellem `qv` og hver nøgle, i samme rækkefølge som `noegler`. | [src](../../../core/services/brain_vector_cache.py#L202) |
-| function | `_nulstil_hvis_anden_db` | `(dim)` | Kontrollér også ved fuldt nøglehit. Kaldes under _LAAS. | [src](../../../core/services/brain_vector_cache.py#L258) |
-| function | `_hent_ind` | `(mangler, dim)` | Hent de manglende vektorer og udvid matricen. Kaldes under `_LAAS`. | [src](../../../core/services/brain_vector_cache.py#L276) |
+| function | `_identity` | `(path)` | — | [src](../../../core/services/brain_vector_cache.py#L77) |
+| function | `_stamp` | `(conn, path)` | — | [src](../../../core/services/brain_vector_cache.py#L82) |
+| function | `_allocate` | `(count, dim, *, preparing=…)` | Allow up to 1024 appends without copying the published prefix. | [src](../../../core/services/brain_vector_cache.py#L89) |
+| function | `_publish` | `(storage, count)` | Expose exactly the old row count, order and layout, never spare capacity. | [src](../../../core/services/brain_vector_cache.py#L97) |
+| function | `_read_base` | `(conn, generation)` | Build the same row order as the cold full scan, in bounded chunks. | [src](../../../core/services/brain_vector_cache.py#L106) |
+| function | `prepare_base` | `()` | Stage only numeric index data. Never load a model, prompt, or conversation. | [src](../../../core/services/brain_vector_cache.py#L136) |
+| function | `_take_prepared` | `(dim, binding)` | Adopt once under _LAAS, or fall back to the original database lookup. | [src](../../../core/services/brain_vector_cache.py#L174) |
+| function | `ryd` | `()` | Smid alt væk. Bruges af tests og af en eksplicit genopbygning. | [src](../../../core/services/brain_vector_cache.py#L191) |
+| function | `status` | `()` | Hvad ligger der lige nu. Til diagnostik — ikke en del af søgevejen. | [src](../../../core/services/brain_vector_cache.py#L206) |
+| function | `cosinus` | `(noegler, qv)` | Cosinus mellem `qv` og hver nøgle, i samme rækkefølge som `noegler`. | [src](../../../core/services/brain_vector_cache.py#L218) |
+| function | `_nulstil_hvis_anden_db` | `(dim)` | Kontrollér også ved fuldt nøglehit. Kaldes under _LAAS. | [src](../../../core/services/brain_vector_cache.py#L274) |
+| function | `_hent_ind` | `(mangler, dim)` | Hent de manglende vektorer og udvid matricen. Kaldes under `_LAAS`. | [src](../../../core/services/brain_vector_cache.py#L293) |
 
 ## `core/services/bridge_identity.py`
 _Kanonisk nøgle til Desk-broens registre — ÉN opløsning, genbrugt fra den autoritative resolver (trin 1.1, 25/12-2026)._

@@ -301,3 +301,19 @@ def test_empty_reasoning_chunks_are_dropped(monkeypatch) -> None:
     ])
     assert not [i for i in _stream([])
                 if isinstance(i, visible_model.VisibleModelReasoningDelta)]
+
+
+def test_deploy_imports_each_model_module_first_in_a_clean_process():
+    """The deploy check imports each touched module independently of API boot order."""
+    import subprocess
+    import sys
+
+    for first in ("visible_model_adapters", "visible_model_ollama", "visible_model"):
+        subprocess.run(
+            [sys.executable, "-c", f"import core.services.{first}; "
+             "from core.services import visible_model as vm, visible_model_adapters as adapters, "
+             "visible_model_ollama as ollama; "
+             "assert vm._stream_openai_compatible_model is adapters._stream_openai_compatible_model; "
+             "assert vm._probe_ollama_visible_target is ollama._probe_ollama_visible_target"],
+            check=True, timeout=30,
+        )

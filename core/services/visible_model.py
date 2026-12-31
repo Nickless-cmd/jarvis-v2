@@ -957,12 +957,8 @@ def _build_visible_prompt_assembly(
 
 
 # ── Bottom re-exports (boy-scout split, 2026-07-07) ─────────────────────────
-# The adapter modules import ``_build_visible_input`` /
-# ``_build_visible_chat_messages_for_github`` from THIS module. Import them here,
-# at the bottom, so those builders are already defined when the adapter modules
-# execute their top-level `from core.services.visible_model import ...`. Symbols
-# are re-exported so ``core.services.visible_model`` stays the single import
-# surface (blast 37) — external callers keep importing them from here.
+# The adapters resolve prompt builders through this facade at call time. Keep
+# the existing re-exports available regardless of which module is imported first.
 from core.services.visible_model_ollama import (  # noqa: E402,F401
     _OLLAMA_FIRST_BYTE_BUDGET_S,
     _OLLAMA_INTER_BYTE_BUDGET_S,

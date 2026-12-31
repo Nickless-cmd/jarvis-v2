@@ -7,11 +7,8 @@ auth-profile resolution + probe helpers, and ``visible_execution_readiness``.
 The Ollama adapter lives in ``visible_model_ollama``. All symbols are
 re-exported verbatim from ``core.services.visible_model`` (blast 37).
 
-Import direction: ``visible_model`` imports THIS module at the BOTTOM of its
-body (after ``_build_visible_input`` / ``_build_visible_chat_messages_for_github``
-are defined) and re-exports these symbols. This module imports those two
-prompt-input builders from ``visible_model`` at top — safe because by the time
-``visible_model`` reaches its bottom import, its own body has defined them.
+The facade re-exports these adapters. Resolve its prompt builders only when called
+so a fresh process can import either module first.
 """
 
 from __future__ import annotations
@@ -74,10 +71,6 @@ from core.services.visible_model_sse import (
     _parse_utc,
 )
 from core.services.visible_model_ollama import _probe_ollama_visible_target
-from core.services.visible_model import (
-    _build_visible_chat_messages_for_github,
-    _build_visible_input,
-)
 
 READINESS_PROBE_TTL_SECONDS = 15
 _READINESS_PROBE_CACHE: dict[tuple[str, str, str], dict[str, str | bool]] = {}
@@ -99,6 +92,16 @@ def _vm():
     from core.services import visible_model as _vm_mod
 
     return _vm_mod
+
+
+def _build_visible_chat_messages_for_github(*args, **kwargs):
+    """Preserve the adapter hook without importing the facade during module startup."""
+    return _vm()._build_visible_chat_messages_for_github(*args, **kwargs)
+
+
+def _build_visible_input(*args, **kwargs):
+    """Use the same late binding for response-style input."""
+    return _vm()._build_visible_input(*args, **kwargs)
 
 
 

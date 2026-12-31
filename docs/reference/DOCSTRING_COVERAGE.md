@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13565/24562 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13567/24564 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13565/24562 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1140 | 1983 | 57% |
-| `core.services` | 9291 | 16886 | 55% |
+| `core.services` | 9293 | 16888 | 55% |
 | `core.services.brain_search` | 5 | 16 | 31% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
@@ -2906,7 +2906,7 @@ Generated from source. 13565/24562 functions/methods documented (55%). The list 
 - `core/services/visible_model.py` :: `available_ollama_models_for_visible_target` (L501)
 - `core/services/visible_model.py` :: `available_provider_models` (L177)
 - `core/services/visible_model.py` :: `execute_visible_model` (L278)
-- `core/services/visible_model_adapters.py` :: `visible_execution_readiness` (L738)
+- `core/services/visible_model_adapters.py` :: `visible_execution_readiness` (L741)
 - `core/services/visible_model_prompt.py` :: `visible_capability_continuity_summary` (L295)
 - `core/services/visible_model_prompt.py` :: `visible_continuity_summary` (L336)
 - `core/services/visible_model_prompt.py` :: `visible_session_continuity_summary` (L327)

@@ -5,9 +5,7 @@ the Ollama-specific execute/stream adapters, the thinking-mode + sampling-option
 appliers, the Ollama target probe and the flat-prompt builder. Re-exported
 verbatim from ``core.services.visible_model``.
 
-Imports the two prompt-input builders from ``visible_model`` at top; that module
-imports this one at the BOTTOM of its body, after those builders are defined, so
-there is no import cycle.
+Resolve the prompt builder through _vm() at call time so the adapter can be imported first.
 """
 
 from __future__ import annotations
@@ -45,7 +43,6 @@ from core.services.visible_model_observe import (
     _strip_thinking_delimiters,
 )
 from core.services.visible_model_sse import _estimate_tokens
-from core.services.visible_model import _build_visible_input
 
 
 def _vm():

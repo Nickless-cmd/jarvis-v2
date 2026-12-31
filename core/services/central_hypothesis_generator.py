@@ -71,6 +71,11 @@ def ensure_schema() -> None:
                 );
                 CREATE INDEX IF NOT EXISTS idx_ch_status ON central_hypotheses(status);
                 CREATE INDEX IF NOT EXISTS idx_ch_provfam ON central_hypotheses(source, status);
+                -- Matrix counts outcomes and the resolved window on every observation.
+                CREATE INDEX IF NOT EXISTS idx_ch_outcome ON central_hypotheses(outcome)
+                    WHERE outcome IS NOT NULL;
+                CREATE INDEX IF NOT EXISTS idx_ch_resolved_at ON central_hypotheses(resolved_at DESC)
+                    WHERE resolved_at IS NOT NULL;
                 CREATE TABLE IF NOT EXISTS central_hypothesis_samples (
                   id INTEGER PRIMARY KEY AUTOINCREMENT,
                   hyp_id TEXT NOT NULL,

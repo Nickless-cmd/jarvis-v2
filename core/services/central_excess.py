@@ -46,8 +46,15 @@ def _own_py_files() -> list[str]:
 
 def _line_count(path: str) -> int:
     try:
-        with open(path, "rb") as fh:
-            return sum(1 for _ in fh)
+        # Binary iteration splits on LF only. Count in bounded blocks, including
+        # a final unterminated line even when it ends exactly on a block boundary.
+        count = 0
+        trailing = False
+        with open(path, "rb", buffering=0) as fh:
+            while block := fh.read(65536):
+                count += block.count(b"\n")
+                trailing = not block.endswith(b"\n")
+        return count + trailing
     except Exception:
         return 0
 

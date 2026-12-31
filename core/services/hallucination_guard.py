@@ -261,10 +261,12 @@ def _extract_relevant_sections(
     # Trailing (s|er)? matcher pluralisform — fanger "subdomains" for
     # keyword "subdomain", "værter" for "vært", osv.
     kw_patterns = [
-        re.compile(rf"\b{re.escape(kw)}(s|er)?\b", re.IGNORECASE)
+        (kw.lower() if re.fullmatch("[a-zA-ZæøåÆØÅ]+", kw) else "",
+         re.compile(rf"\b{re.escape(kw)}(s|er)?\b", re.IGNORECASE))
         for kw in keywords
     ]
 
+    heading_pattern = re.compile(r"^(#{1,4})\s+(.+)$")
     lines = memory_text.split("\n")
     sections: list[dict[str, Any]] = []  # each: {"heading": str, "content": str, "score": int}
     current_heading = "(top)"
@@ -273,7 +275,7 @@ def _extract_relevant_sections(
 
     for line in lines:
         # Er dette en heading?
-        heading_match = re.match(r"^(#{1,4})\s+(.+)$", line)
+        heading_match = heading_pattern.match(line) if line.startswith("#") else None
         if heading_match:
             # Gem forrige sektion
             if current_content and current_score > 0:
@@ -289,9 +291,13 @@ def _extract_relevant_sections(
         else:
             current_content.append(line)
 
-        # Count word-boundary keyword matches (one per keyword per line)
-        for pat in kw_patterns:
-            if pat.search(line):
+        # Reject only impossible literals. IGNORECASE also matches dotted/dotless
+        # I, long s and Kelvin sign (lower maps the latter to k). Other alphabets
+        # use the original regex unconditionally. Only that regex awards points.
+        folded = line if line.isascii() else line.replace("İ", "i").replace("ı", "i").replace("ſ", "s")
+        folded = folded.lower()
+        for literal, pat in kw_patterns:
+            if literal in folded and pat.search(line):
                 current_score += 1
 
     # Gem sidste sektion

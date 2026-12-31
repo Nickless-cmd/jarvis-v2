@@ -66,3 +66,22 @@ def test_propose_downgrades_confidence_on_string_reference():
     dead = out["dead_functions"]
     assert dead and dead[0]["confidence"] == "medium"
     assert dead[0]["dynamic_risk"] is True
+
+
+def test_binary_line_count_identical_bounded_reads(tmp_path, monkeypatch):
+    from io import BytesIO
+
+    sizes = []
+
+    class BlockFile(BytesIO):
+        def read(self, size=-1):
+            sizes.append(size)
+            return super().read(size)
+
+    path = tmp_path / "source.py"
+    assert ex._line_count(str(path)) == 0
+    for data in (b"", b"\n", b"a\r\nb\r", b"a\n\n\xff", b"x" * 65536,
+                 b"\n" * 65536 + b"\n", b"a\n" * 65536 + b"last"):
+        monkeypatch.setattr(ex, "open", lambda *a, **k: BlockFile(data), raising=False)
+        assert ex._line_count(str(path)) == len(list(BytesIO(data)))
+    assert sizes and all(0 < size <= 262144 for size in sizes)

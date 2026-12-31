@@ -246,3 +246,30 @@ def test_real_claim_still_recorded():
     from core.services.theory_of_mind import _split_factual_sentences
     real = "Jarvis kører nu på localhost og bruger nomic-embed-text til embeddings."
     assert real in _split_factual_sentences(real)
+
+
+def test_prompt_repetition_uses_recent_window_and_keeps_old_tie_order(tmp_db, monkeypatch):
+    from core.services import theory_of_mind as tom
+
+    with tom._connect() as db:
+        for n, key in enumerate("zzycbadex"):
+            db.execute("""INSERT INTO partner_knowledge_facts
+                (partner_id,origin,fact_summary,fact_key,first_at,last_at,reference_count)
+                VALUES (?,?,?,?,?,?,?)""",
+                       ("p" if n != 8 else "q", tom.ORIGIN_TOLD_BY_JARVIS, str(n), key, "2000",
+                        "2000" if n == 7 else "2099-" + str(n), 8 if n in (1, 7) else 5))
+        db.commit()
+    statements = []
+    original = tom._connect
+
+    def trace():
+        db = original()
+        db.set_trace_callback(statements.append)
+        return db
+
+    monkeypatch.setattr(tom, "_connect", trace)
+    rows = tom.repetition_warnings(partner_id="p")
+    assert [row["fact_summary"] for row in rows] == ["1", "5", "4", "3", "6"]
+    with original() as db:
+        plan = list(db.execute("EXPLAIN QUERY PLAN " + statements[0]))
+        assert "idx_tom_last_at" in plan[0][3]

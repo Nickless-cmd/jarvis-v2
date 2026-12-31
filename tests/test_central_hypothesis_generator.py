@@ -354,3 +354,37 @@ def test_like_mange_paa_begge_sider_giver_ingen_dom(isolated_runtime):
         f"3-3 udloeste status {row['status']!r} (outcome={row['outcome']!r}) — "
         f"ingen side har flertal")
     assert row["outcome"] is None
+
+
+def test_matrix_counts_use_indexes_for_old_and_new_rows(isolated_runtime):
+    from core.runtime.db import connect
+    from core.services import central_belief_gap, central_dream_action
+
+    gen.ensure_schema()
+    with connect() as db:
+        db.execute("DROP INDEX IF EXISTS idx_ch_outcome")
+        db.execute("DROP INDEX IF EXISTS idx_ch_resolved_at")
+        db.executemany(
+            """INSERT INTO central_hypotheses
+               (hyp_id,source,statement,prediction,null_hypothesis,success_criterion,
+                sample_size,ttl_seconds,provenance_json,confidence,status,outcome,created_at,resolved_at)
+               VALUES (?,'test','s','p','n','c',1,5,'{}',0.5,'resolved',?,'2020',?)""",
+            [(str(i), outcome, ts) for i, (outcome, ts) in enumerate(
+                [("supported", "2020")] * 16 + [("contradicted", "2099")] * 5 + [(None, None)])])
+        db.commit()
+
+    expected = central_belief_gap._actual(), central_dream_action.change_rate()
+    assert expected[0][0] == round(16 / 21, 3) and expected[1]["resolved_in_window"] == 5
+    gen.ensure_schema()
+    gen.ensure_schema()
+    assert (central_belief_gap._actual(), central_dream_action.change_rate()) == expected
+    with connect() as db:
+        for predicate in ("outcome='supported'", "outcome='contradicted'",
+                          "resolved_at IS NOT NULL AND resolved_at >= '2026'"):
+            plan = db.execute(
+                "EXPLAIN QUERY PLAN SELECT COUNT(*) FROM central_hypotheses WHERE " + predicate)
+            assert "COVERING INDEX" in plan.fetchone()[3]
+        db.execute("UPDATE central_hypotheses SET outcome='supported',resolved_at='2020' WHERE hyp_id='19'")
+        db.commit()
+    assert central_belief_gap._actual()[0] == round(17 / 21, 3)
+    assert central_dream_action.change_rate()["resolved_in_window"] == 4

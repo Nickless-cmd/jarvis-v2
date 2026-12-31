@@ -2769,7 +2769,7 @@ Generated from source. 13579/24589 functions/methods documented (55%). The list 
 - `core/services/text_resonance.py` :: `reset_text_resonance` (L246)
 - `core/services/theater_audit.py` :: `build_theater_audit_surface` (L93)
 - `core/services/theory_of_mind.py` :: `recent_facts` (L297)
-- `core/services/theory_of_mind.py` :: `stop_theory_of_mind_tracker` (L492)
+- `core/services/theory_of_mind.py` :: `stop_theory_of_mind_tracker` (L494)
 - `core/services/theory_of_mind_engine.py` :: `build_theory_of_mind_prompt_section` (L53)
 - `core/services/thought_action_proposal_daemon.py` :: `build_proposal_surface` (L142)
 - `core/services/thought_action_proposal_daemon.py` :: `get_pending_proposals` (L138)

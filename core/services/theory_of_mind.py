@@ -355,12 +355,14 @@ def repetition_warnings(
     cutoff = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
     try:
         with _connect() as conn:
+            # _connect ensures the time index. Preserve the previous partner/key
+            # index's tie order explicitly, including identical fact keys.
             rows = conn.execute(
                 """SELECT fact_summary, reference_count, last_at
-                   FROM partner_knowledge_facts
+                   FROM partner_knowledge_facts INDEXED BY idx_tom_last_at
                    WHERE partner_id = ? AND origin = ?
                      AND last_at >= ? AND reference_count >= ?
-                   ORDER BY reference_count DESC LIMIT 5""",
+                   ORDER BY reference_count DESC, fact_key, id LIMIT 5""",
                 (partner_id, ORIGIN_TOLD_BY_JARVIS, cutoff, threshold),
             ).fetchall()
     except Exception:

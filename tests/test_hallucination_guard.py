@@ -379,3 +379,38 @@ def test_smalltalk_udloeser_stadig_ikke_guarden(spg):
     """Vagten må ikke blive grådig. Fyrer den på almindelig samtale, får hver
     replik et «svar KUN ud fra dette»-tillæg — og så bliver han stiv."""
     assert classify_question(spg) != "factual", spg
+
+
+def test_guard_prefilter_keeps_exact_word_scores_and_unicode(monkeypatch):
+    from core.services import hallucination_guard as guard
+    import re
+    data = "\n".join((
+        "### first", "ghost tactic notip", "hoſt İp ıP bjØrn",
+        "### second", "HOSTS iper", "ſti ſtier", "Key key",
+        "## third", "VÆRTER ip IP iP", "### fourth", "ip", "### last", "ip",
+        "### unicode", "ΣΣ ςς", "### empty"))
+    keywords = ["host", "ip", "sti", "key", "vært", "bjørn", "σσ", "host"]
+    expected = guard._extract_relevant_sections(data, keywords)
+    assert "first" in expected and "second" in expected and "third" in expected
+    assert guard._extract_relevant_sections("### unicode\nΣΣ", ["σσ"])
+    assert guard._extract_relevant_sections("İp", ["ip"])
+    assert guard._extract_relevant_sections("ıP", ["ip"])
+    assert guard._extract_relevant_sections("ſti", ["sti"])
+    assert guard._extract_relevant_sections("Key", ["key"])
+    calls = []
+    compile_pattern = re.compile
+
+    class Probe:
+        def __init__(self, pattern, flags=0):
+            self.pattern = compile_pattern(pattern, flags)
+
+        def search(self, subject):
+            calls.append(1)
+            return self.pattern.search(subject)
+
+    from types import SimpleNamespace
+    monkeypatch.setattr(guard, "re", SimpleNamespace(
+        compile=lambda pat, flags=0: Probe(pat, flags) if flags else compile_pattern(pat),
+        IGNORECASE=re.IGNORECASE, fullmatch=re.fullmatch, escape=re.escape))
+    assert not guard._extract_relevant_sections("irrelevant tekst\n" * 100, ["host", "ip", "sti"])
+    assert not calls

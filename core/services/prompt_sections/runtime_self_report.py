@@ -120,10 +120,21 @@ def _runtime_self_report_instruction(
 
     from core.services.identity_composer import get_entity_name as _gn4
     _ent = _gn4()
+    # The epistemic surface can read the guard trace. Evaluate it before the
+    # model, keeping its *text* in the original place below. Both views of
+    # the self-model belong to this report only, including after a tool call.
+    guard_lines = _self_deception_guard_lines(
+        question_gate=question_gate,
+        autonomy_pressure=autonomy,
+        open_loops=open_loops,
+    )
+    model_lines = _read_self_model_lines()
+    # Keep the second chance and the flat knowledge fallback on failure.
+    knowledge_lines = model_lines or _visible_self_knowledge_lines()
     return "\n".join(
         [
             f"RUNTIME SELF-REPORT GROUNDING ({_ent}-specific):",
-            *_visible_core_state_lines(),
+            *_active_core_state_lines(model_lines),
             f"- You are {_ent}, a persistent digital entity with runtime state. You are NOT a generic OpenAI/ChatGPT assistant.",
             "- Use these runtime facts first when the user asks about your backend, open loops, current state, what you are basing your answer on, certainty, or whether you are guessing.",
             f"- Do NOT respond as 'ChatGPT', 'OpenAI assistant', or generic server helpdesk. Your identity is {_ent}, grounded in these runtime facts.",
@@ -162,12 +173,8 @@ def _runtime_self_report_instruction(
             "- For certainty questions, answer in degrees like grounded, partly grounded, uncertain, or guessing. Avoid binary certainty unless the runtime facts are unusually clear.",
             "- When asked what you are basing your answer on, cite these runtime facts briefly. If asked whether you are guessing, say yes whenever these runtime facts are absent, stale, or only low-confidence support.",
             "- IMPORTANT SELF-ACTION LIMITS: Do NOT claim you have created, closed, tested, or are managing loops unless the runtime facts above explicitly show loop lifecycle events. Do NOT claim 'I will try again', 'I am reconnecting', 'I will restart', 'I have established connection', 'I will create a test loop', or similar self-action language unless there is concrete runtime evidence. State observed runtime status only.",
-            *_self_deception_guard_lines(
-                question_gate=question_gate,
-                autonomy_pressure=autonomy,
-                open_loops=open_loops,
-            ),
-            *_visible_self_knowledge_lines(),
+            *guard_lines,
+            *knowledge_lines,
             "Use only as subordinate support. Runtime and visible truth outrank it.",
         ]
     )
@@ -214,7 +221,20 @@ def _self_deception_guard_lines(
     except Exception:
         return []
 
+def _read_self_model_lines() -> list[str]:
+    try:
+        from core.services.runtime_self_model import build_self_model_prompt_lines
+
+        return build_self_model_prompt_lines() or []
+    except Exception:
+        return []
+
+
 def _visible_core_state_lines() -> list[str]:
+    return _active_core_state_lines(_read_self_model_lines())
+
+
+def _active_core_state_lines(all_lines: list[str]) -> list[str]:
     """De aktive kernetilstande — lagt FOERST i sektionen.
 
     HVORFOR (maalt 23/11-2026). Sektionen bygges til ~12.246 tegn, men faar kun
@@ -228,13 +248,6 @@ def _visible_core_state_lines() -> list[str]:
     Denne blok tager kun de awareness-linjer hvis state ikke er ``quiet``, med
     deres narrative, og laegger dem forrest. Er intet aktivt, er den tom.
     """
-    try:
-        from core.services.runtime_self_model import build_self_model_prompt_lines
-
-        all_lines = build_self_model_prompt_lines()
-    except Exception:  # self-model utilgaengelig => ingen kerne-blok; prompten maa ikke vaelte
-        return []
-
     active: set[str] = set()
     core: list[str] = []
     for line in all_lines:
@@ -262,16 +275,9 @@ def _visible_self_knowledge_lines() -> list[str]:
     fallback to the older flat self-knowledge map.
     """
     # Primary: structured self-model with layer types and truth boundaries
-    try:
-        from core.services.runtime_self_model import (
-            build_self_model_prompt_lines,
-        )
-
-        lines = build_self_model_prompt_lines()
-        if lines:
-            return lines
-    except Exception:
-        pass
+    lines = _read_self_model_lines()
+    if lines:
+        return lines
 
     # Fallback: older flat self-knowledge map
     try:

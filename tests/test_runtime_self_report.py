@@ -95,3 +95,78 @@ def test_core_state_survives_the_measured_budget_clip(monkeypatch) -> None:
         "kernetilstanden faldt uden for det klip budgettet giver — "
         f"den laa paa tegn {txt.find('longing_awareness')} af {len(txt)}"
     )
+
+def test_self_report_builds_one_current_model_after_guard_per_report(monkeypatch) -> None:
+    from core.services import runtime_self_model as rsm
+
+    order = []
+
+    def guard(**kwargs):
+        assert all(key in kwargs for key in ("question_gate", "autonomy_pressure", "open_loops"))
+        order.append("guard")
+        return ["- guard evidence"]
+
+    def current():
+        order.append("model")
+        return [*_fake_model_lines(), f"  reading-{order.count('model')}"]
+
+    monkeypatch.setattr(rsr, "_self_deception_guard_lines", guard)
+    monkeypatch.setattr(rsm, "build_self_model_prompt_lines", current)
+    for n in (1, 2):
+        text = rsr._runtime_self_report_instruction(
+            user_message="hvad er din tilstand lige nu?",
+            runtime_self_report_context={},
+        )
+        assert order == ["guard", "model"] * n
+        assert text.splitlines()[1:7] == _fake_model_lines()[:6]
+        assert "longing_awareness" in text[:_MALT_KLIP]
+        assert text.splitlines()[-12:-1] == [
+            "- guard evidence", *_fake_model_lines(), f"  reading-{n}",
+        ]
+        assert text.count("should not appear") == 1  # present in the full block only
+        assert text.count("Carried thread still present.") == 2
+
+
+def test_self_report_retries_unavailable_model_and_keeps_fallback(monkeypatch) -> None:
+    from core.services import runtime_self_knowledge as knowledge, runtime_self_model as rsm
+
+    attempts = []
+    remaining = [RuntimeError(), _fake_model_lines(), [], []]
+
+    def model():
+        attempts.append(1)
+        result = remaining.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    def report():
+        return rsr._runtime_self_report_instruction(
+            user_message="hvad er din tilstand?", runtime_self_report_context={},
+        )
+
+    monkeypatch.setattr(rsm, "build_self_model_prompt_lines", model)
+    monkeypatch.setattr(rsr, "_self_deception_guard_lines", lambda **kw: ["- guard evidence"])
+    monkeypatch.setattr(knowledge, "build_runtime_self_knowledge_map", lambda: {
+        "active_capabilities": {"items": [{"label": "test-capability"}]},
+        "approval_gated": {"items": []},
+        "passive_inner_forces": {"items": []},
+    })
+    first = report()
+    assert len(attempts) == 2 and "Carried thread still present." in first
+    second = report()
+    assert len(attempts) == 4 and "self_knowledge_active: test-capability" in second
+    assert "Carried thread still present." not in second
+    assert "- guard evidence" in first and "- guard evidence" in second
+
+
+def test_other_messages_do_not_request_model_or_guard(monkeypatch) -> None:
+    from core.services import runtime_self_model as rsm
+
+    calls = []
+    monkeypatch.setattr(rsm, "build_self_model_prompt_lines", lambda: calls.append("model"))
+    monkeypatch.setattr(rsr, "_self_deception_guard_lines", lambda **kw: calls.append("guard"))
+    assert rsr._runtime_self_report_instruction(
+        user_message="Kør", runtime_self_report_context={},
+    ) is None
+    assert not calls

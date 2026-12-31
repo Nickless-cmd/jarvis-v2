@@ -8,9 +8,10 @@ import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
 import { useAuth } from '../state/AuthContext'
 import { approveRequest, approveToolIntent, fetchApprovals, fetchRuns, pendingApprovals } from '../lib/mcClient'
 import { taelOpgaverDerKalder } from '../lib/opgaveBadge'
-import { isToolIntent } from '../lib/mcTypes'
+import { isCapability, isToolIntent } from '../lib/mcTypes'
 import type { Approval, McRun } from '../lib/mcTypes'
-import { WorkTaskCard, isActive } from '../components/WorkTaskCard'
+import { WorkTaskCard } from '../components/WorkTaskCard'
+import { grupperArbejde } from '../lib/arbejdeTilstand'
 import { TaskThreadScreen } from './TaskThreadScreen'
 import { WorkApprovalCard } from '../components/WorkApprovalCard'
 import { ThoughtsList } from '../components/ThoughtsList'
@@ -359,6 +360,16 @@ export function WorkScreen({ active, onExit, onJobsClose, topInset = 72, syncSig
     }
   }, [config, load])
 
+  // Hvilke runs venter på Bjørn? Runnet selv har intet felt der siger
+  // det — men en ventende capability-godkendelse bærer sit run_id.
+  // Tool-intent-godkendelser har intet run_id, så de kan ikke knyttes
+  // til et kort og bliver stående i Godkend-fanen alene.
+  const venterRunIds = new Set(
+    pending
+      .filter(isCapability)
+      .map((a) => a.run_id)
+      .filter((id): id is string => Boolean(id))
+  )
   const initiativer = decisions.filter((d) => d.kind === 'initiative')
   const projekter = decisions.filter((d) => d.kind === 'life_project')
   const venter = tælVentende(pending.length, decisions)
@@ -459,6 +470,7 @@ export function WorkScreen({ active, onExit, onJobsClose, topInset = 72, syncSig
             <>
               <TasksView
                 runs={runs}
+                venterRunIds={venterRunIds}
                 busyId={busyId}
                 onSteer={onSteerRun}
                 onCancel={onCancelRun}
@@ -520,52 +532,50 @@ function ReviewView({ reviews }: { reviews: WorkReview[] }) {
 
 function TasksView({
   runs,
+  venterRunIds,
   busyId,
   onSteer,
   onCancel,
   onOpen
 }: {
   runs: McRun[]
+  venterRunIds?: ReadonlySet<string>
   busyId?: string | null
   onSteer?: (run: McRun, content: string) => void
   onCancel?: (run: McRun) => void
   onOpen?: (run: McRun) => void
 }) {
-  const tokens = useTheme()
   const styles = useStyles(makestyles)
   if (runs.length === 0) {
     return <Text style={styles.empty}>Intet arbejde lige nu.</Text>
   }
-  const aktive = runs.filter(isActive)
-  const afsluttede = runs.filter((r) => !isActive(r))
+  // Grupperet efter hvad der kræver et menneske først — venter på dig,
+  // kører nu, fejlede — så intet af det drukner i afsluttede kort.
+  // Før var der kun Aktive/Afsluttet, og et fejlet run lå i Afsluttet
+  // mellem de færdige, som om det var gået godt.
+  const grupper = grupperArbejde(runs, venterRunIds)
   return (
     <>
-      {aktive.length > 0 ? (
-        <>
-          <Text style={styles.groupLabel}>Aktive</Text>
-          {aktive.map((r) => (
+      {grupper.map((g) => (
+        <View key={g.gruppe} style={styles.gruppe}>
+          <Text style={styles.groupLabel}>{g.label}</Text>
+          {g.runs.map((r) => (
+            // OGSAA de afsluttede kan aabnes. Foer fik kun de aktive `onOpen`,
+            // saa et faerdigt run var en blindgyde - og det er praecis dem man
+            // vil kigge paa bagefter for at se om det gik godt. Styre/stop
+            // hører kun til arbejde der stadig kører eller venter.
             <WorkTaskCard
               key={r.run_id}
               run={r}
+              venterPaaDig={g.gruppe === 'venter'}
               busy={busyId === r.run_id}
-              onSteer={onSteer}
-              onCancel={onCancel}
+              onSteer={g.gruppe === 'venter' || g.gruppe === 'koerer' ? onSteer : undefined}
+              onCancel={g.gruppe === 'venter' || g.gruppe === 'koerer' ? onCancel : undefined}
               onOpen={onOpen}
             />
           ))}
-        </>
-      ) : null}
-      {afsluttede.length > 0 ? (
-        <>
-          <Text style={styles.groupLabel}>Afsluttet</Text>
-          {/* OGSAA de afsluttede kan aabnes. Foer fik kun de aktive `onOpen`,
-              saa et faerdigt run var en blindgyde - og det er praecis dem man
-              vil kigge paa bagefter for at se om det gik godt. */}
-          {afsluttede.map((r) => (
-            <WorkTaskCard key={r.run_id} run={r} onOpen={onOpen} />
-          ))}
-        </>
-      ) : null}
+        </View>
+      ))}
     </>
   )
 }
@@ -690,6 +700,7 @@ const makestyles = (tokens: Theme) => StyleSheet.create({
   subTabs: { paddingHorizontal: tokens.spacing.lg, paddingBottom: tokens.spacing.sm },
   list: { padding: tokens.spacing.lg, gap: tokens.spacing.md },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  gruppe: { gap: tokens.spacing.md },
   groupLabel: {
     color: tokens.color.fg3,
     fontSize: 11,

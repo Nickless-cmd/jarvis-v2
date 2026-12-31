@@ -43,22 +43,50 @@ describe('statusfarver', () => {
   })
 })
 
-it('viser kilde, model, alder og forsmag', async () => {
+it('taler menneske først: titel, tilstand og næste handling før teknikken', async () => {
   const s = await render(<WorkTaskCard run={run({ run_id: 'autonomous-x' })} now={NOW} />)
-  expect(s.getByText('Autonom')).toBeTruthy()
-  expect(s.getByText('deepseek-v4-flash')).toBeTruthy()
+  // Titlen er forsmagen — der findes ingen titel-kolonne på et run.
   expect(s.getByText('Tjekkede disken.')).toBeTruthy()
+  expect(s.getByText('Færdig')).toBeTruthy()
+  expect(s.getByText('Ingen handling nødvendig.')).toBeTruthy()
+  // Kilde og model er ikke væk, bare sekundære: én dæmpet fodlinje.
+  expect(s.getByText(/Autonom · deepseek-v4-flash/)).toBeTruthy()
   expect(s.getByTestId('status-dot')).toBeTruthy()
+  // Den rå engelske status skal ikke stå på kortet.
+  expect(s.queryByText('completed')).toBeNull()
 })
 
 it('viser den faktiske status og åbner opgaven fra hele teksten', async () => {
   const onOpen = jest.fn()
   const item = run({ text_preview: '**Svar** om [ændringen](https://example.org)' })
   const s = await render(<WorkTaskCard run={item} now={NOW} onOpen={onOpen} />)
-  expect(s.getByText('Afsluttet')).toBeTruthy()
+  expect(s.getByText('Færdig')).toBeTruthy()
   expect(s.queryByText('Plan')).toBeNull()
   await fireEvent.press(s.getByText('Svar om ændringen'))
   expect(onOpen).toHaveBeenCalledWith(item)
+})
+
+it('kørende arbejde siger hvad der sker, og at ingen handling kræves', async () => {
+  const s = await render(<WorkTaskCard run={run({ status: 'running', finished_at: null })} now={NOW} />)
+  expect(s.getByText('Kører nu')).toBeTruthy()
+  expect(s.getByText(/Ingen handling nødvendig/)).toBeTruthy()
+})
+
+it('arbejde der venter på Bjørn siger det og peger på Godkend', async () => {
+  const s = await render(
+    <WorkTaskCard run={run({ status: 'running', finished_at: null })} now={NOW} venterPaaDig />
+  )
+  expect(s.getByText('Venter på dig')).toBeTruthy()
+  expect(s.getByText(/Godkend-fanen/)).toBeTruthy()
+})
+
+it('fejlet arbejde viser serverens fejltekst som næste handling', async () => {
+  const s = await render(
+    <WorkTaskCard run={run({ status: 'failed', error: 'Disken var fuld.' })} now={NOW} />
+  )
+  expect(s.getByText('Fejlede')).toBeTruthy()
+  expect(s.getByText('Disken var fuld.')).toBeTruthy()
+  expect(s.queryByText('failed')).toBeNull()
 })
 
 it('tåler en kørsel uden opsummering', async () => {

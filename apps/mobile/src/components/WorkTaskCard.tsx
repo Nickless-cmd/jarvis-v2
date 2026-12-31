@@ -4,6 +4,7 @@ import { formatRelativeTime } from '../lib/relativeDate'
 import { tokens } from '../theme/tokens'
 import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
 import type { McRun } from '../lib/mcTypes'
+import { erAktiv, menneskeTilstand } from '../lib/arbejdeTilstand'
 
 /**
  * Kilden aflæses af run-id-præfikset.
@@ -42,10 +43,9 @@ export function statusColor(status: string, t: Theme = tokens as unknown as Them
   return t.color.fg3
 }
 
-export function isActive(run: McRun): boolean {
-  if (['completed', 'succeeded', 'failed', 'error', 'cancelled', 'interrupted'].includes(run.status)) return false
-  return !run.finished_at || run.status === 'running' || run.status === 'active'
-}
+/** Aktiv-vurderingen bor i lib/arbejdeTilstand sammen med grupperingen,
+    så kort og liste aldrig er uenige om hvad der kører. */
+export const isActive = erAktiv
 
 export function runLabel(status: string) {
   const labels: Record<string, string> = {
@@ -65,6 +65,9 @@ interface Props {
   run: McRun
   now?: Date
   busy?: boolean
+  /** En ventende godkendelse blokerer dette run. Viden fra godkendelserne,
+      ikke fra runnet selv — runnet har intet felt der siger det. */
+  venterPaaDig?: boolean
   onSteer?: (run: McRun, content: string) => void
   /** Aabner opgave-traaden (R6). Uden den foerer et tryk ingen steder hen. */
   onOpen?: (run: McRun) => void
@@ -72,12 +75,19 @@ interface Props {
 }
 
 /**
- * Ét opgavekort. Read-only i fase 1 — ingen tryk-verber.
+ * Ét opgavekort, der taler menneske først.
  *
- * Bevidst: en knap der antyder cancel eller steer, men ikke virker, er værre
- * end ingen knap. Kortet er et vindue, ikke en fjernbetjening (endnu).
+ * Rækkefølgen er hele designet: hvad arbejdet er (titlen), hvordan det
+ * står til og hvad næste handling er — og først derefter teknikken
+ * (kilde, model, alder) som en dæmpet fodlinje. Før stod kilde og model
+ * øverst og den rå engelske status nederst, så man skulle oversætte
+ * maskinen før man vidste om noget krævede én.
+ *
+ * Der findes ingen titel-kolonne på et run, så `text_preview` ER titlen.
+ * Tilstand og næste handling aflæses i lib/arbejdeTilstand af felter
+ * der findes; intet opfindes her.
  */
-export function WorkTaskCard({ run, now, busy, onSteer, onCancel, onOpen }: Props) {
+export function WorkTaskCard({ run, now, busy, venterPaaDig, onSteer, onCancel, onOpen }: Props) {
   const tokens = useTheme()
   const styles = useStyles(makestyles)
   const [steering, setSteering] = useState(false)
@@ -86,6 +96,10 @@ export function WorkTaskCard({ run, now, busy, onSteer, onCancel, onOpen }: Prop
   const model = (run.model ?? '').trim()
   const preview = previewText(run.text_preview || run.error || '')
   const active = isActive(run)
+  const { tilstand, naeste } = menneskeTilstand(run, venterPaaDig)
+  const teknik = [SOURCE_LABEL[source], model, formatRelativeTime(run.started_at, now ?? new Date())]
+    .filter(Boolean)
+    .join(' · ')
   const canSteer = active && Boolean(onSteer)
   const canCancel = active && Boolean(onCancel)
   const submitSteer = () => {
@@ -96,7 +110,11 @@ export function WorkTaskCard({ run, now, busy, onSteer, onCancel, onOpen }: Prop
     setSteering(false)
   }
   return (
-    <View style={styles.card} accessibilityRole="summary" accessibilityLabel={`Kørsel ${runLabel(run.status)}`}>
+    <View
+      style={styles.card}
+      accessibilityRole="summary"
+      accessibilityLabel={`${tilstand}: ${preview || 'Ingen opsummering endnu.'}`}
+    >
       {/* Hovedet aabner traaden (R6). Steer-feltet og knapperne nedenfor
           bliver siddende — man skal kunne styre uden at dykke ned. */}
       <Pressable
@@ -105,22 +123,20 @@ export function WorkTaskCard({ run, now, busy, onSteer, onCancel, onOpen }: Prop
         disabled={!onOpen}
         onPress={() => onOpen?.(run)}
       >
-      <View style={styles.head}>
-        <View style={[styles.dot, { backgroundColor: statusColor(run.status, tokens) }]} testID="status-dot" />
-        <Text style={styles.tag}>{SOURCE_LABEL[source]}</Text>
-        {model ? (
-          <Text style={styles.model} numberOfLines={1}>
-            {model}
-          </Text>
-        ) : null}
-        <View style={styles.spacer} />
-        <Text style={styles.age}>{formatRelativeTime(run.started_at, now ?? new Date())}</Text>
-      </View>
-      <Text style={styles.preview} numberOfLines={2}>
-        {preview || 'Ingen opsummering endnu.'}
-      </Text>
-      <Text style={[styles.status, { color: statusColor(run.status, tokens) }]}>{runLabel(run.status)}</Text>
+        <Text style={styles.titel} numberOfLines={2}>
+          {preview || 'Ingen opsummering endnu.'}
+        </Text>
+        <View style={styles.tilstandRaekke}>
+          <View style={[styles.dot, { backgroundColor: statusColor(run.status, tokens) }]} testID="status-dot" />
+          <Text style={styles.tilstand}>{tilstand}</Text>
+        </View>
+        <Text style={styles.naeste}>{naeste}</Text>
       </Pressable>
+      {/* Teknikken er sekundær: kilde, model og alder i én dæmpet linje
+          nederst, hvor den kan findes uden at stå i vejen. */}
+      <Text style={styles.teknik} numberOfLines={1}>
+        {teknik}
+      </Text>
       {canSteer || canCancel ? (
         <View style={styles.actions}>
           {canSteer ? (
@@ -178,14 +194,17 @@ const makestyles = (tokens: Theme) => StyleSheet.create({
     padding: tokens.spacing.md,
     gap: 6
   },
-  head: { flexDirection: 'row', alignItems: 'center', gap: tokens.spacing.sm },
+  titel: { color: tokens.color.fg1, fontSize: 15, fontWeight: '600', lineHeight: 20 },
+  tilstandRaekke: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spacing.sm,
+    marginTop: tokens.spacing.xs
+  },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  tag: { color: tokens.color.fg2, fontSize: 12, fontWeight: '600' },
-  model: { color: tokens.color.fg3, fontSize: 11, flexShrink: 1 },
-  spacer: { flex: 1 },
-  age: { color: tokens.color.fg3, fontSize: 11 },
-  preview: { marginTop: 7, color: tokens.color.fg1, fontSize: 13, lineHeight: 18 },
-  status: { fontSize: 12, marginTop: 6 },
+  tilstand: { color: tokens.color.fg1, fontSize: 13, fontWeight: '600' },
+  naeste: { color: tokens.color.fg2, fontSize: 13, lineHeight: 18, marginTop: 2 },
+  teknik: { color: tokens.color.fg3, fontSize: 11 },
   actions: {
     flexDirection: 'row',
     gap: tokens.spacing.sm,

@@ -262,9 +262,13 @@ it('sessionens eget workspace vinder ved gendannelse', () => {
 
 it('OGSAA afsluttede runs kan aabnes', () => {
   // Foer fik kun de aktive `onOpen`, saa et faerdigt run var en blindgyde -
-  // og det er praecis dem man vil kigge paa bagefter.
+  // og det er praecis dem man vil kigge paa bagefter. Nu renderes alle
+  // grupper (venter/kører/fejlede/afsluttet) gennem samme kort med
+  // `onOpen` ubetinget — kun styre/stop er betinget af gruppen.
   const ws = kilde('screens/WorkScreen.tsx')
-  expect(ws).toMatch(/afsluttede\.map\(\(r\) => \(\s*<WorkTaskCard key=\{r\.run_id\} run=\{r\} onOpen=\{onOpen\} \/>/s)
+  expect(ws).toMatch(/grupper\.map\(\(g\) =>/)
+  expect(ws).toMatch(/<WorkTaskCard[\s\S]*?onOpen=\{onOpen\}/)
+  expect(ws).not.toMatch(/onOpen=\{g\.gruppe/)
 })
 
 it('resumeet staar FOER tidslinjen', () => {

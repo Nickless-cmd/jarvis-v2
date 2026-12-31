@@ -48,15 +48,17 @@ def pump_first_pass(
     try:
         from core.services.visible_memory_grounding import ground_memory_question
         grounded_message = ground_memory_question(run.user_message)
-        for item in stream_fn(
-            message=grounded_message,
-            provider=run.provider,
-            model=run.model,
-            session_id=run.session_id,
-            controller=controller,
-            thinking_mode=run.thinking_mode,
-        ):
-            loop.call_soon_threadsafe(queue.put_nowait, item)
+        from core.services.visible_runs_sections.first_pass_action import action_context
+        with action_context(run):
+            for item in stream_fn(
+                message=grounded_message,
+                provider=run.provider,
+                model=run.model,
+                session_id=run.session_id,
+                controller=controller,
+                thinking_mode=run.thinking_mode,
+            ):
+                loop.call_soon_threadsafe(queue.put_nowait, item)
     except Exception as exc:
         loop.call_soon_threadsafe(queue.put_nowait, exc)
     finally:

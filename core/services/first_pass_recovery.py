@@ -78,7 +78,8 @@ def first_pass_is_hollow(text: str, tool_calls: int) -> bool:
 
 def nudge_for_tool_calls(*, message: str, provider: str, model: str,
                          session_id: str | None, thinking_mode: str,
-                         tool_scope: str = "", local_exec: bool = False) -> list[dict]:
+                         tool_scope: str = "", local_exec: bool = False,
+                         controller=None, on_done=None) -> list[dict]:
     """Spoerg ÉN gang mere, med nudget, ad en vej der ANNONCERER vaerktoejer.
 
     Foerste forsoeg paa den her kur brugte `execute_visible_model`. Den vej har
@@ -102,26 +103,40 @@ def nudge_for_tool_calls(*, message: str, provider: str, model: str,
         from core.services.hollow_promise_guard import HOLLOW_PROMISE_NUDGE
         from core.services.run_trailing import runtime_instruction_message
         from core.services.visible_model import stream_visible_model
-        from core.services.visible_model_types import VisibleModelToolCalls
+        from core.services.visible_model_types import VisibleModelStreamDone, VisibleModelToolCalls
     except Exception:
         return []
+    scope_token = local_token = None
     try:
-        from core.tools.tool_scoping import set_local_exec, set_tool_scope
+        from core.services.visible_runs_sections.first_pass_action import recovering
+        from core.tools.tool_scoping import reset_local_exec, reset_tool_scope, set_local_exec, set_tool_scope
         if tool_scope:
-            set_tool_scope(tool_scope)
-        set_local_exec(bool(local_exec))
-    except Exception:
-        pass
-    try:
+            scope_token = set_tool_scope(tool_scope)
+        local_token = set_local_exec(bool(local_exec))
+        # Desk puts the nudge in the runtime tail AFTER recall and tool selection.
+        if not recovering(provider, session_id):
+            message = f"{message}\n\n{runtime_instruction_message(HOLLOW_PROMISE_NUDGE)['content']}"
+        if controller and controller.is_cancelled():
+            return []
+        confirmed = on_done is None
         calls: list[dict] = []
         for item in stream_visible_model(
-            message=(f"{message}\n\n"
-                     f"{runtime_instruction_message(HOLLOW_PROMISE_NUDGE)['content']}"),
+            message=message,
             provider=provider, model=model, session_id=session_id,
-            thinking_mode=thinking_mode,
+            thinking_mode=thinking_mode, controller=controller,
         ):
             if isinstance(item, VisibleModelToolCalls):
                 calls = list(item.tool_calls or [])
+            elif isinstance(item, VisibleModelStreamDone) and on_done:
+                confirmed = bool(getattr(item.result, "completion_confirmed", False))
+                on_done(item.result)
+        if not confirmed or (controller and controller.is_cancelled()):
+            return []
         return calls
     except Exception:
         return []
+    finally:
+        if local_token is not None:
+            reset_local_exec(local_token)
+        if scope_token is not None:
+            reset_tool_scope(scope_token)

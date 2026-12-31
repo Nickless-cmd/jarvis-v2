@@ -55,14 +55,15 @@ def test_filteret_er_koblet_paa_first_pass_i_runtime():
     """
     source = pathlib.Path("core/services/visible_runs.py").read_text()
     assert "markup_buffer = FirstPassOutputFilter(" in source
-    assert "safe_text = _flade_gate.feed(markup_buffer.feed(item.delta))" in source
-    assert "remaining = _flade_gate.feed(markup_buffer.flush())" in source
+    assert "_gate_feed, _gate_afslut, _surface_fields = bind_surface_gate(run, _turn, _flade_gate)" in source
+    assert "safe_text, _surfaces, _degradations = _gate_feed(markup_buffer.feed(item.delta))" in source
+    assert "remaining, _surfaces, _degradations = _gate_afslut(markup_buffer.flush())" in source
     # Kilderne skal være den SAMME beholder som turen fylder — ellers fyldes
     # en tom instans ved siden af den filteret læser.
     assert "_turn_kilder" in source, "filteret får ikke turens kilder"
     assert "FirstPassOutputFilter(_turn_kilder)" in source, (
         "filteret instantieres uden kilder — så afvises alle citationer"
     )
-    assert "TurnAccumulator(kilder=_turn_kilder)" in source, (
+    assert "TurnAccumulator(kilder=_turn_kilder, content_protocol=True)" in source, (
         "turen og filteret deler ikke kilder — de to beholdere divergerer"
     )

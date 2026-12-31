@@ -1945,7 +1945,6 @@ async def _stream_visible_run(
         # ingen prosa-kald) gen-spørges ÉN gang. Idempotent — intet blev eksekveret.
         # Transient → lykkes oftest. execute_visible_model er SYNKRON → kør i tråd
         # (ellers fryser --workers 1 API'et). Bærer fuld kontekst via session_id.
-        _first_pass_hollow_retried = False
         # Genoptag HOEJST én gang pr. tur paa baggrunds-output. Uden loftet
         # kunne en snakkesalig shell holde turen i live i det uendelige.
         _bg_resumed_this_turn = False
@@ -1989,76 +1988,15 @@ async def _stream_visible_run(
             except Exception as _rs_exc:
                 logger.debug("resend-på-tom fejlede: %s", _rs_exc)
 
-        # ── Tomt løfte på FØRSTE pas (5/9-2026) ─────────────────────────────
-        # Værnet mod tomme løfter bor inde i followup-loopet, og hele det loop
-        # ligger inde i `if _collected_native_tool_calls:`. Et første pas der
-        # svarer med prosa og INTET værktøjskald sprang derfor loopet over — og
-        # værnet så det aldrig. Det er præcis Bjørns cutoff: «Lad mig bekræfte
-        # config'en» → turen slut, intet kaldt, status=completed.
-        #
-        # Kuren spejler resend-på-tom lige ovenfor: ét ekstra forsøg, med
-        # nudget lagt i beskeden, så han får chancen for at gøre det han lige
-        # lovede. Lykkes det ikke, står svaret som det var — vi gør aldrig
-        # turen værre end den var.
-        if (result is not None and not _collected_native_tool_calls
-                and not _first_pass_hollow_retried):
+        from core.services.visible_runs_sections.first_pass_action import resolve_first_action
+        async for _beat in resolve_first_action(
+            run, result, tool_scope, _collected_native_tool_calls, controller,
+        ):
             try:
-                from core.services.first_pass_recovery import first_pass_is_hollow
-                if first_pass_is_hollow(getattr(result, "text", ""), 0):
-                    _first_pass_hollow_retried = True
-                    from core.services import followup_observer as _fo_hp
-                    from core.services.hollow_promise_round import note_detected as _hp_det
-                    # MAALT, ikke kureret — og det er en bevidst forskel.
-                    #
-                    # Foerste udgave gen-spurgte via `execute_visible_model` med
-                    # nudget i beskeden. Den vej har INGEN tools-parameter: det er
-                    # en ren tekst-completion, saa `tool_calls` er tom pr.
-                    # konstruktion og kuren kunne aldrig lykkes. Den brugte et fuldt
-                    # modelkald pr. tomt loefte til ingenting — samme klasse fejl som
-                    # den den skulle rette: kode der ser levende ud og strukturelt
-                    # ikke kan gøre noget. Maalt: 3 forsoeg, 0 loest.
-                    #
-                    # Et aegte nudge skal gaa gennem followup-loopet, som annoncerer
-                    # tools og kan tvinge tool_choice (dér virker det 4 af 4). Indtil
-                    # den vej er bygget, REGISTRERER vi kun — saa Centralen kan taelle
-                    # dem aerligt frem for at vi lader som om de bliver kureret.
-                    _hp_det(run_id=run.run_id, provider=str(run.provider or ""),
-                            model=str(run.model or ""), round_index=0,
-                            session_id=str(run.session_id or ""), forced=True)
-                    # Nudget gaar ad `stream_visible_model` — samme vej som foerste
-                    # pas, og dermed den ENESTE der annoncerer vaerktoejer. Falder der
-                    # kald ud, overtager maskineriet nedenfor dem som var de kommet
-                    # med det samme; ellers staar svaret som det var.
-                    from core.services.first_pass_recovery import nudge_for_tool_calls
-                    _hp_calls = await asyncio.to_thread(
-                        nudge_for_tool_calls,
-                        message=run.user_message, provider=run.provider,
-                        model=run.model, session_id=run.session_id,
-                        thinking_mode=run.thinking_mode,
-                        tool_scope=tool_scope or "",
-                        local_exec=bool(getattr(run, "local_tool_exec", False)))
-                    _hp_resolved = bool(_hp_calls)
-                    if _hp_resolved:
-                        _collected_native_tool_calls = _hp_calls
-                    _fo_hp.note_hollow_promise(
-                        run.run_id, provider=run.provider, model=run.model,
-                        round_index=0, session_id=str(run.session_id or ""),
-                        resolved=_hp_resolved)
-                    try:
-                        from core.services.hollow_promise_round import (
-                            note_outcome as _hp_out,
-                        )
-                        _hp_out(run_id=run.run_id, provider=str(run.provider or ""),
-                                model=str(run.model or ""), round_index=0,
-                                session_id=str(run.session_id or ""), forced=True,
-                                tool_calls=len(_hp_calls))
-                    except Exception:
-                        pass
-                    logger.warning(
-                        "first-pass-hollow-promise run_id=%s model=%s → %d tool-kald "
-                        "efter nudge", run.run_id, run.model, len(_hp_calls))
-            except Exception as _hp_exc:
-                logger.debug("first-pass-hollow-kur fejlede: %s", _hp_exc)
+                touch_active_visible_run(run.run_id)
+            except Exception:
+                pass
+            yield _sse("heartbeat", _beat)
 
         _direct_result = None
         capability_plan = _extract_capability_plan(result.text)

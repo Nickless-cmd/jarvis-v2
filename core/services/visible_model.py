@@ -370,7 +370,10 @@ def stream_visible_model(
             )
             if isinstance(item, VisibleModelStreamDone):
                 outcome = "done"
-                _confirm_wakeup_for_attempt(attempt, item, session_id)
+                # Recovery discards provider prose. Proposed calls still await approval.
+                from core.services.visible_runs_sections.first_pass_action import recovering
+                if not recovering(provider, session_id):
+                    _confirm_wakeup_for_attempt(attempt, item, session_id)
             yield item
     except VisibleModelStreamCancelled:
         outcome = "cancelled"

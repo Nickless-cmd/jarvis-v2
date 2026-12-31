@@ -328,8 +328,6 @@ def _stream_openai_compatible_model(
         chat_messages, target_profile=_profile, has_tools=True, strict=False,
     )
     chat_messages = _adapted.messages
-    from core.services import turn_spans as _turn_spans
-    _turn_spans.note_request(chat_messages)  # den endelige request i STREAM-grenen, efter profil-tilpasning
     _continuity = _adapted.report
     if _adapted.unresolved_capabilities:
         logger.warning(
@@ -339,6 +337,13 @@ def _stream_openai_compatible_model(
     tools = vaerktoejer_for_turen(
         get_tool_definitions(), user_message=message, session_id=session_id,
     )
+
+    from core.services.visible_runs_sections.first_pass_action import recovering, with_action_note
+    if recovering(provider, session_id) and (not tools or (controller and controller.is_cancelled())):
+        return
+    chat_messages = with_action_note(chat_messages, provider, session_id, tools)
+    from core.services import turn_spans as _turn_spans
+    _turn_spans.note_request(chat_messages)  # den endelige request i STREAM-grenen, efter profil-tilpasning
 
     collected_tool_calls: list[dict] = []
 

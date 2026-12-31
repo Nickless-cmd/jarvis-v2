@@ -236,13 +236,14 @@ _Matrix Ensemble — prompttail-labels for Matrix-programmerne (11 karakterer)._
 | function | `_stemme` | `(surf, ch)` | Surfacens EGEN aflæsning. | [src](../../../core/services/central_matrix_ensemble.py#L862) |
 | function | `_trainman_stemme` | `(surf)` | Trainman har ingen `felt` — hans ægte indhold er den nyeste drøm. | [src](../../../core/services/central_matrix_ensemble.py#L887) |
 | function | `_timing_id` | `(cid)` | — | [src](../../../core/services/central_matrix_ensemble.py#L910) |
-| function | `_karakterer_med_behov` | `()` | (ch, surf, behov) for hver karakter der lige nu har et uløst behov. | [src](../../../core/services/central_matrix_ensemble.py#L917) |
-| function | `tick_matrix_lifecycle` | `(*, grundlag=…)` | Æld behovet op — og lad karakteren trække sig når den har sagt sit. | [src](../../../core/services/central_matrix_ensemble.py#L934) |
-| function | `active_character_voices` | `(*, limit=…, grundlag=…)` | De karakterer der har noget at sige LIGE NU. Ren læsning; ingen side-effekter. | [src](../../../core/services/central_matrix_ensemble.py#L981) |
-| function | `build_matrix_voices_section` | `(*, grundlag=…)` | Awareness-sektion: de aktive karakterer, med deres egne ord. | [src](../../../core/services/central_matrix_ensemble.py#L1041) |
-| function | `_note_sagt` | `(cids)` | Registrér at karaktererne blev VIS'T — ikke at de blev besvaret. | [src](../../../core/services/central_matrix_ensemble.py#L1067) |
-| function | `note_voices_shown` | `(cids)` | Tæl en visning op som ubesvaret. Kaldes EFTER en tur hvor de blev vist. | [src](../../../core/services/central_matrix_ensemble.py#L1080) |
-| function | `build_matrix_ensemble_prompt_section` | `()` | Byg karakter-labels for prompt-halen. | [src](../../../core/services/central_matrix_ensemble.py#L1106) |
+| function | `_early_dejavu` | `()` | — | [src](../../../core/services/central_matrix_ensemble.py#L917) |
+| function | `_karakterer_med_behov` | `()` | (ch, surf, behov) for hver karakter der lige nu har et uløst behov. | [src](../../../core/services/central_matrix_ensemble.py#L928) |
+| function | `tick_matrix_lifecycle` | `(*, grundlag=…)` | Æld behovet op — og lad karakteren trække sig når den har sagt sit. | [src](../../../core/services/central_matrix_ensemble.py#L948) |
+| function | `active_character_voices` | `(*, limit=…, grundlag=…)` | De karakterer der har noget at sige LIGE NU. Ren læsning; ingen side-effekter. | [src](../../../core/services/central_matrix_ensemble.py#L995) |
+| function | `build_matrix_voices_section` | `(*, grundlag=…)` | Awareness-sektion: de aktive karakterer, med deres egne ord. | [src](../../../core/services/central_matrix_ensemble.py#L1055) |
+| function | `_note_sagt` | `(cids)` | Registrér at karaktererne blev VIS'T — ikke at de blev besvaret. | [src](../../../core/services/central_matrix_ensemble.py#L1081) |
+| function | `note_voices_shown` | `(cids)` | Tæl en visning op som ubesvaret. Kaldes EFTER en tur hvor de blev vist. | [src](../../../core/services/central_matrix_ensemble.py#L1094) |
+| function | `build_matrix_ensemble_prompt_section` | `()` | Byg karakter-labels for prompt-halen. | [src](../../../core/services/central_matrix_ensemble.py#L1120) |
 
 ## `core/services/central_membrane_watch.py`
 _WARDEN — vogteren over muren (LivingNeuron-roadmap §2, 4. jul)._

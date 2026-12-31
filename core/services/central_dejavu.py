@@ -100,8 +100,61 @@ def _candidates(limit: int = 20) -> list[dict[str, Any]] | None:
         return _UndersoegelseFejlede("experiential memory kunne ikke læses")
 
 
+def _matrix_scope():
+    from core.identity import workspace_context as wc
+    from core.services.prompt_owner_cache_epoch import owner_prompt_cache_epoch
+    from core.services.run_autonomy_context import current_run_id
+    from core.services.scoped_recall_policy import require_private_scope
+    from core.tools.tool_scoping import current_tool_scope
+
+    if not wc.current_user_id() or wc.current_session_id() in ("", "__prewarm__"):
+        return None
+    owner = require_private_scope()
+    epoch = owner_prompt_cache_epoch(wc.current_user_id())
+    if not owner or epoch is None:
+        return None
+    return (owner, wc.current_user_id(), wc.current_session_id(), wc.current_workspace_name(),
+            wc.current_role(), wc.current_channel(), wc.current_token_enhed(), current_tool_scope(),
+            current_run_id(), epoch)
+
+
+def prepare_matrix_surface():
+    """Start one score in this visible observation. The returned builder re-reads live inputs."""
+    from copy import deepcopy
+    import os
+    from core.services.prompt_assembly_runtime import visible_prompt_assembly_active
+
+    if not visible_prompt_assembly_active() or os.getenv("JARVIS_CENTRAL_DEJAVU_EARLY") == "0":
+        return None
+    from core.services import experiential_memory as memory
+
+    if memory._scoring_in_cooldown():
+        return None
+    scope = _matrix_scope()
+    if not scope:
+        return None
+    ctx = _present_context()
+    rows = deepcopy(_candidates()) if ctx else None
+    if not rows or any(row.get("user_id") != scope[0] for row in rows):
+        return None
+    pending = memory._start_dejavu_scoring(rows, ctx, _SCORING_DEADLINE_S)
+    if pending is None:
+        return None
+
+    def match(current, candidates):
+        # Compare *all* live fields in order. The provider only sees truncated text.
+        try:
+            if ctx == current and rows == candidates and scope == _matrix_scope():
+                return pending
+        except Exception:
+            pass  # Failed freshness check: take the normal live scoring path.
+        return None
+
+    return lambda: build_dejavu_surface(_match=match)
+
+
 def surface_dejavu(context: str = "", *, candidates: list[dict[str, Any]] | None = None,
-                   strong: float = 0.7) -> dict[str, Any]:
+                   strong: float = 0.7, _match=None) -> dict[str, Any]:
     """Find ét associativt (svagt-bånd) minde der resonerer med nuet → ufrivilligt fragment.
     READ-ONLY. Self-safe. `candidates` kan injiceres (test); ellers hentes experiential memory."""
     ctx = context or _present_context()
@@ -131,7 +184,8 @@ def surface_dejavu(context: str = "", *, candidates: list[dict[str, Any]] | None
         # kaldes fra prompt-opbygningen). En langsom LLM-udbyder holdt en besked i 40-50 s.
         raw = score_memories_by_relevance(
             candidates=cands, context_text=ctx, emotional_state={},
-            deadline_s=_SCORING_DEADLINE_S) or {}
+            deadline_s=_SCORING_DEADLINE_S,
+            **({"_pending": _match(ctx, cands)} if _match else {})) or {}
         if isinstance(raw, dict):
             by_id = {str(m.get("memory_id") or ""): m for m in cands}
             scored = [{**by_id.get(str(k), {}), "score": float(v)}
@@ -181,7 +235,7 @@ def _observe(frag: dict[str, Any]) -> None:
         pass
 
 
-def build_dejavu_surface() -> dict[str, Any]:
+def build_dejavu_surface(*, _match=None) -> dict[str, Any]:
     """Seneste ufrivillige fragment + følt linje. Self-safe.
 
     (13/11-2026, syvende runde — Bjørns femte indvending) Denne flade kollapsede
@@ -193,7 +247,7 @@ def build_dejavu_surface() -> dict[str, Any]:
     Fladen viderefører nu `access` og `reason` uanset udfald. En teknisk fejl kan
     ikke læses som stilhed, fordi den ikke længere SER ud som stilhed.
     """
-    d = surface_dejavu()
+    d = surface_dejavu(_match=_match) if _match else surface_dejavu()
     access = d.get("access") or "ok"
     reason = d.get("reason")
     if d.get("fragment"):

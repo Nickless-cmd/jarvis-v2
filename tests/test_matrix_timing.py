@@ -143,7 +143,7 @@ def test_real_assembly_covers_the_registered_sources(isolated_runtime, capsys):
     assert wait["result"] == "ready" and render["ok"]
     assert {row[0] for row in observation["calls"] if row[0].startswith("surface/")} == {
         "surface/" + cid for cid in matrix._SURFACE_BUILDERS}
-    assert len(observation["calls"]) <= 62
+    assert len(observation["calls"]) <= 64  # 31 pairs, plus optional prepare/await for dejavu
     assert len(json.dumps(observation, separators=(",", ":"))) < 4000
 
 

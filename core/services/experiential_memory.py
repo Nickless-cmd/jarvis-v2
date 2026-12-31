@@ -10,6 +10,10 @@ from __future__ import annotations
 import json
 import logging
 import threading
+import time
+from concurrent.futures import Future, ThreadPoolExecutor
+from copy import deepcopy
+from dataclasses import dataclass
 from typing import Any
 from urllib import request as urllib_request
 from uuid import uuid4
@@ -398,6 +402,7 @@ def score_memories_by_relevance(
     context_text: str,
     emotional_state: dict[str, object],
     deadline_s: float | None = None,
+    _pending: _PendingScore | None = None,
 ) -> dict[str, float]:
     """Score candidate memories for relevance. Returns {memory_id: score} 0.0–1.0.
 
@@ -429,14 +434,18 @@ def score_memories_by_relevance(
     if not target:
         return emb_scores or {}
     import time as _t
-    if deadline_s is not None and _t.monotonic() < _llm_degraded_until:
+    if deadline_s is not None and _scoring_in_cooldown():
         # Nødbremsen er slaaet: LLM'en var for langsom for nylig. Embedding, straks.
         return emb_scores or _score_memories_by_embedding(candidates, context_text)
     prompt = _build_scoring_prompt(candidates, context_text, emotional_state)
     _s = _t.monotonic()
+    llm_ms = None
     try:
         if deadline_s is None:
             response = _call_scoring_llm(target, prompt)
+        elif (_pending is not None and _pending.matches(mode, target, prompt, deadline_s)):
+            from core.services import matrix_timing
+            response, llm_ms = matrix_timing.measure("await/dejavu", _pending.receive)
         else:
             response = _call_scoring_llm_within(target, prompt, deadline_s)
         llm_scores = _parse_scoring_response(response, candidates)
@@ -446,7 +455,8 @@ def score_memories_by_relevance(
     except Exception:
         logger.debug("experiential_memory: LLM scoring failed", exc_info=True)
         llm_scores = {}
-    llm_ms = int((_t.monotonic() - _s) * 1000)
+    if llm_ms is None:
+        llm_ms = int((_t.monotonic() - _s) * 1000)
 
     if mode == "shadow" and emb_scores is not None and llm_scores:
         _observe_scoring_shadow(llm_scores, emb_scores, llm_ms, emb_ms, len(candidates))
@@ -479,18 +489,68 @@ def _begin_llm_degraded(deadline_s: float) -> None:
     )
 
 
-def _call_scoring_llm_within(target: dict[str, object], prompt: str, deadline_s: float) -> str:
-    """`_call_scoring_llm` med en haard frist. Traaden faar lov at gøre sig færdig i baggrunden."""
+def _scoring_executor() -> ThreadPoolExecutor:
     global _scoring_pool
-    import concurrent.futures as _cf
     with _scoring_pool_lock:
         if _scoring_pool is None:
-            _scoring_pool = _cf.ThreadPoolExecutor(max_workers=2, thread_name_prefix="scoring-llm")
-        pool = _scoring_pool
-    fut = pool.submit(_call_scoring_llm, target, prompt)
+            _scoring_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="scoring-llm")
+        return _scoring_pool
+
+
+@dataclass(frozen=True, repr=False)
+class _PendingScore:
+    """One raw call. No stored verdict, no cross-turn lookup or provider changes."""
+
+    mode: str
+    target: dict[str, object]
+    prompt: str
+    deadline: float
+    start: float
+    future: Future
+
+    def matches(self, mode, target, prompt, deadline) -> bool:
+        return (self.mode, self.target, self.prompt, self.deadline) == (mode, target, prompt, deadline)
+
+    def receive(self) -> tuple[str, int]:
+        # A late read can see an on-time response. A late response never wins,
+        # even if the worker has already completed when Matrix reaches this source.
+        end = self.start + self.deadline
+        try:
+            response, finished = self.future.result(timeout=max(0.0, end - time.monotonic()))
+        except TimeoutError as exc:
+            raise _ScoringDeadline() from exc
+        if finished > end:
+            raise _ScoringDeadline()
+        return response, int((finished - self.start) * 1000)
+
+
+def _scoring_in_cooldown() -> bool:
+    return time.monotonic() < _llm_degraded_until
+
+
+def _start_dejavu_scoring(candidates, context_text, deadline_s) -> _PendingScore | None:
+    """Overlap only the LLM leg. Live scoring still owns shadow, fallback and cooldown."""
+    mode = _memory_scoring_mode()
+    if mode not in ("llm", "shadow") or _scoring_in_cooldown():
+        return None
+    target = deepcopy(_resolve_scoring_llm_target())
+    if not target:
+        return None
+    prompt = _build_scoring_prompt(candidates, context_text, {})
+
+    def run():
+        return _call_scoring_llm(target, prompt), time.monotonic()
+
+    pool = _scoring_executor()
+    return _PendingScore(mode, target, prompt, deadline_s, time.monotonic(), pool.submit(run))
+
+
+def _call_scoring_llm_within(target: dict[str, object], prompt: str, deadline_s: float) -> str:
+    """`_call_scoring_llm` med en haard frist. Traaden faar lov at gøre sig færdig i baggrunden."""
+    fut = _scoring_executor().submit(_call_scoring_llm, target, prompt)
     try:
         return fut.result(timeout=deadline_s)
-    except _cf.TimeoutError as exc:
+    except TimeoutError as exc:
         raise _ScoringDeadline() from exc
 
 

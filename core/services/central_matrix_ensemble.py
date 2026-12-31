@@ -914,11 +914,25 @@ def _timing_id(cid: str) -> str:
 _Grundlag = list[tuple[dict[str, Any], dict[str, Any], str]]
 
 
+def _early_dejavu():
+    if (_SURFACE_BUILDERS.get("dejavu") is not _dejavu_surface
+            or not any(ch["id"] == "dejavu" for ch in _CHARACTERS)):
+        return None
+    try:
+        from core.services.central_dejavu import prepare_matrix_surface
+        return _timing.measure("prepare/dejavu", prepare_matrix_surface)
+    except Exception:  # Preparation is optional. Still read the source at its usual position.
+        return None
+
+
 def _karakterer_med_behov() -> _Grundlag:
     """(ch, surf, behov) for hver karakter der lige nu har et uløst behov."""
     ud: list[tuple[dict[str, Any], dict[str, Any], str]] = []
+    prepared = _early_dejavu()
     for ch in _CHARACTERS:
         builder = _SURFACE_BUILDERS.get(ch["id"])
+        if ch["id"] == "dejavu" and prepared is not None:
+            builder = prepared
         if builder is None:
             continue
         try:

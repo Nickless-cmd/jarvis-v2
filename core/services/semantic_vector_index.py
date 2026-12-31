@@ -106,6 +106,7 @@ class SemanticVectorIndex:
         self.max_indexed_at = ""
         self.built_at = time.time()
         self.lock = threading.Lock()
+        self.generation = 0  # Changes under lock before every published index mutation.
 
     # -- koder ---------------------------------------------------------------------------------
     def _code(self, vocab: dict[str, int], value: str) -> int:
@@ -177,6 +178,7 @@ class SemanticVectorIndex:
         if not rows:
             return
         with self.lock:
+            self.generation += 1
             seg = self.delta
             need = seg.n + len(rows)
             if need > seg.vecs.shape[0]:
@@ -419,6 +421,8 @@ def _reconcile(conn: sqlite3.Connection, idx: SemanticVectorIndex) -> dict[str, 
     live = {k for k, (si, i) in idx.where.items() if not (idx.delta if si else idx.base).dead[i]}
     borte, mangler = live - db_keys, db_keys - live
     with idx.lock:
+        if borte:
+            idx.generation += 1
         for k in borte:
             si, i = idx.where.pop(k)
             (idx.delta if si else idx.base).dead[i] = True

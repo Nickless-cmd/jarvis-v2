@@ -2,6 +2,38 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/prompt_sections/pool_status_section.py`
+_Pool-status prompt-sektion — så Jarvis ALTID kender forskellen på de to_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `pool_status_line` | `()` | Kompakt to-linjers status af de to pools. Self-safe: enhver datakilde-fejl | [src](../../../core/services/prompt_sections/pool_status_section.py#L12) |
+
+## `core/services/prompt_sections/private_layer_sections.py`
+_Prompt-sektioner fra de private lag — tynde, selv-sikre delegationer._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_visible_chronicle_context_section` | `()` | — | [src](../../../core/services/prompt_sections/private_layer_sections.py#L19) |
+| function | `_visible_dream_residue_section` | `()` | — | [src](../../../core/services/prompt_sections/private_layer_sections.py#L29) |
+| function | `_visible_unconscious_temperature_field_section` | `()` | — | [src](../../../core/services/prompt_sections/private_layer_sections.py#L39) |
+| function | `_visible_response_style_hint_section` | `()` | Lag 10 Site 4: response-style modifiers from user temperature field. | [src](../../../core/services/prompt_sections/private_layer_sections.py#L51) |
+| function | `_visible_current_pull_section` | `()` | Lag 5: inject current pull as quiet first-priority context. | [src](../../../core/services/prompt_sections/private_layer_sections.py#L79) |
+| function | `_visible_visual_memory_section` | `(*, mode=…)` | Lag 6: inject latest visual room memory + ambient sound + echo signals + morning thread. | [src](../../../core/services/prompt_sections/private_layer_sections.py#L90) |
+
+## `core/services/prompt_sections/ptc_toolbox.py`
+_PT-006: PTC-toolboxen erklæret for modellen — uden at kataloget injiceres._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_kort_type` | `(schema)` | Én kort typebetegnelse. Ukendt bliver ``any`` — aldrig en gaettet type. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L64) |
+| function | `_signatur` | `(function)` | ``navn(paakraevet: type, valgfri?: type)`` — kun de foerste parametre. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L74) |
+| function | `_beskrivelse` | `(function)` | — | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L120) |
+| function | `_toolbox` | `(session_id=…)` | Den autoriserede toolbox og dens definitioner — samme sandhed som dispatch. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L127) |
+| function | `ptc_toolbox_section` | `(user_message=…, session_id=…)` | Kompakt erklæring af PTC-toolboxen. Tom naar run_code ikke er tilgaengelig. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L156) |
+| function | `build_ptc_toolbox_sdk` | `()` | Generér det typede TypeScript-SDK for præcis den autoriserede PTC-toolbox. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L280) |
+| function | `build_ptc_toolbox_surface` | `(user_message=…, session_id=…)` | Observationsflade — hvad sektionen ville sige, uden at bygge prompten. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L298) |
+
 ## `core/services/prompt_sections/rule_conclusions.py`
 _Rule-engine conclusions — symbolic reasoning surfaced to the LLM._
 

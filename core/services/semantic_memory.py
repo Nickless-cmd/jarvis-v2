@@ -149,7 +149,7 @@ def _default_sources_registered() -> None:
 
         register_source(
             "private_brain_records",
-            resolver=lambda sid: get_private_brain_record(sid),
+            resolver=get_private_brain_record,
             lister=lambda: list_private_brain_records(limit=5000),
         )
 
@@ -641,8 +641,9 @@ def _search_via_index(
         owner_ids = _scope_ids(user_id) if user_id else None
         keep = max(1, limit)
         # Statusfilteret kendes foerst naar posten er slaaet op, saa der hentes flere kandidater.
-        raw = idx.search(q_vec, source_tables=source_tables, modalities=modalities,
-                         owner_ids=owner_ids, keep=keep * 3 + 10)
+        from core.services.prompt_sections.central_recall_candidates import private_candidates, live_records
+        raw = private_candidates(idx, q_vec, source_tables=source_tables, modalities=modalities,
+                                 owner_ids=owner_ids, keep=keep * 3 + 10)
     except Exception:
         logger.warning("semantic_memory.search: vektorindekset fejlede — skanner i stedet", exc_info=True)
         return None
@@ -653,12 +654,13 @@ def _search_via_index(
     for tabel in {t for _s, t, *_ in raw if t in _vector_index.PRIVATE_TABLES}:
         allowed[tabel] = _authorized_private_ids(
             tabel, [sid for _s, t, sid, *_ in raw if t == tabel], tuple(owner_ids or ())) if user_id else set()
+    records = live_records(raw, allowed, keep, _RESOLVERS)
     out: list[dict[str, Any]] = []
     for score, source_table, source_id, modality, indexed_at in raw:
         if source_table in allowed and source_id not in allowed[source_table]:
             continue  # slettet, skiftet ejer eller arkiveret siden indekseringen — eller ingen bruger-scope
         resolver = _RESOLVERS.get(source_table)
-        record = resolver(source_id) if resolver else None
+        record = records.get(source_id) if records is not None else (resolver(source_id) if resolver else None)
         out.append({
             "score": round(float(score), 4), "source_table": source_table, "source_id": source_id,
             "modality": modality, "indexed_at": indexed_at, "record": record,

@@ -379,7 +379,8 @@ def _gather_private_brain(query: str, limit: int) -> list[dict[str, Any]]:
 def _gather_chronicle(query: str, limit: int) -> list[dict[str, Any]]:
     try:
         from core.services.chronicle_engine import list_cognitive_chronicle_entries
-        entries = list_cognitive_chronicle_entries(limit=20) or []
+        from core.services.prompt_sections.central_prompt_recall import database_source
+        entries = database_source("chronicle", lambda: list_cognitive_chronicle_entries(limit=20)) or []
     except Exception as exc:
         return _gather_failed("chronicle", exc)
     q_lower = query.lower()

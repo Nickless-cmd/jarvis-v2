@@ -666,13 +666,13 @@ _Semantic memory — unified embedding + cosine search across memory surfaces._
 | function | `index_memory` | `(*, source_table, source_id, content, modality)` | Embed content and upsert. Returns True on success, False if embed fails | [src](../../../core/services/semantic_memory.py#L554) |
 | function | `_authorized_private_ids` | `(table, ids, scope_ids)` | De af ``ids`` som den aktuelle bruger STADIG maa faa: posten findes, tilhoerer en af ``scope_ids`` og har en | [src](../../../core/services/semantic_memory.py#L593) |
 | function | `_search_via_index` | `(q, *, modalities, source_tables, user_id, limit, min_score)` | Soeg i vektorindekset. ``None`` = indekset er ikke klar (eller fejlede): kalderen skanner som foer. | [src](../../../core/services/semantic_memory.py#L626) |
-| function | `search` | `(query, *, modalities=…, source_tables=…, limit=…, min_score=…)` | Return top-k memories by cosine similarity. | [src](../../../core/services/semantic_memory.py#L671) |
-| function | `_extract_content_for_row` | `(table, row)` | Return (content_text, modality) for a raw row from a known table. | [src](../../../core/services/semantic_memory.py#L796) |
-| function | `_row_id` | `(table, row)` | — | [src](../../../core/services/semantic_memory.py#L811) |
-| function | `backfill_all` | `(*, max_per_table=…)` | Embed every unindexed row across registered source tables. | [src](../../../core/services/semantic_memory.py#L819) |
-| function | `_content_hash_unchanged` | `(table, source_id, new_content)` | — | [src](../../../core/services/semantic_memory.py#L896) |
-| function | `get_stats` | `()` | — | [src](../../../core/services/semantic_memory.py#L905) |
-| function | `build_semantic_memory_surface` | `()` | Mission Control surface — read-only meta-projection. | [src](../../../core/services/semantic_memory.py#L918) |
+| function | `search` | `(query, *, modalities=…, source_tables=…, limit=…, min_score=…)` | Return top-k memories by cosine similarity. | [src](../../../core/services/semantic_memory.py#L673) |
+| function | `_extract_content_for_row` | `(table, row)` | Return (content_text, modality) for a raw row from a known table. | [src](../../../core/services/semantic_memory.py#L798) |
+| function | `_row_id` | `(table, row)` | — | [src](../../../core/services/semantic_memory.py#L813) |
+| function | `backfill_all` | `(*, max_per_table=…)` | Embed every unindexed row across registered source tables. | [src](../../../core/services/semantic_memory.py#L821) |
+| function | `_content_hash_unchanged` | `(table, source_id, new_content)` | — | [src](../../../core/services/semantic_memory.py#L898) |
+| function | `get_stats` | `()` | — | [src](../../../core/services/semantic_memory.py#L907) |
+| function | `build_semantic_memory_surface` | `()` | Mission Control surface — read-only meta-projection. | [src](../../../core/services/semantic_memory.py#L920) |
 
 ## `core/services/semantic_vector_index.py`
 _Vektorindeks til ``semantic_memory.search`` — en soegning er en matmul, ikke en blob-skanning._
@@ -685,25 +685,25 @@ _Vektorindeks til ``semantic_memory.search`` — en soegning er en matmul, ikke 
 | class | `_Segment` | `` | En blok raekker. ``n`` er antal brugte pladser; resten er reserveret kapacitet. | [src](../../../core/services/semantic_vector_index.py#L84) |
 | class | `SemanticVectorIndex` | `` | — | [src](../../../core/services/semantic_vector_index.py#L96) |
 | method | `SemanticVectorIndex.__init__` | `(self, *, version, dim)` | — | [src](../../../core/services/semantic_vector_index.py#L97) |
-| method | `SemanticVectorIndex._code` | `(self, vocab, value)` | — | [src](../../../core/services/semantic_vector_index.py#L111) |
-| method | `SemanticVectorIndex.live_count` | `(self)` | — | [src](../../../core/services/semantic_vector_index.py#L116) |
-| method | `SemanticVectorIndex.search` | `(self, q_vec, *, source_tables, modalities, owner_ids, keep)` | (score, source_table, source_id, modality, indexed_at), bedste foerst. | [src](../../../core/services/semantic_vector_index.py#L121) |
-| method | `SemanticVectorIndex._modality_name` | `(self, code)` | — | [src](../../../core/services/semantic_vector_index.py#L168) |
-| method | `SemanticVectorIndex.apply` | `(self, rows)` | Tilfoej eller erstat raekker: (tabel, id, modalitet, indexed_at, vektor, ejer). | [src](../../../core/services/semantic_vector_index.py#L175) |
-| method | `SemanticVectorIndex._grow` | `(seg, cap)` | — | [src](../../../core/services/semantic_vector_index.py#L204) |
-| function | `_decode_row` | `(blob, dim)` | — | [src](../../../core/services/semantic_vector_index.py#L218) |
-| function | `_owner_map` | `(conn)` | — | [src](../../../core/services/semantic_vector_index.py#L225) |
-| function | `build` | `(version, *, dim=…, directory=…)` | Fuld opbygning fra ``memory_embeddings``. Skriver en snapshot hvis ``directory`` er sat. | [src](../../../core/services/semantic_vector_index.py#L236) |
-| function | `_private_dir` | `(directory)` | Snapshotten er afledt af private erindringer (vektorer + noegler + ejer-id'er): kun ejeren af processen. | [src](../../../core/services/semantic_vector_index.py#L311) |
-| function | `_write_snapshot` | `(idx, directory, mm_path)` | — | [src](../../../core/services/semantic_vector_index.py#L317) |
-| function | `load_snapshot` | `(version, *, dim=…, directory)` | — | [src](../../../core/services/semantic_vector_index.py#L334) |
-| function | `_fresh_rows` | `(conn, idx, rows)` | Rækker fra databasen -> (tabel, id, modalitet, indexed_at, enhedsvektor, ejer). Kendte uændrede springes over. | [src](../../../core/services/semantic_vector_index.py#L370) |
-| function | `_reconcile` | `(conn, idx)` | Afstem indekset med databasen NØGLE FOR NØGLE: markér slettede døde, hent manglende. | [src](../../../core/services/semantic_vector_index.py#L407) |
-| function | `refresh` | `(idx)` | Hent nye/aendrede raekker og afstem. Returnerer True KUN hvis indekset skal bygges forfra (stor afvigelse, | [src](../../../core/services/semantic_vector_index.py#L439) |
-| function | `_background_build` | `(version, *, fresh=…)` | Byg (eller indlaes) indekset og SKIFT det ind. ``fresh`` springer snapshotten over: den er ikke laengere rigtig. | [src](../../../core/services/semantic_vector_index.py#L476) |
-| function | `_background_refresh` | `(idx)` | — | [src](../../../core/services/semantic_vector_index.py#L501) |
-| function | `get` | `(version)` | Det klare indeks, eller ``None`` mens det bygges (kalderen bruger saa skanningen). | [src](../../../core/services/semantic_vector_index.py#L520) |
-| function | `reset_for_tests` | `()` | — | [src](../../../core/services/semantic_vector_index.py#L541) |
+| method | `SemanticVectorIndex._code` | `(self, vocab, value)` | — | [src](../../../core/services/semantic_vector_index.py#L112) |
+| method | `SemanticVectorIndex.live_count` | `(self)` | — | [src](../../../core/services/semantic_vector_index.py#L117) |
+| method | `SemanticVectorIndex.search` | `(self, q_vec, *, source_tables, modalities, owner_ids, keep)` | (score, source_table, source_id, modality, indexed_at), bedste foerst. | [src](../../../core/services/semantic_vector_index.py#L122) |
+| method | `SemanticVectorIndex._modality_name` | `(self, code)` | — | [src](../../../core/services/semantic_vector_index.py#L169) |
+| method | `SemanticVectorIndex.apply` | `(self, rows)` | Tilfoej eller erstat raekker: (tabel, id, modalitet, indexed_at, vektor, ejer). | [src](../../../core/services/semantic_vector_index.py#L176) |
+| method | `SemanticVectorIndex._grow` | `(seg, cap)` | — | [src](../../../core/services/semantic_vector_index.py#L206) |
+| function | `_decode_row` | `(blob, dim)` | — | [src](../../../core/services/semantic_vector_index.py#L220) |
+| function | `_owner_map` | `(conn)` | — | [src](../../../core/services/semantic_vector_index.py#L227) |
+| function | `build` | `(version, *, dim=…, directory=…)` | Fuld opbygning fra ``memory_embeddings``. Skriver en snapshot hvis ``directory`` er sat. | [src](../../../core/services/semantic_vector_index.py#L238) |
+| function | `_private_dir` | `(directory)` | Snapshotten er afledt af private erindringer (vektorer + noegler + ejer-id'er): kun ejeren af processen. | [src](../../../core/services/semantic_vector_index.py#L313) |
+| function | `_write_snapshot` | `(idx, directory, mm_path)` | — | [src](../../../core/services/semantic_vector_index.py#L319) |
+| function | `load_snapshot` | `(version, *, dim=…, directory)` | — | [src](../../../core/services/semantic_vector_index.py#L336) |
+| function | `_fresh_rows` | `(conn, idx, rows)` | Rækker fra databasen -> (tabel, id, modalitet, indexed_at, enhedsvektor, ejer). Kendte uændrede springes over. | [src](../../../core/services/semantic_vector_index.py#L372) |
+| function | `_reconcile` | `(conn, idx)` | Afstem indekset med databasen NØGLE FOR NØGLE: markér slettede døde, hent manglende. | [src](../../../core/services/semantic_vector_index.py#L409) |
+| function | `refresh` | `(idx)` | Hent nye/aendrede raekker og afstem. Returnerer True KUN hvis indekset skal bygges forfra (stor afvigelse, | [src](../../../core/services/semantic_vector_index.py#L443) |
+| function | `_background_build` | `(version, *, fresh=…)` | Byg (eller indlaes) indekset og SKIFT det ind. ``fresh`` springer snapshotten over: den er ikke laengere rigtig. | [src](../../../core/services/semantic_vector_index.py#L480) |
+| function | `_background_refresh` | `(idx)` | — | [src](../../../core/services/semantic_vector_index.py#L505) |
+| function | `get` | `(version)` | Det klare indeks, eller ``None`` mens det bygges (kalderen bruger saa skanningen). | [src](../../../core/services/semantic_vector_index.py#L524) |
+| function | `reset_for_tests` | `()` | — | [src](../../../core/services/semantic_vector_index.py#L545) |
 
 ## `core/services/sensory_archive.py`
 _Sansernes Arkiv — service layer for sensory memories._

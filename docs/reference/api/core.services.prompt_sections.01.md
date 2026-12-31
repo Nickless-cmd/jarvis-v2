@@ -110,6 +110,49 @@ _Prepare the owner's MEMORY.md line count and masking ranges on the API worker._
 | function | `line_count` | `(path, raw)` | Use only the count for the current authorized source, including zero. | [src](../../../core/services/prompt_sections/central_memory_source.py#L147) |
 | function | `masked_text` | `(path, raw)` | Reapply masking to live ranges and require full-output equivalence. | [src](../../../core/services/prompt_sections/central_memory_source.py#L156) |
 
+## `core/services/prompt_sections/central_prompt_recall.py`
+_Centralen owns raw reads for exactly one prompt assembly._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_query` | `(value)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L20) |
+| function | `_binding` | `(session)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L24) |
+| function | `_checked` | `(fn, *args)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L45) |
+| class | `_Assembly` | `` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L52) |
+| method | `_Assembly.__init__` | `(self, query, session, message)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L53) |
+| function | `assembly` | `(query, session, latest_message_id)` | The executor copies this context. Discard its storage even on cancellation. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L64) |
+| class | `_Read` | `` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L81) |
+| method | `_Read.__init__` | `(self, state, binding, limit, number)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L82) |
+| function | `lookup` | `(query, *, limit, session_id)` | Collect once per matching input. Each caller still gets an independent recall. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L92) |
+| function | `_finish` | `(current, result, started)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L118) |
+| function | `reading` | `()` | True only in a live, bound request from one of the prompt consumers. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L141) |
+| function | `collect` | `(source, stamp, read)` | Share only a successful raw operation with equal source proofs on both sides. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L147) |
+| function | `database_source` | `(source, read, *, inputs=…)` | Authorization and row changes participate in the same source generation. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L186) |
+
+## `core/services/prompt_sections/central_recall_candidates.py`
+_Raw candidate operations. Final scores, access checks and filtering run live._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_vector` | `(vec)` | — | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L11) |
+| function | `workspace_scores` | `(rows, query, compute)` | Only for the immutable matrix checked against current rows by Centralen. | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L15) |
+| function | `private_candidates` | `(index, query, *, source_tables, modalities, owner_ids, keep)` | Only share the numerical search. Authorize and resolve every hit again. | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L26) |
+| function | `live_records` | `(raw, allowed, keep, resolvers)` | Batch only the stock private resolver, after live authorization, on every call. | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L44) |
+| function | `_files` | `(brain, ids)` | — | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L59) |
+| function | `brain_entries` | `(brain, scored, visibility)` | Revalidate the ordered live matches. Missing files inhibit publication. | [src](../../../core/services/prompt_sections/central_recall_candidates.py#L79) |
+
+## `core/services/prompt_sections/central_recall_versions.py`
+_Transactional source revisions for the three scoped prompt reads._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_triggers` | `(group)` | — | [src](../../../core/services/prompt_sections/central_recall_versions.py#L24) |
+| function | `_schema` | `(conn)` | — | [src](../../../core/services/prompt_sections/central_recall_versions.py#L32) |
+| function | `_complete` | `(schema, group)` | — | [src](../../../core/services/prompt_sections/central_recall_versions.py#L38) |
+| function | `install` | `(conn)` | Add missing markers atomically. Do not repair or replace foreign objects. | [src](../../../core/services/prompt_sections/central_recall_versions.py#L42) |
+| function | `prepare` | `()` | Only during idle API preparation. Never block a prompt or an active writer. | [src](../../../core/services/prompt_sections/central_recall_versions.py#L69) |
+| function | `stamp` | `(group)` | Check all trigger definitions and the current generation on the source connection. | [src](../../../core/services/prompt_sections/central_recall_versions.py#L87) |
+
 ## `core/services/prompt_sections/central_wakeup_source.py`
 _Locate wakeup records for prompt rebuilds without storing their contents._
 
@@ -417,36 +460,4 @@ _Plan-revision pattern analyzer._
 |---|---|---|---|---|
 | function | `_bucket` | `(reason)` | — | [src](../../../core/services/prompt_sections/plan_revision_patterns.py#L36) |
 | function | `plan_revision_patterns_section` | `()` | Surface recurring revision-reason patterns if any cluster ≥ N. | [src](../../../core/services/prompt_sections/plan_revision_patterns.py#L44) |
-
-## `core/services/prompt_sections/pool_status_section.py`
-_Pool-status prompt-sektion — så Jarvis ALTID kender forskellen på de to_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `pool_status_line` | `()` | Kompakt to-linjers status af de to pools. Self-safe: enhver datakilde-fejl | [src](../../../core/services/prompt_sections/pool_status_section.py#L12) |
-
-## `core/services/prompt_sections/private_layer_sections.py`
-_Prompt-sektioner fra de private lag — tynde, selv-sikre delegationer._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_visible_chronicle_context_section` | `()` | — | [src](../../../core/services/prompt_sections/private_layer_sections.py#L19) |
-| function | `_visible_dream_residue_section` | `()` | — | [src](../../../core/services/prompt_sections/private_layer_sections.py#L29) |
-| function | `_visible_unconscious_temperature_field_section` | `()` | — | [src](../../../core/services/prompt_sections/private_layer_sections.py#L39) |
-| function | `_visible_response_style_hint_section` | `()` | Lag 10 Site 4: response-style modifiers from user temperature field. | [src](../../../core/services/prompt_sections/private_layer_sections.py#L51) |
-| function | `_visible_current_pull_section` | `()` | Lag 5: inject current pull as quiet first-priority context. | [src](../../../core/services/prompt_sections/private_layer_sections.py#L79) |
-| function | `_visible_visual_memory_section` | `(*, mode=…)` | Lag 6: inject latest visual room memory + ambient sound + echo signals + morning thread. | [src](../../../core/services/prompt_sections/private_layer_sections.py#L90) |
-
-## `core/services/prompt_sections/ptc_toolbox.py`
-_PT-006: PTC-toolboxen erklæret for modellen — uden at kataloget injiceres._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_kort_type` | `(schema)` | Én kort typebetegnelse. Ukendt bliver ``any`` — aldrig en gaettet type. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L64) |
-| function | `_signatur` | `(function)` | ``navn(paakraevet: type, valgfri?: type)`` — kun de foerste parametre. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L74) |
-| function | `_beskrivelse` | `(function)` | — | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L120) |
-| function | `_toolbox` | `(session_id=…)` | Den autoriserede toolbox og dens definitioner — samme sandhed som dispatch. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L127) |
-| function | `ptc_toolbox_section` | `(user_message=…, session_id=…)` | Kompakt erklæring af PTC-toolboxen. Tom naar run_code ikke er tilgaengelig. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L156) |
-| function | `build_ptc_toolbox_sdk` | `()` | Generér det typede TypeScript-SDK for præcis den autoriserede PTC-toolbox. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L280) |
-| function | `build_ptc_toolbox_surface` | `(user_message=…, session_id=…)` | Observationsflade — hvad sektionen ville sige, uden at bygge prompten. | [src](../../../core/services/prompt_sections/ptc_toolbox.py#L298) |
 

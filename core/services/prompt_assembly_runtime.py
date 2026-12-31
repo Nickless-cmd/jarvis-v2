@@ -155,8 +155,10 @@ def build_with_turn_cache(
 
         from core.services.brain_search.title_matching import paired_title_scores
         from core.services.brain_search.index_rows import assembly_index_reads
+        from core.services.prompt_sections import central_prompt_recall
 
         with (prompt_assembly_local_only(), audit.collect() as account,
+              central_prompt_recall.assembly(user_message, session_id, latest_message_id),
               paired_title_scores(user_message), assembly_index_reads(), frame_timing.assembly(caller_phase)):
             token = _VISIBLE_ASSEMBLY_ACTIVE.set(True)
             try:

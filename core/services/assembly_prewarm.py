@@ -274,10 +274,12 @@ def prepare_brain_index() -> bool:
 def _wait_and_prepare_inbox(interval: float) -> None:
     """Track source changes on the existing worker without triggering extra prompts."""
     from core.services import central_inbox_sources
+    from core.services.prompt_sections import central_recall_versions
     from core.services.prompt_sections import central_memory_source, central_wakeup_source, central_workspace_recall
     deadline = time.monotonic() + interval
     while True:
         central_inbox_sources.prepare()
+        central_recall_versions.prepare()
         central_wakeup_source.prepare()
         central_memory_source.prepare()
         central_workspace_recall.prepare()

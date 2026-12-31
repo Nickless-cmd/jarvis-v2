@@ -379,6 +379,22 @@ def get_private_brain_record(record_id: str) -> dict[str, Any] | None:
     return _private_brain_record_from_row(row)
 
 
+def scoped_private_brain_records(record_ids: list[str]) -> dict[str, dict[str, Any]] | None:
+    """Same live scoped rows and conversion as get_private_brain_record for a bounded prompt read."""
+    from core.services.user_scope import scope_uid
+    uid = scope_uid()
+    if not uid or not record_ids or len(record_ids) > 100:
+        return None
+    marks = ",".join("?" for _ in record_ids)
+    with connect() as conn:
+        _ensure_private_brain_records_table(conn)
+        rows = conn.execute(
+            f"SELECT * FROM private_brain_records WHERE record_id IN ({marks}) AND user_id = ?",
+            (*record_ids, uid),
+        ).fetchall()
+    return {row["record_id"]: _private_brain_record_from_row(row) for row in rows}
+
+
 def update_private_brain_record_salience(record_id: str, salience: float) -> None:
     """Sæt salience (0.0–1.0) for en private-brain-record."""
     salience = max(0.0, min(1.0, salience))

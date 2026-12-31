@@ -314,7 +314,7 @@ def _visible_memory_recall_bundle_section(
     if _classified_source_restricted():
         return None
     try:
-        from core.services.recall import recall
+        from core.services.prompt_sections.central_prompt_recall import lookup as recall
 
         recalled = recall(
             user_message,

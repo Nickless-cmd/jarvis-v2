@@ -1,0 +1,203 @@
+"""Centralen owns raw reads for exactly one prompt assembly.
+
+The memory bundle and the two context resolvers request observations here.
+They retain their own selection, ranking, association, deadlines and reporting.
+No prompt, completed recall, model decision or result from another turn is stored.
+"""
+from __future__ import annotations
+
+from contextlib import contextmanager
+from contextvars import ContextVar
+from copy import deepcopy
+import os
+from threading import Lock
+import time
+
+_build = ContextVar("central_prompt_recall", default=None)
+_read = ContextVar("central_prompt_read", default=None)
+
+
+def _query(value):
+    return " ".join(str(value or "").split())
+
+
+def _binding(session):
+    from core.identity import workspace_context as wc
+    from core.services import prompt_assembly_runtime as runtime, scoped_recall_policy as policy
+    from core.services.agentic_checkpoints import _classified_source_restricted
+    from core.services.run_autonomy_context import current_run_id
+    from core.tools.tool_scoping import current_tool_scope
+
+    if (not runtime.visible_prompt_assembly_active() or _classified_source_restricted()
+            or not wc.current_user_id() or not wc.current_workspace_name() or not wc.current_role()
+            or session != wc.current_session_id()):
+        return None
+    principal = policy.require_private_scope(session)
+    epoch = runtime.owner_prompt_cache_epoch(wc.current_user_id())
+    latest = runtime.latest_user_msg_id(session)
+    if not principal or epoch is None or not latest:
+        return None
+    return (latest, principal, epoch, session, wc.current_user_id(), wc.current_workspace_name(),
+            wc.current_role(), wc.current_channel(), wc.current_token_enhed(),
+            current_tool_scope(), current_run_id())
+
+
+def _checked(fn, *args):
+    try:
+        return fn(*args)
+    except Exception:  # The normal lookup still enforces the real access policy.
+        return None
+
+
+class _Assembly:
+    def __init__(self, query, session, message):
+        self.query = query
+        self.session = session
+        self.message = message
+        self.lock = Lock()
+        self.closed = False
+        self.observations = {}
+        self.sequence = 0
+
+
+@contextmanager
+def assembly(query, session, latest_message_id):
+    """The executor copies this context. Discard its storage even on cancellation."""
+    state = None
+    if (session and session != "__prewarm__" and latest_message_id and query
+            and os.getenv("JARVIS_CENTRAL_PROMPT_RECALL") != "0"):
+        state = _Assembly(_query(query), session, latest_message_id)
+    token = _build.set(state)
+    try:
+        yield
+    finally:
+        _build.reset(token)
+        if state is not None:
+            with state.lock:
+                state.closed = True
+                state.observations.clear()
+
+
+class _Read:
+    def __init__(self, state, binding, limit, number):
+        self.state = state
+        self.key = (binding, limit)
+        self.number = number
+        self.pending = {}
+        self.hits = set()
+        self.reads = set()
+        self.done = False
+
+
+def lookup(query, *, limit, session_id):
+    """Collect once per matching input. Each caller still gets an independent recall."""
+    from core.services.recall import recall
+
+    state = _build.get()
+    current = None
+    if (state and session_id == state.session and _query(query) == state.query
+            and os.getenv("JARVIS_CENTRAL_PROMPT_RECALL") != "0"):
+        binding = _checked(_binding, session_id)
+        if binding and binding[0] == state.message:
+            with state.lock:
+                if not state.closed:
+                    state.sequence += 1
+                    current = _Read(state, binding, limit, state.sequence)
+    token = _read.set(current)
+    result = None
+    started = time.monotonic()
+    try:
+        result = recall(query, limit=limit, session_id=session_id)
+        return result
+    finally:
+        _read.reset(token)
+        if current:
+            _finish(current, result, started)
+
+
+def _finish(current, result, started):
+    state = current.state
+    complete = (isinstance(result, dict) and result.get("delivery_status") == "delivered"
+                and not result.get("errors") and result.get("results"))
+    if complete and current.pending:
+        complete = _checked(_binding, state.session) == current.key[0]
+    with state.lock:
+        current.done = True
+        if complete and not state.closed:
+            state.observations.update(current.pending)
+        current.pending.clear()
+        hits, reads = sorted(current.hits), sorted(current.reads)
+    try:
+        from core.services import frame_timing
+        frame_timing._emit(dict(
+            number=current.number, limit=current.key[1],
+            shared=hits, fresh=reads,
+            complete=bool(complete), wall_ms=round((time.monotonic() - started) * 1000, 2),
+        ), "prompt-central-recall")
+    except Exception:
+        pass  # Diagnostics must not change a return value or mask a caller's error.
+
+
+def reading():
+    """True only in a live, bound request from one of the prompt consumers."""
+    current = _read.get()
+    return current is not None and not current.done and not current.state.closed
+
+
+def collect(source, stamp, read):
+    """Share only a successful raw operation with equal source proofs on both sides.
+
+    There is no waiting for another reader. Never publish from a late worker,
+    timeout, partial set, exception or empty result. Copies isolate consumers.
+    """
+    current = _read.get()
+    if not current:
+        return read()
+    state = current.state
+    with state.lock:
+        closed = current.done or state.closed
+        stored = state.observations.get(source)
+    if closed:
+        return read()
+    before = _checked(stamp)
+    key = current.key, before
+    if before is not None and stored is not None and stored[0] == key:
+        value = _checked(deepcopy, stored[1])
+        if (value is not None and _checked(_binding, state.session) == current.key[0]
+                and _checked(stamp) == before):
+            with state.lock:
+                if not state.closed and not current.done:
+                    current.hits.add(source)
+                    return value
+    with state.lock:
+        current.reads.add(source)
+    value = read()
+    if (before is not None and isinstance(value, list) and value
+            and all(row is not None and not (isinstance(row, dict) and row.get("error")) for row in value)
+            and _checked(stamp) == before):
+        copy = _checked(deepcopy, value)
+        if copy is not None:
+            with state.lock:
+                if not current.done and not state.closed:
+                    current.pending[source] = key, copy
+    return value
+
+
+def database_source(source, read, *, inputs=()):
+    """Authorization and row changes participate in the same source generation."""
+    if not _read.get():
+        return read()
+    from core.services.prompt_sections import central_recall_versions as versions
+
+    def stamp():
+        version = versions.stamp(source)
+        if version is None:
+            return None
+        if source == "session_summary":
+            from core.runtime import db_fts
+            from core.services.scoped_recall_policy import require_private_scope
+            owner = require_private_scope()
+            return version, inputs, owner, tuple(db_fts._equivalent_principals(None, owner))
+        return version
+
+    return collect(source, stamp, read)

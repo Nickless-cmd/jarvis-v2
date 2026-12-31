@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13544/24523 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13557/24547 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,12 +27,12 @@ Generated from source. 13544/24523 functions/methods documented (55%). The list 
 | `core.identity` | 90 | 179 | 50% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1139 | 1982 | 57% |
+| `core.runtime` | 1140 | 1983 | 57% |
 | `core.services` | 9291 | 16886 | 55% |
 | `core.services.brain_search` | 5 | 16 | 31% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
-| `core.services.prompt_sections` | 184 | 291 | 63% |
+| `core.services.prompt_sections` | 196 | 314 | 62% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 45 | 79 | 56% |
 | `core.skills` | 0 | 0 | 0% |
@@ -2193,7 +2193,7 @@ Generated from source. 13544/24523 functions/methods documented (55%). The list 
 - `core/services/reboot_awareness_daemon.py` :: `build_reboot_awareness_surface` (L791)
 - `core/services/reboot_awareness_daemon.py` :: `get_last_boot_event` (L773)
 - `core/services/reboot_repository_check.py` :: `check_repository` (L15)
-- `core/services/recall.py` :: `empty_message` (L302)
+- `core/services/recall.py` :: `empty_message` (L304)
 - `core/services/recall_observability.py` :: `emit_recall_outcome` (L14)
 - `core/services/recall_ownership_migration.py` :: `RecallOwnershipReport.authoritative_count` (L49)
 - `core/services/recall_ownership_migration.py` :: `RecallOwnershipReport.conflict_count` (L57)
@@ -2611,11 +2611,11 @@ Generated from source. 13544/24523 functions/methods documented (55%). The list 
 - `core/services/selvmodel_kobling.py` :: `parse_nomineringer` (L94)
 - `core/services/semantic_indexer.py` :: `start_semantic_indexer` (L34)
 - `core/services/semantic_indexer.py` :: `stop_semantic_indexer` (L62)
-- `core/services/semantic_memory.py` :: `get_stats` (L905)
-- `core/services/semantic_vector_index.py` :: `SemanticVectorIndex.live_count` (L116)
+- `core/services/semantic_memory.py` :: `get_stats` (L907)
+- `core/services/semantic_vector_index.py` :: `SemanticVectorIndex.live_count` (L117)
 - `core/services/semantic_vector_index.py` :: `enabled` (L63)
-- `core/services/semantic_vector_index.py` :: `load_snapshot` (L334)
-- `core/services/semantic_vector_index.py` :: `reset_for_tests` (L541)
+- `core/services/semantic_vector_index.py` :: `load_snapshot` (L336)
+- `core/services/semantic_vector_index.py` :: `reset_for_tests` (L545)
 - `core/services/sensory_archive.py` :: `count` (L616)
 - `core/services/sensory_archive.py` :: `get` (L612)
 - `core/services/sensory_archive.py` :: `list_recent` (L591)

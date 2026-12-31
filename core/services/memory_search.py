@@ -953,7 +953,8 @@ def search_memory(
         if q_emb is not None:
             rows = None if sources else prepared.normalized_rows(workspace_dir, embeddings)
             if rows is not None:
-                scores = rows @ (q_emb / (np.linalg.norm(q_emb) + 1e-10))
+                from core.services.prompt_sections.central_recall_candidates import workspace_scores
+                scores = workspace_scores(rows, q_emb, lambda: rows @ (q_emb / (np.linalg.norm(q_emb) + 1e-10)))
             else:
                 scores = _cosine_sim(q_emb, embeddings)
             # 2026-05-22 (Claude): apply CANDIDATE penalty BEFORE picking

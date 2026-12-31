@@ -128,10 +128,9 @@ def _source_brain(query: str, limit: int) -> list[dict[str, Any]]:
         query_text=query, limit=limit, min_cosine=0.5,
         visibility_ceiling=visibility,
     )
-    for score, eid in scored:
-        try:
-            e = jarvis_brain.read_entry(eid)
-        except Exception:  # A missing brain file is omitted rather than leaking fallback data.
+    from core.services.prompt_sections.central_recall_candidates import brain_entries
+    for (score, eid), e in zip(scored, brain_entries(jarvis_brain, scored, visibility)):
+        if e is None:
             continue
         out.append({
             "source": "brain",
@@ -197,9 +196,12 @@ def _rank_score(index: int) -> float:
 
 def _source_session_summary(query: str, limit: int) -> list[dict[str, Any]]:
     from core.runtime.db_fts import search_session_summaries
+    from core.services.prompt_sections.central_prompt_recall import database_source
 
     out = []
-    for i, r in enumerate(search_session_summaries(query, limit=limit)):
+    rows = database_source("session_summary", lambda: search_session_summaries(query, limit=limit),
+                           inputs=(query, limit))
+    for i, r in enumerate(rows):
         out.append({
             "source": "session_summary",
             "score": _rank_score(i),

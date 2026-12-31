@@ -573,7 +573,7 @@ def _thread_candidates(query: str, now: datetime) -> list[Candidate]:
 
 def _recall_candidates(query: str, session_id: str, now: datetime) -> list[Candidate]:
     try:
-        from core.services.recall import recall
+        from core.services.prompt_sections.central_prompt_recall import lookup as recall
 
         res = recall(query, limit=5, session_id=session_id or None)
     except Exception as exc:  # recall er én kilde blandt fem — fejl giver ingen kandidater herfra

@@ -1,11 +1,10 @@
 {
   "_forklaring": "Kaldesteder der læser en HEL samtale-historik synkront. Nye er forbudt; færre er en sejr.",
-  "i_alt": 43,
+  "i_alt": 40,
   "pr_fil": {
     "apps/api/jarvis_api/mcp_server.py": 3,
     "apps/api/jarvis_api/routes/attachments.py": 1,
     "apps/api/jarvis_api/routes/chat.py": 2,
-    "apps/api/jarvis_api/routes/chat_stream_v2.py": 2,
     "apps/api/jarvis_api/routes/jarvisx_sessions.py": 1,
     "apps/api/jarvis_api/routes/openai_compat.py": 1,
     "core/context/compact_ground_truth.py": 1,
@@ -26,7 +25,6 @@
     "core/services/session_inbox.py": 1,
     "core/services/tiny_webchat_execution_pilot.py": 1,
     "core/services/user_understanding_signal_tracking.py": 1,
-    "core/services/visible_runs.py": 1,
     "core/services/visible_runs_memory.py": 1,
     "core/services/world_model_signal_tracking.py": 1,
     "core/tools/simple_tools_explore.py": 1,

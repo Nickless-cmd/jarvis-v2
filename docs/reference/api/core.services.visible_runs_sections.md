@@ -212,3 +212,11 @@ _Terminale SSE-frames for et synligt run: fejlet og annulleret._
 | function | `_fail_visible_run` | `(run, error_message, *, partial_text=…)` | — | [src](../../../core/services/visible_runs_sections/terminal_frames.py#L18) |
 | function | `_cancel_visible_run` | `(run)` | — | [src](../../../core/services/visible_runs_sections/terminal_frames.py#L94) |
 
+## `core/services/visible_runs_sections/workspace_binding.py`
+_Bind the active Code workspace before the first tool or command._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_workspace` | `(session_id)` | — | [src](../../../core/services/visible_runs_sections/workspace_binding.py#L7) |
+| function | `bind_run_workspace` | `(run, tool_scope, force_user_id)` | Read the current binding after admission and recheck trust for this user. | [src](../../../core/services/visible_runs_sections/workspace_binding.py#L23) |
+

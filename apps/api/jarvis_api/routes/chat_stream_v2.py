@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field, StrictInt
 
 from apps.api.jarvis_api.routes.chat import ChatStreamRequest
 from core.runtime.settings import load_settings
-from core.services.chat_sessions import append_chat_message, get_chat_session, session_kind
+from core.services.chat_sessions import append_chat_message, session_kind
 from core.services.visible_runs import start_visible_run
 from core.services.visible_runs_sse_v2 import translate_to_v2
 
@@ -339,7 +339,7 @@ async def chat_warm(body: _WarmBody) -> dict:
     sid = str(body.session_id or "").strip()
     if not sid:
         return {"status": "skipped", "reason": "no-session"}
-    if get_chat_session(sid) is None:
+    if session_kind(sid) is None:
         return {"status": "skipped", "reason": "unknown-session"}
     try:
         _role = effective_role() or current_role() or "owner"
@@ -499,7 +499,7 @@ async def chat_stream_v2(request: ChatStreamRequest, http_request: Request = Non
         raise HTTPException(
             status_code=400, detail="session_id must be a non-empty string"
         )
-    if get_chat_session(session_id) is None:
+    if session_kind(session_id) is None:
         raise HTTPException(status_code=404, detail="Chat session not found")
     from core.identity.session_access import maa_tilgaa_session
     if not maa_tilgaa_session(session_id):

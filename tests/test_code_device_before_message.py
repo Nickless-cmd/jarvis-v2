@@ -12,7 +12,7 @@ from core.identity import kode_adgang, session_access
 @pytest.mark.parametrize("mode", ["code", " Code "])
 def test_unpaired_code_turn_rejected_before_write(monkeypatch, mode):
     checks = []
-    monkeypatch.setattr(route, "get_chat_session", lambda sid: {"session_id": sid})
+    monkeypatch.setattr(route, "session_kind", lambda sid: "code")
     monkeypatch.setattr(session_access, "maa_tilgaa_session", lambda sid: True)
     monkeypatch.setattr(kode_adgang, "kode_tilladt", lambda sid: checks.append(sid) or False)
     monkeypatch.setattr(route, "append_chat_message", lambda **kw: pytest.fail("message persisted before admission"))
@@ -26,7 +26,7 @@ def test_unpaired_code_turn_rejected_before_write(monkeypatch, mode):
 
 def test_paired_code_turn_still_reaches_persistence(monkeypatch, isolated_runtime):
     checks = []
-    monkeypatch.setattr(route, "get_chat_session", lambda sid: {"session_id": sid})
+    monkeypatch.setattr(route, "session_kind", lambda sid: "code")
     monkeypatch.setattr(session_access, "maa_tilgaa_session", lambda sid: True)
     monkeypatch.setattr(kode_adgang, "kode_tilladt", lambda sid: checks.append(sid) or True)
 

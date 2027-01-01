@@ -150,9 +150,20 @@ const __call = (tool, args) => {
     }
   });
 };
+// Only expose lines already returned by search. Keeping matches non-enumerable
+// prevents inspect(result) from spending the output budget on the same text twice.
+const __search = async (args) => {
+  const result = await __call("search", args);
+  if (result?.status === "ok" && !Object.hasOwn(result, "matches")
+      && Number.isInteger(result.match_count) && typeof result.text === "string") {
+    const lines = result.match_count === 0 ? [] : result.text.split("\\n");
+    Object.defineProperty(result, "matches", {value: lines, enumerable: false});
+  }
+  return result;
+};
 const __tools = Object.create(null);
 for (const name of __names) {
-  __tools[name] = (args) => __call(name, args);
+  __tools[name] = name === "search" ? __search : (args) => __call(name, args);
 }
 Object.defineProperty(globalThis, "tools", { value: __tools, enumerable: false });
 """

@@ -111,21 +111,23 @@ _One ranked list of authorized chat IDs inside a verified prompt assembly._
 | function | `ranked_rows` | `(conn, live, params, owner, principals)` | Reuse only eligible IDs and rank, preserving the original tie order. | [src](../../../core/services/prompt_sections/central_chat_recall.py#L42) |
 
 ## `core/services/prompt_sections/central_memory_source.py`
-_Prepare the owner's MEMORY.md line count and masking ranges on the API worker._
+_Prepare MEMORY.md line counts and owner file masking ranges on the API worker._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | class | `_Index` | `` | — | [src](../../../core/services/prompt_sections/central_memory_source.py#L20) |
-| function | `_digest` | `(text)` | — | [src](../../../core/services/prompt_sections/central_memory_source.py#L33) |
-| function | `_rules` | `()` | — | [src](../../../core/services/prompt_sections/central_memory_source.py#L37) |
-| function | `_binding` | `(path, uid, workspace)` | — | [src](../../../core/services/prompt_sections/central_memory_source.py#L44) |
-| function | `_version` | `(path)` | — | [src](../../../core/services/prompt_sections/central_memory_source.py#L48) |
-| function | `_enabled` | `()` | — | [src](../../../core/services/prompt_sections/central_memory_source.py#L55) |
-| function | `_ranges` | `(raw, masked)` | Include adjacent lines for labels and values separated by a newline. | [src](../../../core/services/prompt_sections/central_memory_source.py#L62) |
-| function | `prepare` | `()` | Stage a complete generation while the visible lane is idle. | [src](../../../core/services/prompt_sections/central_memory_source.py#L81) |
-| function | `_match` | `(path, raw)` | — | [src](../../../core/services/prompt_sections/central_memory_source.py#L129) |
-| function | `line_count` | `(path, raw)` | Use only the count for the current authorized source, including zero. | [src](../../../core/services/prompt_sections/central_memory_source.py#L147) |
-| function | `masked_text` | `(path, raw)` | Reapply masking to live ranges and require full-output equivalence. | [src](../../../core/services/prompt_sections/central_memory_source.py#L156) |
+| function | `_digest` | `(text)` | — | [src](../../../core/services/prompt_sections/central_memory_source.py#L34) |
+| function | `_rules` | `()` | — | [src](../../../core/services/prompt_sections/central_memory_source.py#L38) |
+| function | `_binding` | `(path, uid, workspace)` | — | [src](../../../core/services/prompt_sections/central_memory_source.py#L45) |
+| function | `_version` | `(path)` | — | [src](../../../core/services/prompt_sections/central_memory_source.py#L49) |
+| function | `_enabled` | `()` | — | [src](../../../core/services/prompt_sections/central_memory_source.py#L56) |
+| function | `_ranges` | `(raw, masked)` | Include adjacent lines for labels and values separated by a newline. | [src](../../../core/services/prompt_sections/central_memory_source.py#L63) |
+| function | `prepare` | `()` | Stage MEMORY.md without invalidating the profile during a busy turn. | [src](../../../core/services/prompt_sections/central_memory_source.py#L85) |
+| function | `prepare_profile` | `()` | Stage masking ranges only. Every consumer still opens USER.md on its own. | [src](../../../core/services/prompt_sections/central_memory_source.py#L95) |
+| function | `_prepare` | `(filename, ready)` | — | [src](../../../core/services/prompt_sections/central_memory_source.py#L105) |
+| function | `_match` | `(path, raw)` | — | [src](../../../core/services/prompt_sections/central_memory_source.py#L151) |
+| function | `line_count` | `(path, raw)` | Use only the count for the current authorized source, including zero. | [src](../../../core/services/prompt_sections/central_memory_source.py#L174) |
+| function | `masked_text` | `(path, raw)` | Reapply masking to live ranges and require full-output equivalence. | [src](../../../core/services/prompt_sections/central_memory_source.py#L183) |
 
 ## `core/services/prompt_sections/central_prompt_recall.py`
 _Centralen owns raw reads for exactly one prompt assembly._

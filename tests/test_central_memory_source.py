@@ -147,3 +147,82 @@ def test_change_in_masking_rules_forces_full_recheck(source, monkeypatch):
                         (*secret_redaction._MOENSTRE, re.compile("Ældre privat materiale")))
     rows = memory._workspace_memory_entries(path)
     assert rows[0] == "[hemmelighed fjernet] 🙂"
+
+
+def test_user_sections_read_live_text_with_independent_verified_masks(source, monkeypatch):
+    from core.services.prompt_sections import learned_about_user as learned
+
+    memory_path, index = source
+    path = memory_path.with_name("USER.md")
+    raw = ("## Kerne\n- Danske svar\n## Personal\n- Blå jakke\n"
+           + "- password = " + "z" * 19 + "\n## People\n- Alma\n"
+           + "## Lært\n- Korte forklaringer mellem værktøjskald\n" + "- Andet eksempel\n" * 300)
+    path.write_text(raw)
+    monkeypatch.setattr(learned, "note_selected", lambda lines: None)
+    monkeypatch.setattr(index, "_profile_ready", None, raising=False)
+
+    def render():
+        return (learned.core_lines(path.parent),
+                learned.build_learned_section("korte forklaringer mellem værktøjskald", workspace_dir=path.parent),
+                learned.build_profile_section(workspace_dir=path.parent))
+    expected = render()
+    assert expected[0] and expected[1] and "Alma" in expected[2]
+    assert "z" * 19 not in expected[2] and "[hemmelighed fjernet]" in expected[2]
+    assembly_prewarm._wait_and_prepare_inbox(0)
+    original = secret_redaction.redact
+    scanned = []
+
+    def scan(value):
+        scanned.append(len(value))
+        return original(value)
+
+    monkeypatch.setattr(secret_redaction, "redact", scan)
+    assert render() == expected
+    assert sum(scanned) < len(raw) // 3
+    assert "Alma" not in repr(index._profile_ready) and "z" * 19 not in repr(index._profile_ready)
+    assert index.masked_text(memory_path, raw) is None
+    assert index.line_count(memory_path, memory_path.read_text()) == 102
+    index._profile_ready = replace(index._profile_ready, spans=())
+    assert index.masked_text(path, raw) is None
+    assert render() == expected
+    assert len(raw) in scanned
+
+    old = path.stat()
+    new = raw.replace("Alma", "Else").replace("z" * 19, "y" * 19)
+    path.write_text(new)
+    os.utime(path, ns=(old.st_atime_ns, old.st_mtime_ns))
+    assert index.masked_text(path, new) is None
+    assert secret_redaction.read_for_prompt(path) == original(new)
+    assert "Else" in render()[2] and "y" * 19 not in render()[2]
+
+
+def test_profile_index_cannot_cross_owner_rule_file_or_version_change(source, monkeypatch):
+    parent, index = source
+    path = parent.with_name("USER.md")
+    raw = "## Personal\n- Dansk\n"
+    path.write_text(raw)
+    monkeypatch.setattr(index, "_profile_ready", None, raising=False)
+    assert index.prepare_profile()
+    assert index.masked_text(path, raw) == raw
+    for role, uid, desk in (("member", "uid", "desk"), ("owner", "other", "desk"),
+                            ("owner", "uid", "other")):
+        token = wc.set_context(workspace_name=desk, user_id=uid, role=role)
+        try:
+            assert index.masked_text(path, raw) is None
+        finally:
+            wc.reset_context(token)
+    with monkeypatch.context() as m:
+        m.setattr(secret_redaction, "_MASKE", "test-mask")
+        assert index.masked_text(path, raw) is None
+    with monkeypatch.context() as m:
+        m.setenv("JARVIS_CENTRAL_MEMORY_INDEX", "0")
+        assert index.masked_text(path, raw) is None
+    old = path.stat()
+    path.write_text(raw.replace("Dansk", "Norsk"))
+    os.utime(path, ns=(old.st_atime_ns, old.st_mtime_ns))
+    assert index.masked_text(path, raw) is None
+    assert "Norsk" in secret_redaction.read_for_prompt(path)
+    path.unlink()
+    path.symlink_to(parent)
+    assert not index.prepare_profile()
+    assert index.masked_text(path, raw) is None

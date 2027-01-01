@@ -283,6 +283,7 @@ def _wait_and_prepare_inbox(interval: float) -> None:
         central_recall_versions.prepare()
         central_wakeup_source.prepare()
         central_memory_source.prepare()
+        central_memory_source.prepare_profile()
         central_workspace_recall.prepare()
         central_index_rows.prepare()
         central_self_source.prepare()

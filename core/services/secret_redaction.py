@@ -150,7 +150,7 @@ def read_for_prompt(path) -> str | None:
     if not raa:
         return raa
     renset = None
-    if getattr(path, "name", "") == "MEMORY.md":
+    if getattr(path, "name", "") in ("MEMORY.md", "USER.md"):
         from core.services.prompt_sections.central_memory_source import masked_text
         renset = masked_text(path, raa)
     if renset is None:

@@ -2,6 +2,19 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/execution_budget_projection.py`
+_ExecutionBudgetProjection — kompakt, flag-styret budget-awareness (fase 2)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `awareness_enabled` | `()` | True kun ved eksplicit tilvalg ('on'/'1'/'true'/'yes'). Default OFF. | [src](../../../core/services/execution_budget_projection.py#L44) |
+| function | `_round_key_for` | `(run_id, round_index)` | Ledgerens runde-nøgle for den runde noten sendes i. | [src](../../../core/services/execution_budget_projection.py#L61) |
+| function | `build_projection` | `(*, run_id, round_key, round_index, max_rounds)` | Ét read-only snapshot mellem modelrunder. Kaster aldrig — fejl giver tomme felter. | [src](../../../core/services/execution_budget_projection.py#L72) |
+| function | `_knap` | `(proj)` | — | [src](../../../core/services/execution_budget_projection.py#L127) |
+| function | `format_note` | `(proj)` | Kompakt, dansk note — én linje tal, og knapheds-politikken kun når det gælder. | [src](../../../core/services/execution_budget_projection.py#L134) |
+| function | `_signatur` | `(proj)` | — | [src](../../../core/services/execution_budget_projection.py#L153) |
+| function | `note_for_round` | `(*, run_id, round_index, max_rounds)` | Noten til denne runde, eller "" når flaget er off eller tallene er uændrede. | [src](../../../core/services/execution_budget_projection.py#L164) |
+
 ## `core/services/execution_limits.py`
 _Describe native execution waves without promising a fixed round size._
 
@@ -639,22 +652,4 @@ _Kontrakt for handlende chat-flader og deres indholdsrevision._
 | function | `_kanonisk` | `(value)` | — | [src](../../../core/services/flade_deferred_turn.py#L328) |
 | function | `handlings_noegle` | `(source_message_id, node_id)` | Idempotensnøgle for én erklæret node i én besked (uden revision). | [src](../../../core/services/flade_deferred_turn.py#L332) |
 | function | `gammel_handlings_noegle` | `(source_message_id, tool, arguments)` | Nøgleformatet fra før nodeidentiteten, delt af alle noder med samme kald. | [src](../../../core/services/flade_deferred_turn.py#L345) |
-
-## `core/services/flade_delivery_projection.py`
-_Leveranceprojektion mellem modelrunder (P2, 23/12-2026)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `enabled` | `()` | Kill-switch har ALTID højeste prioritet; ellers env; ellers runtime-state. | [src](../../../core/services/flade_delivery_projection.py#L84) |
-| function | `_rens` | `(tekst, maks)` | Én linje, uden kontroltegn, højst ``maks`` tegn. | [src](../../../core/services/flade_delivery_projection.py#L113) |
-| function | `_raa_blokke` | `(turn)` | De rå tekstblokke fra content-projektionen. Tom liste uden protokollen. | [src](../../../core/services/flade_delivery_projection.py#L122) |
-| function | `_blokke` | `(raa)` | De udsendte tekstblokke, kompakte. | [src](../../../core/services/flade_delivery_projection.py#L131) |
-| function | `_fence_meta` | `(tekst)` | Type og titel pr. ``jarvis-ui``-fence i blokteksten, i rækkefølge. | [src](../../../core/services/flade_delivery_projection.py#L148) |
-| function | `_bindinger` | `(turn, raa)` | surface_id → autoritativ binding: revision, blok, rækkefølge, type/titel. | [src](../../../core/services/flade_delivery_projection.py#L168) |
-| function | `_flader` | `(turn, run, raa=…)` | Frigivne flader med autoritativ revision, relationer og faktisk ACK-status. | [src](../../../core/services/flade_delivery_projection.py#L217) |
-| function | `_begræns` | `(entries, prioritet, maks)` | Vælg højst ``maks`` poster (vigtigst først) og returnér dem i kildens orden. | [src](../../../core/services/flade_delivery_projection.py#L264) |
-| function | `byg` | `(turn, run=…, *, round_index=…)` | Den kompakte projektion af turens hidtidige leverance. Kaster aldrig. | [src](../../../core/services/flade_delivery_projection.py#L272) |
-| function | `_flade_tekst` | `(f)` | — | [src](../../../core/services/flade_delivery_projection.py#L309) |
-| function | `render_text` | `(proj)` | Kompakt tekstform til modellen, altid ≤ ``_MAX_TEGN``. Tom når intet er leveret. | [src](../../../core/services/flade_delivery_projection.py#L334) |
-| function | `opdater_hale` | `(tur_hale, turn, run=…, *, round_index=…)` | Byg projektionen og læg den på turens hale som vedvarende RAADGIVNING. | [src](../../../core/services/flade_delivery_projection.py#L399) |
 

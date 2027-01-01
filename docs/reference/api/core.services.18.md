@@ -2,6 +2,27 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/frame_timing.py`
+_Content-free prompt-frame timings, one worker record and one wait per build._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_clock` | `()` | — | [src](../../../core/services/frame_timing.py#L26) |
+| function | `_duration` | `(start, end)` | — | [src](../../../core/services/frame_timing.py#L33) |
+| function | `_elapsed` | `(start)` | — | [src](../../../core/services/frame_timing.py#L39) |
+| function | `_interval` | `(start, end)` | — | [src](../../../core/services/frame_timing.py#L43) |
+| function | `_emit` | `(fields, prefix=…)` | — | [src](../../../core/services/frame_timing.py#L53) |
+| function | `assembly` | `(phase)` | The executor copies this context. Never use session or message as a label. | [src](../../../core/services/frame_timing.py#L62) |
+| function | `worker` | `(mode)` | Measure a full or micro frame on the thread doing the work. | [src](../../../core/services/frame_timing.py#L84) |
+| function | `outer` | `(outcome)` | Record the prompt section cache decision, including hits after locking. | [src](../../../core/services/frame_timing.py#L112) |
+| function | `inner` | `(outcome)` | Keep the conductor cache decision for each owner epoch attempt. | [src](../../../core/services/frame_timing.py#L118) |
+| function | `before_lock` | `()` | Start the lock timer only when measuring a prompt frame. | [src](../../../core/services/frame_timing.py#L124) |
+| function | `acquired` | `(start)` | Record contention separately from the time spent reading inputs. | [src](../../../core/services/frame_timing.py#L129) |
+| function | `timed` | `(label, read, **kwargs)` | Call one input reader exactly once, recording only its fixed label and times. | [src](../../../core/services/frame_timing.py#L135) |
+| function | `knowledge_step` | `(label, *, group=…)` | Measure fixed map groups and their real reads inside the frame only. | [src](../../../core/services/frame_timing.py#L160) |
+| function | `wait_for_frame` | `(future, timeout)` | Keep the original prompt-frame wait event and deadline. | [src](../../../core/services/frame_timing.py#L197) |
+| function | `wait_for_producer` | `(future, timeout, prefix)` | Measure just the blocking result call, preserving its original deadline. | [src](../../../core/services/frame_timing.py#L202) |
+
 ## `core/services/gate_adapters.py`
 _Gate-adaptere (unified-gate A.5) — wrapper EKSISTERENDE gates som Verdict-returnerende._
 
@@ -526,11 +547,4 @@ _Grounded capability follow-up — det andet pas efter en udført evne._
 | function | `_build_grounded_multi_capability_followup_message` | `(run, *, capability_results, initial_model_text)` | — | [src](../../../core/services/grounded_capability_followup.py#L153) |
 | function | `_is_code_analysis_request` | `(user_message)` | — | [src](../../../core/services/grounded_capability_followup.py#L203) |
 | function | `_is_memory_commit_request` | `(user_message)` | — | [src](../../../core/services/grounded_capability_followup.py#L222) |
-
-## `core/services/growth_owner_reader.py`
-_Read private growth support only when its run proves one owner._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `recent_owner_growth_notes` | `(user_id, *, limit=…)` | Return this owner's newest growth notes, omitting uncertain run/work links. | [src](../../../core/services/growth_owner_reader.py#L7) |
 

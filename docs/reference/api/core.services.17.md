@@ -2,6 +2,24 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/flade_delivery_projection.py`
+_Leveranceprojektion mellem modelrunder (P2, 23/12-2026)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `enabled` | `()` | Kill-switch har ALTID højeste prioritet; ellers env; ellers runtime-state. | [src](../../../core/services/flade_delivery_projection.py#L84) |
+| function | `_rens` | `(tekst, maks)` | Én linje, uden kontroltegn, højst ``maks`` tegn. | [src](../../../core/services/flade_delivery_projection.py#L113) |
+| function | `_raa_blokke` | `(turn)` | De rå tekstblokke fra content-projektionen. Tom liste uden protokollen. | [src](../../../core/services/flade_delivery_projection.py#L122) |
+| function | `_blokke` | `(raa)` | De udsendte tekstblokke, kompakte. | [src](../../../core/services/flade_delivery_projection.py#L131) |
+| function | `_fence_meta` | `(tekst)` | Type og titel pr. ``jarvis-ui``-fence i blokteksten, i rækkefølge. | [src](../../../core/services/flade_delivery_projection.py#L148) |
+| function | `_bindinger` | `(turn, raa)` | surface_id → autoritativ binding: revision, blok, rækkefølge, type/titel. | [src](../../../core/services/flade_delivery_projection.py#L168) |
+| function | `_flader` | `(turn, run, raa=…)` | Frigivne flader med autoritativ revision, relationer og faktisk ACK-status. | [src](../../../core/services/flade_delivery_projection.py#L217) |
+| function | `_begræns` | `(entries, prioritet, maks)` | Vælg højst ``maks`` poster (vigtigst først) og returnér dem i kildens orden. | [src](../../../core/services/flade_delivery_projection.py#L264) |
+| function | `byg` | `(turn, run=…, *, round_index=…)` | Den kompakte projektion af turens hidtidige leverance. Kaster aldrig. | [src](../../../core/services/flade_delivery_projection.py#L272) |
+| function | `_flade_tekst` | `(f)` | — | [src](../../../core/services/flade_delivery_projection.py#L309) |
+| function | `render_text` | `(proj)` | Kompakt tekstform til modellen, altid ≤ ``_MAX_TEGN``. Tom når intet er leveret. | [src](../../../core/services/flade_delivery_projection.py#L334) |
+| function | `opdater_hale` | `(tur_hale, turn, run=…, *, round_index=…)` | Byg projektionen og læg den på turens hale som vedvarende RAADGIVNING. | [src](../../../core/services/flade_delivery_projection.py#L399) |
+
 ## `core/services/flade_guard_incidents.py`
 _Incident registration for UI guard changes._
 
@@ -498,25 +516,4 @@ _Daemon for the forgetting (Lag 11) auto-track._
 | function | `_loop` | `()` | — | [src](../../../core/services/forgetting_runtime.py#L78) |
 | function | `start_forgetting_runtime` | `()` | Start the periodic forgetting daemon. Idempotent. | [src](../../../core/services/forgetting_runtime.py#L98) |
 | function | `stop_forgetting_runtime` | `()` | Signal the loop to exit. | [src](../../../core/services/forgetting_runtime.py#L111) |
-
-## `core/services/frame_timing.py`
-_Content-free prompt-frame timings, one worker record and one wait per build._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_clock` | `()` | — | [src](../../../core/services/frame_timing.py#L26) |
-| function | `_duration` | `(start, end)` | — | [src](../../../core/services/frame_timing.py#L33) |
-| function | `_elapsed` | `(start)` | — | [src](../../../core/services/frame_timing.py#L39) |
-| function | `_interval` | `(start, end)` | — | [src](../../../core/services/frame_timing.py#L43) |
-| function | `_emit` | `(fields, prefix=…)` | — | [src](../../../core/services/frame_timing.py#L53) |
-| function | `assembly` | `(phase)` | The executor copies this context. Never use session or message as a label. | [src](../../../core/services/frame_timing.py#L62) |
-| function | `worker` | `(mode)` | Measure a full or micro frame on the thread doing the work. | [src](../../../core/services/frame_timing.py#L84) |
-| function | `outer` | `(outcome)` | Record the prompt section cache decision, including hits after locking. | [src](../../../core/services/frame_timing.py#L112) |
-| function | `inner` | `(outcome)` | Keep the conductor cache decision for each owner epoch attempt. | [src](../../../core/services/frame_timing.py#L118) |
-| function | `before_lock` | `()` | Start the lock timer only when measuring a prompt frame. | [src](../../../core/services/frame_timing.py#L124) |
-| function | `acquired` | `(start)` | Record contention separately from the time spent reading inputs. | [src](../../../core/services/frame_timing.py#L129) |
-| function | `timed` | `(label, read, **kwargs)` | Call one input reader exactly once, recording only its fixed label and times. | [src](../../../core/services/frame_timing.py#L135) |
-| function | `knowledge_step` | `(label, *, group=…)` | Measure fixed map groups and their real reads inside the frame only. | [src](../../../core/services/frame_timing.py#L160) |
-| function | `wait_for_frame` | `(future, timeout)` | Keep the original prompt-frame wait event and deadline. | [src](../../../core/services/frame_timing.py#L197) |
-| function | `wait_for_producer` | `(future, timeout, prefix)` | Measure just the blocking result call, preserving its original deadline. | [src](../../../core/services/frame_timing.py#L202) |
 

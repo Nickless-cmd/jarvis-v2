@@ -250,6 +250,16 @@ _Samlet flade for Centralens egne tilstands-lag._
 | function | `_call` | `(name, mod_path, fn_attr)` | Kald én producent. En defekt må ikke skjule de øvrige. | [src](../../../core/services/central_state_surface.py#L125) |
 | function | `build_central_state_surface` | `()` | Kald alle 72 central-producenter og returnér deres tilstand. | [src](../../../core/services/central_state_surface.py#L139) |
 
+## `core/services/central_supervisor_adapter.py`
+_Supervisor-adapter for `central`-kildetypen — dæmon-crash, timeout og manglende tick._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_timer_siden` | `(iso, now)` | Timer siden et ISO-tidsstempel. None når det mangler eller er ulæseligt. | [src](../../../core/services/central_supervisor_adapter.py#L25) |
+| function | `stale_daemons` | `(*, now=…)` | Read-only: enabled dæmoner der har misset STALE_FAKTOR kadence-cyklusser. | [src](../../../core/services/central_supervisor_adapter.py#L39) |
+| function | `scan` | `(*, now=…, owner=…, session_id=…)` | Publicér én post pr. stale dæmon pr. dag. Returnerer hvad der blev sendt. | [src](../../../core/services/central_supervisor_adapter.py#L67) |
+| function | `report_failure` | `(daemon, error, *, now=…, owner=…, session_id=…)` | Publicér en dæmon-fejl (crash/timeout) i indbakken — én post pr. dag. | [src](../../../core/services/central_supervisor_adapter.py#L87) |
+
 ## `core/services/central_surgery.py`
 _Self-Surgery Kit — så Jarvis kan operere på sig selv uden at skære i blinde._
 
@@ -608,12 +618,4 @@ _Creation of named autonomous chat sessions._
 |---|---|---|---|---|
 | function | `_system_silo_ejer` | `(session_id)` | Kanonisk ejer for en system-silo — '' for alle andre. | [src](../../../core/services/chat_named_session.py#L4) |
 | function | `get_or_create_named_session` | `(session_id, title, ejer=…)` | Idempotent: sikr at en session med EKSPLICIT id findes (opret hvis ny). | [src](../../../core/services/chat_named_session.py#L22) |
-
-## `core/services/chat_question_policy.py`
-_Chat Mode B+: ÉT spørgeregelsæt._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `approval_waiting` | `()` | Venter en godkendelse faktisk? (approval_claims.state == 'pending', ikke udløbet.) | [src](../../../core/services/chat_question_policy.py#L25) |
-| function | `filter_cognitive_frame` | `(section)` | Chat: fjern «Question gate»-rammen når ingen godkendelse venter. | [src](../../../core/services/chat_question_policy.py#L47) |
 

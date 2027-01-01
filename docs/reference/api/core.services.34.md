@@ -727,16 +727,16 @@ _Vektorindeks til ``semantic_memory.search`` — en soegning er en matmul, ikke 
 | function | `_decode_row` | `(blob, dim)` | — | [src](../../../core/services/semantic_vector_index.py#L220) |
 | function | `_owner_map` | `(conn)` | — | [src](../../../core/services/semantic_vector_index.py#L227) |
 | function | `build` | `(version, *, dim=…, directory=…)` | Fuld opbygning fra ``memory_embeddings``. Skriver en snapshot hvis ``directory`` er sat. | [src](../../../core/services/semantic_vector_index.py#L238) |
-| function | `_private_dir` | `(directory)` | Snapshotten er afledt af private erindringer (vektorer + noegler + ejer-id'er): kun ejeren af processen. | [src](../../../core/services/semantic_vector_index.py#L313) |
-| function | `_write_snapshot` | `(idx, directory, mm_path)` | — | [src](../../../core/services/semantic_vector_index.py#L319) |
-| function | `load_snapshot` | `(version, *, dim=…, directory)` | — | [src](../../../core/services/semantic_vector_index.py#L336) |
-| function | `_fresh_rows` | `(conn, idx, rows)` | Rækker fra databasen -> (tabel, id, modalitet, indexed_at, enhedsvektor, ejer). Kendte uændrede springes over. | [src](../../../core/services/semantic_vector_index.py#L372) |
-| function | `_reconcile` | `(conn, idx)` | Afstem indekset med databasen NØGLE FOR NØGLE: markér slettede døde, hent manglende. | [src](../../../core/services/semantic_vector_index.py#L409) |
-| function | `refresh` | `(idx)` | Hent nye/aendrede raekker og afstem. Returnerer True KUN hvis indekset skal bygges forfra (stor afvigelse, | [src](../../../core/services/semantic_vector_index.py#L443) |
-| function | `_background_build` | `(version, *, fresh=…)` | Byg (eller indlaes) indekset og SKIFT det ind. ``fresh`` springer snapshotten over: den er ikke laengere rigtig. | [src](../../../core/services/semantic_vector_index.py#L480) |
-| function | `_background_refresh` | `(idx)` | — | [src](../../../core/services/semantic_vector_index.py#L505) |
-| function | `get` | `(version)` | Det klare indeks, eller ``None`` mens det bygges (kalderen bruger saa skanningen). | [src](../../../core/services/semantic_vector_index.py#L527) |
-| function | `reset_for_tests` | `()` | — | [src](../../../core/services/semantic_vector_index.py#L550) |
+| function | `_private_dir` | `(directory)` | Snapshotten er afledt af private erindringer (vektorer + noegler + ejer-id'er): kun ejeren af processen. | [src](../../../core/services/semantic_vector_index.py#L314) |
+| function | `_write_snapshot` | `(idx, directory, mm_path)` | — | [src](../../../core/services/semantic_vector_index.py#L320) |
+| function | `load_snapshot` | `(version, *, dim=…, directory)` | — | [src](../../../core/services/semantic_vector_index.py#L337) |
+| function | `_fresh_rows` | `(conn, idx, rows)` | Rækker fra databasen -> (tabel, id, modalitet, indexed_at, enhedsvektor, ejer). Kendte uændrede springes over. | [src](../../../core/services/semantic_vector_index.py#L373) |
+| function | `_reconcile` | `(conn, idx)` | Afstem indekset med databasen NØGLE FOR NØGLE: markér slettede døde, hent manglende. | [src](../../../core/services/semantic_vector_index.py#L410) |
+| function | `refresh` | `(idx)` | Hent nye/aendrede raekker og afstem. Returnerer True KUN hvis indekset skal bygges forfra (stor afvigelse, | [src](../../../core/services/semantic_vector_index.py#L445) |
+| function | `_background_build` | `(version, *, fresh=…)` | Byg (eller indlaes) indekset og SKIFT det ind. ``fresh`` springer snapshotten over: den er ikke laengere rigtig. | [src](../../../core/services/semantic_vector_index.py#L485) |
+| function | `_background_refresh` | `(idx)` | — | [src](../../../core/services/semantic_vector_index.py#L510) |
+| function | `get` | `(version)` | Det klare indeks, eller ``None`` mens det bygges (kalderen bruger saa skanningen). | [src](../../../core/services/semantic_vector_index.py#L532) |
+| function | `reset_for_tests` | `()` | — | [src](../../../core/services/semantic_vector_index.py#L555) |
 
 ## `core/services/sensory_archive.py`
 _Sansernes Arkiv — service layer for sensory memories._

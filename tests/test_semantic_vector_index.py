@@ -203,6 +203,35 @@ def _gem_raekke(db, record_id, vec, ts):
         conn.commit()
 
 
+def test_refresh_bruger_metadata_og_bevarer_raekkeorden_og_graense(indeks):
+    db, _ = indeks
+    for key, ts in (("a", "2027-03"), ("b", "2027-01")):
+        _gem_raekke(db, key, [1.0, 0.0], ts)
+    idx = vi.build(VERSION)
+    assert [key for _, key in idx.base.keys] == ["a", "b"]
+    for key, ts in (("c", "2027-05"), ("d", "2027-03"), ("e", "2027-04")):
+        _gem_raekke(db, key, [1.0, 0.0], ts)
+    _gem_raekke(db, "kort", [1.0], "2027-06")
+    _gem_raekke(db, "anden", [1.0, 0.0], "2027-06")
+    with db.connect() as conn:
+        conn.execute("UPDATE memory_embeddings SET model_version='anden' WHERE source_id='anden'")
+        conn.commit()
+        queries = []
+        conn.set_trace_callback(queries.append)
+        try:
+            assert vi.refresh(idx) is False
+        finally:
+            conn.set_trace_callback(None)
+        assert [key for _, key in idx.delta.keys] == ["c", "d", "e"]
+        assert idx.live_count() == 5
+        reads = [q for q in queries if "FROM memory_embeddings" in q]
+        assert len(reads) == 2
+        for query in reads:
+            plan = [r[3] for r in conn.execute("EXPLAIN QUERY PLAN " + query)]
+            assert any("idx_memory_embeddings_refresh" in detail for detail in plan), plan
+            assert not any("SCAN memory_embeddings" in detail for detail in plan), plan
+
+
 def test_enkelt_slettet_og_enkelt_manglende_raekke_afstemmes_uden_genopbygning(indeks):
     db, semantic = indeks
     _seed(db, [(f"p{i}", "u1", "active", [1.0, i / 10]) for i in range(12)])

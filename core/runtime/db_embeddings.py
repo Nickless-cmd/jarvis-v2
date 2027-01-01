@@ -37,6 +37,12 @@ def _ensure_memory_embeddings_table(conn: sqlite3.Connection) -> None:
         "CREATE INDEX IF NOT EXISTS idx_memory_embeddings_modality "
         "ON memory_embeddings (modality, indexed_at DESC)"
     )
+    # Baggrundsopdateringen henter kun ændringer og tæller gyldige vektorer.
+    # Selve vektoren er ikke med i dette indeks.
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_memory_embeddings_refresh "
+        "ON memory_embeddings (model_version, indexed_at, length(embedding))"
+    )
 
 
 def upsert_embedding(

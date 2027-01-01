@@ -262,8 +262,9 @@ def build(version: str, *, dim: int | None = None, directory: Path | None = None
         seg.dead = np.zeros(total, np.bool_)
         skipped = 0
         done = False
+        # Fuld opbygning læser alle blobs i hidtidig rækkeorden, også ved pointlighed.
         cur = conn.execute(
-            "SELECT source_table, source_id, modality, indexed_at, embedding FROM memory_embeddings "
+            "SELECT source_table, source_id, modality, indexed_at, embedding FROM memory_embeddings NOT INDEXED "
             "WHERE model_version = ? AND length(embedding) >= ?", (version, dim * 4),
         )
         while not done:
@@ -415,7 +416,8 @@ def _reconcile(conn: sqlite3.Connection, idx: SemanticVectorIndex) -> dict[str, 
     imens). Afstemning er præcis, tager under et sekund, og serverer hele tiden det eksisterende indeks."""
     db_keys = {
         (str(a), str(b)) for a, b in conn.execute(
-            "SELECT source_table, source_id FROM memory_embeddings WHERE model_version = ? AND length(embedding) >= ?",
+            "SELECT source_table, source_id FROM memory_embeddings NOT INDEXED "
+            "WHERE model_version = ? AND length(embedding) >= ?",
             (idx.version, idx.dim * 4))
     }
     live = {k for k, (si, i) in idx.where.items() if not (idx.delta if si else idx.base).dead[i]}
@@ -446,9 +448,12 @@ def refresh(idx: SemanticVectorIndex) -> bool:
     from core.runtime.db import connect
 
     with connect() as conn:
+        # Find ændrede id'er i tidsindekset. Læs derefter i samme rækkefølge
+        # som den gamle tabelskanning uden at sortere vektorerne i en temp-tabel.
         rows = conn.execute(
             "SELECT source_table, source_id, modality, indexed_at, embedding FROM memory_embeddings "
-            "WHERE model_version = ? AND indexed_at >= ?", (idx.version, idx.max_indexed_at),
+            "WHERE rowid IN (SELECT rowid FROM memory_embeddings WHERE model_version = ? AND indexed_at >= ?) "
+            "ORDER BY rowid", (idx.version, idx.max_indexed_at),
         ).fetchall()
         idx.apply(_fresh_rows(conn, idx, rows))
         db_count = conn.execute(

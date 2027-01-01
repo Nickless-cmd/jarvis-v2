@@ -60,7 +60,7 @@ def _isolate_streaming_globals():
     # rækkefølge bevaret). Køres begge filer hver for sig = grønne. Ryddes i test-pass'et.
 
 
-def _patch_hermetic(monkeypatch) -> None:
+def _patch_hermetic(monkeypatch, tool="read_file") -> None:
     """Mock first-pass-model + tools + tunge baggrunds-daemons → ingen DB/net."""
 
     def _fake_stream_model(**_kw):
@@ -68,7 +68,7 @@ def _patch_hermetic(monkeypatch) -> None:
         # eksekveres og tool-resultatet persisteres (linje ~1761).
         yield VisibleModelToolCalls(tool_calls=[{
             "id": "c1", "type": "function",
-            "function": {"name": "read_file", "arguments": '{"path": "x"}'},
+            "function": {"name": tool, "arguments": '{"path": "x"}'},
         }])
         yield VisibleModelStreamDone(
             result=VisibleModelResult(text="", input_tokens=10,
@@ -76,7 +76,7 @@ def _patch_hermetic(monkeypatch) -> None:
 
     def _fake_exec_tools(_tool_calls, **_kw):
         return [{
-            "tool_name": "read_file", "tool_call_id": "c1",
+            "tool_name": tool, "tool_call_id": "c1",
             "status": "completed", "arguments": {"path": "x"},
             "result_text": "file-contents", "result": {"ok": True},
         }]
@@ -252,3 +252,29 @@ def test_tool_persist_exception_propagates(monkeypatch) -> None:
         "event: failed" in joined), (
         "en raisende persistering skal ende i en terminal-frame, ikke en "
         "tavs hængning")
+
+
+def test_first_run_code_gap_survives_the_real_stream_until_request_build(monkeypatch):
+    from core.services import turn_timeline as tt
+
+    _patch_hermetic(monkeypatch, tool="run_code")
+    run = _make_run()
+    tl = tt.Timeline("trace", "owner", "w", run.session_id, False)
+    monkeypatch.setattr(tt, "_followup_timeline", lambda rid, sid: tl)
+    monkeypatch.setattr(vr, "append_chat_message", lambda **kw: {"id": "m1"})
+
+    async def drive():
+        with vf.fault_injection(vf.FAULT_CLEAN_FAIL_BEFORE_DELTA):
+            async for _ in vr._stream_visible_run(run):
+                pass
+
+    asyncio.run(drive())
+    tt.urllib_begin(history_count=5, tool_count=2, body_bytes=100,
+                    run_id=run.run_id, session_id=run.session_id, round_index=0)
+    row = tl.to_doc()["attempts"][-1]
+    assert list(row["post_tool_stages_ms"]) == [
+        "publish", "build", "serialize", "persist", "budget", "toolbox", "checkpoint",
+        "round_start", "round_prompt", "to_s2",
+    ]
+    assert sum(row["post_tool_stages_ms"].values()) == pytest.approx(row["post_tool_ms"], abs=.6)
+    assert row["s3"] is None

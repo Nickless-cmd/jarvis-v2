@@ -185,3 +185,22 @@ def _lean_snapshot(base_messages, run, _agentic_round):
         # Fail-open mod bloat — fald til full prompt, aldrig et brud.
         _round_base_messages = base_messages
     return _round_base_messages
+
+
+def observe_base_prefix(run, base_messages):
+    """Record the static prefix without altering the follow-up input."""
+    # ── Cache-boundary drift observer (harness Part B, Mechanism A) ──
+    # Zero prompt mutation: hash the STATIC system message (base_messages[0])
+    # and flag same-shape byte drift that would silently bust prefix-caching.
+    try:
+        if base_messages:
+            _sys_content = str(base_messages[0].get("content") or "")
+            from core.services.cache_boundary_observer import observe_static_prefix
+            observe_static_prefix(
+                provider=getattr(run, "provider", "") or "",
+                model=getattr(run, "model", "") or "",
+                section_shape=(_sys_content.count("\n\n"),),
+                static_prefix_sha=hashlib.sha256(_sys_content.encode("utf-8")).hexdigest(),
+            )
+    except Exception:
+        _log.debug("prefix observation unavailable")

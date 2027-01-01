@@ -309,10 +309,16 @@ def _window_adherence_stats(
             """,
             (decision_id,),
         ).fetchall()
+    return _score_window(
+        [str(row["verdict"]).lower().strip() for row in rows],
+        str(rows[0]["created_at"]) if rows else None,
+    )
+
+
+def _score_window(verdicts: list[str], last_reviewed_at: str | None) -> dict[str, Any]:
     values = {"kept": 1.0, "partial": 0.5, "broken": 0.0}
-    scored = [values[str(row["verdict"]).lower().strip()]
-              for row in rows if str(row["verdict"]).lower().strip() in values]
-    unmeasured = sum(str(row["verdict"]).lower().strip() == "unknown" for row in rows)
+    scored = [values[v] for v in verdicts if v in values]
+    unmeasured = verdicts.count("unknown")
     # Et maal kraever mere end et par domme (5/10-2026).
     #
     # Maalt samme dag: 72 af 80 aktive beslutninger havde <=2 taellende domme,
@@ -343,7 +349,7 @@ def _window_adherence_stats(
         status = "insufficient_verdicts"
     return {
         "score": score,
-        "last_reviewed_at": str(rows[0]["created_at"]) if rows else None,
+        "last_reviewed_at": last_reviewed_at,
         "counted": len(scored),
         "unknown": unmeasured,
         "window_total": window_total,
@@ -357,6 +363,38 @@ def _verified_adherence(
 ) -> tuple[float | None, str | None, int]:
     stats = _window_adherence_stats(conn, decision_id)
     return stats["score"], stats["last_reviewed_at"], stats["unknown"]
+
+
+def _coverage_windows(conn: sqlite3.Connection, ids: list[str]):
+    """Read each requested window once per batch, preserving duplicates and missing IDs.
+
+    Each inner scan can stop after 20 valid reviews via idx_decision_reviews_decision.
+    Only four comma-free, normalised verdicts survive the SQL filter.
+    """
+    for start in range(0, len(ids), 400):
+        batch = ids[start:start + 400]
+        placeholders = ",".join(["(?)"] * len(batch))
+        for row in conn.execute(
+            f"""
+            WITH requested(did) AS (VALUES {placeholders})
+            SELECT (
+                SELECT group_concat(v) FROM (
+                    SELECT lower(trim(r.verdict)) AS v
+                    FROM behavioral_decision_reviews r
+                    WHERE r.decision_id = q.did
+                      AND (coalesce(d.directive_revised_at, '') = ''
+                           OR (r.created_at >= d.directive_revised_at
+                               AND coalesce(r.revision_at, '') = d.directive_revised_at))
+                      AND (r.note IS NULL OR r.note NOT LIKE 'Auto-detected breach:%')
+                      AND lower(trim(r.verdict)) IN ('kept', 'partial', 'broken', 'unknown')
+                    ORDER BY r.created_at DESC, r.rowid DESC LIMIT 20
+                )
+            )
+            FROM requested q LEFT JOIN behavioral_decisions d ON d.decision_id = q.did
+            """,
+            batch,
+        ):
+            yield _score_window(row[0].split(",") if row[0] else [], None)
 
 
 def decision_adherence_coverage(decision_ids: list[str]) -> dict[str, Any]:
@@ -391,8 +429,7 @@ def decision_adherence_coverage(decision_ids: list[str]) -> dict[str, Any]:
     unknown_reviews = 0
     with connect() as conn:
         _ensure_tables(conn)
-        for did in ids:
-            stats = _window_adherence_stats(conn, did)
+        for stats in _coverage_windows(conn, ids):
             counted_reviews += stats["counted"]
             unknown_reviews += stats["unknown"]
             status = stats["status"]

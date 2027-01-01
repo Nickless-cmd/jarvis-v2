@@ -83,6 +83,8 @@ class Attempt:
         self.body_bytes: int | None = None
         self.connect_ms: float | None = None
         self.tls_ms: float | None = None
+        self.post_tool_ms: float | None = None
+        self.post_tool_stages_ms: dict[str, float] = {}
         self.block: int | None = None
         self.seq: int | None = None
 
@@ -105,6 +107,7 @@ class Timeline:
         self.wall0 = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         self.marks: dict[str, float] = {}
         self.attempts: list[Attempt] = []
+        self.pending_tools: dict[tuple[str, int], _PostTool] = {}
         self.pending_build: list[float] = []   # [første start, sidste slut] siden sidste fysiske forsøg
         self.s1: float | None = None
         self.lock = threading.Lock()
@@ -139,9 +142,14 @@ class Timeline:
                 for name in ATTEMPT_MARKS:
                     row[name] = _ms(self.t0, att.marks[name]) if name in att.marks else None
                 row.update(block=att.block, seq=att.seq, history_count=att.history_count, tool_count=att.tool_count,
-                           body_bytes=att.body_bytes, connect_ms=att.connect_ms, tls_ms=att.tls_ms, post_tool_ms=None)
+                           body_bytes=att.body_bytes, connect_ms=att.connect_ms, tls_ms=att.tls_ms,
+                           post_tool_ms=att.post_tool_ms)
+                if att.post_tool_ms is not None:
+                    row["post_tool_stages_ms"] = dict(att.post_tool_stages_ms)
                 attempts.append(row)
-            missing = ["post_tool_ms"] + (["match_ambiguous"] if self.ambiguous else [])
+            missing = ["match_ambiguous"] if self.ambiguous else []
+            if not any(row["post_tool_ms"] is not None for row in attempts):
+                missing.append("post_tool_ms")
             if not attempts:
                 missing.append("attempts")
             for att in attempts:
@@ -279,7 +287,8 @@ def turn_reports(owner: str, workspace: str, limit: int = 50) -> list[dict[str, 
             continue
         total = int(round(end))
         out.append({"total_ms": total, "spans_ms": spans, "residual_ms": max(0, total - sum(spans.values())),
-                    "missing": [name for name, a, b in chain if a is None or b is None] + ["post_tool_ms"],
+                    "missing": [name for name, a, b in chain if a is None or b is None]
+                               + (["post_tool_ms"] if att.get("post_tool_ms") is None else []),
                     "outcome": "text" if att.get("s4x") is not None else "no_text", "trace_id": doc.get("trace_id")})
     return out
 
@@ -500,6 +509,69 @@ def _followup_timeline(run_id: str, session_id: str) -> Timeline | None:
         return tl if tl and tl.session_id == session_id else None
 
 
+class _PostTool:
+    """Intervals from the completed top-level batch to the next request body.
+
+    These are durations, not S3 timestamps. Never infer a provider write from
+    urllib, carry a duration into a retry, or include an approval as CPU work.
+    """
+    def __init__(self) -> None:
+        self.marks = {}
+        self.valid = False
+
+    def mark(self, stage: str) -> None:
+        if stage == "approval":
+            self.valid = False
+        elif self.valid and stage in {
+            "publish", "build", "serialize", "persist", "budget", "toolbox",
+            "checkpoint", "round_start", "round_prompt",
+        }:
+            try:
+                self.marks.setdefault(stage, _clock())
+            except Exception:
+                self.valid = False
+
+
+def after_tools(run_id, session_id, round_index, results) -> _PostTool:
+    """Start only after run_code. Approval batches have a different boundary."""
+    gap = _PostTool()
+    try:
+        started = _clock()
+        if (not run_id or not session_id or not results
+                or results[-1].get("tool_name") != "run_code"
+                or any(r.get("approval_id") for r in results)):
+            return gap
+        tl = _followup_timeline(run_id, session_id)
+        if tl is not None:
+            gap.marks["batch"] = started
+            gap.valid = True
+            with tl.lock:
+                tl.pending_tools[(run_id, round_index)] = gap
+    except Exception:
+        logger.debug("post-tool timing unavailable", exc_info=True)
+    return gap
+
+
+def _finish_tools(tl, att, run_id, round_index):
+    if not run_id or type(round_index) is not int:
+        return
+    with tl.lock:
+        gap = tl.pending_tools.pop((run_id, round_index), None)
+        if gap is None or not gap.valid:
+            return
+        start = previous = gap.marks["batch"]
+        stages = {}
+        stamps = dict(gap.marks, to_s2=att.marks["s2"])
+        del stamps["batch"]
+        for label, stamp in stamps.items():
+            if stamp < previous:
+                return
+            stages[label] = _ms(previous, stamp)
+            previous = stamp
+        att.post_tool_ms = _ms(start, previous)
+        att.post_tool_stages_ms = stages
+
+
 def urllib_begin(*, history_count: int, tool_count: int, body_bytes: int,
                  run_id: str = "", session_id: str = "", round_index: int | None = None) -> None:
     """Et fysisk urllib-forsøg (følgerunder) begynder; kaldes lige efter at request-bodyen er bygget (S2).
@@ -519,6 +591,7 @@ def urllib_begin(*, history_count: int, tool_count: int, body_bytes: int,
         att.history_count, att.tool_count, att.body_bytes = int(history_count), int(tool_count), int(body_bytes) or None
         att.last("s2", _clock())
         _ATT.set(att)
+        _finish_tools(tl, att, run_id, round_index)
     except Exception:
         logger.debug("turn_timeline: fejl svaelget", exc_info=True)
 

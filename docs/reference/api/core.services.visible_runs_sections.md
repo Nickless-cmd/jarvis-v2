@@ -112,6 +112,7 @@ _Freeze one prompt per tool round. Retries reuse it unchanged._
 | function | `_round_prompt` | `(base_messages, run, round_index, *, approval_snapshot=…, prompt_target=…)` | Guard the final snapshot after inbox refresh and lean selection, once per round. | [src](../../../core/services/visible_runs_sections/round_prompt.py#L114) |
 | function | `_inbox_snapshot` | `(base_messages, run, round_index, approval_snapshot)` | Refresh the selected inbox once and measure the final round input. | [src](../../../core/services/visible_runs_sections/round_prompt.py#L120) |
 | function | `_lean_snapshot` | `(base_messages, run, _agentic_round)` | — | [src](../../../core/services/visible_runs_sections/round_prompt.py#L144) |
+| function | `observe_base_prefix` | `(run, base_messages)` | Record the static prefix without altering the follow-up input. | [src](../../../core/services/visible_runs_sections/round_prompt.py#L190) |
 
 ## `core/services/visible_runs_sections/round_tool_scope_log.py`
 _Observe the actual tools of each visible tool round._

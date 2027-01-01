@@ -924,3 +924,43 @@ def test_followup_refuses_conflicting_identity_and_late_alias(eventlog):
         tt.urllib_begin(**args)
         tt.note_first("s4x")
         assert tt.current_attempt() is None and "s4x" not in tl.attempts[0].marks
+
+
+def test_post_tool_gap_is_bound_to_matching_batch_and_consumed_once(monkeypatch):
+    from core.services import run_event_log
+    now = [100.0]
+    monkeypatch.setattr(tt, "_clock", lambda: now[0])
+    tl = _begin()
+    monkeypatch.setattr(run_event_log, "log_run_id", lambda rid, session_id: tl.run_id)
+
+    def send(index, run="inner", sid="chat-1"):
+        tt.urllib_begin(history_count=5, tool_count=2, body_bytes=100,
+                        run_id=run, session_id=sid, round_index=index)
+        return tt.current_attempt()
+
+    batch = tt.after_tools("inner", "chat-1", 0, [{"tool_name": "run_code", "result": "PRIVATE"}])
+    now[0] += .050
+    batch.mark("publish")
+    now[0] += .421
+    batch.mark("build")
+    assert send(0, sid="different") is None
+    assert send(1).post_tool_ms is None
+    assert send(0, run="other").post_tool_ms is None
+    now[0] += .089
+    assert send(0).post_tool_ms == 560
+    assert send(0).post_tool_ms is None
+    doc = tl.to_doc()
+    row = doc["attempts"][-2]
+    assert row["post_tool_ms"] == 560
+    assert row["post_tool_stages_ms"] == {"publish": 50, "build": 421, "to_s2": 89}
+    assert "post_tool_ms" not in doc["coverage"]["missing"]
+    assert row["s3"] is None
+    assert "PRIVATE" not in str(doc)
+
+    for index, result in enumerate(([], [{"tool_name": "bash"}],
+                                    [{"tool_name": "run_code", "approval_id": "approval"}]), start=2):
+        tt.after_tools("inner", "chat-1", index, result)
+        assert send(index).post_tool_ms is None
+    batch = tt.after_tools("inner", "chat-1", 5, [{"tool_name": "run_code"}])
+    batch.mark("approval")
+    assert send(5).post_tool_ms is None

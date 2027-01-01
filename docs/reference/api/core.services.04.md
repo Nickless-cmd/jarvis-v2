@@ -630,8 +630,8 @@ _Embedding generation and float32 serialization for Jarvis Brain._
 | function | `_openai_embed_cached` | `(texts)` | OpenAI-embedding med en proces-cache, som ALDRIG gemmer en fejlet (nul-)vektor. | [src](../../../core/services/brain_embeddings.py#L219) |
 | function | `_brain_embed_texts` | `(texts)` | Brain-fladens batch-embedder: OpenAI når `brain_embed_provider=openai`, | [src](../../../core/services/brain_embeddings.py#L261) |
 | function | `_brain_embed_text` | `(text)` | — | [src](../../../core/services/brain_embeddings.py#L271) |
-| function | `_embed_text` | `(text)` | Wrapper around eksisterende embedder. Override in tests via monkeypatch. | [src](../../../core/services/brain_embeddings.py#L275) |
-| function | `_embed_texts` | `(texts)` | Batch-variant af _embed_text: ÉT ollama round-trip for hele listen (via | [src](../../../core/services/brain_embeddings.py#L290) |
-| function | `_embedding_to_blob` | `(v)` | — | [src](../../../core/services/brain_embeddings.py#L307) |
-| function | `_embedding_from_blob` | `(blob, dim)` | — | [src](../../../core/services/brain_embeddings.py#L311) |
+| function | `_embed_text` | `(text)` | Wrapper around eksisterende embedder. Override in tests via monkeypatch. | [src](../../../core/services/brain_embeddings.py#L280) |
+| function | `_embed_texts` | `(texts)` | Batch-variant af _embed_text: ÉT ollama round-trip for hele listen (via | [src](../../../core/services/brain_embeddings.py#L295) |
+| function | `_embedding_to_blob` | `(v)` | — | [src](../../../core/services/brain_embeddings.py#L312) |
+| function | `_embedding_from_blob` | `(blob, dim)` | — | [src](../../../core/services/brain_embeddings.py#L316) |
 

@@ -153,6 +153,13 @@ _Support-signalernes indhold — forbeholdet hoistet, kroppen samlet._
 |---|---|---|---|---|
 | function | `byg_support_indhold` | `(support_raw)` | Saml support-blokkene til ÉN sektion med forbeholdet øverst. | [src](../../../core/services/prompt_sections/support_signals_section.py#L33) |
 
+## `core/services/prompt_sections/tail_memory_inputs.py`
+_Append the dynamic memory inputs in their original order, before chat and Code._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `append_memory_inputs` | `(_dyn_memory_recall, _dyn_tail, derived_inputs, *, user_message, workspace_dir, session_id, _tail_add, _sec_err, _timed_result, _decision_due, _future_decision_memory)` | — | [src](../../../core/services/prompt_sections/tail_memory_inputs.py#L7) |
+
 ## `core/services/prompt_sections/tail_procedural.py`
 _Procedurelle sektioner i den dynamiske hale (udskilt fra ``prompt_contract.py`` 25/12-2026, Boy Scout-reglen)._
 

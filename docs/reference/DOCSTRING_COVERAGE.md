@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13624/24663 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13629/24673 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,14 +27,14 @@ Generated from source. 13624/24663 functions/methods documented (55%). The list 
 | `core.identity` | 90 | 179 | 50% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1143 | 1986 | 57% |
-| `core.services` | 9312 | 16916 | 55% |
+| `core.runtime` | 1144 | 1988 | 57% |
+| `core.services` | 9313 | 16920 | 55% |
 | `core.services.brain_search` | 14 | 36 | 38% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
-| `core.services.prompt_sections` | 218 | 356 | 61% |
+| `core.services.prompt_sections` | 220 | 359 | 61% |
 | `core.services.trading` | 4 | 20 | 20% |
-| `core.services.visible_runs_sections` | 57 | 100 | 57% |
+| `core.services.visible_runs_sections` | 58 | 101 | 57% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
 | `core.tools` | 760 | 1440 | 52% |
@@ -48,7 +48,7 @@ Generated from source. 13624/24663 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3392)
+## Undocumented public functions (3393)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L242)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -568,11 +568,11 @@ Generated from source. 13624/24663 functions/methods documented (55%). The list 
 - `core/runtime/db_core.py` :: `PooledConnection.set_authorizer` (L92)
 - `core/runtime/db_core.py` :: `get_runtime_state_value` (L845)
 - `core/runtime/db_core.py` :: `set_runtime_state_value` (L825)
-- `core/runtime/db_decisions.py` :: `count_decisions` (L662)
+- `core/runtime/db_decisions.py` :: `count_decisions` (L699)
 - `core/runtime/db_decisions.py` :: `create_decision` (L157)
-- `core/runtime/db_decisions.py` :: `delete_decision` (L647)
-- `core/runtime/db_decisions.py` :: `get_decision` (L593)
-- `core/runtime/db_decisions.py` :: `list_reviews` (L636)
+- `core/runtime/db_decisions.py` :: `delete_decision` (L684)
+- `core/runtime/db_decisions.py` :: `get_decision` (L630)
+- `core/runtime/db_decisions.py` :: `list_reviews` (L673)
 - `core/runtime/db_delegated_grants.py` :: `count_direct_children_in_tx` (L140)
 - `core/runtime/db_delegated_grants.py` :: `decode_grant` (L105)
 - `core/runtime/db_delegated_grants.py` :: `ensure_delegated_grant_tables` (L19)
@@ -2118,13 +2118,13 @@ Generated from source. 13624/24663 functions/methods documented (55%). The list 
 - `core/services/prompt_capture_store.py` :: `write_record` (L85)
 - `core/services/prompt_chat_slim.py` :: `current_mode` (L16)
 - `core/services/prompt_continuity_tail.py` :: `append_continuity_tail` (L42)
-- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3754)
-- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3625)
-- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3891)
+- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3653)
+- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3524)
+- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3790)
 - `core/services/prompt_contract.py` :: `build_runtime_inner_visible_prompt_bridge_surface` (L174)
 - `core/services/prompt_contract.py` :: `build_runtime_memory_selection_surface` (L122)
 - `core/services/prompt_contract.py` :: `build_runtime_relevance_decision_surface` (L149)
-- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4815)
+- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4714)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_from_inputs` (L229)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_runtime_surface` (L473)
 - `core/services/prompt_future_resolution.py` :: `resolve_future` (L12)
@@ -2151,7 +2151,7 @@ Generated from source. 13624/24663 functions/methods documented (55%). The list 
 - `core/services/prompt_section_impact.py` :: `observe_last_prompt_answer_impact` (L86)
 - `core/services/prompt_section_impact.py` :: `remember_prompt_sections` (L75)
 - `core/services/prompt_section_stale_cache.py` :: `clear` (L111)
-- `core/services/prompt_sections/central_prompt_recall.py` :: `reading_facts` (L199)
+- `core/services/prompt_sections/central_prompt_recall.py` :: `reading_facts` (L272)
 - `core/services/prompt_sections/chat_capability.py` :: `chat_capability_facts` (L55)
 - `core/services/prompt_sections/continuity_handoff.py` :: `is_enabled` (L30)
 - `core/services/prompt_sections/cross_session_arc.py` :: `invalidate_cache` (L194)
@@ -2162,12 +2162,13 @@ Generated from source. 13624/24663 functions/methods documented (55%). The list 
 - `core/services/prompt_sections/recall_workers.py` :: `Readers.close` (L30)
 - `core/services/prompt_sections/recall_workers.py` :: `Readers.release` (L41)
 - `core/services/prompt_sections/recall_workers.py` :: `acquire` (L50)
+- `core/services/prompt_sections/tail_memory_inputs.py` :: `append_memory_inputs` (L7)
 - `core/services/prompt_sections/tail_procedural.py` :: `add_procedural_tail_sections` (L12)
 - `core/services/prompt_sections/transcript_sections.py` :: `chat_session_messages_since_last_compact` (L154)
 - `core/services/prompt_sections/transcript_sections.py` :: `recent_chat_session_messages` (L175)
 - `core/services/prompt_sections/transcript_sections.py` :: `recent_chat_session_messages_by_user_turns` (L180)
 - `core/services/prompt_sections/transcript_sections.py` :: `visible_session_continuity` (L185)
-- `core/services/prompt_self_signals.py` :: `build_self_signals` (L5)
+- `core/services/prompt_self_signals.py` :: `build_self_signals` (L7)
 - `core/services/proprioception_metrics.py` :: `build_proprioception_metrics_surface` (L147)
 - `core/services/proprioception_metrics.py` :: `recent_snapshots` (L143)
 - `core/services/proprioception_metrics.py` :: `reset_proprioception_metrics` (L216)
@@ -2858,13 +2859,13 @@ Generated from source. 13624/24663 functions/methods documented (55%). The list 
 - `core/services/turn_spans.py` :: `note_event` (L100)
 - `core/services/turn_spans.py` :: `release` (L65)
 - `core/services/turn_tail_timing.py` :: `start` (L47)
-- `core/services/turn_timeline.py` :: `Attempt.first` (L89)
-- `core/services/turn_timeline.py` :: `Attempt.last` (L92)
-- `core/services/turn_timeline.py` :: `Timeline.mark` (L117)
-- `core/services/turn_timeline.py` :: `Timeline.new_attempt` (L121)
-- `core/services/turn_timeline.py` :: `Timeline.to_doc` (L134)
-- `core/services/turn_timeline.py` :: `current_attempt` (L446)
-- `core/services/turn_timeline.py` :: `current_request` (L341)
+- `core/services/turn_timeline.py` :: `Attempt.first` (L91)
+- `core/services/turn_timeline.py` :: `Attempt.last` (L94)
+- `core/services/turn_timeline.py` :: `Timeline.mark` (L120)
+- `core/services/turn_timeline.py` :: `Timeline.new_attempt` (L124)
+- `core/services/turn_timeline.py` :: `Timeline.to_doc` (L137)
+- `core/services/turn_timeline.py` :: `current_attempt` (L455)
+- `core/services/turn_timeline.py` :: `current_request` (L350)
 - `core/services/turn_trace.py` :: `active` (L36)
 - `core/services/ui_catalog_version.py` :: `mode_for_request` (L49)
 - `core/services/upload_sandbox.py` :: `ExtractResult.as_dict` (L55)
@@ -2939,14 +2940,14 @@ Generated from source. 13624/24663 functions/methods documented (55%). The list 
 - `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L540)
 - `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L537)
 - `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L547)
-- `core/services/visible_runs.py` :: `cancel_visible_run` (L7579)
-- `core/services/visible_runs.py` :: `get_active_visible_run` (L7604)
-- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7642)
-- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7638)
-- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7575)
-- `core/services/visible_runs.py` :: `register_visible_run` (L7537)
-- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7659)
-- `core/services/visible_runs.py` :: `unregister_visible_run` (L7590)
+- `core/services/visible_runs.py` :: `cancel_visible_run` (L7580)
+- `core/services/visible_runs.py` :: `get_active_visible_run` (L7605)
+- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7643)
+- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7639)
+- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7576)
+- `core/services/visible_runs.py` :: `register_visible_run` (L7538)
+- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7660)
+- `core/services/visible_runs.py` :: `unregister_visible_run` (L7591)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L936)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)

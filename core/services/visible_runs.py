@@ -661,7 +661,7 @@ from core.services.visible_runs_watchdog import (  # noqa: E402
 
 
 from core.services.visible_runs_sections.prompt_scope import _build_visible_input_with_scope
-from core.services.visible_runs_sections.round_prompt import _guarded_messages, _round_prompt
+from core.services.visible_runs_sections.round_prompt import _guarded_messages, _round_prompt, observe_base_prefix
 from core.services.visible_runs_sections.round_tool_scope_log import _log_round_tool_scope
 
 
@@ -1994,6 +1994,9 @@ async def _stream_visible_run(
             ):
                 yield _frame
             simple_results = _fp_batch_out["results"]
+            from core.services import turn_timeline as _tool_timing
+            _first_batch_end = time.monotonic()
+            _tool_gap = _tool_timing.after_tools(run.run_id, run.session_id, 0, simple_results)
             _step_counter = _fp_batch_out["step_counter"]
 
             # Detect first-pass load_more_tools so the agentic loop can include
@@ -2045,6 +2048,7 @@ async def _stream_visible_run(
                         # has been handed outward.  Complete the stable
                         # pre-result snapshot before the resolver may append
                         # role=tool in another request/thread.
+                        _tool_gap.mark("approval")
                         _approval_visible_input_pre = await asyncio.to_thread(
                             _build_visible_input_with_scope,
                             tool_scope or "",
@@ -2056,6 +2060,7 @@ async def _stream_visible_run(
                             caller_phase="post_tool",
                         )
                 _resolved_result_texts = _published["resolved_result_texts"]
+                _tool_gap.mark("publish")
 
                 # Capture base messages BEFORE any tool results are appended to DB.
                 # This gives us the correct conversation up to (but not including)
@@ -2101,7 +2106,9 @@ async def _stream_visible_run(
                     visible_input_pre = await _bvi_task
                 else:
                     visible_input_pre = _approval_visible_input_pre
+                _tool_gap.mark("build")
                 base_messages = serialize_ollama_chat_messages(visible_input_pre)
+                _tool_gap.mark("serialize")
                 # Turens hale. ALT der opstaar undervejs — styringer,
                 # nudges, hook-noter, baggrunds-noter, per-runde-vink —
                 # hoerer HER og ikke paa base_messages. Se run_trailing for
@@ -2109,22 +2116,7 @@ async def _stream_visible_run(
                 from core.services.run_trailing import RundeHale
                 _tur_hale = RundeHale()
 
-                # ── Cache-boundary drift observer (harness Part B, Mechanism A) ──
-                # Zero prompt mutation: hash the STATIC system message (base_messages[0])
-                # and flag same-shape byte drift that would silently bust prefix-caching.
-                try:
-                    if base_messages:
-                        import hashlib as _hl_cb
-                        _sys_content = str(base_messages[0].get("content") or "")
-                        from core.services.cache_boundary_observer import observe_static_prefix
-                        observe_static_prefix(
-                            provider=getattr(run, "provider", "") or "",
-                            model=getattr(run, "model", "") or "",
-                            section_shape=(_sys_content.count("\n\n"),),
-                            static_prefix_sha=_hl_cb.sha256(_sys_content.encode("utf-8")).hexdigest(),
-                        )
-                except Exception:
-                    pass
+                observe_base_prefix(run, base_messages)
 
                 # Persist tool results to session DB after all approvals are resolved.
                 # 2026-05-24 (Claude): skip when resolve_pending_approval already
@@ -2187,6 +2179,7 @@ async def _stream_visible_run(
                             # (Jarvis' maaling, 11/9-2026.)
                             _observe_persist_failed(run, _tool_persist_exc)
 
+                _tool_gap.mark("persist")
                 # ── Agentic follow-up loop ────────────────────────────────────────────
                 # Runs up to _AGENTIC_MAX_ROUNDS LLM passes after the first-pass
                 # tool execution. Each pass may call more tools; if it does we
@@ -2224,6 +2217,7 @@ async def _stream_visible_run(
                 # Distinct causes prevent a recovered nudge from clearing a genuine failure.
                 from core.services.visible_run_trust import RunTrustEvidence
                 _run_trust = RunTrustEvidence()
+                _tool_gap.mark("budget")
                 # Boy Scout split (16/11-2026): agent-loopens toolbox-bygning
                 # bor nu i en fokuseret enhed og bruger SAMME builder som
                 # første pas. Scope gives eksplicit; en ContextVar der tabes
@@ -2240,6 +2234,7 @@ async def _stream_visible_run(
                     # Samme fail-open som før: en router-/pin-fejl må ikke
                     # koste turen alle dens værktøjer. Stadig eksplicit scope.
                     _agentic_tools = _get_tool_defs(scope=tool_scope or "")
+                _tool_gap.mark("toolbox")
                 _all_followup_parts: list[str] = []
                 # I1-heal (2026-06-30): thinking-modeller (deepseek-v4-flash m.fl.) lægger
                 # nogle gange HELE svaret i reasoning. Vi akkumulerer reasoning-deltaerne
@@ -2320,6 +2315,7 @@ async def _stream_visible_run(
                     )
                 except Exception:
                     pass
+                _tool_gap.mark("checkpoint")
                 _supported_followup_providers = set(_vf.supported_followup_providers())
                 _provider_supports_followup = (
                     (run.provider or "").strip().lower() in _supported_followup_providers
@@ -2462,7 +2458,7 @@ async def _stream_visible_run(
                 _prev_round_sig: frozenset | None = None  # forrige rundes (tool,args,result)-signatur
                 _no_progress_rounds = 0            # antal på hinanden følgende no-progress-runder
                 _MAX_NO_PROGRESS = 2               # 2 identiske runder → finalize
-                _prev_round_end_t: float | None = None  # for inter-round-gap metric
+                _prev_round_end_t: float | None = _first_batch_end  # First gap includes publication and rebuild.
                 # Track most-recent assistant reasoning_content for persistence
                 # (Deepseek thinking-mode replay). Starter med first-pass-result.
                 _persist_reasoning: str = str(getattr(result, "reasoning_content", "") or "")
@@ -2621,6 +2617,7 @@ async def _stream_visible_run(
                     # long — instrumented here so we can see where time goes.
                     import time as _time_mod
                     _round_loop_start_t = _time_mod.monotonic()
+                    _tool_gap.mark("round_start")
                     _inter_round_gap_ms = (
                         int((_round_loop_start_t - _prev_round_end_t) * 1000)
                         if _prev_round_end_t is not None else 0
@@ -2761,6 +2758,7 @@ async def _stream_visible_run(
                         base_messages, run, _agentic_round, prompt_target=_prompt_target,
                         approval_snapshot=_approval_visible_input_pre is not None,
                     )
+                    _tool_gap.mark("round_prompt")
                     # Per-round stream-retry counter (separate from _AGENTIC_MAX_
                     # ROUNDS — a retry never consumes a round budget). _round_epoch
                     # is the D11 fence token: each attempt bumps it; the pump
@@ -4741,6 +4739,9 @@ async def _stream_visible_run(
                         _outcome_state.set_error("user-cancelled-during-tool-exec")
                         break
                     _a_results = _a_batch_out["results"]
+                    _tool_gap = _tool_timing.after_tools(
+                        run.run_id, run.session_id, _agentic_round + 1, _a_results,
+                    )
                     _step_counter = _a_batch_out["step_counter"]
                     logger.info(
                         "agentic-tools-execute-end run_id=%s round=%d duration_ms=%d results=%d",

@@ -58,10 +58,18 @@ def _emit(fields, prefix="prompt-frame-timing"):
         pass
 
 
+_SECTION_NAMES = frozenset({
+    "style_owner", "style_hint", "inbox", "arc", "model_pools",
+    "tail_guard", "tail_env", "tail_workflow", "tail_surface", "tail_predictive",
+    "tail_evaluation", "tail_lessons", "tail_learned", "tail_profile", "tail_user_model",
+    "tail_hensyn", "tail_candidates", "tail_morning", "tail_decision", "tail_wonder",
+})
+
+
 @contextmanager
 def section(source: str):
     """Time one named prompt builder, excluding preceding work and prompt text."""
-    if _build.get() is None or source not in ("style_owner", "style_hint", "inbox", "arc", "model_pools"):
+    if _build.get() is None or source not in _SECTION_NAMES:
         yield
         return
     start = _clock()

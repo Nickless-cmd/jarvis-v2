@@ -43,7 +43,7 @@ def _add(fields, name, start):
 def source(name):
     """Emit one record per measured source, including on an exceptional exit."""
     from core.services import frame_timing
-    if name not in ("brain", "private_brain", "workspace", "prompt_facts") or frame_timing._build.get() is None:
+    if name not in ("brain", "private_brain", "workspace", "prompt_facts", "fact_vector") or frame_timing._build.get() is None:
         yield
         return
     fields = {"source": name}
@@ -57,7 +57,7 @@ def source(name):
         _active.reset(token)
         try:
             _add(fields, "wall", start)
-            frame_timing._emit(fields, "prompt-facts-timing" if name == "prompt_facts" else "prompt-recall-detail")
+            frame_timing._emit(fields, "prompt-facts-timing" if name in ("prompt_facts", "fact_vector") else "prompt-recall-detail")
         except Exception:
             pass  # Diagnostics must not override the source result or its error.
 

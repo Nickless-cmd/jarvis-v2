@@ -169,7 +169,8 @@ def build_with_turn_cache(
                 if anchor_reply:
                     from core.services.prompt_sections.assembly_inputs import anchored_query
                     user_message, timing["_pre_anchor_ms"] = anchored_query(user_message, session_id)
-                with (central_prompt_recall.assembly(user_message, session_id, latest_message_id),
+                with (central_prompt_recall.assembly(user_message, session_id, latest_message_id,
+                                                     initial=caller_phase == "initial"),
                       paired_title_scores(user_message), assembly_index_reads()):
                     result = builder(
                         provider=provider, model=model, user_message=user_message,

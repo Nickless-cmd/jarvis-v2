@@ -114,7 +114,7 @@ _Self-signal assembly, preserving producer calls and legacy rendering._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `build_self_signals` | `(*, mode)` | — | [src](../../../core/services/prompt_self_signals.py#L5) |
+| function | `build_self_signals` | `(*, mode)` | — | [src](../../../core/services/prompt_self_signals.py#L7) |
 
 ## `core/services/prompt_sensory_state.py`
 _Chat sensory state from bounded recorded fields, never mood-to-fact inference._

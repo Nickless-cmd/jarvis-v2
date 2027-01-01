@@ -941,6 +941,11 @@ def _build_visible_chat_prompt_assembly_impl(
     matrix_observation = submit_matrix(_measured_submit)
     formative = _measured_submit("formative_state", formative_state_section)
 
+    # The decision reader may already be embedding this message.
+    if _future_decision_memory is None and not is_autonomous():
+        from core.services.prompt_sections import central_prompt_recall
+        central_prompt_recall.start_fact_vector(_measured_submit, user_message, session_id)
+
     # 0.5 Lane identity — inject before everything else
     lane = "local" if compact else "visible"
     lane_clause = _lane_identity_clause(lane)
@@ -3049,6 +3054,7 @@ def _build_visible_chat_prompt_assembly_impl(
     # markers) so they SURVIVE the lean followup transform and govern EVERY agentic
     # round. All volatile → zero cache impact. The stable rules live once in the
     # cached prefix (VISIBLE_CHAT_RULES.md); this is the per-turn conduct layer.
+    from core.services.frame_timing import section as _tail_section
     # Self-model telemetry used to lead here — moved DOWN into the background state
     # zone (after inner life) so Jarvis meets his voice and his conduct first, not
     # his metrics ("han lever i det").
@@ -3057,7 +3063,8 @@ def _build_visible_chat_prompt_assembly_impl(
     # want to hear. Kept Danish on purpose: these are the exact Danish words to avoid.
     try:
         from core.services.communication_guard import prompt_section as _cg_section
-        _guard = _cg_section()
+        with _tail_section("tail_guard"):
+            _guard = _cg_section()
         if _guard:
             _dyn_tail.append(_guard)
             derived_inputs.append("communication guard (action contract)")
@@ -3074,7 +3081,8 @@ def _build_visible_chat_prompt_assembly_impl(
     # ("prompt", "env_block").
     try:
         from core.services.env_block import render_env_block as _env_blok
-        _env = _env_blok()
+        with _tail_section("tail_env"):
+            _env = _env_blok()
         if _env:
             _dyn_tail.append(_env)
             derived_inputs.append("env (mappe/gren/træ)")
@@ -3102,8 +3110,9 @@ def _build_visible_chat_prompt_assembly_impl(
     # lean transform and applies to ALL agentic rounds. Static → cache-safe.
     from core.services.prompt_workflow_contract import workflow_narration_contract
     from core.services import prompt_protected_sections as _protected_wf
-    _protected_wf.register("workflow contract", workflow_narration_contract())
-    _dyn_tail.append(workflow_narration_contract())
+    with _tail_section("tail_workflow"):
+        _protected_wf.register("workflow contract", workflow_narration_contract())
+        _dyn_tail.append(workflow_narration_contract())
     derived_inputs.append("workflow/narration contract (action contract)")
 
     # ── Per-turn-dynamisk hale → flyttes til BRUGER-beskeden (2026-06-13, lever #3)
@@ -3134,7 +3143,8 @@ def _build_visible_chat_prompt_assembly_impl(
     # ikke i den cachebare prefix. Skrevet ved svar-finaliseringen i
     # visible_runs.py; den retter intet, den minder om et vaerktoej.
     try:
-        _flade_linje = _flade_paamindelse_section()
+        with _tail_section("tail_surface"):
+            _flade_linje = _flade_paamindelse_section()
         if _flade_linje:
             _dyn_tail.append(_flade_linje)
             derived_inputs.append("flade-paamindelse (feedback)")
@@ -3164,124 +3174,13 @@ def _build_visible_chat_prompt_assembly_impl(
         )
         _dyn_tail.extend(_awareness_buffer)
         derived_inputs.append("diagnostik-header (anti-narration, Jarvis-spec)")
-    # ── MEMORY group (audit #3, 2026-07-22): MEMORY.md + recall bundle together,
-    # right after the diagnostics. He speaks from his state, not from recall — so
-    # recall sits here, not at the top (Jarvis-review 2026-06-22).
-    # 2026-09-04 (memory repair, R4): lektier fra rettelser/tool-fejl/self-review
-    # — de mest lignende først, så de stærkeste. Ind i hukommelsesgruppen.
-    try:
-        from core.services.lessons import build_lessons_section as _bls
-        _lessons_text = _bls(user_message)
-        if _lessons_text:
-            _dyn_memory_recall.append(_lessons_text)
-            derived_inputs.append("lessons (memory group)")
-    except Exception as _e:
-        _sec_err("lessons", _e)
-    # ── LÆRT OM BJØRN (lærings-sløjfe 4/9, blok A) ──────────────────────────
-    # `## Lært` i USER.md er læsesiden for alt konsolideringen har lært om ham.
-    # Målt 4/9: 146 lærte præferencer stod i `## Durable Preferences` (linje 70
-    # af 202) og nåede ALDRIG prompten — hverken via "første 40 linjer" eller
-    # via Kerne. Her udvælges de 3 mest relevante for det han lige skrev.
-    try:
-        from core.services.prompt_sections.learned_about_user import (
-            build_learned_section as _bls_learned,
-            build_profile_section as _bps_profile,
-        )
-        _learned_text = _bls_learned(user_message, workspace_dir=workspace_dir)
-        if _learned_text:
-            _dyn_memory_recall.append(_learned_text)
-            derived_inputs.append("learned about user (memory group)")
-        # 15/11-2026: `## Personal` + `## People` havde nul læsere — familien og
-        # de biografiske fakta var usynlige medmindre brain tilfældigt dækkede
-        # dem. Fast sektion med eget budget, uafhængig af Lært-tærsklen.
-        _profile_text = _bps_profile(workspace_dir=workspace_dir)
-        if _profile_text:
-            _dyn_memory_recall.append(_profile_text)
-            derived_inputs.append("user profile personal+people (memory group)")
-    except Exception as _e:
-        _sec_err("learned about user", _e)
-    # Bruger-modellen (kommunikationsstil, målt hvert 10. minut) nåede kun
-    # heartbeat-prompten. Den hører til i samtalen — det er DER stilen bruges.
-    try:
-        from core.services.user_model_daemon import build_user_model_prompt_line as _bump
-        _um_line = _bump()
-        if _um_line:
-            _dyn_memory_recall.append(_um_line)
-            derived_inputs.append("user model (memory group)")
-    except Exception as _e:
-        _sec_err("user model", _e)
-    # ── BRUGER-HENSYN (25/10-2026) ──────────────────────────────────────────
-    # `## Kerne` injiceres fast og `## Lært` relevans-udvalgt, men et HENSYN som
-    # «foreslå ikke kød — medmindre han selv spørger om madvaner» findes ikke som
-    # kategori nogen af stederne: det er en handling, ikke en biografisk note.
-    # `user_model_daemon` måler kun stil. Sektionen har varig/situationel levetid
-    # og bærer sin egen grænse, så den ikke bliver et absolut forbud.
-    # Denne fil er FÆLLES for chat og code — derfor virker hensynene i begge
-    # laner uden en særskilt kobling pr. mode.
-    try:
-        from core.services.user_hensyn import byg_hensyn_sektion as _bhs
-        _hensyn_text = _bhs()
-        if _hensyn_text:
-            _dyn_memory_recall.append(_hensyn_text)
-            derived_inputs.append("user hensyn (memory group)")
-    except Exception as _e:
-        _sec_err("user hensyn", _e)
-    # Redesign 4/9: én "Siden sidst"-linje når en proaktiv kandidat er relevant.
-    try:
-        from core.services.proactive_candidates import build_since_last_line as _bsl
-        _since_line = _bsl(user_message, session_id=str(session_id or ""))
-        if _since_line:
-            _dyn_memory_recall.append(_since_line)
-            derived_inputs.append("since-last candidate (memory group)")
-    except Exception as _e:
-        _sec_err("since-last candidate", _e)
-    # Morgentråden (session_continuity) havde ingen læser i nogen prompt-builder.
-    try:
-        from core.services.session_continuity import get_latest_morning_thread as _glmt
-        _mt = _glmt() or {}
-        _mt_text = str(_mt.get("thread_text") or "").strip()
-        if _mt_text:
-            import datetime as _mt_dt
-            _mt_created = _mt_dt.datetime.fromisoformat(
-                str(_mt.get("created_at") or "").replace("Z", "+00:00")
-            )
-            if _mt_created.tzinfo is None:
-                _mt_created = _mt_created.replace(tzinfo=_mt_dt.timezone.utc)
-            if (_mt_dt.datetime.now(_mt_dt.timezone.utc) - _mt_created) < _mt_dt.timedelta(hours=6):
-                _tail_add("morning thread", f"[morgentråd]: {_mt_text[:200]}")
-    except Exception:
-        pass
-    # 2026-09-04 (memory repair, R2): én overskrift for hele gruppen, så
-    # hukommelsen ikke arver diagnostik-blokkens "citér det ALDRIG".
-    try:
-        from core.services.decision_action_gate import action_section, record_opportunities
-        from core.services.run_autonomy_context import current_run_id
-
-        _current_recall = _timed_result(
-            _future_decision_memory, "decision_current_recall", default=None, max_s=0.8,
-        )
-        _action_text = action_section(user_message, recall_text=_current_recall) if _decision_due else ""
-        if _action_text:
-            _dyn_tail.append(_action_text)
-            record_opportunities(
-                current_run_id(), user_message, memory_recalled=bool(_current_recall),
-            )
-    except Exception as _e:
-        _sec_err("current-turn decision action", _e)
-    # Trin 2 i undren-kaeden (Bjoern 3/11-2026): spoergsmaalet skal MOEDES, ikke
-    # sendes. Det ligger her — foer hukommelsesgruppen — fordi det er en
-    # vurdering jeg skal foretage FOER jeg svarer, ikke et minde jeg slaar op.
-    # Blokken er cache-stabil: den aendrer sig kun naar en undren rejses eller
-    # vurderes, ikke med brugerens besked. Self-safe → ingen sektion.
-    try:
-        from core.services.existential_wonder_daemon import build_wonder_prompt_section
-
-        _wonder_text = build_wonder_prompt_section()
-        if _wonder_text:
-            _dyn_tail.append(_wonder_text)
-            derived_inputs.append("undren (user-msg tail)")
-    except Exception as _e:
-        _sec_err("undren", _e)
+    from core.services.prompt_sections.tail_memory_inputs import append_memory_inputs
+    append_memory_inputs(
+        _dyn_memory_recall, _dyn_tail, derived_inputs, user_message=user_message,
+        workspace_dir=workspace_dir, session_id=session_id, _tail_add=_tail_add,
+        _sec_err=_sec_err, _timed_result=_timed_result, _decision_due=_decision_due,
+        _future_decision_memory=_future_decision_memory,
+    )
     from core.services.brain_search.title_matching import paired_title_scores
     with paired_title_scores(user_message):
         try:

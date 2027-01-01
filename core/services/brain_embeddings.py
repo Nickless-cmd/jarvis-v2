@@ -269,6 +269,11 @@ def _brain_embed_texts(texts: list[str]) -> list[np.ndarray]:
 
 
 def _brain_embed_text(text: str) -> np.ndarray:
+    from core.services.prompt_sections import central_prompt_recall
+    if central_prompt_recall.reading_facts():
+        vector = central_prompt_recall.take_fact_vector(text)
+        if vector is not None:
+            return vector
     return _brain_embed_texts([text])[0]
 
 

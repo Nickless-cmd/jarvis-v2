@@ -265,17 +265,19 @@ _Behavioral decisions store — commitments Jarvis makes to himself._
 | function | `append_review` | `(*, decision_id, verdict, note=…, evidence=…)` | Record a self-assessment: how am I doing on this? | [src](../../../core/runtime/db_decisions.py#L196) |
 | function | `_directive_revised_at` | `(conn, decision_id)` | Tidspunktet for den seneste semantiske direktivændring, hvis nogen. | [src](../../../core/runtime/db_decisions.py#L264) |
 | function | `_window_adherence_stats` | `(conn, decision_id)` | Compute rolling 20-review adherence score, coverage, and exclusion reason. | [src](../../../core/runtime/db_decisions.py#L277) |
-| function | `_verified_adherence` | `(conn, decision_id)` | — | [src](../../../core/runtime/db_decisions.py#L355) |
-| function | `decision_adherence_coverage` | `(decision_ids)` | Compute adherence coverage and unknown-dilution breakdown for decisions. | [src](../../../core/runtime/db_decisions.py#L362) |
-| function | `format_adherence_coverage_summary` | `(*, score, reviewed, total, excluded_unknown, insufficient_verdicts=…, never_reviewed=…)` | Render an explicit coverage line so the denominator cannot be read as the fleet. | [src](../../../core/runtime/db_decisions.py#L429) |
-| function | `repair_legacy_auto_adherence` | `()` | Rebuild stored scores after legacy automatic suspicions polluted them. | [src](../../../core/runtime/db_decisions.py#L454) |
-| function | `update_decision` | `(decision_id, *, directive=…, rationale=…, trigger_cue=…, trigger_name=…, priority=…, status=…, revoked_reason=…, revoked_evidence=…)` | Update mutable fields on a decision. | [src](../../../core/runtime/db_decisions.py#L475) |
-| function | `set_status` | `(decision_id, new_status, *, reason=…, evidence=…)` | Sæt status. Ved 'revoked' SKAL reason følge med og persisteres. | [src](../../../core/runtime/db_decisions.py#L556) |
-| function | `get_decision` | `(decision_id)` | — | [src](../../../core/runtime/db_decisions.py#L593) |
-| function | `list_decisions` | `(*, status=…, limit=…)` | List decisions, newest priority first. | [src](../../../core/runtime/db_decisions.py#L605) |
-| function | `list_reviews` | `(decision_id, *, limit=…)` | — | [src](../../../core/runtime/db_decisions.py#L636) |
-| function | `delete_decision` | `(decision_id)` | — | [src](../../../core/runtime/db_decisions.py#L647) |
-| function | `count_decisions` | `(*, status=…)` | — | [src](../../../core/runtime/db_decisions.py#L662) |
+| function | `_score_window` | `(verdicts, last_reviewed_at)` | — | [src](../../../core/runtime/db_decisions.py#L318) |
+| function | `_verified_adherence` | `(conn, decision_id)` | — | [src](../../../core/runtime/db_decisions.py#L361) |
+| function | `_coverage_windows` | `(conn, ids)` | Read each requested window once per batch, preserving duplicates and missing IDs. | [src](../../../core/runtime/db_decisions.py#L368) |
+| function | `decision_adherence_coverage` | `(decision_ids)` | Compute adherence coverage and unknown-dilution breakdown for decisions. | [src](../../../core/runtime/db_decisions.py#L400) |
+| function | `format_adherence_coverage_summary` | `(*, score, reviewed, total, excluded_unknown, insufficient_verdicts=…, never_reviewed=…)` | Render an explicit coverage line so the denominator cannot be read as the fleet. | [src](../../../core/runtime/db_decisions.py#L466) |
+| function | `repair_legacy_auto_adherence` | `()` | Rebuild stored scores after legacy automatic suspicions polluted them. | [src](../../../core/runtime/db_decisions.py#L491) |
+| function | `update_decision` | `(decision_id, *, directive=…, rationale=…, trigger_cue=…, trigger_name=…, priority=…, status=…, revoked_reason=…, revoked_evidence=…)` | Update mutable fields on a decision. | [src](../../../core/runtime/db_decisions.py#L512) |
+| function | `set_status` | `(decision_id, new_status, *, reason=…, evidence=…)` | Sæt status. Ved 'revoked' SKAL reason følge med og persisteres. | [src](../../../core/runtime/db_decisions.py#L593) |
+| function | `get_decision` | `(decision_id)` | — | [src](../../../core/runtime/db_decisions.py#L630) |
+| function | `list_decisions` | `(*, status=…, limit=…)` | List decisions, newest priority first. | [src](../../../core/runtime/db_decisions.py#L642) |
+| function | `list_reviews` | `(decision_id, *, limit=…)` | — | [src](../../../core/runtime/db_decisions.py#L673) |
+| function | `delete_decision` | `(decision_id)` | — | [src](../../../core/runtime/db_decisions.py#L684) |
+| function | `count_decisions` | `(*, status=…)` | — | [src](../../../core/runtime/db_decisions.py#L699) |
 
 ## `core/runtime/db_delegated_grants.py`
 _Durable SQLite persistence for versioned Nexus delegated authority grants._

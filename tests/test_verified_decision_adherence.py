@@ -214,3 +214,57 @@ def test_unknown_indgaar_i_daekningsgraden_i_decision_adherence_summary(monkeypa
     assert summary_after["coverage"]["decision_coverage"] == 0.0
     assert "2 udeladt pga. unknown-udvanding" in summary_after["coverage_summary"]
     assert "unknown dilution" in summary_after["note"]
+
+
+def test_coverage_batches_preserve_revisions_order_unknowns_and_duplicates(tmp_path, monkeypatch):
+    _database(monkeypatch, tmp_path)
+    ids = ["a", "missing", "b", "c", "a", "d"] * 90
+    with db_decisions.connect() as conn:
+        db_decisions._ensure_tables(conn)
+        for did in "abcd":
+            conn.execute(
+                "INSERT INTO behavioral_decisions(decision_id,directive,created_at,updated_at,"
+                "directive_revised_at) VALUES (?, 'test', '0', '0', ?)",
+                (did, "2" if did == "b" else None),
+            )
+        def add(did, when, verdict, revision=None, note=None):
+            conn.execute(
+                "INSERT INTO behavioral_decision_reviews VALUES (hex(randomblob(16)),?,?,?,?,NULL,?)",
+                (did, when, verdict, note, revision),
+            )
+        for _ in range(25):
+            add("a", "3", "unknown")
+            add("b", "1", "unknown", "2")
+            add("b", "3", "unknown", "1")
+            add("b", "3", "kept", "2", "Auto-detected breach: old")
+        for _ in range(19):
+            add("a", "3", " KePT ")
+            add("c", "3", "unknown")
+        for v in ("broken", "partial", "kept"):
+            add("b", "2", v, "2")
+            add("c", "3", v)
+        add("d", "3", "partial")
+        for _ in range(22):
+            add("a", "4", "irrelevant")
+            add("c", "4", "bad")
+        single = [db_decisions._window_adherence_stats(conn, did) for did in ids[:6]]
+        assert [x["counted"] for x in single] == [19, 0, 3, 3, 19, 1]
+    sql = []
+    original = db_decisions.connect
+
+    def trace():
+        db = original()
+        db.set_trace_callback(sql.append)
+        return db
+
+    monkeypatch.setattr(db_decisions, "connect", trace)
+    assert db_decisions.decision_adherence_coverage(ids) == {
+        "total": 540, "scored": 270, "excluded_unknown": 90,
+        "insufficient_verdicts": 90, "never_reviewed": 90,
+        "counted_reviews": 45 * 90, "unknown_reviews": 19 * 90,
+        "window_reviews": 64 * 90, "review_coverage": round(45 / 64, 4),
+        "decision_coverage": .5, "min_coverage": db_decisions._MIN_COVERAGE,
+        "min_verdicts": db_decisions._MIN_VERDICTS,
+    }
+    reads = [q for q in sql if "FROM behavioral_decision_reviews" in q]
+    assert 1 <= len(reads) <= 3

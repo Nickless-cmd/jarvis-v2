@@ -445,3 +445,52 @@ def test_peer_finishing_version_check_does_not_force_a_second_scan(index, monkey
         with stage._guard:
             task = pool.submit(copy_context().run, lookup, monkeypatch)
             assert task.result(timeout=2) == expected
+
+
+def test_prepared_vector_does_not_freeze_permissions_or_facts(index, monkeypatch, capsys):
+    import json
+    from core.runtime import settings
+    from core.services import brain_embeddings as emb, frame_timing
+    from core.services.prompt_sections import jarvis_brain_facts as facts
+
+    db, stage = index
+    assert stage.prepare()
+    calls = []
+
+    def provider(texts):
+        calls.append(texts)
+        return [np.array([1.0], dtype=np.float32)]
+
+    monkeypatch.setattr(emb, "_BRAIN_EMBED_CACHE", {})
+    monkeypatch.setattr(emb, "_brain_embed_provider", lambda: "openai")
+    monkeypatch.setattr(emb, "_persist_enabled", lambda: False)
+    monkeypatch.setattr(emb, "_openai_embed_texts", provider)
+    monkeypatch.setattr(settings, "load_settings", lambda: SimpleNamespace(jarvis_brain_enabled=True))
+    monkeypatch.setattr(brain_vector_cache, "cosinus", lambda keys, vector: np.full(len(keys), vector[0]))
+    monkeypatch.setattr(brain, "_compute_search_temporal_boost", lambda ids: {})
+    monkeypatch.setattr(brain, "read_entry", lambda eid: SimpleNamespace(id=eid, title=eid, content="facts"))
+    monkeypatch.setattr(facts, "_ceiling_from_session_id", lambda sid: "intimate")
+
+    def render():
+        return facts.build_brain_facts_section(user_message="havn", session_id="s")
+
+    with (ThreadPoolExecutor(max_workers=1) as pool, frame_timing.assembly("initial"),
+          rows.assembly_index_reads(), central.assembly("havn", "s", 8, initial=True)):
+        def submit(name, fn):
+            return pool.submit(copy_context().run, fn)
+        central.start_fact_vector(submit, "havn", "s")
+        pool.submit(lambda: None).result(timeout=3)
+        assert calls == [["havn"]]
+        db.execute("UPDATE brain_index SET visibility='personal' WHERE id='b'")
+        db.execute("UPDATE brain_index SET visibility='public_safe' WHERE id='a'")
+        db.commit()
+        monkeypatch.setattr(facts, "_ceiling_from_session_id", lambda sid: "public_safe")
+        observed = render()
+    assert observed == render()
+    assert "**a**" in observed and "**b**" not in observed
+    assert calls == [["havn"]]
+    data = [json.loads(line.split(" ", 1)[1]) for line in capsys.readouterr().err.splitlines()
+            if line.startswith("prompt-facts-timing ")]
+    assert [r["source"] for r in data] == ["fact_vector", "prompt_facts"]
+    assert data[-1]["vector_wait_ms"] >= 0
+    assert "havn" not in repr(data)

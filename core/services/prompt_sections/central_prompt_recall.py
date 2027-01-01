@@ -58,6 +58,9 @@ def _checked(fn, *args):
 class _Assembly:
     def __init__(self, query, session, message):
         self.query = query
+        self.vector = None
+        self.initial = False
+        self.exact_query = None
         self.session = session
         self.message = message
         self.lock = Lock()
@@ -68,12 +71,14 @@ class _Assembly:
 
 
 @contextmanager
-def assembly(query, session, latest_message_id):
+def assembly(query, session, latest_message_id, *, initial=False):
     """The executor copies this context. Discard its storage even on cancellation."""
     state = None
     if (session and session != "__prewarm__" and latest_message_id and query
             and os.getenv("JARVIS_CENTRAL_PROMPT_RECALL") != "0"):
         state = _Assembly(_query(query), session, latest_message_id)
+        state.initial = initial
+        state.exact_query = query if initial else None
     token = _build.set(state)
     try:
         yield
@@ -82,8 +87,12 @@ def assembly(query, session, latest_message_id):
         if state is not None:
             with state.lock:
                 state.closed = True
+                pending, state.vector = state.vector, None
+                state.exact_query = None
                 state.observations.clear()
                 workers, state.workers = state.workers, None
+            if pending:
+                pending[1].cancel()
             if workers is not None:
                 workers.close()
 
@@ -122,6 +131,70 @@ def _bound_read(query, session_id, limit, *, index_only=False):
             except Exception:
                 pass  # Never log identifiers, queries or source rows.
     return current
+
+
+def start_fact_vector(submit, message, session_id):
+    """Overlap just the original query embedding with first-pass assembly.
+
+    Never prefetch memory rows, titles, permissions, ranking or rendered text.
+    An unverified or late worker leaves the regular synchronous lookup intact.
+    """
+    state = _build.get()
+    if not state or not state.initial or state.closed or state.vector is not None:
+        return
+    try:
+        from core.runtime.settings import load_settings
+        from core.services import brain_embeddings as emb
+        from core.services.prompt_sections.jarvis_brain_facts import _is_contentless_greeting
+
+        if (state.exact_query != message or session_id != state.session
+                or _is_contentless_greeting(message) or emb._brain_embed_provider() != "openai"
+                or not getattr(load_settings(), "jarvis_brain_enabled", True)):
+            return
+        with emb._BRAIN_EMBED_CACHE_LOCK:
+            if message in emb._BRAIN_EMBED_CACHE:
+                return
+        current = _bound_read(message, session_id, None, index_only=True)
+        if current is None:
+            return
+        proof = current.key[0]
+
+        def compute():
+            if (_build.get() is not state or state.closed
+                    or os.getenv("JARVIS_CENTRAL_PROMPT_RECALL") == "0"
+                    or _checked(_binding, session_id) != proof
+                    or not getattr(load_settings(), "jarvis_brain_enabled", True)
+                    or emb._brain_embed_provider() != "openai" or state.closed):
+                return None
+            from core.services.brain_search import recall_timing
+            with recall_timing.source("fact_vector"):
+                return emb._openai_embed_cached([message])[0]
+
+        state.vector = (proof, submit("fact_vector", compute))
+    except Exception:
+        return  # Optional scheduling must never stop prompt construction.
+
+
+def take_fact_vector(text):
+    """Only the live facts reader of this exact build may await the operation."""
+    state = _build.get()
+    pending = state.vector if state is not None else None
+    if not pending or state.exact_query != text or not reading_facts():
+        return None
+    from core.services import brain_embeddings as emb
+    from core.services.brain_search import recall_timing
+    proof, future = pending
+    if verified_read_binding(index=True) != proof:
+        return None
+
+    @recall_timing.measured("vector_wait")
+    def wait_for_query():
+        return future.result()
+
+    vector = wait_for_query()
+    if (verified_read_binding(index=True) == proof and emb._brain_embed_provider() == "openai"):
+        return vector
+    return None
 
 
 def decision_index(message, session_id):

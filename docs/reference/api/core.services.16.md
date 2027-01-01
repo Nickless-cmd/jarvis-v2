@@ -2,6 +2,43 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/execution_budget.py`
+_Levende execution-budget — Fase 4._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_oploes_vaerktoej` | `(tool_name, arguments=…)` | Opløs det egentlige værktøj og dets argumenter — inkl. `call_loaded_tool`. | [src](../../../core/services/execution_budget.py#L85) |
+| function | `effektklasse` | `(tool_name, arguments=…)` | Genbrug den eksisterende effektklassifikation fra `execution_outcome`. | [src](../../../core/services/execution_budget.py#L136) |
+| function | `er_laesende` | `(effect_class)` | Kun eksplicit og beviseligt `read_only` — alt andet behandles som skrivende. | [src](../../../core/services/execution_budget.py#L154) |
+| function | `er_praesentation` | `(effect_class)` | Præsentation: en visning bygges, ikke en tilstand. | [src](../../../core/services/execution_budget.py#L159) |
+| function | `haandhaever_idempotens` | `(tool_name)` | True kun naar den udfoerende tjeneste beviseligt haandhaever noeglen selv. | [src](../../../core/services/execution_budget.py#L185) |
+| function | `byg_operationsnoegle` | `(tool_name, arguments=…, *, owner=…, workspace=…, target=…, session_id=…, mandate=…, tool_scope=…)` | Byg en afgrænset logisk operationsnøgle der overlever `round_key`. | [src](../../../core/services/execution_budget.py#L194) |
+| class | `RundeFindes` | `` | Runden er allerede åbnet. Nulstilling kræver ``genaabn_runde``. | [src](../../../core/services/execution_budget.py#L251) |
+| class | `Graenser` | `` | De adskilte budget-akser: pr. run, pr. runde, concurrency, forsøg, tid og fælles/ancestor. | [src](../../../core/services/execution_budget.py#L256) |
+| method | `Graenser.med_adaptiv` | `(self, *, max_dispatched=…, max_concurrent=…, max_dispatched_per_round=…)` | Centralens justering. Kan kun SÆNKE — aldrig hæve over ejerens loft. | [src](../../../core/services/execution_budget.py#L282) |
+| function | `_utilgaengelige_graenser` | `(grund)` | — | [src](../../../core/services/execution_budget.py#L307) |
+| function | `haarde_graenser` | `()` | Ejerens grænser. Læses fra runtime-state, så de kan sættes uden deploy. | [src](../../../core/services/execution_budget.py#L322) |
+| function | `autonom_justering` | `()` | Centralens eksisterende autonome budget som (kald, concurrency). | [src](../../../core/services/execution_budget.py#L391) |
+| function | `_ensure` | `(conn)` | — | [src](../../../core/services/execution_budget.py#L411) |
+| function | `_conn` | `()` | — | [src](../../../core/services/execution_budget.py#L512) |
+| function | `_min_positiv` | `(*vaerdier)` | Mindste positive loft (0 = ubegrænset). | [src](../../../core/services/execution_budget.py#L521) |
+| function | `_ensure_run_row` | `(conn, run_id, *, g, adaptiv=…, parent_run_id=…, shared_budget_id=…, shared_loft=…)` | Opret per-run-række hvis den ikke findes. Nulstiller aldrig `aabnet_at` eller `reserved`. | [src](../../../core/services/execution_budget.py#L527) |
+| function | `_ancestor_keys` | `(conn, run_id)` | Find særskilte ancestor/shared budget-rækker for et run (cyklus-sikret). | [src](../../../core/services/execution_budget.py#L579) |
+| function | `aabn_runde` | `(run_id, round_key, *, bestilt, adaptiv=…, round_loft=…, parent_run_id=…, shared_budget_id=…, shared_loft=…)` | Åbn rundens ledger og sikre run-ledgeren. Kaster ``RundeFindes`` hvis runden allerede findes. | [src](../../../core/services/execution_budget.py#L606) |
+| function | `genaabn_runde` | `(run_id, round_key)` | Genåbn en runde der allerede findes — EKSPLICIT, og den logger det. | [src](../../../core/services/execution_budget.py#L658) |
+| function | `reserver` | `(run_id, round_key, call_id, *, operation_key=…, effect_class=…, operation_scope=…, idempotency_key=…, tool_name=…)` | Reservér dispatch-plads for ÉT bestemt kald — atomisk og identitetsbaseret. | [src](../../../core/services/execution_budget.py#L684) |
+| function | `noter_dispatch` | `(run_id, round_key, call_id)` | Bogfør at kaldet FAKTISK blev sendt afsted. Idempotent pr. call_id. | [src](../../../core/services/execution_budget.py#L978) |
+| function | `afregnings_udfald_for_status` | `(status)` | Oversæt en værktøjsstatus til et udfald `afregn` accepterer. | [src](../../../core/services/execution_budget.py#L1104) |
+| function | `_opdater_settled_taellere` | `(conn, run_id, round_key, forbrugt_ms=…)` | Tæl `settled` op i runde-, run- og ancestor-ledgere i en åben transaktion. | [src](../../../core/services/execution_budget.py#L1117) |
+| function | `noter_ukendt_udfald` | `(run_id, round_key, call_id, *, grund=…, receipt=…, tilstand=…, forbrugt_ms=…)` | Persistér en af de fire durable udfalds-/afbrydelsestilstande (eller `partial`). | [src](../../../core/services/execution_budget.py#L1138) |
+| function | `afregn` | `(run_id, round_key, *, call_id, udfald, forbrugt_ms=…, receipt=…)` | Afregn ÉT kald — identitetsbaseret, idempotent og med `settled <= dispatched`. | [src](../../../core/services/execution_budget.py#L1208) |
+| function | `operation_tilstand` | `(run_id, *, call_id=…, operation_key=…)` | Læs operationens tilstand på tværs af runder i samme run. | [src](../../../core/services/execution_budget.py#L1262) |
+| function | `valider_tool_completed_receipt` | `(call_id, operation_key, *, run_id=…)` | Validate an exact receipt in the existing durable event source. | [src](../../../core/services/execution_budget.py#L1321) |
+| function | `tilstand` | `(run_id, round_key)` | De fire tællere + de to lofter, som de faktisk står i ledgeren. | [src](../../../core/services/execution_budget.py#L1338) |
+| function | `run_tilstand` | `(run_id)` | Run-niveauets samlede tællere og lofter på tværs af alle runder. | [src](../../../core/services/execution_budget.py#L1362) |
+| function | `resterende` | `(run_id, round_key)` | Hvor mange kald der stadig må reserveres — strammeste af per-round, per-run og ancestor/shared. | [src](../../../core/services/execution_budget.py#L1389) |
+| function | `noter_admitted` | `(run_id, round_key, antal)` | Bogfør hvor mange kald admissionen slap igennem med. | [src](../../../core/services/execution_budget.py#L1455) |
+
 ## `core/services/execution_budget_projection.py`
 _ExecutionBudgetProjection — kompakt, flag-styret budget-awareness (fase 2)._
 
@@ -630,26 +667,4 @@ _Bounded chart validation, called by the existing surface guard._
 |---|---|---|---|---|
 | function | `_number` | `(v)` | — | [src](../../../core/services/flade_chart.py#L7) |
 | function | `validate_chart` | `(data)` | Validate the renderer's chart contract; do not rewrite or invent data. | [src](../../../core/services/flade_chart.py#L11) |
-
-## `core/services/flade_deferred_turn.py`
-_Kontrakt for handlende chat-flader og deres indholdsrevision._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `DeferredTurnAddress` | `` | — | [src](../../../core/services/flade_deferred_turn.py#L21) |
-| method | `DeferredTurnAddress.public` | `(self)` | — | [src](../../../core/services/flade_deferred_turn.py#L28) |
-| function | `_fejl` | `(adresse, code, message, *, retryable)` | — | [src](../../../core/services/flade_deferred_turn.py#L38) |
-| function | `afslut_tool_resultat` | `(adresse, raw)` | Gør et ægte tool-resultat til en revision af den samme flade. | [src](../../../core/services/flade_deferred_turn.py#L54) |
-| function | `kør_deferred_tool` | `(adresse, *, tool_name, arguments, allowed_tools, execute, register_approval=…)` | Kør gennem en allerede afgjort gate og behold fladens returadresse. | [src](../../../core/services/flade_deferred_turn.py#L83) |
-| function | `aflæs_approval_resultat` | `(adresse, state, *, approval_id=…)` | Projicér approval-runtimens delte state tilbage i den oprindelige flade. | [src](../../../core/services/flade_deferred_turn.py#L124) |
-| function | `_ui_blokke` | `(content)` | Indholdet af beskedens ``jarvis-ui``-hegn, læst linjevis som klienten gør. | [src](../../../core/services/flade_deferred_turn.py#L165) |
-| function | `_objekter` | `(vaerdier, loft)` | De første ``loft`` objekter med deres rå indeks (klientens ``list``). | [src](../../../core/services/flade_deferred_turn.py#L196) |
-| function | `_node_handlinger` | `(node, *, source_message_id, blok_indeks, sti, dybde=…)` | Find kun tool-noder som den native renderer faktisk kan nå. | [src](../../../core/services/flade_deferred_turn.py#L201) |
-| function | `erklaerede_handlinger` | `(content, source_message_id)` | Server-afledte, persistente identiteter for renderbare tool-noder. | [src](../../../core/services/flade_deferred_turn.py#L276) |
-| function | `erklaerede_nodeidentiteter` | `(content, source_message_id, tool, arguments)` | Server-id for HVER vist node med denne handling (tom liste: ingen). | [src](../../../core/services/flade_deferred_turn.py#L300) |
-| function | `erklaeret_handling` | `(content, tool, arguments)` | Står præcis denne handling som en renderbar ``tool``-node? | [src](../../../core/services/flade_deferred_turn.py#L312) |
-| function | `_ens_tal` | `(value)` | ``1.0`` og ``1`` er samme tal: JavaScript sender det første som ``1``. | [src](../../../core/services/flade_deferred_turn.py#L317) |
-| function | `_kanonisk` | `(value)` | — | [src](../../../core/services/flade_deferred_turn.py#L328) |
-| function | `handlings_noegle` | `(source_message_id, node_id)` | Idempotensnøgle for én erklæret node i én besked (uden revision). | [src](../../../core/services/flade_deferred_turn.py#L332) |
-| function | `gammel_handlings_noegle` | `(source_message_id, tool, arguments)` | Nøgleformatet fra før nodeidentiteten, delt af alle noder med samme kald. | [src](../../../core/services/flade_deferred_turn.py#L345) |
 

@@ -149,8 +149,11 @@ def update_synopsis(thread_id: str, new_synopsis: str) -> bool:
     return False
 
 
-def list_threads(*, status: str | None = None) -> list[dict[str, Any]]:
+def list_threads(*, status: str | tuple[str, ...] | None = None) -> list[dict[str, Any]]:
+    """Flere statusser fra samme filversion, i ønsket rækkefølge og dernæst filorden."""
     items = _load()
+    if isinstance(status, tuple):
+        return [t for key in status for t in items if t.get("status") == key]
     if status:
         items = [t for t in items if t.get("status") == status]
     return items

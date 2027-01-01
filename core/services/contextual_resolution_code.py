@@ -12,11 +12,14 @@ lean-transformen (runde >=2) bevarer præcis dette tekststykke.
 """
 from __future__ import annotations
 
+import time
+
 from core.services.contextual_resolution import (
     contextual_resolution_enabled,
     format_resolution,
     resolve_context,
 )
+from core.services.contextual_resolution_chat import _emit_timing
 
 CODE_MODE_CONTRACT_NAME = "code mode context contract"
 
@@ -38,12 +41,19 @@ def _in_code_scope() -> bool:
 
 def build_code_mode_contract_section(user_message: str, session_id: str = "") -> str:
     """Code-lanens kontrakt + relevansvalgt kontekst. Tom uden for code-scope."""
+    start = time.monotonic()
     if not _in_code_scope():
         return ""
     if not contextual_resolution_enabled():
         return ""
+    phase = time.monotonic()
     res = resolve_context(user_message, session_id=session_id)
+    fmt = time.monotonic()
     block = format_resolution(res)
+    res.timings["aktivering"] = round((phase - start) * 1000, 2)
+    res.timings["formatering"] = round((time.monotonic() - fmt) * 1000, 2)
+    res.timings["fase"] = round((time.monotonic() - phase) * 1000, 2)
+    _emit_timing(session_id, res, code=True)
     if not block:
         return ""
     text = "\n".join(

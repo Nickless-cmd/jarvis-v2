@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13617/24649 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13620/24657 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13617/24649 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1143 | 1986 | 57% |
-| `core.services` | 9306 | 16905 | 55% |
+| `core.services` | 9309 | 16913 | 55% |
 | `core.services.brain_search` | 14 | 35 | 40% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
@@ -48,7 +48,7 @@ Generated from source. 13617/24649 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3389)
+## Undocumented public functions (3391)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L242)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -1290,7 +1290,10 @@ Generated from source. 13617/24649 functions/methods documented (55%). The list 
 - `core/services/contextual_resolution.py` :: `Resolution.as_dict` (L183)
 - `core/services/contextual_resolution.py` :: `contextual_resolution_enabled` (L195)
 - `core/services/contextual_resolution.py` :: `set_contextual_resolution_enabled` (L199)
-- `core/services/contextual_resolution_continuity.py` :: `ensure_tables` (L98)
+- `core/services/contextual_resolution_continuity.py` :: `ensure_tables` (L99)
+- `core/services/contextual_resolution_db.py` :: `PromptDatabase.close` (L48)
+- `core/services/contextual_resolution_db.py` :: `PromptDatabase.connect` (L57)
+- `core/services/contextual_resolution_db.py` :: `current_prompt` (L15)
 - `core/services/continuity_detail.py` :: `read_detail` (L86)
 - `core/services/continuity_handoff.py` :: `classify_question` (L47)
 - `core/services/continuity_handoff.py` :: `estimate_tokens` (L51)
@@ -1368,11 +1371,10 @@ Generated from source. 13617/24649 functions/methods documented (55%). The list 
 - `core/services/creative_projects.py` :: `list_projects` (L115)
 - `core/services/creative_projects.py` :: `set_project_status` (L101)
 - `core/services/crisis_marker_detector.py` :: `list_crisis_markers` (L271)
-- `core/services/cross_session_threads.py` :: `build_cross_session_threads_surface` (L166)
+- `core/services/cross_session_threads.py` :: `build_cross_session_threads_surface` (L169)
 - `core/services/cross_session_threads.py` :: `close_thread` (L112)
 - `core/services/cross_session_threads.py` :: `create_thread` (L57)
-- `core/services/cross_session_threads.py` :: `get_thread` (L159)
-- `core/services/cross_session_threads.py` :: `list_threads` (L152)
+- `core/services/cross_session_threads.py` :: `get_thread` (L162)
 - `core/services/cross_session_threads.py` :: `pause_thread` (L83)
 - `core/services/cross_session_threads.py` :: `resume_thread` (L96)
 - `core/services/cross_session_threads.py` :: `update_synopsis` (L141)

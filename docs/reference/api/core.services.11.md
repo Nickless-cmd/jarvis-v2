@@ -163,68 +163,83 @@ _Contextual Resolution — relevansbaseret kontekst-resolver (P2)._
 | function | `_timing_result` | `(res, timings, started)` | — | [src](../../../core/services/contextual_resolution.py#L613) |
 | function | `_er_aktuelt_besked` | `(c, aktuel_id, aktuel_tekst=…, *, tillad_tekst_fallback=…)` | Er kandidaten den AKTUELLE besked — af identitet, ikke af tekst? | [src](../../../core/services/contextual_resolution.py#L619) |
 | function | `resolve_context` | `(user_message, *, session_id=…, token_budget=…, now=…, current_message_id=…, prior=…)` | Resolvér relevant kontekst for én besked. Fail-closed: fejl → abstention. | [src](../../../core/services/contextual_resolution.py#L649) |
-| function | `select_candidates` | `(candidates, *, user_message=…, session_id=…, current_message_id=…, prior=…, budget=…, consulted=…, timings=…, prior_entydig=…)` | Valglogikken — ÉN implementering, delt af runtime og evaluering. | [src](../../../core/services/contextual_resolution.py#L719) |
-| function | `format_resolution` | `(res)` | Kompakt tekstblok for en Resolution — delt af P2 og chat-kontrakten (P3). | [src](../../../core/services/contextual_resolution.py#L882) |
-| function | `_norm_tekst` | `(text)` | — | [src](../../../core/services/contextual_resolution.py#L897) |
-| function | `_aktuelt_besked_id` | `(session_id)` | Den aktuelle brugerbeskeds autoritative identitet (message_id). | [src](../../../core/services/contextual_resolution.py#L901) |
-| function | `filtrer_dubletter` | `(res, *, user_message, session_id=…, current_message_id=…)` | Fjern poster hvis indhold prompten allerede bærer. | [src](../../../core/services/contextual_resolution.py#L926) |
-| function | `build_context_resolution_section` | `(user_message, session_id=…)` | Kompakt dynamisk-hale-sektion. Tom når flaget er fra eller resolveren abstenérer. | [src](../../../core/services/contextual_resolution.py#L978) |
+| function | `select_candidates` | `(candidates, *, user_message=…, session_id=…, current_message_id=…, prior=…, budget=…, consulted=…, timings=…, prior_entydig=…)` | Valglogikken — ÉN implementering, delt af runtime og evaluering. | [src](../../../core/services/contextual_resolution.py#L721) |
+| function | `format_resolution` | `(res)` | Kompakt tekstblok for en Resolution — delt af P2 og chat-kontrakten (P3). | [src](../../../core/services/contextual_resolution.py#L884) |
+| function | `_norm_tekst` | `(text)` | — | [src](../../../core/services/contextual_resolution.py#L899) |
+| function | `_aktuelt_besked_id` | `(session_id)` | Den aktuelle brugerbeskeds autoritative identitet (message_id). | [src](../../../core/services/contextual_resolution.py#L903) |
+| function | `filtrer_dubletter` | `(res, *, user_message, session_id=…, current_message_id=…)` | Fjern poster hvis indhold prompten allerede bærer. | [src](../../../core/services/contextual_resolution.py#L928) |
+| function | `build_context_resolution_section` | `(user_message, session_id=…)` | Kompakt dynamisk-hale-sektion. Tom når flaget er fra eller resolveren abstenérer. | [src](../../../core/services/contextual_resolution.py#L980) |
 
 ## `core/services/contextual_resolution_chat.py`
 _Contextual Resolution — Chat Mode-kontrakten (P3, L2)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_emit_timing` | `(session_id, res)` | Én målelinje pr. kald med samme korrelations-id som hale-timingen. | [src](../../../core/services/contextual_resolution_chat.py#L34) |
-| function | `build_chat_mode_contract_section` | `(user_message, session_id=…)` | Chat-lanens kontrakt + relevansvalgt kontekst. Tom når intet er relevant. | [src](../../../core/services/contextual_resolution_chat.py#L58) |
+| function | `_emit_timing` | `(session_id, res, *, code=…)` | Én målelinje pr. kald med samme korrelations-id som hale-timingen. | [src](../../../core/services/contextual_resolution_chat.py#L37) |
+| function | `build_chat_mode_contract_section` | `(user_message, session_id=…)` | Chat-lanens kontrakt + relevansvalgt kontekst. Tom når intet er relevant. | [src](../../../core/services/contextual_resolution_chat.py#L62) |
+| function | `_build_chat` | `(user_message, session_id, db, start)` | — | [src](../../../core/services/contextual_resolution_chat.py#L71) |
 
 ## `core/services/contextual_resolution_code.py`
 _Contextual Resolution — Code Mode-kontrakten (P4, L3)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_in_code_scope` | `()` | — | [src](../../../core/services/contextual_resolution_code.py#L33) |
-| function | `build_code_mode_contract_section` | `(user_message, session_id=…)` | Code-lanens kontrakt + relevansvalgt kontekst. Tom uden for code-scope. | [src](../../../core/services/contextual_resolution_code.py#L39) |
+| function | `_in_code_scope` | `()` | — | [src](../../../core/services/contextual_resolution_code.py#L36) |
+| function | `build_code_mode_contract_section` | `(user_message, session_id=…)` | Code-lanens kontrakt + relevansvalgt kontekst. Tom uden for code-scope. | [src](../../../core/services/contextual_resolution_code.py#L42) |
 
 ## `core/services/contextual_resolution_continuity.py`
 _Kontinuitet for Contextual Resolution — tidligere resolution som eksplicit input._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `PurgeResult` | `` | Resultatet af en rydning — skelner fejl fra nul matchende rækker. | [src](../../../core/services/contextual_resolution_continuity.py#L78) |
-| function | `_now_iso` | `()` | — | [src](../../../core/services/contextual_resolution_continuity.py#L94) |
-| function | `ensure_tables` | `(conn)` | — | [src](../../../core/services/contextual_resolution_continuity.py#L98) |
-| function | `_conn` | `(*, ensure=…)` | Frisk forbindelse pr. kald — aldrig den delte pool-forbindelse. | [src](../../../core/services/contextual_resolution_continuity.py#L191) |
-| function | `_flag_er_til` | `()` | Er Contextual Resolution tændt? Kontinuitet er en del af den funktion. | [src](../../../core/services/contextual_resolution_continuity.py#L220) |
-| function | `current_binding` | `()` | Kanonisk ejer og workspace fra den aktive kontekst — '' når ukendt. | [src](../../../core/services/contextual_resolution_continuity.py#L235) |
-| function | `_resolve_binding` | `(owner_user_id, workspace_name)` | — | [src](../../../core/services/contextual_resolution_continuity.py#L248) |
-| function | `current_message_id` | `(session_id)` | Den aktuelle besked-id — turn-nøglen sammen med session_id. | [src](../../../core/services/contextual_resolution_continuity.py#L261) |
-| function | `entries_from_resolution` | `(res)` | Kompakt repræsentation af en Resolution til registrering. | [src](../../../core/services/contextual_resolution_continuity.py#L271) |
-| function | `_thread_ids_from` | `(entries)` | Kun autoritative runtime-thread-id'er kan bære trådkontinuitet. | [src](../../../core/services/contextual_resolution_continuity.py#L286) |
-| function | `_run_started_at` | `(conn, run_id)` | Runnens autoritative starttid fra ``visible_runs`` — ikke skrivetidspunktet. | [src](../../../core/services/contextual_resolution_continuity.py#L300) |
-| function | `_session_findes` | `(conn, session_id)` | Findes sessionen? Kun en ``chat_sessions``-række gælder som bevis for liv. | [src](../../../core/services/contextual_resolution_continuity.py#L336) |
-| function | `_run_binding_status` | `(conn, run_id, session_id, owner_user_id, workspace_name)` | Klassificér run-bindingen gennem den delte kontrol i chat_message_write. | [src](../../../core/services/contextual_resolution_continuity.py#L362) |
-| function | `_run_binding_stemmer` | `(conn, run_id, session_id, owner_user_id, workspace_name)` | Stemmer run-bindingen? Kun en MODSTRIDENDE binding afvises. | [src](../../../core/services/contextual_resolution_continuity.py#L382) |
-| function | `_upsert` | `(*, session_id, message_id, run_id, owner_user_id, workspace_name, field, payload, abstain=…)` | Skriv ét felt for én tur. | [src](../../../core/services/contextual_resolution_continuity.py#L396) |
-| function | `record_selection` | `(*, session_id, message_id, run_id=…, selected=…, abstain=…, owner_user_id=…, workspace_name=…)` | Registrér hvad resolveren VALGTE (før filtrering/budget). | [src](../../../core/services/contextual_resolution_continuity.py#L529) |
-| function | `record_injection` | `(*, session_id, message_id, run_id=…, injected=…, owner_user_id=…, workspace_name=…)` | Registrér hvad der FAKTISK blev injiceret i prompten — separat fra valget. | [src](../../../core/services/contextual_resolution_continuity.py#L561) |
-| function | `record_outcome` | `(*, session_id, message_id, run_id=…, state=…)` | Registrér leverancens udfald for den tur der blev persisteret. | [src](../../../core/services/contextual_resolution_continuity.py#L591) |
-| function | `record_run_outcome` | `(run_id, *, status)` | Knyt run-livscyklussens afslutning til kontinuitetstabellen. | [src](../../../core/services/contextual_resolution_continuity.py#L627) |
-| function | `prior_for` | `(*, session_id, message_id, owner_user_id=…, workspace_name=…)` | Forrige TUR i samme (ejer, workspace, session) — aldrig samme besked. | [src](../../../core/services/contextual_resolution_continuity.py#L695) |
-| function | `get_turn` | `(session_id, message_id)` | Rå række til diagnose/tests — ikke brugt af resolveren. | [src](../../../core/services/contextual_resolution_continuity.py#L762) |
-| function | `summary` | `()` | Kompakt tilstand for hele tabellen — til Centralen og diagnose. | [src](../../../core/services/contextual_resolution_continuity.py#L797) |
-| function | `emit_observation` | `()` | Send den kompakte tilstand til Centralen gennem den eksisterende observe-kanal. | [src](../../../core/services/contextual_resolution_continuity.py#L823) |
-| function | `_session_owner` | `(conn, session_id)` | Ejer til tombstone-identitetsbinding — fra rækkerne, ellers chat_sessions. | [src](../../../core/services/contextual_resolution_continuity.py#L867) |
-| function | `_escalate_pending` | `(session_id, attempts, error)` | Eskalér en vedvarende fejlet sletning til Centralen (persistent incident). | [src](../../../core/services/contextual_resolution_continuity.py#L895) |
-| function | `_escalate_registration_failure` | `(session_id, error)` | En fejlet registrering af genforsøget selv skal kunne ses udefra. | [src](../../../core/services/contextual_resolution_continuity.py#L920) |
-| function | `_record_pending` | `(session_id, error)` | Notér en fejlet sessionsrydning saa den kan genforsøges. | [src](../../../core/services/contextual_resolution_continuity.py#L947) |
-| function | `_clear_pending` | `(session_id)` | — | [src](../../../core/services/contextual_resolution_continuity.py#L981) |
-| function | `_tabel_findes` | `(conn, navn)` | Findes tabellen? Rydning maa ikke oprette skema — kun rydde det der er. | [src](../../../core/services/contextual_resolution_continuity.py#L994) |
-| function | `_purge` | `(where, params, navn)` | — | [src](../../../core/services/contextual_resolution_continuity.py#L1007) |
-| function | `purge_session` | `(session_id)` | Slet alle tur-registreringer for én session. | [src](../../../core/services/contextual_resolution_continuity.py#L1082) |
-| function | `purge_owner` | `(owner_user_id)` | Slet alle tur-registreringer for én ejer (GDPR Art. 17). | [src](../../../core/services/contextual_resolution_continuity.py#L1101) |
-| function | `purge_expired` | `(*, days=…, now=…)` | Slet tur-registreringer ældre end ``days`` — og tombstones efter alder. | [src](../../../core/services/contextual_resolution_continuity.py#L1113) |
-| function | `retry_pending_purges` | `()` | Genforsøg sessionsrydninger der fejlede (dokumenteret vej tilbage). | [src](../../../core/services/contextual_resolution_continuity.py#L1129) |
+| class | `PurgeResult` | `` | Resultatet af en rydning — skelner fejl fra nul matchende rækker. | [src](../../../core/services/contextual_resolution_continuity.py#L79) |
+| function | `_now_iso` | `()` | — | [src](../../../core/services/contextual_resolution_continuity.py#L95) |
+| function | `ensure_tables` | `(conn)` | — | [src](../../../core/services/contextual_resolution_continuity.py#L99) |
+| function | `_conn` | `(*, ensure=…, prompt=…)` | Privat forbindelse pr. chatkontrakt, ellers pr. kald. | [src](../../../core/services/contextual_resolution_continuity.py#L192) |
+| function | `_flag_er_til` | `()` | Er Contextual Resolution tændt? Kontinuitet er en del af den funktion. | [src](../../../core/services/contextual_resolution_continuity.py#L217) |
+| function | `current_binding` | `()` | Kanonisk ejer og workspace fra den aktive kontekst — '' når ukendt. | [src](../../../core/services/contextual_resolution_continuity.py#L232) |
+| function | `_resolve_binding` | `(owner_user_id, workspace_name)` | — | [src](../../../core/services/contextual_resolution_continuity.py#L245) |
+| function | `current_message_id` | `(session_id)` | Den aktuelle besked-id — turn-nøglen sammen med session_id. | [src](../../../core/services/contextual_resolution_continuity.py#L258) |
+| function | `entries_from_resolution` | `(res)` | Kompakt repræsentation af en Resolution til registrering. | [src](../../../core/services/contextual_resolution_continuity.py#L268) |
+| function | `_thread_ids_from` | `(entries)` | Kun autoritative runtime-thread-id'er kan bære trådkontinuitet. | [src](../../../core/services/contextual_resolution_continuity.py#L283) |
+| function | `_run_started_at` | `(conn, run_id)` | Runnens autoritative starttid fra ``visible_runs`` — ikke skrivetidspunktet. | [src](../../../core/services/contextual_resolution_continuity.py#L297) |
+| function | `_session_findes` | `(conn, session_id)` | Findes sessionen? Kun en ``chat_sessions``-række gælder som bevis for liv. | [src](../../../core/services/contextual_resolution_continuity.py#L333) |
+| function | `_run_binding_status` | `(conn, run_id, session_id, owner_user_id, workspace_name)` | Klassificér run-bindingen gennem den delte kontrol i chat_message_write. | [src](../../../core/services/contextual_resolution_continuity.py#L359) |
+| function | `_run_binding_stemmer` | `(conn, run_id, session_id, owner_user_id, workspace_name)` | Stemmer run-bindingen? Kun en MODSTRIDENDE binding afvises. | [src](../../../core/services/contextual_resolution_continuity.py#L379) |
+| function | `_upsert` | `(*, session_id, message_id, run_id, owner_user_id, workspace_name, field, payload, abstain=…)` | Skriv ét felt for én tur. | [src](../../../core/services/contextual_resolution_continuity.py#L393) |
+| function | `record_selection` | `(*, session_id, message_id, run_id=…, selected=…, abstain=…, owner_user_id=…, workspace_name=…)` | Registrér hvad resolveren VALGTE (før filtrering/budget). | [src](../../../core/services/contextual_resolution_continuity.py#L527) |
+| function | `record_injection` | `(*, session_id, message_id, run_id=…, injected=…, owner_user_id=…, workspace_name=…)` | Registrér hvad der FAKTISK blev injiceret i prompten — separat fra valget. | [src](../../../core/services/contextual_resolution_continuity.py#L559) |
+| function | `record_outcome` | `(*, session_id, message_id, run_id=…, state=…)` | Registrér leverancens udfald for den tur der blev persisteret. | [src](../../../core/services/contextual_resolution_continuity.py#L589) |
+| function | `record_run_outcome` | `(run_id, *, status)` | Knyt run-livscyklussens afslutning til kontinuitetstabellen. | [src](../../../core/services/contextual_resolution_continuity.py#L625) |
+| function | `prior_for` | `(*, session_id, message_id, owner_user_id=…, workspace_name=…)` | Forrige TUR i samme (ejer, workspace, session) — aldrig samme besked. | [src](../../../core/services/contextual_resolution_continuity.py#L693) |
+| function | `get_turn` | `(session_id, message_id)` | Rå række til diagnose/tests — ikke brugt af resolveren. | [src](../../../core/services/contextual_resolution_continuity.py#L760) |
+| function | `summary` | `()` | Kompakt tilstand for hele tabellen — til Centralen og diagnose. | [src](../../../core/services/contextual_resolution_continuity.py#L795) |
+| function | `emit_observation` | `()` | Send den kompakte tilstand til Centralen gennem den eksisterende observe-kanal. | [src](../../../core/services/contextual_resolution_continuity.py#L821) |
+| function | `_session_owner` | `(conn, session_id)` | Ejer til tombstone-identitetsbinding — fra rækkerne, ellers chat_sessions. | [src](../../../core/services/contextual_resolution_continuity.py#L865) |
+| function | `_escalate_pending` | `(session_id, attempts, error)` | Eskalér en vedvarende fejlet sletning til Centralen (persistent incident). | [src](../../../core/services/contextual_resolution_continuity.py#L893) |
+| function | `_escalate_registration_failure` | `(session_id, error)` | En fejlet registrering af genforsøget selv skal kunne ses udefra. | [src](../../../core/services/contextual_resolution_continuity.py#L918) |
+| function | `_record_pending` | `(session_id, error)` | Notér en fejlet sessionsrydning saa den kan genforsøges. | [src](../../../core/services/contextual_resolution_continuity.py#L945) |
+| function | `_clear_pending` | `(session_id)` | — | [src](../../../core/services/contextual_resolution_continuity.py#L979) |
+| function | `_tabel_findes` | `(conn, navn)` | Findes tabellen? Rydning maa ikke oprette skema — kun rydde det der er. | [src](../../../core/services/contextual_resolution_continuity.py#L992) |
+| function | `_purge` | `(where, params, navn)` | — | [src](../../../core/services/contextual_resolution_continuity.py#L1005) |
+| function | `purge_session` | `(session_id)` | Slet alle tur-registreringer for én session. | [src](../../../core/services/contextual_resolution_continuity.py#L1080) |
+| function | `purge_owner` | `(owner_user_id)` | Slet alle tur-registreringer for én ejer (GDPR Art. 17). | [src](../../../core/services/contextual_resolution_continuity.py#L1099) |
+| function | `purge_expired` | `(*, days=…, now=…)` | Slet tur-registreringer ældre end ``days`` — og tombstones efter alder. | [src](../../../core/services/contextual_resolution_continuity.py#L1111) |
+| function | `retry_pending_purges` | `()` | Genforsøg sessionsrydninger der fejlede (dokumenteret vej tilbage). | [src](../../../core/services/contextual_resolution_continuity.py#L1127) |
+
+## `core/services/contextual_resolution_db.py`
+_Privat SQLite-forbindelse til ét synkront kald af chatkontrakten._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `current_prompt` | `()` | — | [src](../../../core/services/contextual_resolution_db.py#L15) |
+| function | `prompt_database` | `()` | Synkront og trådbundet. Hverken arbejdstråde eller indlejrede kald arver forbindelsen. | [src](../../../core/services/contextual_resolution_db.py#L20) |
+| function | `_identity` | `(path)` | — | [src](../../../core/services/contextual_resolution_db.py#L32) |
+| class | `PromptDatabase` | `` | Deler kun forbindelsen. Ingen resultater eller åbne transaktioner mellem trin. | [src](../../../core/services/contextual_resolution_db.py#L40) |
+| method | `PromptDatabase.__init__` | `(self)` | — | [src](../../../core/services/contextual_resolution_db.py#L43) |
+| method | `PromptDatabase.close` | `(self)` | — | [src](../../../core/services/contextual_resolution_db.py#L48) |
+| method | `PromptDatabase.connect` | `(self, path)` | — | [src](../../../core/services/contextual_resolution_db.py#L57) |
+| function | `transaction_step` | `(conn, sql, prompt, field)` | Skeln ventetid på skrivelåsen fra commit, også ved fejl. | [src](../../../core/services/contextual_resolution_db.py#L69) |
 
 ## `core/services/continuity.py`
 _Continuity Kernel — state capsule + live update + graded wake-up._
@@ -677,19 +692,4 @@ _Conversation-continuity topics, deliberately separate from world truth._
 |---|---|---|---|---|
 | function | `record_conversation_topic` | `(*, canonical_key, title, summary=…, source_kind=…, session_id=…, run_id=…)` | — | [src](../../../core/services/conversation_topics.py#L14) |
 | function | `list_conversation_topics` | `(*, limit=…)` | — | [src](../../../core/services/conversation_topics.py#L43) |
-
-## `core/services/copilot_catalogue.py`
-_Hvad Copilot-abonnementet FAKTISK giver — spurgt, ikke antaget._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_api_token` | `()` | — | [src](../../../core/services/copilot_catalogue.py#L82) |
-| function | `hent_modeller` | `(*, tving=…)` | Live-listen fra API'et. Tom liste hvis den ikke kan hentes. | [src](../../../core/services/copilot_catalogue.py#L90) |
-| function | `_ensure_naabar` | `(conn)` | — | [src](../../../core/services/copilot_catalogue.py#L131) |
-| function | `_naabar_i_db` | `(model)` | Den holdbare dom, eller `None` hvis den mangler/er for gammel. | [src](../../../core/services/copilot_catalogue.py#L143) |
-| function | `_gem_naabar` | `(model, naabar)` | — | [src](../../../core/services/copilot_catalogue.py#L175) |
-| function | `_naabar` | `(model, *, timeout_s=…)` | Svarer modellen overhovedet? ÉT lille kald, cachet et doegn. | [src](../../../core/services/copilot_catalogue.py#L192) |
-| function | `_maalt_uegnet` | `()` | Modeller der ER proevet og ALDRIG svarede. | [src](../../../core/services/copilot_catalogue.py#L247) |
-| function | `_brugbar` | `(m, *, uegnet=…)` | Kun modeller der kan KALDE VAERKTOEJER og er valgbare. | [src](../../../core/services/copilot_catalogue.py#L272) |
-| function | `rangeret` | `(opgave=…, *, maks=…)` | Modeller til denne opgave, bedste foerst. | [src](../../../core/services/copilot_catalogue.py#L322) |
 

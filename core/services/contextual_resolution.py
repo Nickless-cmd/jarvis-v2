@@ -356,7 +356,7 @@ def _milestone_candidates(query: str, session_id: str, *, before: str = "") -> l
     try:
         from core.services.cross_session_threads import list_threads
 
-        for t in list_threads(status="active") + list_threads(status="paused"):
+        for t in list_threads(status=("active", "paused")):
             # Kun tråde der er erklæret for DENNE session. Uden filteret kan en
             # fremmed sessions tråd fjerne lokale milepæle eller gøre et løst
             # spor relevant (målt 29/12-2026: tre syntetiske modprøver).
@@ -533,7 +533,7 @@ def _thread_candidates(query: str, now: datetime) -> list[Candidate]:
     try:
         from core.services.cross_session_threads import list_threads
 
-        items = list_threads(status="active") + list_threads(status="paused")
+        items = list_threads(status=("active", "paused"))
     except Exception as exc:  # erklærede tråde er valgfri evidens
         logger.debug("contextual_resolution: tråde fejlede (%s)", exc)
         return []
@@ -687,7 +687,9 @@ def resolve_context(
     timings["scope"] = round((time.monotonic() - _ts) * 1000.0, 2)
 
     if current_message_id is None:
+        _ts = time.monotonic()
         current_message_id = _aktuelt_besked_id(session_id)
+        timings["aktuel"] = round((time.monotonic() - _ts) * 1000.0, 2)
     now_dt = now or _now_utc()
     sources: list[tuple[str, Any]] = [
         ("samtalespor", lambda: _milestone_candidates(query, session_id, before=current_message_id)),

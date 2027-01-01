@@ -48,17 +48,15 @@ def test_kandidat_under_gulvet_naar_ikke_taersklen_alene():
 
 def test_traad_obligation_er_adskilt_fra_relevans(monkeypatch):
     monkeypatch.setattr(
-        "core.services.cross_session_threads.list_threads",
-        lambda status=None: [
+        "core.services.cross_session_threads._load",
+        lambda: [
             {
                 "thread_id": "T1",
                 "topic": "paste-proveniens",
                 "synopsis": "paste-proveniens i content_json",
                 "status": "active",
             }
-        ]
-        if status == "active"
-        else [],
+        ],
     )
     from datetime import datetime, timezone
 

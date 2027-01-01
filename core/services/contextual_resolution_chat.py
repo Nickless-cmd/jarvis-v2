@@ -12,6 +12,8 @@ dette tekststykke — relationerne må ikke forsvinde midt i et loop.
 """
 from __future__ import annotations
 
+import time as _time
+
 from core.services.contextual_resolution import (
     Resolution,
     contextual_resolution_enabled,
@@ -19,6 +21,7 @@ from core.services.contextual_resolution import (
     format_resolution,
     resolve_context,
 )
+from core.services.contextual_resolution_db import PromptDatabase, prompt_database
 
 CHAT_MODE_CONTRACT_NAME = "chat mode context contract"
 
@@ -31,7 +34,7 @@ CHAT_MODE_RULES: tuple[str, ...] = (
 )
 
 
-def _emit_timing(session_id: str, res: Resolution) -> None:
+def _emit_timing(session_id: str, res: Resolution, *, code: bool = False) -> None:
     """Én målelinje pr. kald med samme korrelations-id som hale-timingen.
 
     Sessionen alene kan ikke skelne to ture eller to runder i samme samtale —
@@ -44,8 +47,9 @@ def _emit_timing(session_id: str, res: Resolution) -> None:
         from core.services.run_autonomy_context import current_round_key, current_run_id
 
         dele = " ".join(f"{k}_ms={v}" for k, v in sorted(res.timings.items()))
+        tag = "contextual-resolution-code-timing" if code else "contextual-resolution-timing"
         print(
-            f"contextual-resolution-timing session={str(session_id or '')[:24]} "
+            f"{tag} session={str(session_id or '')[:24]} "
             f"run_id={current_run_id() or '-'} round={current_round_key() or '-'} "
             f"abstain={res.abstain} kandidater={len(res.candidates)} {dele}",
             file=_sys.stderr,
@@ -57,11 +61,16 @@ def _emit_timing(session_id: str, res: Resolution) -> None:
 
 def build_chat_mode_contract_section(user_message: str, session_id: str = "") -> str:
     """Chat-lanens kontrakt + relevansvalgt kontekst. Tom når intet er relevant."""
+    start = _time.monotonic()
     if not contextual_resolution_enabled():
         return ""
-    import time as _time
+    with prompt_database() as db:
+        return _build_chat(user_message, session_id, db, start)
 
+
+def _build_chat(user_message: str, session_id: str, db: PromptDatabase, start: float) -> str:
     _t_fase = _time.monotonic()
+    db.timings["aktivering"] = round((_t_fase - start) * 1000, 2)
     # Kontinuitet: forrige turs relationer er EKSPLICIT input — resolveren er
     # fortsat tilstandsløs. Valgte og faktisk injicerede registreres separat.
     prior = None
@@ -73,9 +82,13 @@ def build_chat_mode_contract_section(user_message: str, session_id: str = "") ->
         from core.services.run_autonomy_context import current_run_id
 
         run_id = str(current_run_id() or "")
+        _t = _time.monotonic()
         message_id = kont.current_message_id(session_id)
+        db.timings["aktuel"] = round((_time.monotonic() - _t) * 1000, 2)
         if message_id:
+            _t = _time.monotonic()
             prior = kont.prior_for(session_id=session_id, message_id=message_id)
+            db.timings["prior"] = round((_time.monotonic() - _t) * 1000, 2)
     except Exception:  # kontinuitet maa aldrig vaelte prompt-build
         prior = None
     # Samme turgrænse ved genfinding og filtrering, også når en ny besked
@@ -83,6 +96,7 @@ def build_chat_mode_contract_section(user_message: str, session_id: str = "") ->
     res = resolve_context(
         user_message, session_id=session_id, current_message_id=message_id or None, prior=prior,
     )
+    _t = _time.monotonic()
     try:
         if kont is not None and message_id:
             kont.record_selection(
@@ -94,6 +108,7 @@ def build_chat_mode_contract_section(user_message: str, session_id: str = "") ->
             )
     except Exception:  # registrering maa aldrig vaelte prompt-build
         pass
+    db.timings["valg"] = round((_time.monotonic() - _t) * 1000, 2)
     res = filtrer_dubletter(
         res, user_message=user_message, session_id=session_id, current_message_id=message_id or None,
     )
@@ -101,7 +116,7 @@ def build_chat_mode_contract_section(user_message: str, session_id: str = "") ->
     block = format_resolution(res)
     res.timings["formatering"] = round((_time.monotonic() - _t) * 1000.0, 2)
     res.timings["fase"] = round((_time.monotonic() - _t_fase) * 1000.0, 2)
-    _emit_timing(session_id, res)
+    _t = _time.monotonic()
     try:
         if kont is not None and message_id:
             kont.record_injection(
@@ -112,6 +127,9 @@ def build_chat_mode_contract_section(user_message: str, session_id: str = "") ->
             )
     except Exception:  # registrering maa aldrig vaelte prompt-build
         pass
+    db.timings["indsat"] = round((_time.monotonic() - _t) * 1000, 2)
+    res.timings.update(db.timings)
+    _emit_timing(session_id, res)
     if not block:
         return ""
     text = "\n".join(

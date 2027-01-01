@@ -2,6 +2,31 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/nexus_ops_audit_read.py`
+_Read-only Nexus operations for the owner-approved audit grant (2026-12-28)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_principal` | `(mandate)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L67) |
+| function | `_owner_scope` | `(mandate)` | The verified owner id the read views are scoped to. | [src](../../../core/services/nexus_ops_audit_read.py#L73) |
+| function | `_emit` | `(operation, principal, *, status, code=…, rows=…, redacted=…)` | Publish a strictly content-free audit event (allowed and refused). | [src](../../../core/services/nexus_ops_audit_read.py#L93) |
+| function | `_rate_ok` | `(principal, *, now=…)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L113) |
+| function | `reset_rate_limits` | `()` | — | [src](../../../core/services/nexus_ops_audit_read.py#L124) |
+| function | `_refuse` | `(operation, principal, code, msg)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L128) |
+| function | `_check` | `(mandate, operation)` | Principal + rate-limit gate. Returns (principal, error-or-None). | [src](../../../core/services/nexus_ops_audit_read.py#L133) |
+| function | `_int_param` | `(params, key, *, default, minimum, maximum)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L144) |
+| function | `_clip_response` | `(payload)` | Enforce the 64 KiB response ceiling by trimming the rows list. | [src](../../../core/services/nexus_ops_audit_read.py#L155) |
+| function | `_collect_runtime` | `()` | Probe the loaded build: health endpoint, systemd units, repo HEAD. | [src](../../../core/services/nexus_ops_audit_read.py#L174) |
+| function | `_runtime_inspect` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L209) |
+| function | `_export_row` | `(name)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L219) |
+| function | `_workspace_inventory` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L238) |
+| function | `_workspace_excerpt` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L248) |
+| function | `_brain_trace` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L284) |
+| function | `_mask` | `(value, *, limit=…)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L354) |
+| function | `_db_view` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L360) |
+| function | `_tools_audit` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L394) |
+| function | `_op` | `(operation_id, summary, *, boundary, service, evidence, params, limits, load)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L423) |
+
 ## `core/services/nexus_ops_brain.py`
 _Read-only Nexus operations for Jarvis Brain and canonical identity files._
 
@@ -826,21 +851,4 @@ _Unified proactive notification routing (spec docs/specs/2026-06-20-...)._
 | function | `_app_device_live` | `(uid)` | Er en app-enhed AKTIVT online (frisk ping), ikke bare en registreret token? | [src](../../../core/services/notification_router.py#L704) |
 | function | `_deliver_content` | `(uid, channel, text)` | — | [src](../../../core/services/notification_router.py#L721) |
 | function | `deliver_message` | `(user_id, text, ntype=…, importance=…)` | Lever proaktivt INDHOLD efter brugerens kanal-præference. | [src](../../../core/services/notification_router.py#L756) |
-
-## `core/services/notifikationer.py`
-_Notifikations-feedens lager (spec docs/superpowers/specs/2026-09-21-...)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_udsend` | `(slags_haendelse, nid, user_id, slags)` | Live-vejen til klokken. Fejler den, skal FEEDEN stadig virke — men den | [src](../../../core/services/notifikationer.py#L27) |
-| function | `_nu` | `()` | — | [src](../../../core/services/notifikationer.py#L44) |
-| function | `opret` | `(*, user_id, slags, kilde, titel, tekst=…, ref=…, session_id=…, data=…)` | Laeg en notifikation. Returnerer id. | [src](../../../core/services/notifikationer.py#L48) |
-| function | `aabne` | `(user_id, *, er_owner)` | Aabne raekker for denne bruger. RAA — se hydreringen for den rigtige feed. | [src](../../../core/services/notifikationer.py#L100) |
-| function | `afsluttede` | `(user_id, *, dage=…)` | KLAREDE raekker for denne bruger — de sidste `dage`. RAA. | [src](../../../core/services/notifikationer.py#L123) |
-| function | `_med_data` | `(raekke)` | — | [src](../../../core/services/notifikationer.py#L150) |
-| function | `opdater` | `(slags, ref, *, titel, tekst=…, data=…)` | Opdater den samme feed-post, fx mens et release gaar gennem CI. | [src](../../../core/services/notifikationer.py#L159) |
-| function | `luk` | `(notif_id, udfald)` | Klaret — vaek fra fladen. Raekken bliver liggende til `ryd_gamle`. | [src](../../../core/services/notifikationer.py#L178) |
-| function | `genaabn` | `(slags, ref)` | Genaabn en LUKKET raekke for (slags, ref). Returnerer True hvis en | [src](../../../core/services/notifikationer.py#L196) |
-| function | `luk_foraeldede` | `(dage=…, *, slags=…)` | Luk AABNE raekker der er blevet foraeldede. Returnerer antal lukkede. | [src](../../../core/services/notifikationer.py#L243) |
-| function | `ryd_gamle` | `(dage=…)` | Fjern KLAREDE raekker aeldre end `dage`. Returnerer antal fjernede. | [src](../../../core/services/notifikationer.py#L290) |
 

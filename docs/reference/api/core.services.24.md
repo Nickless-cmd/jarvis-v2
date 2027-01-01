@@ -2,6 +2,16 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/model_context.py`
+_Per-model context-vinduer + model-bevidst beskeds-trimning (delt kilde)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `model_context_window` | `(provider, model)` | Bedste bud på modellens context-vindue (tokens). 0 = ukendt. | [src](../../../core/services/model_context.py#L33) |
+| function | `effective_context_limit` | `(provider, model, compact_threshold)` | Det første loft der rammer: min(modellens vindue, autocompact-tærskel). | [src](../../../core/services/model_context.py#L50) |
+| function | `_est_tokens` | `(text)` | — | [src](../../../core/services/model_context.py#L65) |
+| function | `fit_messages_to_window` | `(messages, *, provider, model, output_budget=…, tools_reserve=…, safety_margin=…)` | Model-bevidst sikkerhedsnet: drop ÆLDSTE ikke-system-beskeder indtil den | [src](../../../core/services/model_context.py#L69) |
+
 ## `core/services/model_pair_resolver.py`
 _Findes den valgte model hos den valgte udbyder?_
 
@@ -664,29 +674,4 @@ _Agent-pool and artifact reads for Nexus — §7 and §12 of the contract._
 | function | `_assignment_list` | `(mandate, params)` | Assignments across the pool, newest first, with their terminal state. | [src](../../../core/services/nexus_ops_artifacts.py#L90) |
 | function | `_assignment_read` | `(mandate, params)` | One run's metadata plus the names of the artifacts it left behind. | [src](../../../core/services/nexus_ops_artifacts.py#L101) |
 | function | `_artifact_list` | `(mandate, params)` | Artifact inventory, optionally narrowed to one run. | [src](../../../core/services/nexus_ops_artifacts.py#L127) |
-
-## `core/services/nexus_ops_audit_read.py`
-_Read-only Nexus operations for the owner-approved audit grant (2026-12-28)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_principal` | `(mandate)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L67) |
-| function | `_owner_scope` | `(mandate)` | The verified owner id the read views are scoped to. | [src](../../../core/services/nexus_ops_audit_read.py#L73) |
-| function | `_emit` | `(operation, principal, *, status, code=…, rows=…, redacted=…)` | Publish a strictly content-free audit event (allowed and refused). | [src](../../../core/services/nexus_ops_audit_read.py#L93) |
-| function | `_rate_ok` | `(principal, *, now=…)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L113) |
-| function | `reset_rate_limits` | `()` | — | [src](../../../core/services/nexus_ops_audit_read.py#L124) |
-| function | `_refuse` | `(operation, principal, code, msg)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L128) |
-| function | `_check` | `(mandate, operation)` | Principal + rate-limit gate. Returns (principal, error-or-None). | [src](../../../core/services/nexus_ops_audit_read.py#L133) |
-| function | `_int_param` | `(params, key, *, default, minimum, maximum)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L144) |
-| function | `_clip_response` | `(payload)` | Enforce the 64 KiB response ceiling by trimming the rows list. | [src](../../../core/services/nexus_ops_audit_read.py#L155) |
-| function | `_collect_runtime` | `()` | Probe the loaded build: health endpoint, systemd units, repo HEAD. | [src](../../../core/services/nexus_ops_audit_read.py#L174) |
-| function | `_runtime_inspect` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L209) |
-| function | `_export_row` | `(name)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L219) |
-| function | `_workspace_inventory` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L238) |
-| function | `_workspace_excerpt` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L248) |
-| function | `_brain_trace` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L284) |
-| function | `_mask` | `(value, *, limit=…)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L354) |
-| function | `_db_view` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L360) |
-| function | `_tools_audit` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L394) |
-| function | `_op` | `(operation_id, summary, *, boundary, service, evidence, params, limits, load)` | — | [src](../../../core/services/nexus_ops_audit_read.py#L423) |
 

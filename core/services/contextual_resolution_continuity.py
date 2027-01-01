@@ -33,6 +33,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from core.services.contextual_resolution import PriorResolution
+from core.services.contextual_resolution_db import PromptDatabase, current_prompt, transaction_step
 
 logger = logging.getLogger(__name__)
 
@@ -188,15 +189,11 @@ def ensure_tables(conn: sqlite3.Connection) -> None:
     )
 
 
-def _conn(*, ensure: bool = True) -> sqlite3.Connection | None:
-    """Frisk forbindelse pr. kald — aldrig den delte pool-forbindelse.
+def _conn(*, ensure: bool = True, prompt: PromptDatabase | None = None) -> sqlite3.Connection | None:
+    """Privat forbindelse pr. chatkontrakt, ellers pr. kald.
 
-    Målt 25/12-2026: ``db_core.connect()`` returnerer ÉN thread-local
-    forbindelse. To tråde der skriver samtidig på den samme forbindelse giver
-    ``SystemError: error return without exception set`` fra sqlite3 og tabte
-    skrivninger. Kontinuitet er en lille, kold skrivning pr. tur — en frisk
-    forbindelse pr. kald koster intet på hot-path og gør samtidige writes
-    sikre.
+    Samtidige skrivninger skal have hver sin forbindelse (målt 25/12-2026).
+    Kun den synkrone chatbygger kan række sin egen forbindelse videre.
 
     ``ensure=False`` (purge-stien): rydning må ikke oprette tabellerne. En
     tom DB skal kunne ryddes uden at flaget tændes eller skemaet vokser —
@@ -205,9 +202,9 @@ def _conn(*, ensure: bool = True) -> sqlite3.Connection | None:
     try:
         from core.runtime import db_core
 
-        conn = sqlite3.connect(str(db_core.DB_PATH), timeout=5.0)
-        conn.isolation_level = None  # autocommit: hver execute committer selv
         key = str(db_core.DB_PATH)
+        conn = prompt.connect(key) if ensure and prompt is not None else sqlite3.connect(key, timeout=5.0)
+        conn.isolation_level = None  # autocommit: hver execute committer selv
         if ensure and key not in _ENSURED:
             ensure_tables(conn)
             _ENSURED.add(key)
@@ -414,7 +411,8 @@ def _upsert(
     """
     if field not in ("selected_json", "injected_json"):
         return False
-    conn = _conn()
+    prompt = current_prompt()
+    conn = _conn(prompt=prompt)
     if conn is None:
         return False
     body = json.dumps(list(payload or []), ensure_ascii=False)
@@ -422,7 +420,7 @@ def _upsert(
         # Atomisk med purge: skrive-laasen tages FOER tombstone-kontrollen, saa
         # en samtidig purge ikke kan naa ind mellem kontrol og skrivning. Uden
         # transaktion genopretter INSERT-grenen rækken (målt 25/12-2026).
-        conn.execute("BEGIN IMMEDIATE")
+        transaction_step(conn, "BEGIN IMMEDIATE", prompt, field)
         try:
             if conn.execute(
                 "SELECT 1 FROM contextual_resolution_tombstones WHERE session_id = ?",
@@ -513,7 +511,7 @@ def _upsert(
                         started, body, binding, now, now,
                     ),
                 )
-            conn.execute("COMMIT")
+            transaction_step(conn, "COMMIT", prompt, field)
             return bool(cur.rowcount)
         except Exception:
             try:
@@ -714,7 +712,7 @@ def prior_for(
     owner, ws = _resolve_binding(owner_user_id, workspace_name)
     if not owner or not ws:
         return None
-    conn = _conn()
+    conn = _conn(prompt=current_prompt())
     if conn is None:
         return None
     try:

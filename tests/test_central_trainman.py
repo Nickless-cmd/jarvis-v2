@@ -237,3 +237,36 @@ def test_maybe_reflect_skips_when_only_meta_posts(wired):
     rid = t._maybe_reflect(existing=existing, now=now)
     assert rid == "", f"skrev reflektion uden ægte drømme: {rid}"
     assert len(wired["brain"].rows) == 0, "der blev skrevet en post uden ægte drømme"
+
+
+def test_surface_reads_same_200_dreams_in_one_batch(tmp_path, monkeypatch):
+    import sqlite3
+    from core.runtime import db_private_brain as db
+    from core.services import user_scope
+
+    conn = sqlite3.connect(tmp_path / "dreams.db")
+    conn.row_factory = sqlite3.Row
+    monkeypatch.setattr(db, "connect", lambda: conn)
+    monkeypatch.setattr(user_scope, "scope_uid", lambda: "u")
+    db._ensure_private_brain_records_table(conn)
+    conn.executemany(
+        "INSERT INTO private_brain_records(record_id,record_type,user_id,domain,detail,"
+        "source_signals,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)",
+        [(str(i), "dream" if i != 227 else "other", "u" if i != 228 else "v",
+          "dream_reflection" if i == 226 else "", "æ\n\x00😀",
+          '{"source":"dream","theme":"🌙","connected_to":["ø"]}', "", "")
+         for i in range(229)])
+    conn.commit()
+    with mock.patch.object(t, "_existing_dream_memories", return_value=t._existing_dream_memories()):
+        expected = t.build_trainman_surface()
+    assert expected["woven_total"] == 199
+    assert expected["recent"][0]["record_id"] == "225"
+    trace = []
+    conn.set_trace_callback(trace.append)
+    assert t.build_trainman_surface() == expected
+    assert any("json_group_array" in s.lower() for s in trace)
+    conn.create_function("json_group_array", 1, None)
+    assert t.build_trainman_surface() == expected
+    conn.execute("DELETE FROM private_brain_records WHERE record_id='225'")
+    assert t.build_trainman_surface()["recent"][0]["record_id"] == "224"
+    conn.close()

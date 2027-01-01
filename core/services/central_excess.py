@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import ast
 import os
+import stat
 import subprocess
 from typing import Any
 
@@ -28,6 +29,38 @@ _EXCLUDE = ("node_modules", ".venv", "site-packages", "__pycache__", ".git", "di
 # CLAUDE.md-tærskler: split ved 1200, ingen core-fil > 2000, ingen fil > 1500 uden undtagelse.
 _SPLIT_LINES = 1200
 _HARD_LINES = 2000
+
+# Only numeric counts for the last walk. No source text, prompt or decisions.
+_counts: dict[str, tuple[tuple[int, ...], int]] = {}
+
+
+def _file_stamp(path: str) -> tuple[int, ...] | None:
+    try:
+        s = os.stat(path, follow_symlinks=False)
+    except OSError:  # A disappearing or inaccessible file cannot prove an unchanged count.
+        return None
+    if not stat.S_ISREG(s.st_mode):
+        return None
+    return s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns
+
+
+def _measure_files(files: list[str]):
+    global _counts
+    previous = _counts
+    current = {}
+    for path in files:
+        stamp = _file_stamp(path)
+        last = previous.get(path)
+        if stamp is not None and last and last[0] == stamp:
+            current[path] = last
+            yield path, last[1]
+            continue
+        n = _line_count(path)
+        if n and stamp is not None and _file_stamp(path) == stamp:
+            current[path] = (stamp, n)
+        yield path, n
+    # Publish only a complete pass. Concurrent readers validate every stamp.
+    _counts = current
 
 
 def _own_py_files() -> list[str]:
@@ -66,8 +99,7 @@ def build_excess_surface() -> dict[str, Any]:
         files = _own_py_files()
         total_lines = 0
         oversized: list[dict[str, Any]] = []
-        for p in files:
-            n = _line_count(p)
+        for p, n in _measure_files(files):
             total_lines += n
             if n >= _SPLIT_LINES:
                 oversized.append({"file": os.path.relpath(p, REPO), "lines": n,

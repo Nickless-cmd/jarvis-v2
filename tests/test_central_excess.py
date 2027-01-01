@@ -85,3 +85,48 @@ def test_binary_line_count_identical_bounded_reads(tmp_path, monkeypatch):
         monkeypatch.setattr(ex, "open", lambda *a, **k: BlockFile(data), raising=False)
         assert ex._line_count(str(path)) == len(list(BytesIO(data)))
     assert sizes and all(0 < size <= 262144 for size in sizes)
+
+
+def test_count_only_changed_files_and_notice_replacements(tmp_path, monkeypatch):
+    import os
+
+    folder = tmp_path / "core" / "services"
+    folder.mkdir(parents=True)
+    file = folder / "first.py"
+    file.write_bytes(b"a\nb\n" * 650)
+    monkeypatch.setattr(ex, "REPO", str(tmp_path))
+    with mock.patch.object(ex, "_line_count", wraps=ex._line_count) as count:
+        first = ex.build_excess_surface()
+        assert first["total_lines"] == 1300 and first["oversized_count"] == 1
+        assert ex.build_excess_surface() == first
+        assert count.call_count == 1
+        stamp = file.stat()
+        file.write_bytes(b"abcd" * 650)
+        os.utime(file, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+        assert ex.build_excess_surface()["total_lines"] == 1
+        other = folder / "other.py"
+        other.write_bytes(b"1\n2\n3")
+        assert ex.build_excess_surface()["total_lines"] == 4
+        other.replace(file)
+        now = ex.build_excess_surface()
+        assert (now["total_lines"], now["service_count"], now["worst_files"]) == (3, 1, [])
+        file.unlink()
+        assert ex.build_excess_surface()["total_lines"] == 0
+
+
+def test_unstable_read_and_error_are_not_reused(tmp_path, monkeypatch):
+    folder = tmp_path / "core"
+    folder.mkdir()
+    file = folder / "second.py"
+    file.write_bytes(b"x\n")
+    monkeypatch.setattr(ex, "REPO", str(tmp_path))
+
+    def change(path):
+        file.write_bytes(b"x\ny\n")
+        return 1
+
+    with mock.patch.object(ex, "_line_count", side_effect=change):
+        assert ex.build_excess_surface()["total_lines"] == 1
+    with mock.patch.object(ex, "_line_count", return_value=0):
+        assert ex.build_excess_surface()["total_lines"] == 0
+    assert ex.build_excess_surface()["total_lines"] == 2

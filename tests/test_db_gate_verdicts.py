@@ -89,3 +89,23 @@ def test_dom_uden_moenster_eller_match_kan_ikke_gemmes(db, pattern, match):
                              matched_text=match, tools_in_run=[])
     assert _rows(db, "SELECT COUNT(*) FROM sqlite_master "
                      "WHERE name = 'fabricated_claim_audit'")[0][0] == 0
+
+
+def test_one_sqlite_result_for_ledger_preserves_every_live_row(db, monkeypatch):
+    g.apply_deltas([{"nerve": f"n{i}", "decision": dec, "count": 2**40 + i,
+                     "last_reason": 'æ\n"\x00😀', "cluster": "ø"}
+                    for i in range(30) for dec in ("green", "red")])
+    sql = "SELECT * FROM gate_verdict_counts ORDER BY nerve, decision"
+    conn = g.connect()
+    expected = [dict(r) for r in conn.execute(sql)]
+    trace = []
+    conn.set_trace_callback(trace.append)
+    monkeypatch.setattr(g, "connect", lambda: conn)
+    assert g.read_counts() == expected
+    assert any("json_group_array" in stmt.lower() for stmt in trace)
+    assert g.read_counts("n0") == expected[:2]
+    g.apply_deltas([{"nerve": "n0", "decision": "red", "count": 1}])
+    assert g.summary()["n0"]["red"] == 2**40 + 1
+    conn.create_function("json_group_array", 1, None)
+    assert g.read_counts() == [dict(r) for r in conn.execute(sql)]
+    conn.close()

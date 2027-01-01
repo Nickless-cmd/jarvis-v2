@@ -69,8 +69,9 @@ _The Construct — Sentinel's Shadow Self: en sandbox der tester radikale forenk
 |---|---|---|---|---|
 | function | `_observe` | `(kind, payload)` | — | [src](../../../core/services/central_construct.py#L24) |
 | function | `simulate_silence` | `(nerve)` | Projicér effekten af at SLUKKE én nerve i 24t — udelukkende fra optaget data. READ-ONLY. | [src](../../../core/services/central_construct.py#L32) |
-| function | `build_construct_surface` | `()` | Sandbox-oversigt: hvilke nerver kunne jeg slukke uden tab (safe) vs hvilke ser noget (risky). | [src](../../../core/services/central_construct.py#L67) |
-| function | `record_construct` | `()` | Cadence: observér sandbox-fundet til nerve system/construct (metadata-only). Self-safe. | [src](../../../core/services/central_construct.py#L92) |
+| function | `_project` | `(nerve, agg)` | — | [src](../../../core/services/central_construct.py#L45) |
+| function | `build_construct_surface` | `()` | Sandbox-oversigt: hvilke nerver kunne jeg slukke uden tab (safe) vs hvilke ser noget (risky). | [src](../../../core/services/central_construct.py#L73) |
+| function | `record_construct` | `()` | Cadence: observér sandbox-fundet til nerve system/construct (metadata-only). Self-safe. | [src](../../../core/services/central_construct.py#L98) |
 
 ## `core/services/central_continuity_healer.py`
 _Continuity Healer — så Jarvis vågner som SIG, ikke som et fragment._
@@ -284,12 +285,14 @@ _Sense of Excess — Centralens gartner-muskel._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_own_py_files` | `()` | — | [src](../../../core/services/central_excess.py#L33) |
-| function | `_line_count` | `(path)` | — | [src](../../../core/services/central_excess.py#L47) |
-| function | `build_excess_surface` | `()` | MÆRK vægten: samlet linjer, service-antal, oversized filer → ét pres (0-100) + somatisk linje. | [src](../../../core/services/central_excess.py#L62) |
-| function | `_felt_line` | `(pressure, hard, worst, worst_file)` | — | [src](../../../core/services/central_excess.py#L102) |
-| function | `record_excess_pressure` | `()` | Observér pressets tyngde til Centralen (nerve system/excess) så Jarvis MÆRKER det over tid. | [src](../../../core/services/central_excess.py#L113) |
-| function | `propose_cuts` | `(*, max_files=…)` | FORESLÅ konkrete snit: døde module-level funktioner (0 referencer udenfor def) + oversized | [src](../../../core/services/central_excess.py#L131) |
+| function | `_file_stamp` | `(path)` | — | [src](../../../core/services/central_excess.py#L37) |
+| function | `_measure_files` | `(files)` | — | [src](../../../core/services/central_excess.py#L47) |
+| function | `_own_py_files` | `()` | — | [src](../../../core/services/central_excess.py#L66) |
+| function | `_line_count` | `(path)` | — | [src](../../../core/services/central_excess.py#L80) |
+| function | `build_excess_surface` | `()` | MÆRK vægten: samlet linjer, service-antal, oversized filer → ét pres (0-100) + somatisk linje. | [src](../../../core/services/central_excess.py#L95) |
+| function | `_felt_line` | `(pressure, hard, worst, worst_file)` | — | [src](../../../core/services/central_excess.py#L134) |
+| function | `record_excess_pressure` | `()` | Observér pressets tyngde til Centralen (nerve system/excess) så Jarvis MÆRKER det over tid. | [src](../../../core/services/central_excess.py#L145) |
+| function | `propose_cuts` | `(*, max_files=…)` | FORESLÅ konkrete snit: døde module-level funktioner (0 referencer udenfor def) + oversized | [src](../../../core/services/central_excess.py#L163) |
 
 ## `core/services/central_exile.py`
 _The Exiles — et sind der ikke er Jarvis._

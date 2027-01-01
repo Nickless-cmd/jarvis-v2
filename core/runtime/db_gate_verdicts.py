@@ -14,6 +14,7 @@ Selv-sikker: alle skrive-/læse-fejl sluges (en statistik-tæller må ALDRIG væ
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import UTC, datetime
 from typing import Any
@@ -100,10 +101,22 @@ def read_counts(nerve: str | None = None) -> list[dict[str, Any]]:
                     (nerve,),
                 ).fetchall()
             else:
-                rows = conn.execute(
+                # Matrix reads the whole ledger concurrently with other Python
+                # workers. Transfer the ordered set in one SQLite step.
+                ordered = (
                     "SELECT nerve, cluster, decision, count, last_ts, last_reason "
                     "FROM gate_verdict_counts ORDER BY nerve, decision"
-                ).fetchall()
+                )
+                try:
+                    packed = conn.execute(
+                        "SELECT json_group_array(json_object('nerve',nerve,'cluster',cluster,"
+                        "'decision',decision,'count',count,'last_ts',last_ts,"
+                        "'last_reason',last_reason)) FROM (" + ordered + ")"
+                    ).fetchone()[0]
+                    return json.loads(packed)
+                except (sqlite3.Error, ValueError, TypeError):
+                    # SQLite without JSON support, or non-JSON data.
+                    rows = conn.execute(ordered).fetchall()
             return [dict(r) for r in rows]
     except Exception:
         return []

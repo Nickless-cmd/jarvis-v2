@@ -12,6 +12,7 @@ status/salience-update er bevidst uscopet (intern housekeeping pr. record_id).
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 import sqlite3
@@ -230,6 +231,7 @@ def list_private_brain_records(
     status: str | None = None,
     record_type: str | None = None,
     exclude_record_types: tuple[str, ...] = (),
+    _dream_surface: bool = False,
 ) -> list[dict[str, Any]]:
     from core.services.user_scope import scope_uid
     with connect() as conn:
@@ -254,6 +256,21 @@ def list_private_brain_records(
             clauses.append(f"(record_type IS NULL OR record_type NOT IN ({placeholders}))")
             params.extend(exclude_record_types)
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        if _dream_surface and record_type == "dream" and 0 < limit <= 200:
+            # Keep the exact scoped query and order. The read-only surface
+            # consumes five text fields. Do not retain dreams between reads.
+            try:
+                packed = conn.execute(
+                    "SELECT json_group_array(json_object('record_id',record_id,"
+                    "'source_signals',source_signals,'domain',domain,'detail',detail,"
+                    "'created_at',created_at)) FROM ("
+                    "SELECT record_id,source_signals,domain,detail,created_at "
+                    f"FROM private_brain_records {where} ORDER BY id DESC LIMIT ?)",
+                    (*params, limit),
+                ).fetchone()[0]
+                return json.loads(packed)
+            except (sqlite3.Error, ValueError, TypeError):
+                pass  # Fall through to the regular read on older SQLite or binary rows.
         rows = conn.execute(
             f"SELECT * FROM private_brain_records {where} ORDER BY id DESC LIMIT ?",
             (*params, limit),

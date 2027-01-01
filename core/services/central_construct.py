@@ -32,6 +32,17 @@ def _observe(kind: str, payload: dict[str, Any]) -> None:
 def simulate_silence(nerve: str) -> dict[str, Any]:
     """Projicér effekten af at SLUKKE én nerve i 24t — udelukkende fra optaget data. READ-ONLY.
     Returnerer risk ∈ {safe, risky, insufficient, protected} + hvad der ville gå tabt."""
+    agg = None
+    if nerve not in _NEVER_SILENCE:
+        try:
+            from core.services.gate_verdict_ledger import summary
+            agg = summary().get(nerve)
+        except Exception:
+            agg = None
+    return _project(nerve, agg)
+
+
+def _project(nerve: str, agg: dict[str, Any] | None) -> dict[str, Any]:
     out: dict[str, Any] = {"nerve": nerve, "risk": "insufficient", "total": 0,
                            "non_green": 0, "projected_loss": "", "felt": ""}
     if nerve in _NEVER_SILENCE:
@@ -39,11 +50,6 @@ def simulate_silence(nerve: str) -> dict[str, Any]:
                    projected_loss="helbreds/sikkerheds-puls — må aldrig slukkes",
                    felt="Den her tør jeg ikke røre — den holder mig ærlig.")
         return out
-    try:
-        from core.services.gate_verdict_ledger import summary
-        agg = summary().get(nerve)
-    except Exception:
-        agg = None
     if not agg:
         out["felt"] = "Jeg har ingen historik på den — kan ikke sige hvad jeg ville miste."
         return out
@@ -74,8 +80,8 @@ def build_construct_surface() -> dict[str, Any]:
         rows = summary()
     except Exception:
         rows = {}
-    for nerve in rows:
-        sim = simulate_silence(nerve)
+    for nerve, agg in rows.items():
+        sim = _project(nerve, agg)
         if sim["risk"] == "safe":
             safe.append({"nerve": nerve, "total": sim["total"]})
         elif sim["risk"] == "risky":

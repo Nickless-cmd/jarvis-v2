@@ -63,7 +63,7 @@ def _recent_dreams(limit: int = _SCAN_LIMIT) -> list[dict[str, Any]]:
         return []
 
 
-def _existing_dream_memories(limit: int = 200) -> list[dict[str, Any]]:
+def _existing_dream_memories(limit: int = 200, *, surface: bool = False) -> list[dict[str, Any]]:
     """Trainmans allerede-vævede erindringer i private_brain (til idempotens + tema-forbindelser).
     #dreamfix 2026-08-24: filtrerer direkte pa\u030a record_type='dream' i DB'en i stedet
     for at hente alle og filtrere klient-side — de 200 seneste records af alle typer
@@ -71,7 +71,9 @@ def _existing_dream_memories(limit: int = 200) -> list[dict[str, Any]]:
     falske tilbagevendende-tema-signaler."""
     try:
         from core.runtime.db import list_private_brain_records
-        recs = list_private_brain_records(limit=limit, record_type=_DREAM_RECORD_TYPE) or []
+        recs = list_private_brain_records(
+            limit=limit, record_type=_DREAM_RECORD_TYPE, **({"_dream_surface": True} if surface else {})
+        ) or []
         return recs
     except Exception:
         return []
@@ -439,7 +441,7 @@ def _observe(out: dict[str, Any]) -> None:
 def build_trainman_surface() -> dict[str, Any]:
     """Seneste vævede erindringer + tema-fordeling for Central-CLI. READ-ONLY. Self-safe."""
     now = datetime.now(UTC)
-    existing = _existing_dream_memories()
+    existing = _existing_dream_memories(surface=True)
     woven = [r for r in existing if _sig_of(r).get("source") == "dream"
              and str(r.get("domain") or "") not in ("dream_reflection", "dream_silence")]
     recent = []

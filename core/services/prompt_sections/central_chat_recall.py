@@ -39,13 +39,10 @@ def _live_rows(conn, ranks, principals):
     return None
 
 
-def ranked_rows(conn, sql, params, owner, principals):
+def ranked_rows(conn, live, params, owner, principals):
     """Reuse only eligible IDs and rank, preserving the original tie order."""
     from core.runtime import db_fts
     from core.services.scoped_recall_policy import require_private_scope
-
-    def live():
-        return conn.execute(sql, params).fetchall()
 
     if not central.reading() or not owner or not principals:
         return live()

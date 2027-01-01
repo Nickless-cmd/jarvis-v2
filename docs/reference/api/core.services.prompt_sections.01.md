@@ -108,7 +108,7 @@ _One ranked list of authorized chat IDs inside a verified prompt assembly._
 |---|---|---|---|---|
 | function | `_index_stamp` | `(conn)` | — | [src](../../../core/services/prompt_sections/central_chat_recall.py#L16) |
 | function | `_live_rows` | `(conn, ranks, principals)` | — | [src](../../../core/services/prompt_sections/central_chat_recall.py#L22) |
-| function | `ranked_rows` | `(conn, sql, params, owner, principals)` | Reuse only eligible IDs and rank, preserving the original tie order. | [src](../../../core/services/prompt_sections/central_chat_recall.py#L42) |
+| function | `ranked_rows` | `(conn, live, params, owner, principals)` | Reuse only eligible IDs and rank, preserving the original tie order. | [src](../../../core/services/prompt_sections/central_chat_recall.py#L42) |
 
 ## `core/services/prompt_sections/central_memory_source.py`
 _Prepare the owner's MEMORY.md line count and masking ranges on the API worker._

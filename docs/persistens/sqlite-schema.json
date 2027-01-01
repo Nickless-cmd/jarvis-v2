@@ -10472,7 +10472,7 @@
       "created_at_formats": []
     },
     "chat_messages": {
-      "digest": "88:b2:3b:57:49:41:ae:2d:53:8d:82:7f:ad:03:3e:bf:73:7a:1a:96:4b:a6:c7:05:06:2c:92:7c:26:46:88:e4",
+      "digest": "68:1f:c7:0f:ca:79:f7:b6:f6:82:75:91:7a:ff:0a:1c:95:50:48:ae:1d:ff:dc:20:47:e0:a0:d9:0d:68:24:b2",
       "schema": {
         "columns": [
           {
@@ -10724,6 +10724,30 @@
               }
             ],
             "sql": "CREATE INDEX idx_chat_owner_session ON chat_messages(user_id, session_id)"
+          },
+          {
+            "name": "idx_chat_session_named_owner",
+            "unique": false,
+            "origin": "c",
+            "partial": true,
+            "parts": [
+              {
+                "column": "session_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "user_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_chat_session_named_owner ON chat_messages(session_id, user_id) WHERE user_id IS NOT NULL AND user_id<>''"
           },
           {
             "name": "sqlite_autoindex_chat_messages_1",

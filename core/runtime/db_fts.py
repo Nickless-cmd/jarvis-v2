@@ -80,6 +80,18 @@ def fts5_available(conn: sqlite3.Connection) -> bool:
         return False
 
 
+def ensure_chat_search_indexes(conn: sqlite3.Connection) -> None:
+    """Create the live chat ownership indexes at DB initialization only."""
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_encrypted_recent "
+                 "ON chat_messages(id DESC, session_id) WHERE encrypted = 1")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_owner_session "
+                 "ON chat_messages(user_id, session_id)")
+    # The reverse check scans only the named participants of one session.
+    # Keep both the session and user in the index so it needn't open bodies.
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_session_named_owner "
+                 "ON chat_messages(session_id, user_id) WHERE user_id IS NOT NULL AND user_id<>''")
+
+
 def _base_table_exists(conn: sqlite3.Connection, table: str) -> bool:
     row = conn.execute(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)
@@ -475,28 +487,52 @@ def search_chat_messages(
                     hit_params.append(role)
                 # Rank and authorize the same candidates within this snapshot.
                 # Load the wide bodies only for the final authorized IDs.
-                sql += (
-                    "  ORDER BY rank LIMIT ?"
-                    "), eligible AS ("
-                    "SELECT h.id, h.rank FROM hits h "
+                sql += "  ORDER BY rank LIMIT ?)"
+                select_eligible = (
+                    ", eligible AS ("
+                    "SELECT h.id, h.rank FROM candidates h "
                     "WHERE EXISTS (SELECT 1 FROM chat_messages own "
                     f"  WHERE own.session_id=h.session_id AND own.user_id IN ({marks}))"
                     " AND NOT EXISTS (SELECT 1 FROM chat_messages foreign_row "
                     "  WHERE foreign_row.session_id=h.session_id "
                     "  AND foreign_row.user_id IS NOT NULL AND foreign_row.user_id<>'' "
                     f"  AND foreign_row.user_id NOT IN ({marks}))"
-                    " ORDER BY h.rank LIMIT ?"
-                    ") SELECT m.id, m.message_id, m.session_id, m.role, m.content, "
-                    "m.created_at, e.rank FROM eligible e JOIN chat_messages m ON m.id=e.id "
-                    "ORDER BY e.rank"
+                    " ORDER BY h.rank LIMIT ?)"
                 )
+                select_bodies = (
+                    " SELECT m.id, m.message_id, m.session_id, m.role, m.content, "
+                    "m.created_at, e.rank AS rank FROM eligible e JOIN chat_messages m ON m.id=e.id "
+                )
+                sql += ", candidates AS (SELECT * FROM hits)" + select_eligible + select_bodies
+                sql += "ORDER BY e.rank"
                 params = [*hit_params, kandidater, *principals, *principals, int(limit)]
             else:
                 sql += " ORDER BY rank LIMIT ?"
                 params.append(int(limit))
             if uid and not session_id and not role and 0 < int(limit) <= 150:
                 from core.services.prompt_sections.central_chat_recall import ranked_rows
-                rows = ranked_rows(conn, sql, params, uid, principals)
+
+                def live():
+                    # Rank rowids in FTS first. Only the bounded set needs
+                    # session IDs. Never move a role/session filter past LIMIT.
+                    prefix = (
+                        "WITH hits AS (SELECT f.rowid AS id, bm25(chat_messages_fts) AS rank "
+                        "FROM chat_messages_fts f WHERE chat_messages_fts MATCH ? "
+                        "ORDER BY rank LIMIT ?), candidates AS ("
+                        "SELECT h.id,m.session_id,h.rank FROM hits h "
+                        "JOIN chat_messages m ON m.id=h.id)"
+                    )
+                    # A dangling FTS row would change the candidate cut. Signal
+                    # it in the same snapshot, even for zero authorized rows.
+                    check = ("UNION ALL SELECT NULL,NULL,NULL,NULL,NULL,NULL,NULL "
+                             "WHERE (SELECT count(*) FROM hits)<>(SELECT count(*) FROM candidates) "
+                             "ORDER BY rank")
+                    found = conn.execute(prefix + select_eligible + select_bodies + check, params).fetchall()
+                    if any(row[0] is None for row in found):
+                        return conn.execute(sql, params).fetchall()
+                    return found
+
+                rows = ranked_rows(conn, live, params, uid, principals)
                 if rows is None:
                     return []  # Scope changed while reloading authorized hits.
             else:

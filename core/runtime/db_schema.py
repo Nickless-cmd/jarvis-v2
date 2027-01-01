@@ -1183,12 +1183,8 @@ def init_db() -> None:
         _ensure_chat_messages_reasoning_column(conn)
         _ensure_chat_messages_content_json_column(conn)
         _ensure_chat_messages_encrypted_column(conn)
-        # Walk only encrypted candidates in recency order. The ownership probe
-        # checks the same principal/session pair on every live lookup.
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_encrypted_recent "
-                     "ON chat_messages(id DESC, session_id) WHERE encrypted = 1")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_owner_session "
-                     "ON chat_messages(user_id, session_id)")
+        from core.runtime.db_fts import ensure_chat_search_indexes
+        ensure_chat_search_indexes(conn)
         _ensure_chat_messages_run_id_column(conn)
         _ensure_counterfactuals_table(conn)
         _ensure_absence_traces_table(conn)

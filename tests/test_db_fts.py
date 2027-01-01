@@ -588,3 +588,38 @@ def test_rank_chat_before_reading_bodies_and_keep_owner_filter(conn, monkeypatch
     conn.execute("UPDATE main.chat_messages SET user_id='other' WHERE id=479")
     assert db_fts.search_chat_messages("havn", limit=3) == []
     assert reads == []
+
+
+def test_unfiltered_bm25_reads_session_only_after_candidate_cut(conn, monkeypatch):
+    """Match the original join even when ties straddle the cut or an index entry dangles."""
+    monkeypatch.setattr(db_fts, "_equivalent_principals", lambda *_: ("me", "alias"))
+    conn.executemany(
+        "INSERT INTO chat_messages(message_id,session_id,role,content,user_id,created_at) "
+        "VALUES (?,?,'user','fjord','other','t')",
+        [(str(i), "foreign") for i in range(199)],
+    )
+    conn.executemany(
+        "INSERT INTO chat_messages(message_id,session_id,role,content,user_id,created_at) "
+        "VALUES (?,?,'user','fjord',?,'t')",
+        [("a", "own", "alias"), ("b", "own", "me"), ("c", "own", "me")],
+    )
+    db_fts.ensure_fts_tables(conn, force=True)
+    monkeypatch.setenv("JARVIS_FTS_READONLY", "1")
+    trace = []
+    conn.set_trace_callback(trace.append)
+
+    def equivalent():
+        # All rows have the same role. The filtered path still joins before ranking.
+        reference = db_fts.search_chat_messages("fjord", role="user", limit=3)
+        trace.clear()
+        assert db_fts.search_chat_messages("fjord", limit=3) == reference
+        assert [x["message_id"] for x in reference] == ["a"]
+        queries = [x for x in trace if "chat_messages_fts MATCH" in x]
+        assert "JOIN chat_messages" not in queries[0].split("LIMIT")[0]
+        return len(queries)
+
+    assert equivalent() == 1
+    # Simulate a stale FTS index. The unmatched first hit must not consume
+    # one slot and displace the authorized row at position 200.
+    conn.execute("INSERT INTO chat_messages_fts(rowid,content) VALUES(0,'fjord')")
+    assert equivalent() == 2

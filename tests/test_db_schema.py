@@ -116,3 +116,28 @@ def test_private_chat_lookup_work_does_not_scale_with_unrelated_plaintext(isolat
             [(f"m{i}", f"s{i % 50}") for i in range(2500)],
         )
         assert cost() <= initial + 10
+
+
+def test_foreign_chat_owner_check_uses_only_index_and_tracks_revocations(isolated_runtime):
+    from core.runtime import db_core, db_schema
+
+    db_schema.init_db()
+    db_schema.init_db()
+    with db_core.connect() as conn:
+        conn.executemany(
+            "INSERT INTO chat_messages (message_id, session_id, role, content, user_id, created_at) "
+            "VALUES (?, ?, 'user', 'havn', ?, 'now')",
+            [(f"m{i}", "s", who) for i, who in enumerate(("me", "alias", ""))]
+            + [("other", "other", "else")],
+        )
+        sql = ("SELECT 1 FROM chat_messages f WHERE f.session_id=? "
+               "AND f.user_id IS NOT NULL AND f.user_id<>'' AND f.user_id NOT IN (?,?) LIMIT 1")
+        args = ("s", "me", "alias")
+        assert conn.execute(sql, args).fetchone() is None
+        plan = list(conn.execute("EXPLAIN QUERY PLAN " + sql, args))
+        assert any("COVERING INDEX idx_chat_session_named_owner" in r[3] for r in plan), [
+            r[3] for r in plan]
+        conn.execute("UPDATE chat_messages SET user_id='else' WHERE message_id='m2'")
+        assert conn.execute(sql, args).fetchone() is not None
+        conn.execute("DELETE FROM chat_messages WHERE message_id='m2'")
+        assert conn.execute(sql, args).fetchone() is None

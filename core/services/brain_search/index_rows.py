@@ -177,7 +177,8 @@ def read_index_rows(connect_index, db_path, ceiling, kinds, domain, include_arch
             if not scope.closed and scope.stamp == before:
                 recall_timing.index_source("assembly")
                 return scope.rows
-    if before and before.authority[0] == "central" and ceiling in ("personal", "public_safe"):
+    eligible = before and before.authority[0] == "central" and ceiling in ("personal", "public_safe")
+    if eligible:
         from core.services.brain_search import central_index_rows
         prepared = central_index_rows.current(connect_index, db_path, before.identity)
         if prepared is not None and before == _checked_stamp(scope, db_path, ceiling):
@@ -188,6 +189,8 @@ def read_index_rows(connect_index, db_path, ceiling, kinds, domain, include_arch
                     return prepared
     rows = _fresh(connect_index, kinds, domain, include_archived)
     if before is not None and before == _checked_stamp(scope, db_path, ceiling):
+        if eligible:
+            central_index_rows.refresh_from_scan(connect_index, db_path, scope, before, rows)
         with scope.lock:
             if not scope.closed:
                 scope.stamp, scope.rows = before, rows

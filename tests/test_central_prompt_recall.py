@@ -993,3 +993,47 @@ def test_decision_after_or_with_full_query_keeps_own_results(
     assert sum(d.get("consumer") == "decision_current_recall" for d in details) == 1
     if not concurrent:
         assert [d["index"] for d in details] == ["central", "assembly", "assembly"]
+
+
+@pytest.mark.parametrize("archive", [True, False])
+def test_desk_edge_cleanup_and_live_tool_change(decision_brain, worker_target, monkeypatch, archive):
+    from core.services import decision_action_gate as gate, frame_timing, jarvis_brain as brain
+    from core.services.brain_search import central_index_rows as stage, index_rows
+
+    conn, events = decision_brain
+    target, _, _ = worker_target
+    message = "Hvad aftalte vi sidst om havn?"
+    conn.execute("INSERT INTO brain_temporal_edges VALUES ('a','b','combined',0.01,'t')")
+    conn.commit()
+    assert stage.prepare()
+    assert brain.prune_unreadable_edges() == 1
+    stage.refresh_if_changed()
+
+    def build(phase):
+        with frame_timing.assembly(phase), index_rows.assembly_index_reads(), central.assembly(message, "s", 8):
+            decision = gate.query_current_memory(message, "s")
+            full = read(limit=5, q=message)
+            return decision, full
+
+    def verified_build(phase, origin):
+        with monkeypatch.context() as m:
+            m.setenv("JARVIS_CENTRAL_BRAIN_ROWS", "0")
+            expected = rebuild(m, target, lambda: build(phase))
+        events.clear()
+        actual = rebuild(monkeypatch, target, lambda: build(phase))
+        assert actual == expected
+        details = [d for label, d in events if label == "prompt-recall-detail"]
+        assert [(d.get("consumer"), d["index"]) for d in details] == [
+            ("decision_current_recall", origin), (None, "assembly")]
+        return actual
+
+    first = verified_build("initial", "central")
+    assert all("Kaj nummer syv" in value for value in (first[0], first[1]["text"]))
+    if archive:
+        conn.execute("UPDATE brain_index SET status='archived'")
+        conn.commit()
+    last = verified_build("post_tool", "fresh" if archive else "central")
+    if archive:
+        assert "Kaj nummer syv" not in repr(last)
+    else:
+        assert last == first

@@ -210,3 +210,182 @@ def test_wal_commit_during_active_scan_prevents_publication(index, monkeypatch):
     assert stage.prepare()
     result = lookup(monkeypatch)
     assert len(result) == 1024 and all(row[0] != "1022" for row in result)
+
+
+def test_idle_worker_catches_edge_prune_before_initial_and_post_tool(index, monkeypatch):
+    """The ten-second cadence used to miss a prune two seconds after readiness."""
+    from core.services import central_inbox_sources
+    from core.services.prompt_sections import (
+        central_memory_source, central_recall_versions, central_self_source,
+        central_wakeup_source, central_workspace_recall,
+    )
+
+    db, stage = index
+    db.execute("INSERT INTO brain_temporal_edges VALUES ('a','b','combined',0.01,'t')")
+    db.commit()
+    expected = read()
+    ticks, scans = [], []
+    for source in (central_memory_source, central_recall_versions, central_self_source,
+                   central_wakeup_source, central_workspace_recall):
+        monkeypatch.setattr(source, "prepare", lambda: None)
+    monkeypatch.setattr(central_inbox_sources, "prepare", lambda: ticks.append(clock.now))
+    scan = stage._scan
+
+    def observe(conn):
+        scans.append(clock.now)
+        return scan(conn)
+
+    class Clock:
+        now = 0
+
+        def sleep(self, seconds):
+            self.now += seconds
+            if self.now - seconds < 2 <= self.now:
+                assert brain.prune_unreadable_edges() == 1
+
+    clock = Clock()
+    monkeypatch.setattr(assembly_prewarm, "time", SimpleNamespace(
+        monotonic=lambda: clock.now, sleep=clock.sleep))
+    monkeypatch.setattr(stage, "_scan", observe)
+    assembly_prewarm._wait_and_prepare_inbox(8)
+    assert ticks == [0] and clock.now == 8
+    for _ in range(2):
+        result = lookup(monkeypatch)
+        assert isinstance(result, tuple) and list(result) == expected
+    assert len(scans) == 2 and scans[0] == 0 and 2 <= scans[1] < 8
+
+
+def test_verified_foreground_scan_repairs_next_build_without_worker_tick(index, monkeypatch):
+    db, stage = index
+    assert stage.prepare()
+    db.execute("UPDATE brain_index SET visibility='public_safe', title='rettet' WHERE id='a'")
+    db.commit()
+    expected = read()
+    monkeypatch.setattr("core.services.visible_stream_gate.visible_streaming", lambda: True)
+    assert lookup(monkeypatch) == expected
+    assert not stage.prepare()
+    with monkeypatch.context() as m:
+        m.setattr(rows, "_fresh", lambda *a: pytest.fail("post-tool repeated the same scan"))
+        assert lookup(m) == tuple(expected)
+    db.execute("DELETE FROM brain_index WHERE id='b'")
+    db.commit()
+    assert lookup(monkeypatch) == read()
+    assert lookup(monkeypatch) == tuple(read())
+
+
+def test_foreground_refresh_never_publishes_rows_raced_by_a_commit(index, monkeypatch):
+    db, stage = index
+    assert stage.prepare()
+    db.execute("UPDATE brain_index SET title='intermediate' WHERE id='a'")
+    db.commit()
+    fresh = rows._fresh
+
+    def racing_scan(*args):
+        data = fresh(*args)
+        db.execute("UPDATE brain_index SET status='archived' WHERE id='a'")
+        db.commit()
+        return data
+
+    with monkeypatch.context() as m:
+        m.setattr(rows, "_fresh", racing_scan)
+        lookup(m)
+    expected = read()
+    assert [r[0] for r in expected] == ['b']
+    assert list(lookup(monkeypatch)) == expected
+    assert lookup(monkeypatch) == tuple(expected)
+
+
+def test_turn_interrupting_idle_repair_can_still_refresh_for_post_tool(index, monkeypatch):
+    db, stage = index
+    assert stage.prepare()
+    db.execute("UPDATE brain_index SET title='nyt' WHERE id='b'")
+    db.commit()
+    streaming = iter((False, False, True))
+    monkeypatch.setattr("core.services.visible_stream_gate.visible_streaming",
+                        lambda: next(streaming, True))
+    stage.refresh_if_changed()
+    expected = read()
+    assert lookup(monkeypatch) == expected
+    assert lookup(monkeypatch) == tuple(expected)
+
+
+def test_wrong_owner_and_oversize_scan_cannot_repair_snapshot(index, monkeypatch):
+    db, stage = index
+    assert stage.prepare()
+    db.execute("UPDATE brain_index SET title='nyt'")
+    db.commit()
+    expected = read()
+    for name in ("_MAX_ROWS", "_MAX_TEXT"):
+        with monkeypatch.context() as m:
+            m.setattr(stage, name, 1)
+            assert lookup(m) == expected
+    token = wc.set_context(workspace_name="w", session_id="s", role="member", user_id="u")
+    try:
+        assert lookup(monkeypatch) == expected
+    finally:
+        wc.reset_context(token)
+    assert lookup(monkeypatch) == expected
+    assert lookup(monkeypatch) == tuple(expected)
+
+
+def test_idle_probe_does_not_repeat_an_oversized_scan_each_second(index, monkeypatch):
+    db, stage = index
+    assert stage.prepare()
+    db.execute("UPDATE brain_index SET title='larger' WHERE id='b'")
+    db.commit()
+    monkeypatch.setattr(stage, "_MAX_ROWS", 1)
+    stage.refresh_if_changed()
+    monkeypatch.setattr(stage, "_scan", lambda c: pytest.fail("unbounded retry"))
+    stage.refresh_if_changed()
+    assert lookup(monkeypatch) == read()
+
+
+def test_version_change_during_repair_cannot_certify_superseded_rows(index, monkeypatch):
+    db, stage = index
+    assert stage.prepare()
+    db.execute("UPDATE brain_index SET title='intermediate' WHERE id='a'")
+    db.commit()
+    original = stage._generation
+    samples = []
+
+    def competing_writer(conn, path):
+        samples.append(True)
+        if len(samples) == 2:
+            db.execute("DELETE FROM brain_index WHERE id='a'")
+            db.commit()
+        return original(conn, path)
+
+    with monkeypatch.context() as m:
+        m.setattr(stage, "_generation", competing_writer)
+        lookup(m)
+    expected = read()
+    assert [r[0] for r in expected] == ['b']
+    assert list(lookup(monkeypatch)) == expected
+
+
+def test_peer_finishing_version_check_does_not_force_a_second_scan(index, monkeypatch):
+    from threading import Event
+    from core.services import central_injection_registry as registry
+
+    _, stage = index
+    assert stage.prepare()
+    expected = read()
+    checking = Event()
+    owner = registry._owner_binding
+
+    def signal_reader(*, reader):
+        value = owner(reader=reader)
+        if reader:
+            checking.set()
+        return value
+
+    monkeypatch.setattr(registry, "_owner_binding", signal_reader)
+    with ThreadPoolExecutor(1) as pool:
+        with stage._guard:
+            task = pool.submit(copy_context().run, lookup, monkeypatch)
+            assert checking.wait(2)
+        assert task.result(timeout=2) == tuple(expected)
+        # A stuck peer must still fall back to a live, independent SELECT.
+        with stage._guard:
+            task = pool.submit(copy_context().run, lookup, monkeypatch)
+            assert task.result(timeout=2) == expected

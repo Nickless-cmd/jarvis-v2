@@ -289,7 +289,13 @@ def _wait_and_prepare_inbox(interval: float) -> None:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return
-        time.sleep(min(10.0, remaining))
+        # A maintenance commit can invalidate Brain long before the next
+        # ten-second pass. Probe only its existing observer between passes.
+        wake = min(deadline, time.monotonic() + 10.0)
+        while (pause := wake - time.monotonic()) > 0:
+            time.sleep(min(1.0, pause))
+            if time.monotonic() < wake:
+                central_index_rows.refresh_if_changed()
         if time.monotonic() >= deadline:
             return
 

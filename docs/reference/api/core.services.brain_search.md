@@ -13,9 +13,12 @@ _One owner-bound, immutable projection of the active Brain index in API memory._
 | function | `_generation` | `(conn, path)` | — | [src](../../../core/services/brain_search/central_index_rows.py#L49) |
 | function | `_publish` | `(snapshot)` | — | [src](../../../core/services/brain_search/central_index_rows.py#L58) |
 | function | `clear` | `()` | Drop the projection and release its observer, including during shutdown. | [src](../../../core/services/brain_search/central_index_rows.py#L67) |
-| function | `_scan` | `(conn)` | — | [src](../../../core/services/brain_search/central_index_rows.py#L73) |
-| function | `prepare` | `()` | Refresh while idle. Never hold the publication lock over a scan. | [src](../../../core/services/brain_search/central_index_rows.py#L92) |
-| function | `current` | `(connect_index, db_path, identity)` | Offer raw rows only to the stock reader inside a verified owner lookup. | [src](../../../core/services/brain_search/central_index_rows.py#L142) |
+| function | `refresh_if_changed` | `()` | Probe the idle worker's open observer without waking other sources. | [src](../../../core/services/brain_search/central_index_rows.py#L73) |
+| function | `_text_size` | `(rows)` | — | [src](../../../core/services/brain_search/central_index_rows.py#L90) |
+| function | `_scan` | `(conn)` | — | [src](../../../core/services/brain_search/central_index_rows.py#L94) |
+| function | `prepare` | `()` | Refresh while idle. Never hold the publication lock over a scan. | [src](../../../core/services/brain_search/central_index_rows.py#L113) |
+| function | `current` | `(connect_index, db_path, identity)` | Offer raw rows only to the stock reader inside a verified owner lookup. | [src](../../../core/services/brain_search/central_index_rows.py#L169) |
+| function | `refresh_from_scan` | `(connect_index, db_path, scope, before, rows)` | Repair a changed generation from an already necessary full live read. | [src](../../../core/services/brain_search/central_index_rows.py#L197) |
 
 ## `core/services/brain_search/index_rows.py`
 _One version-checked metadata scan within a visible prompt build._
@@ -35,8 +38,8 @@ _One version-checked metadata scan within a visible prompt build._
 | function | `_stamp` | `(scope, path, ceiling)` | — | [src](../../../core/services/brain_search/index_rows.py#L136) |
 | function | `_checked_stamp` | `(scope, db_path, ceiling)` | — | [src](../../../core/services/brain_search/index_rows.py#L158) |
 | function | `read_index_rows` | `(connect_index, db_path, ceiling, kinds, domain, include_archived)` | — | [src](../../../core/services/brain_search/index_rows.py#L166) |
-| function | `_select` | `(kinds, domain, include_archived)` | — | [src](../../../core/services/brain_search/index_rows.py#L197) |
-| function | `_fresh` | `(connect_index, kinds, domain, include_archived)` | — | [src](../../../core/services/brain_search/index_rows.py#L220) |
+| function | `_select` | `(kinds, domain, include_archived)` | — | [src](../../../core/services/brain_search/index_rows.py#L200) |
+| function | `_fresh` | `(connect_index, kinds, domain, include_archived)` | — | [src](../../../core/services/brain_search/index_rows.py#L223) |
 
 ## `core/services/brain_search/recall_timing.py`
 _Aggregate monotonic spans in one visible recall worker, without source data._

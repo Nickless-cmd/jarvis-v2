@@ -166,8 +166,18 @@ def _checked_stamp(scope, db_path, ceiling):
 def read_index_rows(connect_index, db_path, ceiling, kinds, domain, include_archived):
     scope = _current.get()
     recall_timing.index_source("fresh")
-    # Restrict sharing to the repeated full active-index SELECT. Subsets and
-    # archived entries keep using their dedicated queries.
+    # Only the bound facts section may use the separately prepared, ordered
+    # facts SELECT. Never publish this subset as the complete assembly index.
+    if scope is not None and kinds == ["fakta"] and not domain and not include_archived:
+        from core.services.prompt_sections import central_prompt_recall as central
+        if central.reading_facts() and ceiling in ("intimate", "public_safe"):
+            from core.services.brain_search import central_index_rows
+            before = _checked_stamp(scope, db_path, ceiling)
+            if before and before.authority[0] == "central":
+                facts = central_index_rows.current(connect_index, db_path, before.identity, facts=True)
+                if facts is not None and before == _checked_stamp(scope, db_path, ceiling):
+                    recall_timing.index_source("central_facts")
+                    return facts
     if scope is None or kinds or domain or include_archived:
         return _fresh(connect_index, kinds, domain, include_archived)
 

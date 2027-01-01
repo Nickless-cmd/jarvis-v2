@@ -30,6 +30,8 @@ import re
 from pathlib import Path
 from typing import Any, Final
 
+from core.services import frame_timing
+
 logger = logging.getLogger(__name__)
 
 __all__ = [
@@ -113,6 +115,7 @@ def rum_for_anmodning() -> str:
     return (current_workspace_name() or "").strip()
 
 
+@frame_timing.section("style_owner")
 def rum_for_tur(session_id: str = "") -> str:
     """Arbejdsrummet for den tur der bygges: samtalens ejer først."""
     sid = (session_id or "").strip()
@@ -220,6 +223,7 @@ def saet_chat_style(rum: str, updates: dict[str, Any]) -> dict[str, str]:
     return profil
 
 
+@frame_timing.section("style_hint")
 def hint_for_bruger(rum: str) -> str:
     """Påmindelsen til denne tur — tom for standarden."""
     stil = hent_stil(rum)

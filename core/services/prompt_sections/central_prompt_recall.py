@@ -1,7 +1,7 @@
 """Centralen owns raw reads for exactly one prompt assembly.
 
 The memory bundle and the two context resolvers request observations here.
-The current-turn decision may share only the unfiltered Brain index rows.
+The decision and facts readers can use their respective raw Brain index rows.
 They retain their own selection, ranking, association, deadlines and reporting.
 No prompt, completed recall, model decision or result from another turn is stored.
 """
@@ -98,6 +98,7 @@ class _Read:
         self.reads = set()
         self.done = False
         self.dispatched = False
+        self.facts = False
 
 
 def _bound_read(query, session_id, limit, *, index_only=False):
@@ -123,14 +124,21 @@ def _bound_read(query, session_id, limit, *, index_only=False):
     return current
 
 
-@contextmanager
 def decision_index(message, session_id):
+    """Keep the original decision reader separate from the prompt facts reader."""
+    return index_only(message, session_id)
+
+
+@contextmanager
+def index_only(message, session_id, *, facts=False):
     """Prove the full assembly input but only expose query-independent index rows.
 
     The decision consumer strips attachments and truncates its own query. Never
     let it read or populate the full query's candidates or source worker pools.
     """
     current = _bound_read(message, session_id, None, index_only=True)
+    if current:
+        current.facts = facts
     outer = _read.set(None)
     token = _decision.set(current)
     try:
@@ -184,8 +192,13 @@ def _finish(current, result, started):
 
 
 def _reader(index):
-    """Only unfiltered index rows can use the separate decision binding."""
+    """Index-only readers never see the source workers or their query results."""
     return _read.get() or (_decision.get() if index else None)
+
+
+def reading_facts():
+    current = _reader(True)
+    return current is not None and current.facts and reading(index=True)
 
 
 def reading(*, index=False):

@@ -102,6 +102,11 @@ def _ensure_agent_runtime_tables(conn: sqlite3.Connection) -> None:
         ON agent_registry(status, updated_at DESC)
         """
     )
+    # Indbakkens samlede oversigt læser de seneste agenter på tværs af status.
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_agent_registry_recent "
+        "ON agent_registry(updated_at DESC, created_at DESC)"
+    )
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS agent_runs (

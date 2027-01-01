@@ -8,7 +8,10 @@ ALDRIG i det cachede hoved (ellers bustes hele historik-cachen hver tur).
 """
 from __future__ import annotations
 
+from core.services import frame_timing
 
+
+@frame_timing.section("model_pools")
 def pool_status_line() -> str:
     """Kompakt to-linjers status af de to pools. Self-safe: enhver datakilde-fejl
     degraderer til '?' — sektionen kaster aldrig og blokerer aldrig en prompt."""
@@ -35,8 +38,8 @@ def pool_status_line() -> str:
     # Cheap lane: antal konfigurerede providers.
     cheap_n = "?"
     try:
-        from core.services.cheap_provider_runtime_selection import cheap_lane_status_surface
-        cheap_n = str(int(cheap_lane_status_surface().get("provider_count") or 0))
+        from core.services.cheap_provider_runtime_selection import cheap_lane_provider_count
+        cheap_n = str(cheap_lane_provider_count())
     except Exception:
         pass
 

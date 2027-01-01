@@ -4,6 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 import logging
 
+from core.services import frame_timing
+
 logger = logging.getLogger(__name__)
 
 _PROMPT_LOFT: int = 6
@@ -251,6 +253,7 @@ def _render_section(
     return "\n".join(hoved) + "\n" + "\n".join(linjer)
 
 
+@frame_timing.section("inbox")
 def inbox_prompt_section() -> str | None:
     """Build the bounded, read-only inbox prompt section, or None if verified empty."""
     try:

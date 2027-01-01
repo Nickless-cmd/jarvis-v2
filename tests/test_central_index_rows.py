@@ -36,6 +36,62 @@ def index(tmp_path, monkeypatch, isolated_runtime):
         wc.reset_context(token)
 
 
+def test_facts_use_only_their_own_bound_sql_order_and_recheck_after_edits(index, monkeypatch):
+    db, stage = index
+    db.execute("UPDATE brain_index SET visibility='intimate' WHERE id='a'")
+    db.execute("INSERT INTO brain_index "
+               "(id,path,kind,visibility,domain,title,created_at,updated_at,file_hash,embedding,embedding_dim,indexed_at) "
+               "VALUES('c','r','regel','public_safe','test','andet','t','t','h',X'00',1,'t')")
+    db.commit()
+    expected = read("intimate", ["fakta"])
+    assert stage.prepare()
+
+    def facts(message="havn", **kw):
+        with rows.assembly_index_reads(), central.assembly("havn", "s", 8):
+            with central.index_only(message, "s", facts=True):
+                return read("intimate", ["fakta"], **kw)
+
+    assert list(facts()) == expected and [r[0] for r in expected] == ["a", "b"]
+    assert isinstance(facts(), tuple)
+    assert isinstance(facts("ændret"), list)
+    assert isinstance(facts(domain="test"), list)
+    assert isinstance(facts(archived=True), list)
+    with monkeypatch.context() as m:
+        m.setattr(central, "_binding", lambda sid: None)
+        assert isinstance(facts(), list)
+    with monkeypatch.context() as m:
+        m.setenv("JARVIS_CENTRAL_BRAIN_ROWS", "0")
+        assert isinstance(facts(), list)
+    db.execute("UPDATE brain_index SET status='archived' WHERE id='a'")
+    db.commit()
+    assert facts() == read("intimate", ["fakta"])
+    assert [r[0] for r in facts()] == ["b"]
+
+
+def test_prompt_facts_still_rank_and_filter_with_a_central_source(index, monkeypatch, capsys):
+    import json
+    from core.services import frame_timing
+    from core.services.prompt_sections import jarvis_brain_facts as facts
+    db, stage = index
+    monkeypatch.setattr(brain, "_brain_embed_text", lambda text: np.ones(1))
+    monkeypatch.setattr(brain_vector_cache, "cosinus", lambda keys, _: np.ones(len(keys)))
+    monkeypatch.setattr(brain, "_compute_search_temporal_boost", lambda ids: {})
+    monkeypatch.setattr(facts, "_ceiling_from_session_id", lambda sid: "public_safe")
+    monkeypatch.setattr(brain, "read_entry", lambda eid: SimpleNamespace(id=eid, title=eid, content="linje"))
+    def render():
+        return facts.build_brain_facts_section(user_message="havn", session_id="s")
+
+    expected = render()
+    assert "**b**" in expected and "**a**" not in expected
+    assert stage.prepare()
+    monkeypatch.setattr(rows, "_fresh", lambda *a: pytest.fail("unexpected facts scan"))
+    with frame_timing.assembly("initial"), rows.assembly_index_reads(), central.assembly("havn", "s", 8):
+        assert render() == expected
+    raw = [line for line in capsys.readouterr().err.splitlines() if line.startswith("prompt-facts-timing ")]
+    assert len(raw) == 1 and "havn" not in raw[0] and "linje" not in raw[0]
+    assert json.loads(raw[0].split(" ", 1)[1])["index"] == "central_facts"
+
+
 def read(ceiling="personal", kinds=None, domain=None, archived=False):
     return rows.read_index_rows(brain.connect_index, brain.index_db_path, ceiling, kinds, domain, archived)
 

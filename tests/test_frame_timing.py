@@ -14,6 +14,36 @@ from core.services.prompt_future_resolution import resolve_future
 from core.services.prompt_sections import attention_frame as attention
 
 
+def test_prompt_section_durations_not_gaps(monkeypatch, isolated_runtime, capsys):
+    from core.context import output_style
+    from core.services import inbox_prompt_section as inbox
+    from core.services.prompt_sections import cross_session_arc as arc
+    from core.services.prompt_sections import pool_status_section as pool
+    from core.services import cheap_provider_runtime_selection as providers
+
+    monkeypatch.setattr(arc, "_fetch_recent_arc", lambda: ([], 0))
+    monkeypatch.setattr(arc, "_cached_rows", None)
+    monkeypatch.setattr(inbox, "_bruger_id", lambda: "")
+    monkeypatch.setattr(output_style, "hent_stil", lambda room: "technical")
+    monkeypatch.setattr("core.services.agent_pool_router.route_agent_task", lambda **kw: {})
+    monkeypatch.setattr("core.services.provider_health_check.build_provider_health_surface", lambda: {})
+    monkeypatch.setattr(providers, "cheap_lane_provider_count", lambda: 5)
+
+    def render():
+        return (output_style.rum_for_tur("SECRET-SESSION"), output_style.hint_for_bruger("SECRET"),
+                inbox.inbox_prompt_section(), arc.cross_session_arc_section(), pool.pool_status_line())
+
+    ordinary = render()
+    assert "prompt-section-timing " not in capsys.readouterr().err
+    with timing.assembly("post_tool"):
+        assert render() == ordinary
+    data = [json.loads(line.split(" ", 1)[1]) for line in capsys.readouterr().err.splitlines()
+            if line.startswith("prompt-section-timing ")]
+    assert [r["source"] for r in data] == ["style_owner", "style_hint", "inbox", "arc", "model_pools"]
+    assert "SECRET" not in repr(data)
+    assert all(r["phase"] == "post_tool" and r["wall_ms"] >= 0 and r["cpu_ms"] >= 0 for r in data)
+
+
 def _records(capsys):
     lines = capsys.readouterr().err.splitlines()
     return [json.loads(line.removeprefix("prompt-frame-timing "))

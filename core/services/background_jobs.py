@@ -418,7 +418,11 @@ def _tool_jobs(session_id: str = "") -> list[dict[str, Any]]:
                 """
                 SELECT id, kind, payload_json, created_at
                 FROM events
-                WHERE kind IN ('tool.invoked', 'tool.completed')
+                WHERE kind = 'tool.invoked'
+                UNION ALL
+                SELECT id, kind, payload_json, created_at
+                FROM events
+                WHERE kind = 'tool.completed'
                 ORDER BY id DESC
                 LIMIT ?
                 """,

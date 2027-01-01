@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13621/24658 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13624/24663 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,11 +28,11 @@ Generated from source. 13621/24658 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1143 | 1986 | 57% |
-| `core.services` | 9310 | 16914 | 55% |
-| `core.services.brain_search` | 14 | 35 | 40% |
+| `core.services` | 9312 | 16916 | 55% |
+| `core.services.brain_search` | 14 | 36 | 38% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
-| `core.services.prompt_sections` | 217 | 354 | 61% |
+| `core.services.prompt_sections` | 218 | 356 | 61% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 57 | 100 | 57% |
 | `core.skills` | 0 | 0 | 0% |
@@ -48,7 +48,7 @@ Generated from source. 13621/24658 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3391)
+## Undocumented public functions (3392)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L242)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -380,7 +380,7 @@ Generated from source. 13621/24658 functions/methods documented (55%). The list 
 - `core/cli/visible_output.py` :: `visible_run_section` (L37)
 - `core/context/kompaktering.py` :: `log_komprimering` (L237)
 - `core/context/kompaktering.py` :: `seneste_log` (L291)
-- `core/context/output_style.py` :: `saet_stil` (L159)
+- `core/context/output_style.py` :: `saet_stil` (L162)
 - `core/context/tool_result_lifecycle.py` :: `get_cold_floor` (L243)
 - `core/costing/ledger.py` :: `recent_costs` (L270)
 - `core/costing/ledger.py` :: `telemetry_summary` (L250)
@@ -1209,11 +1209,11 @@ Generated from source. 13621/24658 functions/methods documented (55%). The list 
 - `core/services/cheap_provider_runtime_adapters.py` :: `provider_auth_ready` (L142)
 - `core/services/cheap_provider_runtime_adapters.py` :: `provider_runtime_defaults` (L109)
 - `core/services/cheap_provider_runtime_adapters.py` :: `supported_cheap_providers` (L99)
-- `core/services/cheap_provider_runtime_selection.py` :: `cheap_lane_status_surface` (L90)
+- `core/services/cheap_provider_runtime_selection.py` :: `cheap_lane_status_surface` (L102)
 - `core/services/cheap_provider_runtime_selection.py` :: `provider_runtime_defaults` (L64)
 - `core/services/cheap_provider_runtime_selection.py` :: `record_cheap_provider_invocation` (L68)
-- `core/services/cheap_provider_runtime_selection.py` :: `smoke_cheap_lane` (L182)
-- `core/services/cheap_provider_runtime_selection.py` :: `test_provider_target` (L154)
+- `core/services/cheap_provider_runtime_selection.py` :: `smoke_cheap_lane` (L194)
+- `core/services/cheap_provider_runtime_selection.py` :: `test_provider_target` (L166)
 - `core/services/chronicle_consolidation_brief_tracking.py` :: `build_runtime_chronicle_consolidation_brief_surface` (L84)
 - `core/services/chronicle_consolidation_brief_tracking.py` :: `refresh_runtime_chronicle_consolidation_brief_statuses` (L53)
 - `core/services/chronicle_consolidation_brief_tracking.py` :: `track_runtime_chronicle_consolidation_briefs_for_visible_turn` (L30)
@@ -2151,9 +2151,10 @@ Generated from source. 13621/24658 functions/methods documented (55%). The list 
 - `core/services/prompt_section_impact.py` :: `observe_last_prompt_answer_impact` (L86)
 - `core/services/prompt_section_impact.py` :: `remember_prompt_sections` (L75)
 - `core/services/prompt_section_stale_cache.py` :: `clear` (L111)
+- `core/services/prompt_sections/central_prompt_recall.py` :: `reading_facts` (L199)
 - `core/services/prompt_sections/chat_capability.py` :: `chat_capability_facts` (L55)
 - `core/services/prompt_sections/continuity_handoff.py` :: `is_enabled` (L30)
-- `core/services/prompt_sections/cross_session_arc.py` :: `invalidate_cache` (L192)
+- `core/services/prompt_sections/cross_session_arc.py` :: `invalidate_cache` (L194)
 - `core/services/prompt_sections/dead_skills.py` :: `dead_skills_section` (L23)
 - `core/services/prompt_sections/heartbeat_budget.py` :: `append_heartbeat_budget_sections` (L11)
 - `core/services/prompt_sections/learned_about_user.py` :: `selection_counts` (L184)

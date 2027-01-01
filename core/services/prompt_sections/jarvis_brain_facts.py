@@ -10,6 +10,8 @@ import logging
 import re
 from datetime import datetime, timezone
 
+from core.services.brain_search import recall_timing
+
 logger = logging.getLogger("prompt_sections.jarvis_brain_facts")
 
 # Indholdsløse hilsner/pleasantries (Jarvis-spec 2026-06-23 #3 runde 3): ved
@@ -83,6 +85,7 @@ def _ceiling_from_session_id(session_id: str | None) -> str:
     return "public_safe"
 
 
+@recall_timing.source("prompt_facts")
 def build_brain_facts_section(
     *,
     user_message: str,
@@ -114,17 +117,16 @@ def build_brain_facts_section(
         # entries under tærsklen i stedet for at returnere top-K uanset relevans —
         # 6 af 8 brain-fakta var irrelevante for samtalen (NOS X500-mik, skill_suggest,
         # Discord-routing for Mikkel...). Kun det samtale-relevante slipper igennem nu.
-        results = jarvis_brain.search_brain(
-            query_text=user_message,
-            kinds=["fakta"],
-            visibility_ceiling=ceiling,
-            # top_k sænket (8→ ≤4): færre, mest relevante fakta. min_cosine =
-            # relevans-floor på EMBEDDING-komponenten (ikke salience-inflateret score),
-            # kalibreret til nomics høje baseline. Skærer topisk irrelevante fakta
-            # (Counterfactuals/daymade/Phase2+3) men beholder relevante (CheifOne).
-            limit=min(max(1, top_k), 4),
-            min_cosine=max(0.5, float(threshold)),
-        )
+        from core.services.prompt_sections.central_prompt_recall import index_only
+        with index_only(user_message, session_id, facts=True):
+            results = jarvis_brain.search_brain(
+                query_text=user_message,
+                kinds=["fakta"],
+                visibility_ceiling=ceiling,
+                # Samme loft og relevansgulv på embedding-komponenten som før.
+                limit=min(max(1, top_k), 4),
+                min_cosine=max(0.5, float(threshold)),
+            )
     except Exception as exc:
         logger.warning("brain auto-inject search failed: %s", exc)
         return ""

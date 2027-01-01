@@ -28,6 +28,7 @@ import time
 from datetime import UTC, datetime, timedelta, timezone
 
 from core.runtime.db import connect
+from core.services import frame_timing
 
 logger = logging.getLogger(__name__)
 
@@ -140,6 +141,7 @@ def _fetch_recent_arc() -> tuple[list[dict], int]:
     return out, i_alt
 
 
+@frame_timing.section("arc")
 def cross_session_arc_section() -> str:
     """Render last N user-facing sessions as a chronological arc."""
     global _cached_rows, _cached_i_alt, _cached_at

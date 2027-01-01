@@ -59,6 +59,22 @@ def _emit(fields, prefix="prompt-frame-timing"):
 
 
 @contextmanager
+def section(source: str):
+    """Time one named prompt builder, excluding preceding work and prompt text."""
+    if _build.get() is None or source not in ("style_owner", "style_hint", "inbox", "arc", "model_pools"):
+        yield
+        return
+    start = _clock()
+    try:
+        yield
+    finally:
+        end = _clock()
+        wall, cpu = _duration(start, end)
+        _emit({"source": source, "wall_ms": wall, "cpu_ms": cpu, **_interval(start, end)},
+              "prompt-section-timing")
+
+
+@contextmanager
 def assembly(phase: str):
     """The executor copies this context. Never use session or message as a label."""
     try:

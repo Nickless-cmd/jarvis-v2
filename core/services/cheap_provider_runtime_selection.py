@@ -87,6 +87,18 @@ _STATUS_SURFACE_CACHE_KEY = "cheap_lane:status_surface"
 _QUOTA_SNAPSHOT_PREFIX = "cheap_lane:quota:"
 
 
+def cheap_lane_provider_count() -> int:
+    """Same count as the status surface, without selecting a target or querying quotas."""
+    from core.services import shared_cache
+
+    cached = shared_cache.get(_STATUS_SURFACE_CACHE_KEY)
+    if isinstance(cached, dict):
+        return int(cached.get("provider_count") or 0)
+    # The full surface appends one item per candidate, including models
+    # from the same provider. A count must never populate the full surface.
+    return len(_configured_cheap_candidates(include_public_proxy=True))
+
+
 def cheap_lane_status_surface() -> dict[str, object]:
     # TTL cache (5s) via shared_cache: MC polls this + awareness builders
     # include it. Cross-worker visibility means 4 workers share the same

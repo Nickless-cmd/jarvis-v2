@@ -28,6 +28,7 @@ class _Snapshot:
     generation: tuple
     owner: str
     rows: tuple
+    facts: tuple | None = None
 
 
 _ready: _Snapshot | None = None
@@ -92,8 +93,12 @@ def _text_size(rows):
 
 
 def _scan(conn):
+    return _scan_rows(conn, None)
+
+
+def _scan_rows(conn, kinds):
     from core.services.visible_stream_gate import visible_streaming
-    sql, params = index_rows._select(None, None, False)
+    sql, params = index_rows._select(kinds, None, False)
     cursor = conn.execute(sql, params)
     result = []
     size = 0
@@ -133,7 +138,7 @@ def prepare() -> bool:
         with _guard:
             same_source = (_ready is not None and owner == _ready.owner
                            and identity == _ready.generation[0])
-            if same_source and _generation(_ready.observer, path) == _ready.generation:
+            if same_source and _ready.facts is not None and _generation(_ready.observer, path) == _ready.generation:
                 return True
         # A visible build can interrupt _scan. Keep the same owner's observer
         # available for repair. current() still rejects its obsolete generation.
@@ -145,13 +150,22 @@ def prepare() -> bool:
         if before[0] != identity:
             return False
         rows = _scan(conn)
+        # The kind index may enumerate rows in a different order. Run the exact
+        # filtered SELECT while idle. Keep references into the immutable full scan.
+        facts = None
+        if rows and not visible_streaming():
+            subset = _scan_rows(conn, ["fakta"])
+            if subset is not None:
+                by_id = {row[0]: row for row in rows}
+                if all(by_id.get(row[0]) == row for row in subset):
+                    facts = tuple(by_id[row[0]] for row in subset)
         if visible_streaming():
             return False
         if (not rows or not _enabled() or owner != registry._owner_binding(reader=False)
                 or before != _generation(conn, jarvis_brain.index_db_path())):
             _publish(None)  # Retry failed or oversized scans at the normal cadence.
             return False
-        _publish(_Snapshot(conn, before, owner, rows))
+        _publish(_Snapshot(conn, before, owner, rows, facts))
         conn = None
         _log.info("central-brain-rows ready")
         return True
@@ -166,7 +180,7 @@ def prepare() -> bool:
                 conn.close()
 
 
-def current(connect_index, db_path, identity):
+def current(connect_index, db_path, identity, *, facts=False):
     """Offer raw rows only to the stock reader inside a verified owner lookup."""
     try:
         from core.identity import workspace_context as wc
@@ -175,6 +189,7 @@ def current(connect_index, db_path, identity):
 
         if (_ready is None or connect_index is not jarvis_brain.connect_index
                 or db_path is not jarvis_brain.index_db_path or not _enabled()
+                or facts != central.reading_facts()
                 or wc.current_role() != "owner" or not central.verified_read_binding(index=True)):
             return None
         owner = registry._owner_binding(reader=True)
@@ -186,7 +201,7 @@ def current(connect_index, db_path, identity):
             snapshot = _ready
             if (snapshot and snapshot.owner == owner and snapshot.generation[0] == identity
                     and _generation(snapshot.observer, db_path()) == snapshot.generation):
-                return snapshot.rows
+                return snapshot.facts if facts else snapshot.rows
         finally:
             _guard.release()
     except Exception as exc:

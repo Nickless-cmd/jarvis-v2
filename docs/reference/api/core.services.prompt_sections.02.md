@@ -50,7 +50,7 @@ _Pool-status prompt-sektion — så Jarvis ALTID kender forskellen på de to_
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `pool_status_line` | `()` | Kompakt to-linjers status af de to pools. Self-safe: enhver datakilde-fejl | [src](../../../core/services/prompt_sections/pool_status_section.py#L12) |
+| function | `pool_status_line` | `()` | Kompakt to-linjers status af de to pools. Self-safe: enhver datakilde-fejl | [src](../../../core/services/prompt_sections/pool_status_section.py#L15) |
 
 ## `core/services/prompt_sections/private_layer_sections.py`
 _Prompt-sektioner fra de private lag — tynde, selv-sikre delegationer._

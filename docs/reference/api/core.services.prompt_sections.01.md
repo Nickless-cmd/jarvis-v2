@@ -140,15 +140,17 @@ _Centralen owns raw reads for exactly one prompt assembly._
 | function | `assembly` | `(query, session, latest_message_id)` | The executor copies this context. Discard its storage even on cancellation. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L71) |
 | class | `_Read` | `` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L91) |
 | method | `_Read.__init__` | `(self, state, binding, limit, number)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L92) |
-| function | `_bound_read` | `(query, session_id, limit, *, index_only=…)` | Require the current message and access proof before opening a reader. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L103) |
-| function | `decision_index` | `(message, session_id)` | Prove the full assembly input but only expose query-independent index rows. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L127) |
-| function | `lookup` | `(query, *, limit, session_id)` | Collect once per matching input. Each caller still gets an independent recall. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L146) |
-| function | `_finish` | `(current, result, started)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L163) |
-| function | `_reader` | `(index)` | Only unfiltered index rows can use the separate decision binding. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L186) |
-| function | `reading` | `(*, index=…)` | True only in a live, bound request from one of the prompt consumers. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L191) |
-| function | `verified_read_binding` | `(*, index=…)` | Prove the current reader again without activating a live tool session. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L197) |
-| function | `collect` | `(source, stamp, read)` | Share only a successful raw operation with equal source proofs on both sides. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L208) |
-| function | `database_source` | `(source, read, *, inputs=…)` | Authorization and row changes participate in the same source generation. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L247) |
+| function | `_bound_read` | `(query, session_id, limit, *, index_only=…)` | Require the current message and access proof before opening a reader. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L104) |
+| function | `decision_index` | `(message, session_id)` | Keep the original decision reader separate from the prompt facts reader. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L127) |
+| function | `index_only` | `(message, session_id, *, facts=…)` | Prove the full assembly input but only expose query-independent index rows. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L133) |
+| function | `lookup` | `(query, *, limit, session_id)` | Collect once per matching input. Each caller still gets an independent recall. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L154) |
+| function | `_finish` | `(current, result, started)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L171) |
+| function | `_reader` | `(index)` | Index-only readers never see the source workers or their query results. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L194) |
+| function | `reading_facts` | `()` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L199) |
+| function | `reading` | `(*, index=…)` | True only in a live, bound request from one of the prompt consumers. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L204) |
+| function | `verified_read_binding` | `(*, index=…)` | Prove the current reader again without activating a live tool session. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L210) |
+| function | `collect` | `(source, stamp, read)` | Share only a successful raw operation with equal source proofs on both sides. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L221) |
+| function | `database_source` | `(source, read, *, inputs=…)` | Authorization and row changes participate in the same source generation. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L260) |
 
 ## `core/services/prompt_sections/central_recall_candidates.py`
 _Raw candidate operations. Final scores, access checks and filtering run live._
@@ -288,11 +290,11 @@ _Cross-session arc — surface recent named conversations as a temporal arc._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_is_noise_title` | `(title)` | — | [src](../../../core/services/prompt_sections/cross_session_arc.py#L68) |
-| function | `_humanize_dt` | `(iso, now)` | Return short Danish relative time for the arc render. | [src](../../../core/services/prompt_sections/cross_session_arc.py#L80) |
-| function | `_fetch_recent_arc` | `()` | (de viste raekker, HVOR MANGE der fandtes i vinduet). | [src](../../../core/services/prompt_sections/cross_session_arc.py#L102) |
-| function | `cross_session_arc_section` | `()` | Render last N user-facing sessions as a chronological arc. | [src](../../../core/services/prompt_sections/cross_session_arc.py#L143) |
-| function | `invalidate_cache` | `()` | — | [src](../../../core/services/prompt_sections/cross_session_arc.py#L192) |
+| function | `_is_noise_title` | `(title)` | — | [src](../../../core/services/prompt_sections/cross_session_arc.py#L69) |
+| function | `_humanize_dt` | `(iso, now)` | Return short Danish relative time for the arc render. | [src](../../../core/services/prompt_sections/cross_session_arc.py#L81) |
+| function | `_fetch_recent_arc` | `()` | (de viste raekker, HVOR MANGE der fandtes i vinduet). | [src](../../../core/services/prompt_sections/cross_session_arc.py#L103) |
+| function | `cross_session_arc_section` | `()` | Render last N user-facing sessions as a chronological arc. | [src](../../../core/services/prompt_sections/cross_session_arc.py#L145) |
+| function | `invalidate_cache` | `()` | — | [src](../../../core/services/prompt_sections/cross_session_arc.py#L194) |
 
 ## `core/services/prompt_sections/dead_skills.py`
 _Dead-skill detector: installed skills never invoked._
@@ -377,9 +379,9 @@ _Auto-inject of relevant brain fakta into prompt awareness._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_is_contentless_greeting` | `(message)` | True hvis beskeden kun er hilsen/pleasantry uden noget emne at være relevant til. | [src](../../../core/services/prompt_sections/jarvis_brain_facts.py#L32) |
-| function | `_ceiling_from_session_id` | `(session_id)` | Map session_id → visibility ceiling. | [src](../../../core/services/prompt_sections/jarvis_brain_facts.py#L44) |
-| function | `build_brain_facts_section` | `(*, user_message, session_id, top_k=…, threshold=…)` | Return markdown section with top-K relevant fakta, or "" if none. | [src](../../../core/services/prompt_sections/jarvis_brain_facts.py#L86) |
+| function | `_is_contentless_greeting` | `(message)` | True hvis beskeden kun er hilsen/pleasantry uden noget emne at være relevant til. | [src](../../../core/services/prompt_sections/jarvis_brain_facts.py#L34) |
+| function | `_ceiling_from_session_id` | `(session_id)` | Map session_id → visibility ceiling. | [src](../../../core/services/prompt_sections/jarvis_brain_facts.py#L46) |
+| function | `build_brain_facts_section` | `(*, user_message, session_id, top_k=…, threshold=…)` | Return markdown section with top-K relevant fakta, or "" if none. | [src](../../../core/services/prompt_sections/jarvis_brain_facts.py#L89) |
 
 ## `core/services/prompt_sections/jarvis_brain_nudge.py`
 _Post-web-search nudge — encourages remember_this after Jarvis uses web tools._

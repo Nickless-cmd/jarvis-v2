@@ -2253,6 +2253,19 @@ def _run_heartbeat_tick_locked(
             _dm.record_daemon_tick("agentring_wake", _aw_result or {})
         except Exception:
             pass
+    # central_supervisor (1/1-2027): enabled dæmoner der har misset 3 kadence-
+    # cyklusser publiceres som central-post i indbakken — én pr. dæmon pr. dag.
+    # Posten er idempotent pr. source_id, så gentagne kald giver «deduped».
+    if _dm.is_enabled("central_supervisor"):
+        try:
+            from core.services.central_supervisor_adapter import scan as _scan_central_supervisor
+            _cs_result = _daemon_tick_with_deadline(
+                "central_supervisor", _scan_central_supervisor,
+                deadline_seconds=15.0,
+            )
+            _dm.record_daemon_tick("central_supervisor", _cs_result or {})
+        except Exception:  # en fejl i supervisor-scanningen må ikke vælte hjerteslaget
+            pass
     # memory_safeguard — PENSIONERET 2026-07-15 → cluster_memory (kalder run() som
     # non-LLM member). Denne gamle bare tick-site importerede en IKKE-EKSISTERENDE
     # tick_memory_safeguard_daemon (ImportError → swallowed) og var reelt DØD; nu

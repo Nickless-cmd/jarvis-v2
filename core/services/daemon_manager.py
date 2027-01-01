@@ -590,6 +590,18 @@ _REGISTRY: dict[str, dict[str, Any]] = {
         "default_enabled": False,
         "description": "DEAKTIVERET (review 24/12-2026): agentring SMS-svar fra telefonen → self-wakeup i sessionen der sendte beskeden",
     },
+    "central_supervisor": {
+        "owner": "heartbeat_runtime",
+        "destination": "inbox:central",
+        "module": "core.services.central_supervisor_adapter",
+        "reset_var": "_unused_reset_marker",
+        "reset_value": None,
+        "default_cadence_minutes": 15,
+        # Sikkert at auto-køre: kun enabled dæmoner der har misset 3 kadence-
+        # cyklusser, og posten er idempotent pr. source_id (én pr. dæmon pr. dag).
+        "default_enabled": True,
+        "description": "Supervisor for central-kildetypen: enabled dæmoner der har misset 3 kadence-cyklusser → central-post i indbakken (én pr. dæmon pr. dag)",
+    },
     "cluster_somatic": {
         "owner": "heartbeat_runtime_influence",
         "destination": "somatic_phrase, felt_tid, absence_surface",

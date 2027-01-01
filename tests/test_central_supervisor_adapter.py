@@ -106,3 +106,54 @@ def test_daemon_fejl_publiceres_og_er_idempotent(world, central):
 
 def test_tomt_daemonnavn_afvises(world, central):
     assert S.report_failure("", "fejl")["status"] == "rejected"
+
+
+# ---------------------------------------------------------------------------
+# Wiringen (1/1-2027): daemonen skal staa i registret OG kaldes af hjerteslaget.
+#
+# Uden dette var adapteren ren kode med groenne tests — den «teater»-form hvor
+# evnen findes og aldrig kaldes.
+# ---------------------------------------------------------------------------
+
+
+def test_central_supervisor_er_registreret_og_taendt_som_standard():
+    from core.services import daemon_manager as dm
+
+    assert "central_supervisor" in dm.get_daemon_names()
+    assert dm.is_enabled("central_supervisor") is True
+
+
+def test_record_daemon_tick_boeger_navnet_i_registret(world):
+    """record_daemon_tick returnerer tavst for ukendte navne — saa maa den maales."""
+    from core.services import daemon_manager as dm
+
+    dm.record_daemon_tick("central_supervisor", {"status": "ok", "publiceret": []})
+    tilstand = {d["name"]: d for d in dm.get_all_daemon_states()}
+    assert tilstand["central_supervisor"]["last_run_at"], (
+        "registret kender ikke navnet — tick-bogfoeringen blev droppet"
+    )
+
+
+def test_hjerteslaget_kalder_supervisor_scan():
+    """Kaldet skal staa i `_run_heartbeat_tick_locked` selv, ikke i en action-gren.
+
+    Parses frem for at koere tikket: et fuldt tik kalder LLM-providers, og
+    husets test-vagt standser netadgang — det ville maale nettet, ikke wiringen.
+    """
+    import ast
+    import inspect
+    import textwrap
+
+    import core.services.heartbeat_runtime as hr
+
+    trae = ast.parse(textwrap.dedent(inspect.getsource(hr._run_heartbeat_tick_locked)))
+    kald = [
+        n for n in ast.walk(trae)
+        if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Name)
+        and n.func.id == "_daemon_tick_with_deadline"
+        and n.args
+        and isinstance(n.args[0], ast.Constant)
+        and n.args[0].value == "central_supervisor"
+    ]
+    assert kald, "hjerteslaget kalder ikke central_supervisor"

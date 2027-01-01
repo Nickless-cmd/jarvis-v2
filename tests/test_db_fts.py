@@ -557,3 +557,34 @@ def test_krypteret_medlemsbesked_laekker_ikke_til_ejeren(monkeypatch) -> None:
     assert "m-krypt" not in ids, (
         "ejeren fik adgang til medlemmets private, krypterede besked"
     )
+
+
+def test_rank_chat_before_reading_bodies_and_keep_owner_filter(conn, monkeypatch):
+    """A wide, rejected row must not make it into the ranking sort or final reads."""
+    rows = [(f"m{i}", "own" if i % 2 else "foreign", "user", "havn " * 25,
+             "test-uid" if i % 2 else "other", f"t{i}") for i in range(1, 481)]
+    conn.executemany(
+        "INSERT INTO chat_messages (message_id, session_id, role, content, user_id, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?)", rows,
+    )
+    db_fts.ensure_fts_tables(conn)
+    monkeypatch.setenv("JARVIS_FTS_READONLY", "1")
+    reads = []
+    conn.create_function("read_body", 2, lambda mid, body: reads.append(mid) or body)
+    conn.execute(
+        "CREATE TEMP VIEW chat_messages AS SELECT id, message_id, session_id, role, "
+        "read_body(message_id, content) AS content, user_id, created_at, 0 AS encrypted "
+        "FROM main.chat_messages"
+    )
+    hits = db_fts.search_chat_messages("havn", limit=3)
+    assert [h["message_id"] for h in hits] == ["m1", "m3", "m5"]
+    assert [h["content"] for h in hits] == ["havn " * 25] * 3
+    assert [h["created_at"] for h in hits] == ["t1", "t3", "t5"]
+    assert reads == ["m1", "m3", "m5"]
+    reads.clear()
+    assert db_fts.search_chat_messages("havn", role="assistant", limit=1) == []
+    assert db_fts.search_chat_messages("havn", session_id="foreign", limit=1) == []
+    assert reads == []
+    conn.execute("UPDATE main.chat_messages SET user_id='other' WHERE id=479")
+    assert db_fts.search_chat_messages("havn", limit=3) == []
+    assert reads == []

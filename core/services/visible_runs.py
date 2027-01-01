@@ -1249,25 +1249,8 @@ async def _stream_visible_run(
     except Exception:
         pass
 
-    # For alle andre scopes ryddes konteksten, så en tidligere code-runs trust
-    # ikke lækker ind i et chat-run i samme worker-context.
-    try:
-        from core.services.workspace_trust import (
-            set_trust_context, clear_trust_context, is_trusted,
-        )
-        if tool_scope == "code":
-            from core.services.chat_sessions import get_chat_session
-            _sess = get_chat_session(run.session_id) if run.session_id else None
-            _wk = (_sess or {}).get("workspace_kind") or ""
-            _wr = (_sess or {}).get("workspace_root") or ""
-            set_trust_context(
-                kind=_wk, root=_wr,
-                trusted=is_trusted(force_user_id, _wk, _wr),
-            )
-        else:
-            clear_trust_context()
-    except Exception:
-        pass
+    from core.services.visible_runs_sections.workspace_binding import bind_run_workspace
+    bind_run_workspace(run, tool_scope, force_user_id)
 
     # ── /compact command ──────────────────────────────────────────────────
     if run.user_message.strip().lower() == "/compact":

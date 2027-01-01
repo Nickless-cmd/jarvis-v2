@@ -54,7 +54,7 @@ async def test_busy_or_disconnected_post_has_no_write_or_subscription(active, mo
     from apps.api.jarvis_api.routes import chat_stream_v2 as route
 
     sid, _ = active
-    monkeypatch.setattr(route, "get_chat_session", lambda _: {"id": sid})
+    monkeypatch.setattr(route, "session_kind", lambda _: "chat")
     monkeypatch.setattr("core.identity.session_access.maa_tilgaa_session", lambda _: True)
     monkeypatch.setattr(route, "load_settings", lambda: SimpleNamespace(server_authoritative_runs=True))
     monkeypatch.setattr(gate, "_MAX_WAIT", 1 if disconnect else 0)
@@ -72,7 +72,6 @@ async def test_recheck_access_when_waiting(active, monkeypatch):
     from apps.api.jarvis_api.routes import chat_stream_v2 as route
 
     sid, rid = active
-    monkeypatch.setattr(route, "get_chat_session", lambda _: {"id": sid})
     monkeypatch.setattr(route, "session_kind", lambda _: "chat")
     monkeypatch.setattr("core.identity.session_access.maa_tilgaa_session", Mock(side_effect=[True, False]))
     monkeypatch.setattr(route, "load_settings", lambda: SimpleNamespace(server_authoritative_runs=True))

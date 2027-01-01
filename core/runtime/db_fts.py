@@ -354,8 +354,8 @@ def _search_encrypted_for_owner(
         "SELECT m.id, m.message_id, m.session_id, m.role, m.content, m.created_at "
         "FROM chat_messages m "
         "WHERE m.encrypted = 1 "
-        "  AND m.session_id IN (SELECT own.session_id FROM chat_messages own "
-        f"                      WHERE own.user_id IN ({marks}))"
+        "  AND EXISTS (SELECT 1 FROM chat_messages own "
+        f"              WHERE own.session_id=m.session_id AND own.user_id IN ({marks}))"
     )
     params: list[Any] = [*principals]
     if session_id:
@@ -462,8 +462,7 @@ def search_chat_messages(
                 kandidater = max(int(limit) * 20, 200)
                 sql = (
                     "WITH hits AS ("
-                    "  SELECT m.id, m.message_id, m.session_id, m.role, m.content, "
-                    "         m.created_at, bm25(chat_messages_fts) AS rank "
+                    "  SELECT m.id, m.session_id, bm25(chat_messages_fts) AS rank "
                     "  FROM chat_messages_fts f JOIN chat_messages m ON m.id = f.rowid "
                     "  WHERE chat_messages_fts MATCH ?"
                 )
@@ -474,11 +473,12 @@ def search_chat_messages(
                 if role:
                     sql += " AND m.role = ?"
                     hit_params.append(role)
+                # Rank and authorize the same candidates within this snapshot.
+                # Load the wide bodies only for the final authorized IDs.
                 sql += (
                     "  ORDER BY rank LIMIT ?"
-                    ") "
-                    "SELECT h.id, h.message_id, h.session_id, h.role, h.content, "
-                    "       h.created_at, h.rank FROM hits h "
+                    "), eligible AS ("
+                    "SELECT h.id, h.rank FROM hits h "
                     "WHERE EXISTS (SELECT 1 FROM chat_messages own "
                     f"  WHERE own.session_id=h.session_id AND own.user_id IN ({marks}))"
                     " AND NOT EXISTS (SELECT 1 FROM chat_messages foreign_row "
@@ -486,6 +486,9 @@ def search_chat_messages(
                     "  AND foreign_row.user_id IS NOT NULL AND foreign_row.user_id<>'' "
                     f"  AND foreign_row.user_id NOT IN ({marks}))"
                     " ORDER BY h.rank LIMIT ?"
+                    ") SELECT m.id, m.message_id, m.session_id, m.role, m.content, "
+                    "m.created_at, e.rank FROM eligible e JOIN chat_messages m ON m.id=e.id "
+                    "ORDER BY e.rank"
                 )
                 params = [*hit_params, kandidater, *principals, *principals, int(limit)]
             else:

@@ -86,3 +86,33 @@ def test_recent_conversation_order_updates_without_scanning_or_resorting(isolate
         c.execute("DELETE FROM chat_sessions WHERE session_id='a'")
     after, total = _fetch_recent_arc()
     assert [r["session_id"] for r in after] == ["b", "z"] and total == 3
+
+
+def test_private_chat_lookup_work_does_not_scale_with_unrelated_plaintext(isolated_runtime):
+    """The owner check still runs, without scanning every conversation in the account."""
+    from core.runtime import db_core, db_fts, db_schema
+
+    db_schema.init_db()
+    with db_core.connect() as conn:
+        def cost():
+            calls = []
+            conn.set_progress_handler(lambda: calls.append(1) or 0, 100)
+            try:
+                assert db_fts._search_encrypted_for_owner(
+                    conn, query="havn", limit=8, session_id=None, role=None, principals=("me", "alias"),
+                ) == []
+            finally:
+                conn.set_progress_handler(None, 0)
+            return len(calls)
+
+        conn.execute(
+            "INSERT INTO chat_messages (message_id, session_id, role, content, user_id, created_at, encrypted) "
+            "VALUES ('foreign', 'foreign', 'user', 'opaque', 'other', 'now', 1)"
+        )
+        initial = cost()
+        conn.executemany(
+            "INSERT INTO chat_messages (message_id, session_id, role, content, user_id, created_at) "
+            "VALUES (?, ?, 'user', 'havn', 'me', 'now')",
+            [(f"m{i}", f"s{i % 50}") for i in range(2500)],
+        )
+        assert cost() <= initial + 10

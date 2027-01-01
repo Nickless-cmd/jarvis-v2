@@ -183,7 +183,7 @@ async def test_stream_v2_rejects_foreign_session_before_message_is_saved(monkeyp
     from core.identity import session_access
     from apps.api.jarvis_api.routes.chat import ChatStreamRequest
 
-    monkeypatch.setattr(chat_stream_v2, "get_chat_session", lambda sid: {"session_id": sid})
+    monkeypatch.setattr(chat_stream_v2, "session_kind", lambda sid: "chat")
     monkeypatch.setattr(session_access, "maa_tilgaa_session", lambda sid: False)
     with pytest.raises(HTTPException) as exc:
         await chat_stream_v2.chat_stream_v2(

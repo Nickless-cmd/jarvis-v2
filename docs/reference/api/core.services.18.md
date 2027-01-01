@@ -370,8 +370,9 @@ _Active Pursuit — kæden fra langsigtet mål til arbejdsskridt, evaluering og 
 | function | `derive_next_step` | `(goal, *, recent_updates=…, previous_steps=…, attempt_total=…)` | Udled ét konkret, afgrænset og handlingsorienteret arbejdsskridt for målet. | [src](../../../core/services/goal_pursuit.py#L141) |
 | function | `register_pursuit_step` | `(goal, *, step_title, rationale=…)` | Opret skridtet i ``goal_pursuit_steps`` og læg det i ``initiative_queue``. | [src](../../../core/services/goal_pursuit.py#L269) |
 | function | `evaluate_pursuit_step` | `(step_id, *, stale_after_hours=…, force=…, now=…)` | Mål mod DB om et åbent pursuit-skridt flyttede målet, og gem evalueringen. | [src](../../../core/services/goal_pursuit.py#L342) |
-| function | `run_goal_pursuit_cycle` | `(*, goal_id=…, stale_after_hours=…, force_evaluate=…, now=…)` | Kør én fuld Active Pursuit-cyklus. | [src](../../../core/services/goal_pursuit.py#L561) |
-| function | `format_pursuit_for_heartbeat` | `(*, max_goals=…)` | Kompakt én-linjes oversigt til heartbeat-prompten, så næste tur ser både | [src](../../../core/services/goal_pursuit.py#L651) |
+| function | `_declined_backoff_active` | `(steps, *, now=…)` | Er det seneste evaluerede skridt afvist som «allerede-udfoert» inden for fristen? | [src](../../../core/services/goal_pursuit.py#L568) |
+| function | `run_goal_pursuit_cycle` | `(*, goal_id=…, stale_after_hours=…, force_evaluate=…, now=…)` | Kør én fuld Active Pursuit-cyklus. | [src](../../../core/services/goal_pursuit.py#L588) |
+| function | `format_pursuit_for_heartbeat` | `(*, max_goals=…)` | Kompakt én-linjes oversigt til heartbeat-prompten, så næste tur ser både | [src](../../../core/services/goal_pursuit.py#L686) |
 
 ## `core/services/goal_reporter.py`
 _Goal reporter — fører systemets egne målinger tilbage til målet der bad om dem._

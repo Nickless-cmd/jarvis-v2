@@ -202,6 +202,43 @@ def test_afvist_initiativ_evalueres_som_declined_og_planlaegger_nyt_skridt(isola
     assert r2["step"]["step_title"].lower() != step1["step_title"].lower()
 
 
+def test_allerede_udfoert_afvisning_giver_backoff_ikke_nyt_skridt(isolated_runtime):
+    """En afvisning der skyldes en gammel «allerede-udfoert»-blokering må ikke give
+    et nyt identisk skridt med det samme — køen afviser det uanset ordlyden.
+
+    Målt 1/1-2027: samme opgave blev skubbet 35 gange i døgnet (37 skridt, 32
+    declined) fordi hver afvisning straks blev afløst af et nyt skridt.
+    """
+    goal = long_horizon_goals.create_goal(
+        title="Bevis pålidelighed over tid",
+        description="Tick-kvalitet skal op over 75.",
+        priority=100,
+    )
+    gid = goal["goal_id"]
+    r1 = goal_pursuit.run_goal_pursuit_cycle(goal_id=gid)
+    step1 = r1["step"]
+    assert step1 is not None
+
+    assert initiative_queue.decline_initiative(
+        step1["initiative_id"],
+        reason="koordineret: allerede-udfoert (task task-e7c2d3de86d9 done)",
+    )
+
+    # Runde 2: skridtet evalueres som declined — men intet nyt skridt oprettes.
+    r2 = goal_pursuit.run_goal_pursuit_cycle(goal_id=gid)
+    assert r2["evaluation"]["outcome"] == "declined"
+    assert r2["status"] == "backoff"
+    assert r2["step"] is None
+    assert len(db_goal_pursuit.list_pursuit_steps(goal_id=gid)) == 1
+
+    # Runde 3: efter fristen (24 t) må cyklussen gerne prøve igen.
+    later = datetime.now(UTC) + timedelta(hours=25)
+    r3 = goal_pursuit.run_goal_pursuit_cycle(goal_id=gid, now=later)
+    assert r3["status"] == "ok"
+    assert r3["step"] is not None
+    assert len(db_goal_pursuit.list_pursuit_steps(goal_id=gid)) == 2
+
+
 def test_foraeldet_ventende_skridt_evalueres_som_blocked(isolated_runtime):
     """Et åbent skridt der aldrig blev taget inden for tidsvinduet skal ikke fryse målet for evigt."""
     goal = long_horizon_goals.create_goal(

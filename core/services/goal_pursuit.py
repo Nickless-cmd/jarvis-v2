@@ -558,6 +558,33 @@ def evaluate_pursuit_step(
     }
 
 
+# Et afvist skridt må ikke straks erstattes af et nyt med samme indhold.
+# Målt 1/1-2027: samme opgave blev skubbet i køen 35 gange på ét døgn
+# (37 skridt, 32 declined), fordi `work_coordination` afviste hver enkelt som
+# «allerede-udfoert» inden for sin 24-timers frist. Vinduet matcher den frist.
+_DECLINED_BACKOFF_HOURS = 24.0
+
+
+def _declined_backoff_active(
+    steps: list[dict[str, Any]], *, now: datetime | None = None
+) -> bool:
+    """Er det seneste evaluerede skridt afvist som «allerede-udfoert» inden for fristen?
+
+    Sandt betyder at et nyt skridt med samme indhold ikke kan passere køen endnu —
+    så cyklussen venter i stedet for at skubbe et identisk skridt ind.
+    """
+    latest = next(
+        (s for s in (steps or []) if str(s.get("status") or "") == "evaluated"), None
+    )
+    if latest is None:
+        return False
+    if str(latest.get("outcome") or "") != "declined":
+        return False
+    if "allerede-udfoert" not in str(latest.get("evaluation_note") or ""):
+        return False
+    return _age_hours(latest.get("evaluated_at") or latest.get("created_at"), now=now) < _DECLINED_BACKOFF_HOURS
+
+
 def run_goal_pursuit_cycle(
     *,
     goal_id: str | None = None,
@@ -625,6 +652,14 @@ def run_goal_pursuit_cycle(
             }
 
     previous_steps = db_goal_pursuit.list_pursuit_steps(goal_id=gid, limit=5)
+    if _declined_backoff_active(previous_steps, now=now):
+        return {
+            "status": "backoff",
+            "goal_id": gid,
+            "goal_title": goal.get("title"),
+            "evaluation": evaluation,
+            "step": None,
+        }
     # 25, ikke 5: reporterens note skal kunne findes selv om mine egne
     # målinger ligger øverst. Den nyeste reporter-note lå 13/12 på plads 8.
     recent_updates = db_goals.list_goal_updates(gid, limit=25)

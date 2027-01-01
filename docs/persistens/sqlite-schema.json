@@ -27154,7 +27154,7 @@
       ]
     },
     "memory_embeddings": {
-      "digest": "26:d7:7d:e8:3f:89:1c:55:f7:65:49:70:b8:1d:cc:20:94:8e:e5:d3:01:7d:23:88:9c:3e:23:09:b3:4c:07:bb",
+      "digest": "73:a2:2c:17:1a:07:81:bd:d3:6e:f9:8f:98:cb:e8:48:b3:5e:73:a6:4c:28:55:fd:ca:27:2e:bc:88:7e:e9:f2",
       "schema": {
         "columns": [
           {
@@ -27238,6 +27238,35 @@
               }
             ],
             "sql": "CREATE INDEX idx_memory_embeddings_modality ON memory_embeddings (modality, indexed_at DESC)"
+          },
+          {
+            "name": "idx_memory_embeddings_refresh",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "model_version",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "indexed_at",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_memory_embeddings_refresh ON memory_embeddings (model_version, indexed_at, length(embedding))"
           },
           {
             "name": "sqlite_autoindex_memory_embeddings_1",

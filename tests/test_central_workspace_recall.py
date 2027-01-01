@@ -205,6 +205,99 @@ def test_foreground_never_waits_for_a_fit_and_late_work_cannot_publish(workspace
     assert central.lexical_model(None, [c.text for c in ms._MEM_INDEX[str(cache)]["data"]["chunks"]]) is None
 
 
+def _rebuild_workspace(cache, monkeypatch):
+    root = cache.parent.parent
+    note = root / "MEMORY.md"
+    note.write_text("# Ny note\n\nFriske bønner er nu den aktuelle aftale for huset.\n")
+    monkeypatch.setattr(ms, "_embed_corpus", lambda texts: np.array(
+        [[1., 0.]] * len(texts), dtype=np.float32))
+    ms._build_and_cache_index([note], {str(note): note.stat().st_mtime}, root)
+
+
+def test_owner_rebuild_is_ready_at_replace_without_foreground_reload(workspace, monkeypatch):
+    from core.services.prompt_sections import central_workspace_recall as central
+
+    cache, fits, scans = workspace
+    old = ms.search_memory("blå")
+    assert central.prepare()
+    monkeypatch.setattr(visible_stream_gate, "visible_streaming", lambda: True)
+    _rebuild_workspace(cache, monkeypatch)
+    disk = pickle.loads(cache.read_bytes())
+    assert len(disk["chunks"]) == 1
+    assert ms._MEM_INDEX[str(cache)]["data"]["built_at"] == disk["built_at"]
+    fresh = ms.search_memory("blå")
+    assert fresh != old and "Friske bønner" in fresh[0]["text"]
+    assert fits == [4] and scans == [4]
+    monkeypatch.setenv("JARVIS_CENTRAL_WORKSPACE_RECALL", "0")
+    assert ms.search_memory("blå") == fresh and scans == [4, 1]
+
+
+def test_foreign_replacement_is_normalized_once_in_verified_prompt(workspace, monkeypatch):
+    from core.services.prompt_sections import central_prompt_recall as reads
+    from core.services.prompt_sections import central_workspace_recall as central
+
+    cache, _, scans = workspace
+    before = ms.search_memory("blå")
+    assert central.prepare()
+    data = pickle.loads(cache.read_bytes())
+    data["chunks"][1] = ms.Chunk("fra anden proces", "MEMORY.md", "memo")
+    data["embeddings"][0] = [0., 1.]
+    tmp = cache.with_suffix(".new")
+    tmp.write_bytes(pickle.dumps(data))
+    tmp.replace(cache)
+    monkeypatch.setattr(reads, "_binding", lambda sid: (12, "uid", sid))
+    with reads.assembly("blå", "s", 12), reads.decision_index("blå", "s"):
+        first = ms.search_memory("blå")
+        assert first != before and any(r["text"] == "fra anden proces" for r in first)
+        assert ms.search_memory("blå") == first
+        assert scans == [4]
+    monkeypatch.setenv("JARVIS_CENTRAL_WORKSPACE_RECALL", "0")
+    assert ms.search_memory("blå") == first
+
+
+def test_slow_old_fit_cannot_clear_new_semantic_generation(workspace, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from core.services.prompt_sections import central_workspace_recall as central
+
+    cache, _, scans = workspace
+    ms.search_memory("blå")
+    started, release = threading.Event(), threading.Event()
+
+    def delayed_failure(texts):
+        started.set()
+        assert release.wait(5)
+        raise ValueError("late fit")
+
+    monkeypatch.setattr(ms, "_fit_tfidf", delayed_failure)
+    with ThreadPoolExecutor(1) as pool:
+        future = pool.submit(central.prepare)
+        try:
+            assert started.wait(5)
+            _rebuild_workspace(cache, monkeypatch)
+        finally:
+            release.set()
+        assert not future.result()
+    assert "Friske bønner" in ms.search_memory("blå")[0]["text"]
+    assert scans == [4]
+
+
+def test_staging_failure_still_publishes_new_searchable_file(workspace, monkeypatch):
+    from core.services.prompt_sections import central_workspace_recall as central
+    cache, _, _ = workspace
+    old = ms.search_memory("blå")
+    assert central.prepare()
+    normal = ms._normalized_rows
+    with monkeypatch.context() as patch:
+        def fail(matrix):
+            raise MemoryError("no room for staged vectors")
+        patch.setattr(ms, "_normalized_rows", fail)
+        _rebuild_workspace(cache, patch)
+    assert ms._normalized_rows is normal
+    fresh = ms.search_memory("blå")
+    assert fresh != old and "Friske bønner" in fresh[0]["text"]
+    assert not list(cache.parent.glob("*.tmp-*"))
+
+
 def test_replacement_same_mtime_changes_workspace_results(workspace):
     import os
     cache, fits, scans = workspace

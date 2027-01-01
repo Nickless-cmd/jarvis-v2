@@ -730,15 +730,17 @@ def _build_and_cache_index(
         # læser ser enten den gamle eller den nye fil — aldrig en halv.
         tmp = cache.with_name(f"{cache.name}.tmp-{os.getpid()}-{uuid.uuid4().hex[:8]}")
         try:
+            from core.services.prompt_sections.central_workspace_recall import replace_index
+            data = {
+                "chunks": list(all_chunks), "embeddings": embeddings,
+                "mtimes": dict(current_mtimes), "model": _model_tag(),
+                "built_at": datetime.now(UTC).isoformat(),
+            }
             with open(tmp, "wb") as fh:
-                pickle.dump({
-                    "chunks": all_chunks, "embeddings": embeddings,
-                    "mtimes": current_mtimes, "model": _model_tag(),
-                    "built_at": datetime.now(UTC).isoformat(),
-                }, fh)
+                pickle.dump(data, fh)
                 fh.flush()
                 os.fsync(fh.fileno())
-            os.replace(tmp, cache)
+                replace_index(tmp, cache, fh, data)
         finally:
             tmp.unlink(missing_ok=True)
         _clear_progress_vectors(ws)

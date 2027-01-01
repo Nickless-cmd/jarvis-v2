@@ -1,4 +1,4 @@
-"""Prepare the workspace's two search representations on the idle API worker.
+"""Hand off workspace vectors at publication and fit lexical search while idle.
 
 Only consume an index already opened by memory_search. No pickle loading,
 embedding requests, query, result, chat or prompt is involved in preparation.
@@ -61,77 +61,155 @@ def _owner_index():
     return path, owner_source._binding(path, owner.discord_id, name)
 
 
+def _numeric(matrix):
+    if (type(matrix) is not np.ndarray or matrix.ndim != 2 or matrix.dtype != np.float32
+            or not matrix.flags.c_contiguous or matrix.nbytes > 96 * 1024**2):
+        return None
+    from core.services import memory_search as ms
+    frozen = matrix.copy()
+    frozen.setflags(write=False)
+    unit = ms._normalized_rows(frozen)
+    unit.setflags(write=False)
+    return frozen, unit
+
+
+def _markers(chunks):
+    from core.services import memory_search as ms
+    corpus = tuple(c.text for c in chunks)
+    return corpus, tuple(i for i, text in enumerate(corpus) if ms._candidate_er_primaer(text))
+
+
+def replace_index(tmp, path, fh, data):
+    """Prepare before renaming. Only the API writing the owner's file may publish."""
+    global _ready
+    from core.services import memory_search as ms
+
+    staged = None
+    try:
+        owner = _owner_index() if _enabled() else None
+        if owner and owner[0] == path:
+            numeric = _numeric(data.get("embeddings"))
+            if numeric:
+                markers = _markers(data["chunks"])
+                if _enabled() and _owner_index() == owner:
+                    staged = _Prepared(owner[1], (), id(data), *numeric)
+    except Exception as exc:
+        _log.debug("workspace staging skipped (%s)", type(exc).__name__)
+    if staged is None:
+        os.replace(tmp, path)
+        return
+    # Keep the new inode open across the rename. Another writer's file must
+    # never acquire these in-memory rows, even with an identical mtime.
+    with ms._INDEX_LOCK:
+        os.replace(tmp, path)
+        try:
+            version = _version(path)
+            if version != ms._index_version(os.fstat(fh.fileno())):
+                return
+            ms._MEM_INDEX[str(path)] = {
+                "data": data, "version": version, "central_penalties": markers,
+            }
+            _ready = replace(staged, version=version)
+        except Exception as exc:
+            _log.debug("workspace publication skipped (%s)", type(exc).__name__)
+            return
+    _log.info("central-workspace-recall switch origin=writer semantic=1")
+
+
+def _adopt(root, matrix):
+    """Use the first bound search's normalisation when another process wrote the file."""
+    global _ready
+    from core.identity import workspace_context as wc
+    from core.services import memory_search as ms
+    from core.services.prompt_assembly_runtime import visible_prompt_assembly_active
+    from core.services.prompt_sections.central_prompt_recall import verified_read_binding
+
+    if (not visible_prompt_assembly_active() or wc.current_role() != "owner"
+            or not _enabled() or not verified_read_binding(index=True)):
+        return None
+    path = ms._cache_path(root)
+    binding = owner_source._binding(path, wc.current_user_id(), wc.current_workspace_name())
+    if _owner_index() != (path, binding):
+        return None
+    version = _version(path)
+    with ms._INDEX_LOCK:
+        mem = ms._MEM_INDEX.get(str(path))
+        if (not mem or mem["version"] != version
+                or mem["data"].get("embeddings") is not matrix):
+            return None
+    numeric = _numeric(matrix)
+    if not numeric or not np.array_equal(matrix, numeric[0]):
+        return None
+    if not _enabled() or not verified_read_binding(index=True) or _owner_index() != (path, binding):
+        return None
+    with ms._INDEX_LOCK:
+        if ms._MEM_INDEX.get(str(path)) is not mem or version != _version(path):
+            return None
+        if _ready and (_ready.binding, _ready.version, _ready.generation) == (
+                binding, version, id(mem["data"])):
+            return _ready  # A concurrent reader or idle preparation won.
+        _ready = _Prepared(binding, version, id(mem["data"]), *numeric)
+        published = _ready
+    _log.info("central-workspace-recall switch origin=reader semantic=1")
+    return published
+
+
 def prepare() -> bool:
     """Never hold a foreground search or fitting lock while doing heavy work."""
     global _ready
     try:
         from core.services import memory_search as ms
         from core.services.visible_stream_gate import visible_streaming
-        if not _enabled():
-            _ready = None
-            return False
         if visible_streaming():
             return False
-        owner = _owner_index()
+        owner = _owner_index() if _enabled() else None
         if not owner:
-            _ready = None
             return False
         path, binding = owner
         key = str(path)
         with ms._INDEX_LOCK:
             mem = ms._MEM_INDEX.get(key)
-        if not mem or mem["version"] != _version(path):
-            _ready = None
-            return False
-        version = _version(path)
-        data = mem["data"]
-        staged = _ready
+            if not mem or mem["version"] != _version(path):
+                return False
+            version = mem["version"]
+            data = mem["data"]
+            staged = _ready
         if not staged or (staged.binding, staged.version, staged.generation) != (binding, version, id(data)):
-            _ready = None
             staged = _Prepared(binding, version, id(data))
         elif staged.lexical:
             return True
 
         def current():
-            if visible_streaming() or _version(path) != version or not _enabled():
-                return False
-            with ms._INDEX_LOCK:
-                return ms._MEM_INDEX.get(key) is mem
+            return ms._MEM_INDEX.get(key) is mem and _version(path) == version
 
-        matrix = data.get("embeddings")
-        if (staged.normalized is None and type(matrix) is np.ndarray and matrix.ndim == 2
-                and matrix.dtype == np.float32 and matrix.flags.c_contiguous
-                and matrix.nbytes <= 96 * 1024**2):
-            frozen = matrix.copy()
-            frozen.setflags(write=False)
-            unit = ms._normalized_rows(frozen)
-            unit.setflags(write=False)
-            if not current():
-                return False
-            staged = replace(staged, original=frozen, normalized=unit)
-            _ready = staged
-        if not current():
+        if staged.normalized is None:
+            numeric = _numeric(data.get("embeddings"))
+            if numeric:
+                staged = replace(staged, original=numeric[0], normalized=numeric[1])
+                if visible_streaming() or not _enabled() or _owner_index() != owner:
+                    return False
+                with ms._INDEX_LOCK:
+                    if not current():
+                        return False
+                    _ready = staged
+        if visible_streaming() or not _enabled():
             return False
-        texts = [c.text for c in data["chunks"]]
-        if not texts:
+        corpus, penalties = _markers(data["chunks"])
+        if not corpus:
             return False
-        lexical = ms._fit_tfidf(texts)
-        penalties = tuple(i for i, text in enumerate(texts) if ms._candidate_er_primaer(text))
-        if not current():
+        lexical = ms._fit_tfidf(list(corpus))
+        if visible_streaming() or not _enabled() or _owner_index() != owner:
             return False
-        # Keep references to the original immutable strings only with their
-        # own loaded generation. Replacement evicts them and the vocabulary.
-        corpus = tuple(texts)
         with ms._INDEX_LOCK:
-            if ms._MEM_INDEX.get(key) is not mem:
+            if not current():
                 return False
             mem["central_lexical"] = (corpus, lexical)
             mem["central_penalties"] = (corpus, penalties)
-        _ready = replace(staged, lexical=True)
+            _ready = replace(staged, lexical=True)
         _log.info("central-workspace-recall ready semantic=%d lexical=1", staged.normalized is not None)
         return True
     except Exception as exc:
-        _ready = None
+        # A late fit must never evict a newer generation.
         _log.debug("central-workspace-recall skipped (%s)", type(exc).__name__)
         return False
 
@@ -156,7 +234,7 @@ def _match(root):
 def normalized_rows(root, matrix):
     """Check the actual numerical inputs, including in-place changes."""
     try:
-        ready = _match(root)
+        ready = _match(root) or _adopt(root, matrix)
         if (ready and ready.normalized is not None and type(matrix) is np.ndarray
                 and matrix.dtype == ready.original.dtype and matrix.flags.c_contiguous
                 and np.array_equal(matrix, ready.original)):

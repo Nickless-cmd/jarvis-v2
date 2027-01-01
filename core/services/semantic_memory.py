@@ -607,8 +607,13 @@ def _authorized_private_ids(table: str, ids: list[str], scope_ids: tuple[str, ..
     scope_ph = ",".join("?" for _ in scope_ids)
     if table == "private_brain_records":
         statuses = ",".join("?" for _ in _PRIVATE_STATUSES)
-        sql = (f"SELECT record_id AS k FROM private_brain_records WHERE record_id IN ({placeholders}) "
-               f"AND user_id IN ({scope_ph}) AND status IN ({statuses})")
+        # Keep SQLite from flattening this into a scan of all active records
+        # for large candidate lists. No rows are truncated. Access and status
+        # are still checked in the same live statement for every lookup.
+        sql = ("SELECT record_id AS k FROM ("
+               "SELECT record_id, user_id, status FROM private_brain_records "
+               f"WHERE record_id IN ({placeholders}) LIMIT -1 OFFSET 0"
+               f") WHERE user_id IN ({scope_ph}) AND status IN ({statuses})")
         params = [*ids, *scope_ids, *_PRIVATE_STATUSES]
     elif table == "sensory_memories":
         sql = f"SELECT id AS k FROM sensory_memories WHERE id IN ({placeholders}) AND user_id IN ({scope_ph})"

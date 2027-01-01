@@ -3,6 +3,46 @@ from __future__ import annotations
 import numpy as np
 
 
+def test_private_candidate_checks_scale_with_ids_and_stay_live(monkeypatch):
+    """A broad status scan must not run on every access check."""
+    import sqlite3
+    from contextlib import closing
+
+    from core.runtime import db, db_private_brain
+    from core.services import semantic_memory as semantic
+
+    with closing(sqlite3.connect(":memory:")) as conn:
+        conn.row_factory = sqlite3.Row
+        db_private_brain._ensure_private_brain_records_table(conn)
+        insert = ("INSERT INTO private_brain_records "
+                  "(record_id,user_id,status,created_at,updated_at) VALUES (?,?,?,'t','t')")
+        conn.executemany(insert, ((str(i), "me", "active") for i in range(5000)))
+        conn.executemany(insert, [
+            ("external", "linked", "settling"), ("done", "me", "completed"),
+            ("fade", "me", "fading"), ("hidden", "me", "archived"),
+            ("foreign", "other", "active"), ("unowned", None, "active"),
+        ])
+        conn.commit()
+        monkeypatch.setattr(db, "connect", lambda: conn)
+        ids = ["42", "42", "external", "done", "fade", "hidden", "foreign", "unowned"]
+        ids.extend(f"absent{i}" for i in range(92))
+
+        def allowed():
+            return semantic._authorized_private_ids("private_brain_records", ids, ("me", "linked"))
+
+        steps = []
+        conn.set_progress_handler(lambda: steps.append(1), 100)
+        assert allowed() == {"42", "external", "done", "fade"}
+        conn.set_progress_handler(None, 0)
+        assert len(steps) < 150  # 100 indexed probes, even with 5,000 active rows.
+        conn.execute("UPDATE private_brain_records SET user_id='other' WHERE record_id='42'")
+        conn.execute("UPDATE private_brain_records SET status='archived' WHERE record_id='done'")
+        conn.execute("DELETE FROM private_brain_records WHERE record_id='external'")
+        conn.commit()
+        assert allowed() == {"fade"}
+        assert semantic._authorized_private_ids("private_brain_records", ids, ()) == set()
+
+
 def test_private_embeddings_are_scoped_before_top_k(isolated_runtime, monkeypatch):
     from core.runtime import db
     from core.runtime.db_embeddings import upsert_embedding

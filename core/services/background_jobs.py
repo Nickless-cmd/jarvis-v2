@@ -294,23 +294,22 @@ def _scout_jobs(session_id: str = "", *, read_only: bool = False) -> list[dict[s
     from core.runtime.db_agent_runtime import list_agent_registry_entries
     nu = _nu()
     jobs: list[dict[str, Any]] = []
-    for a in list_agent_registry_entries(include_completed=True, limit=200, **({"read_only": True} if read_only else {})):
+    for a in list_agent_registry_entries(include_completed=True, limit=200, read_only=read_only, job_fields=True):
         if str(a.get("role") or "") != "researcher":
             continue
         if str(a.get("tool_policy") or "") not in _SCOUT_POLICIES:
             continue
-        # Samtalen, hvis den findes. Slås op i assignments — registret bærer
-        # den ikke. Et opslag pr. scout er prisen for at kunne skelne; der
-        # ligger sjældent mere end en håndfuld scouts i vinduet.
-        scout_session = _scout_session(str(a.get("agent_id") or ""), **({"read_only": True} if read_only else {}))
-        if session_id and scout_session and scout_session != session_id:
-            continue
         status = str(a.get("status") or "")
-        start = _iso_ts(a.get("created_at"))
         aktiv = status in _AGENT_AKTIV
         slut = None if aktiv else (_iso_ts(a.get("completed_at")) or _iso_ts(a.get("updated_at")))
         if not aktiv and (slut is None or nu - slut > _SCOUT_FAERDIG_VINDUE_S):
             continue
+        # Slå først samtalen op, når jobbet kan vises. Et aktuelt assignment
+        # er stadig eneste kilde til samtalen for hver tilbageværende scout.
+        scout_session = _scout_session(str(a.get("agent_id") or ""), **({"read_only": True} if read_only else {}))
+        if session_id and scout_session and scout_session != session_id:
+            continue
+        start = _iso_ts(a.get("created_at"))
         maal = str(a.get("goal") or "").strip().splitlines()
         emne = maal[0] if maal else ""
         # B (Bjørn 29/9-2026): spoergsmaalet ER titlen — «Scout-agent» siger
@@ -437,6 +436,10 @@ def _tool_jobs(session_id: str = "") -> list[dict[str, Any]]:
 
     aabne: dict[str, dict[str, Any]] = {}
     for event_id, kind, payload, created in rows:
+        # En afslutning kan kun påvirke allerede åbne kald, også ved
+        # navneparring. Bevar den normale fejlhåndtering for andre JSON-typer.
+        if not aabne and kind == "tool.completed" and isinstance(payload, str) and payload.startswith("{"):
+            continue
         try:
             d = json.loads(payload)
         except Exception:

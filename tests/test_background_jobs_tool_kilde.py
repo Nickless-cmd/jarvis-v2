@@ -313,3 +313,29 @@ def test_liste_taeller_job_der_ikke_kan_henfoeres(monkeypatch):
     ud = bj.liste(session_id="chat-2")
     assert ud["uspecificeret"] == 1
     assert len(ud["jobs"]) == 1
+
+
+def test_fortolk_kun_afslutninger_med_aaben_kandidat(monkeypatch):
+    from types import SimpleNamespace
+    rows = _sql_rækkefølge(
+        _completed(1, "bash", tool_use_id="future"),
+        _invoked(2, "bash", tool_use_id="a", description="første"),
+        _invoked(3, "bash", tool_use_id="b", description="anden"),
+        _completed(4, "bash"),  # Gammel navneparring fjerner den første.
+        _completed(5, "bash", tool_use_id="b"),
+        _completed(6, "bash", tool_use_id="future"),
+        _invoked(7, "bash", tool_use_id="future", command="echo final"),
+    )
+    _med_db(monkeypatch, rows)
+    decoded = []
+    def load(payload):
+        decoded.append(payload)
+        return json.loads(payload)
+    monkeypatch.setattr(bj, "json", SimpleNamespace(loads=load))
+    assert bj._tool_jobs(session_id="chat-1") == [{
+        "id": f"bash#{int(NU-5)}", "kilde": "tool", "navn": "echo final",
+        "kommando": "bash · echo final", "status": "running", "pid": None, "sekunder": 5,
+        "exit_code": None, "can_pause": False, "can_stop": False, "session_id": "chat-1",
+    }]
+    assert len(decoded) == 5
+    assert not any(json.loads(p).get("tool_use_id") == "future" for p in decoded)

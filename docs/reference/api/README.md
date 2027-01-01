@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 24688 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 24693 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -54,29 +54,29 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 24688 functions/
 - [`core.services.17`](core.services.17.md) — `flade_deferred_turn` … `forgetting_engine`
 - [`core.services.18`](core.services.18.md) — `forgetting_runtime` … `ground_truth_registry`
 - [`core.services.19`](core.services.19.md) — `grounded_capability_followup` … `identity_sketch`
-- [`core.services.20`](core.services.20.md) — `idle_consolidation` … `inheritance_seed`
-- [`core.services.21`](core.services.21.md) — `initiative_accumulator` … `layer_tension_daemon`
-- [`core.services.22`](core.services.22.md) — `learning_pipeline_orchestrator` … `mcp_manager`
-- [`core.services.23`](core.services.23.md) — `mcp_registry` … `model_catalogue_sweep`
-- [`core.services.24`](core.services.24.md) — `model_context` … `nexus_ops_artifacts`
-- [`core.services.25`](core.services.25.md) — `nexus_ops_audit_read` … `notification_router`
-- [`core.services.26`](core.services.26.md) — `notifikationer` … `peak_varsel_daemon`
-- [`core.services.27`](core.services.27.md) — `perceptual_event_engine` … `procedure_bank_pipeline`
-- [`core.services.28`](core.services.28.md) — `process_identity` … `prompt_protected_sections`
-- [`core.services.29`](core.services.29.md) — `prompt_quick_facts` … `quota_store`
-- [`core.services.30`](core.services.30.md) — `r2_5_blocking_gate` … `release_marker_signal_tracking`
-- [`core.services.31`](core.services.31.md) — `remembered_fact_signal_tracking` … `routine_classified_provider_scope`
-- [`core.services.32`](core.services.32.md) — `routine_classified_response` … `runtime_action_outcome_tracking`
-- [`core.services.33`](core.services.33.md) — `runtime_action_registry` … `self_authored_prompt_proposal_tracking`
-- [`core.services.34`](core.services.34.md) — `self_compassion` … `session_context_resolve`
-- [`core.services.35`](core.services.35.md) — `session_continuity` … `signal_delta_trigger`
-- [`core.services.36`](core.services.36.md) — `signal_network_visualizer` … `subagent_ecology`
-- [`core.services.37`](core.services.37.md) — `subjective_time` … `tool_call_outcome`
-- [`core.services.38`](core.services.38.md) — `tool_calling_evidence` … `unconscious_modulation`
-- [`core.services.39`](core.services.39.md) — `unconscious_temperature_field` … `visible_followup`
-- [`core.services.40`](core.services.40.md) — `visible_followup_adapter_utils` … `visible_run_round_separator`
-- [`core.services.41`](core.services.41.md) — `visible_run_segment_exit` … `voice_anchor`
-- [`core.services.42`](core.services.42.md) — `voice_curator` … `world_model_signal_tracking`
+- [`core.services.20`](core.services.20.md) — `idle_consolidation` … `infra_weather_daemon`
+- [`core.services.21`](core.services.21.md) — `inheritance_seed` … `klient_versioner`
+- [`core.services.22`](core.services.22.md) — `layer_tension_daemon` … `mcp_client`
+- [`core.services.23`](core.services.23.md) — `mcp_manager` … `model_benchmark`
+- [`core.services.24`](core.services.24.md) — `model_catalogue_sweep` … `nexus_ops_agent_pool`
+- [`core.services.25`](core.services.25.md) — `nexus_ops_artifacts` … `notification_bridge`
+- [`core.services.26`](core.services.26.md) — `notification_router` … `peak_hours`
+- [`core.services.27`](core.services.27.md) — `peak_varsel_daemon` … `procedure_bank`
+- [`core.services.28`](core.services.28.md) — `procedure_bank_pipeline` … `prompt_owner_cache_epoch`
+- [`core.services.29`](core.services.29.md) — `prompt_protected_sections` … `query_language_bridge`
+- [`core.services.30`](core.services.30.md) — `quota_store` … `relationship_texture`
+- [`core.services.31`](core.services.31.md) — `release_marker_signal_tracking` … `routine_classified_producer`
+- [`core.services.32`](core.services.32.md) — `routine_classified_provider_scope` … `runtime_action_executor`
+- [`core.services.33`](core.services.33.md) — `runtime_action_outcome_tracking` … `selective_forgetting_candidate_tracking`
+- [`core.services.34`](core.services.34.md) — `self_authored_prompt_proposal_tracking` … `session_boot_reconciler`
+- [`core.services.35`](core.services.35.md) — `session_context_resolve` … `signal_decay_daemon`
+- [`core.services.36`](core.services.36.md) — `signal_delta_trigger` … `subagent_digest`
+- [`core.services.37`](core.services.37.md) — `subagent_ecology` … `tiny_webchat_execution_pilot`
+- [`core.services.38`](core.services.38.md) — `tool_call_outcome` … `ui_panel_store`
+- [`core.services.39`](core.services.39.md) — `unconscious_modulation` … `visible_first_pass_text`
+- [`core.services.40`](core.services.40.md) — `visible_followup` … `visible_run_recovery_dispatcher`
+- [`core.services.41`](core.services.41.md) — `visible_run_round_separator` … `visual_memory`
+- [`core.services.42`](core.services.42.md) — `voice_anchor` … `world_model_signal_tracking`
 - [`core.services.brain_search`](core.services.brain_search.md)
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)

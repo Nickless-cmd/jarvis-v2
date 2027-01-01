@@ -2,6 +2,24 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/procedure_bank_pipeline.py`
+_Procedure Bank Pipeline — lærte rutiner der kan pin'es og matches._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_now_iso` | `()` | — | [src](../../../core/services/procedure_bank_pipeline.py#L36) |
+| function | `_ensure_table` | `()` | — | [src](../../../core/services/procedure_bank_pipeline.py#L40) |
+| function | `upsert_procedure` | `(*, name, trigger=…, procedure, pinned=…)` | — | [src](../../../core/services/procedure_bank_pipeline.py#L65) |
+| function | `get_procedure` | `(*, procedure_id=…, procedure_name=…)` | — | [src](../../../core/services/procedure_bank_pipeline.py#L117) |
+| function | `list_procedures` | `(*, query=…, pinned_only=…, limit=…)` | — | [src](../../../core/services/procedure_bank_pipeline.py#L137) |
+| function | `set_procedure_pinned` | `(*, procedure_id=…, procedure_name=…, pinned)` | — | [src](../../../core/services/procedure_bank_pipeline.py#L156) |
+| function | `delete_procedure` | `(*, procedure_id=…, procedure_name=…)` | — | [src](../../../core/services/procedure_bank_pipeline.py#L180) |
+| function | `match_procedures_for_text` | `(text, *, limit=…)` | Find procedures whose trigger-string matches given text. | [src](../../../core/services/procedure_bank_pipeline.py#L202) |
+| function | `_meningsfuldt_emne` | `(kandidat)` | Kan denne streng beskrive en opgave? — form-kontrol, ingen gæt. | [src](../../../core/services/procedure_bank_pipeline.py#L254) |
+| function | `maybe_record_procedure_from_run` | `(*, session_id, tool_calls)` | LivingNeuron Fase B (surface-only): udled en NAVNGIVEN kandidat-procedure fra en kørsel der | [src](../../../core/services/procedure_bank_pipeline.py#L288) |
+| function | `build_procedure_bank_surface` | `()` | — | [src](../../../core/services/procedure_bank_pipeline.py#L326) |
+| function | `procedures_prompt_section` | `(text)` | Læseren banken manglede — matchende rutiner ind i prompten. | [src](../../../core/services/procedure_bank_pipeline.py#L344) |
+
 ## `core/services/process_identity.py`
 _Hvem koerer denne agent — og lever den proces stadig?_
 
@@ -541,12 +559,4 @@ _Cross-process invalidation epoch for one owner's visible prompt caches._
 | function | `_key` | `(user_id)` | — | [src](../../../core/services/prompt_owner_cache_epoch.py#L18) |
 | function | `owner_prompt_cache_epoch` | `(user_id)` | Return this owner's epoch, or None when cache reuse is unsafe. | [src](../../../core/services/prompt_owner_cache_epoch.py#L23) |
 | function | `bump_owner_prompt_cache_epoch` | `(user_id)` | Invalidate one owner's prompt caches in every process; fail on DB error. | [src](../../../core/services/prompt_owner_cache_epoch.py#L46) |
-
-## `core/services/prompt_protected_sections.py`
-_Navngivne prompt-sektioner der hverken må budgeteres eller slankes væk._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `register` | `(name, content)` | Husk ``content`` hvis ``name`` er en beskyttet sektion. | [src](../../../core/services/prompt_protected_sections.py#L53) |
-| function | `find_spans` | `(text)` | Sorterede, ikke-overlappende ``(start, slut)`` for beskyttet indhold. | [src](../../../core/services/prompt_protected_sections.py#L67) |
 

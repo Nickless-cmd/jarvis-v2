@@ -2,6 +2,17 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/layer_tension_daemon.py`
+_Layer Tension daemon — detects when two or more cognitive layers pull in opposite directions._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `tick_layer_tension_daemon` | `(snapshot)` | Detect layer tensions from runtime snapshot. | [src](../../../core/services/layer_tension_daemon.py#L35) |
+| function | `_detect_tensions` | `(snapshot)` | — | [src](../../../core/services/layer_tension_daemon.py#L61) |
+| function | `_store_tension` | `(tension, now)` | — | [src](../../../core/services/layer_tension_daemon.py#L143) |
+| function | `get_active_tensions` | `()` | — | [src](../../../core/services/layer_tension_daemon.py#L190) |
+| function | `build_layer_tension_surface` | `()` | — | [src](../../../core/services/layer_tension_daemon.py#L194) |
+
 ## `core/services/learning_pipeline_orchestrator.py`
 _Learning Pipeline Orchestrator — Phase 3 (Loop Closure)._
 
@@ -584,20 +595,4 @@ _MCP-klient — stdio og HTTP, med trust-gate foran hver forbindelse._
 | method | `MCPClient.read_resource` | `(self, uri)` | Læs én MCP-resource i dens rå protokolform. | [src](../../../core/services/mcp_client.py#L345) |
 | method | `MCPClient.call_tool_raw` | `(self, tool_name, arguments)` | Kald et tool og behold MCP-strukturen urørt. | [src](../../../core/services/mcp_client.py#L359) |
 | method | `MCPClient.call_tool` | `(self, tool_name, arguments)` | — | [src](../../../core/services/mcp_client.py#L379) |
-
-## `core/services/mcp_manager.py`
-_MCP-manager — forbinder registerets servere og eksponerer deres værktøjer._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_server_config` | `(navn)` | — | [src](../../../core/services/mcp_manager.py#L27) |
-| function | `get_client` | `(navn, *, connect=…)` | Hent (og evt. forbind) klienten for *navn*. None hvis ukendt server. | [src](../../../core/services/mcp_manager.py#L40) |
-| function | `disconnect_all` | `()` | — | [src](../../../core/services/mcp_manager.py#L63) |
-| function | `status` | `()` | Hvilke servere kendes, hvilke er godkendt, hvilke er forbundet? | [src](../../../core/services/mcp_manager.py#L73) |
-| function | `list_tools` | `(navn)` | — | [src](../../../core/services/mcp_manager.py#L94) |
-| function | `call` | `(navn, vaerktoej, arguments=…)` | — | [src](../../../core/services/mcp_manager.py#L106) |
-| function | `call_with_app` | `(navn, vaerktoej, arguments=…)` | Modelkald + evt. MCP App-resource, uden at blande de to datastrømme. | [src](../../../core/services/mcp_manager.py#L122) |
-| function | `_bound_client` | `(navn, app_instance, principal)` | (klient, binding) hvis instansen er verificeret; ellers (None, fejl). | [src](../../../core/services/mcp_manager.py#L163) |
-| function | `call_raw` | `(navn, vaerktoej, arguments=…, *, app_instance=…, principal=…)` | App->server-værktøjskald. Kræver en verificeret app-instans; værktøjet skal | [src](../../../core/services/mcp_manager.py#L175) |
-| function | `read_resource` | `(navn, uri, *, app_instance=…, principal=…)` | App->server resource-læsning. Kun instansens egen ui://-resource. | [src](../../../core/services/mcp_manager.py#L193) |
 

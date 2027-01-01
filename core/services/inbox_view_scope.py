@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from typing import Any, Final
 
 from core.runtime import db_inbox
-from core.services import inbox_binding
+from core.services import inbox_binding, inbox_timing
 
 logger = logging.getLogger(__name__)
 
@@ -686,13 +686,15 @@ def _read_jobs(
     raw_rows: list[Any] = []
     sub_errors: list[dict[str, Any]] = []
     succeeded = 0
-    for navn in ("_supervisor_jobs", "_scout_jobs", "_tool_jobs"):
+    for navn, label in (("_supervisor_jobs", "jobs_supervisor"),
+                        ("_scout_jobs", "jobs_scout"), ("_tool_jobs", "jobs_tool")):
         fn = getattr(background_jobs, navn, None)
         if fn is None:
             sub_errors.append({"source": f"jobs.{navn}", "reason": "reader_missing"})
             continue
         try:
-            values = fn(read_only=True) if navn == "_scout_jobs" else fn()
+            opts = {"read_only": True} if navn == "_scout_jobs" else {}
+            values = inbox_timing.read(label, fn, **opts)
             raw_rows.extend(list(values or []))
             succeeded += 1
         except Exception as exc:  # noqa: BLE001
@@ -852,6 +854,7 @@ def _unknown_snapshot(*, reason: str, nu_ts: float) -> ScopedInboxSnapshot:
     )
 
 
+@inbox_timing.capture()
 def collect_scoped_inbox(
     bruger_id: str,
     *,
@@ -862,7 +865,7 @@ def collect_scoped_inbox(
     from core.services import inbox_view
 
     nu = float(nu_ts if nu_ts is not None else time.time())
-    scope, scope_err = _capture_verified_scope(bruger_id)
+    scope, scope_err = inbox_timing.read("scope", _capture_verified_scope, bruger_id)
     if scope is None:
         return _unknown_snapshot(reason=scope_err or "invalid_scope", nu_ts=nu)
 
@@ -911,9 +914,9 @@ def collect_scoped_inbox(
     # Global Central backlog (`backlog_tal` / `backlog_handling_tal`) is NEVER
     # called or included in this session-scoped view.
     poster_res = (
-        _read_default_poster(scope)
+        inbox_timing.read("poster", _read_default_poster, scope)
         if poster_reader is None
-        else _read_injected_poster(scope, poster_reader)
+        else inbox_timing.read("poster", _read_injected_poster, scope, poster_reader)
     )
     if poster_res.invalid_scope_abort:
         return _unknown_snapshot(reason="invalid_scope", nu_ts=nu)
@@ -921,20 +924,20 @@ def collect_scoped_inbox(
     from core.services.inbox_agent_results_view import read_agent_results
     from core.services import inbox_attention
     if poster_reader is None:
-        poster_res = inbox_attention.project(scope, poster_res)
-    agent_res = read_agent_results(scope)
-    side_res = _read_side_opgaver(scope, side_reader)
-    vaek_res = _read_vaekninger(scope, vaek_reader)
-    jobs_res = _read_jobs(scope, jobs_reader)
-    godk_res = _read_godkendelser(scope, godk_reader)
+        poster_res = inbox_timing.read("attention", inbox_attention.project, scope, poster_res)
+    agent_res = inbox_timing.read("agent_results", read_agent_results, scope)
+    side_res = inbox_timing.read("side_opgaver", _read_side_opgaver, scope, side_reader)
+    vaek_res = inbox_timing.read("vaekninger", _read_vaekninger, scope, vaek_reader)
+    jobs_res = inbox_timing.read("jobs", _read_jobs, scope, jobs_reader)
+    godk_res = inbox_timing.read("godkendelser", _read_godkendelser, scope, godk_reader)
     if plan_reader is None:
         from core.services.inbox_reminders_view import read_scoped_reminders
-        plan_res = read_scoped_reminders(scope)
+        plan_res = inbox_timing.read("planlagte", read_scoped_reminders, scope)
     else:
-        plan_res = _read_optional_list_source(
-            "planlagte", scope, plan_reader, default_kind="reminder"
+        plan_res = inbox_timing.read(
+            "planlagte", _read_optional_list_source, "planlagte", scope, plan_reader, default_kind="reminder"
         )
-    gent_res = _read_gentagende(scope, gent_reader)
+    gent_res = inbox_timing.read("gentagende", _read_gentagende, scope, gent_reader)
 
     results: dict[str, _SourceReadResult] = {
         "poster": poster_res,
@@ -969,7 +972,8 @@ def collect_scoped_inbox(
             if res is agent_res and auth.source_kind == "agent_result" and not auth.active:
                 kilde_meta[id(raw)]["awaiting_evidence"] = True
 
-    ud = inbox_view._render_indbakke(
+    ud = inbox_timing.read(
+        "render", inbox_view._render_indbakke,
         scope.owner_id,
         nu_ts=nu,
         alle_poster=[row for row, _ in poster_res.authorized + agent_res.authorized],

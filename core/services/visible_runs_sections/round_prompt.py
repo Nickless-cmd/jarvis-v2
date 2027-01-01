@@ -125,7 +125,9 @@ async def _inbox_snapshot(base_messages, run, round_index, approval_snapshot):
     started = time.monotonic()
     updated = base_messages
     if round_index >= 1 or approval_snapshot:
-        updated = await _refresh_inbox(base_messages, run, before)
+        from core.services import inbox_timing
+        with inbox_timing.refresh(run, round_index + 1):
+            updated = await _refresh_inbox(base_messages, run, before)
     elapsed = (time.monotonic() - started) * 1000
     result = _lean_snapshot(updated, run, round_index)
     try:

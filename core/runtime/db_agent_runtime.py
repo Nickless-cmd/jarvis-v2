@@ -445,13 +445,17 @@ def list_agent_registry_entries(
     include_completed: bool = True,
     limit: int = 100,
     read_only: bool = False,
+    job_fields: bool = False,
 ) -> list[dict[str, object]]:
     """Return agent_registry rows as dicts, newest-updated first, capped at limit.
 
     Optionally filters by exact status; when include_completed is False, rows in
     status completed/cancelled/expired are excluded. Returns [] when none match.
+    job_fields reads only the text columns consumed by the scout job list.
     """
-    query = ["SELECT * FROM agent_registry WHERE 1=1"]
+    columns = ("agent_id, role, tool_policy, goal, status, created_at, updated_at, completed_at"
+               if job_fields else "*")
+    query = [f"SELECT {columns} FROM agent_registry WHERE 1=1"]
     params: list[object] = []
     if status:
         query.append("AND status = ?")
@@ -467,6 +471,8 @@ def list_agent_registry_entries(
         else:
             _ensure_agent_runtime_tables(conn)
         rows = conn.execute("\n".join(query), tuple(params)).fetchall()
+    if job_fields:
+        return [{key: str(row[key]) for key in row.keys()} for row in rows]
     return [_agent_registry_row_to_dict(row) for row in rows]
 
 

@@ -527,3 +527,45 @@ def test_pollens_bro_kald_er_markeret_internt(monkeypatch):
     monkeypatch.setattr(bj, "_bro_cache", {})
     bj._bro_svar("u1", _exec)
     assert set_flag == [True], "bro-kaldet baerer ikke internt-flaget"
+
+
+def test_scout_henter_kun_session_for_relevante_job(monkeypatch):
+    import sqlite3
+    from core.runtime import db_agent_runtime as agents, db_core
+
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    monkeypatch.setattr(agents, "connect", lambda: db)
+    monkeypatch.setattr(db_core, "connect", lambda: db)
+    monkeypatch.setattr(bj, "_nu", lambda: bj._iso_ts("2027-01-01T12:00:00Z"))
+    agents._ensure_agent_runtime_tables(db)
+    db.execute("CREATE TABLE agent_assignments(agent_id, origin_session_id, created_at)")
+    for name, status, end, room in [
+        ("old", "completed", "10:59:59", "s"),
+        ("broken", "failed", "ugyldig", "s"),
+        ("edge", "failed", "11:00:00", "s"),
+        ("other", "active", "11:59:58", "elsewhere"),
+        ("live", "running", "11:59:59", "s"),
+    ]:
+        agents.create_agent_registry_entry(agent_id=name, role="researcher", goal=name + "\nextra")
+        stamp = "2027-01-01T" + end + "Z"
+        db.execute("""UPDATE agent_registry SET created_at='2027-01-01T10:00:00Z', updated_at=?,
+                      completed_at=?, status=?, tool_policy='read-only-runtime' WHERE agent_id=?""",
+                   (stamp, stamp, status, name))
+        db.execute("INSERT INTO agent_assignments VALUES(?,?,?)", (name, room, stamp))
+    db.commit()
+    queries = []
+    db.set_trace_callback(queries.append)
+    actual = _ægte_scout_jobs("s", read_only=True)
+    db.set_trace_callback(None)
+    shared = dict(kilde="agent", kommando="Scout-agent", pid=None, can_pause=False, session_id="s")
+    assert actual == [
+        dict(shared, id="live", navn="live", status="running", sekunder=7200, exit_code=None),
+        dict(shared, id="edge", navn="edge", status="exited", sekunder=3600, exit_code=1),
+    ]
+    assert len([q for q in queries if "FROM agent_assignments" in q]) == 3
+    assert not any("SELECT * FROM agent_registry" in q for q in queries)
+    db.execute("UPDATE agent_assignments SET origin_session_id='changed' WHERE agent_id='live'")
+    db.commit()
+    assert _ægte_scout_jobs("s", read_only=True) == actual[1:]
+    db.close()

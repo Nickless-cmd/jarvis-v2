@@ -106,9 +106,9 @@ _One ranked list of authorized chat IDs inside a verified prompt assembly._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_index_stamp` | `(conn)` | — | [src](../../../core/services/prompt_sections/central_chat_recall.py#L15) |
-| function | `_live_rows` | `(conn, ranks, principals)` | — | [src](../../../core/services/prompt_sections/central_chat_recall.py#L35) |
-| function | `ranked_rows` | `(conn, sql, params, owner, principals)` | Reuse only eligible IDs and rank, preserving the original tie order. | [src](../../../core/services/prompt_sections/central_chat_recall.py#L54) |
+| function | `_index_stamp` | `(conn)` | — | [src](../../../core/services/prompt_sections/central_chat_recall.py#L16) |
+| function | `_live_rows` | `(conn, ranks, principals)` | — | [src](../../../core/services/prompt_sections/central_chat_recall.py#L22) |
+| function | `ranked_rows` | `(conn, sql, params, owner, principals)` | Reuse only eligible IDs and rank, preserving the original tie order. | [src](../../../core/services/prompt_sections/central_chat_recall.py#L42) |
 
 ## `core/services/prompt_sections/central_memory_source.py`
 _Prepare the owner's MEMORY.md line count and masking ranges on the API worker._
@@ -169,13 +169,13 @@ _Transactional source revisions for the three scoped prompt reads._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_triggers` | `(group)` | — | [src](../../../core/services/prompt_sections/central_recall_versions.py#L24) |
-| function | `_schema` | `(conn)` | — | [src](../../../core/services/prompt_sections/central_recall_versions.py#L32) |
-| function | `_complete` | `(schema, group)` | — | [src](../../../core/services/prompt_sections/central_recall_versions.py#L38) |
-| function | `install` | `(conn)` | Add missing markers atomically. Do not repair or replace foreign objects. | [src](../../../core/services/prompt_sections/central_recall_versions.py#L42) |
-| function | `prepare` | `()` | Only during idle API preparation. Never block a prompt or an active writer. | [src](../../../core/services/prompt_sections/central_recall_versions.py#L69) |
-| function | `stamp` | `(group)` | Check all trigger definitions and the current generation on the source connection. | [src](../../../core/services/prompt_sections/central_recall_versions.py#L87) |
-| function | `connection_stamp` | `(conn, group)` | Verify on the caller's own connection without changing transaction state. | [src](../../../core/services/prompt_sections/central_recall_versions.py#L98) |
+| function | `_triggers` | `(group)` | — | [src](../../../core/services/prompt_sections/central_recall_versions.py#L25) |
+| function | `_schema` | `(conn)` | — | [src](../../../core/services/prompt_sections/central_recall_versions.py#L33) |
+| function | `_complete` | `(schema, group)` | — | [src](../../../core/services/prompt_sections/central_recall_versions.py#L39) |
+| function | `install` | `(conn)` | Add missing markers atomically. Do not repair or replace foreign objects. | [src](../../../core/services/prompt_sections/central_recall_versions.py#L43) |
+| function | `prepare` | `()` | Only during idle API preparation. Never block a prompt or an active writer. | [src](../../../core/services/prompt_sections/central_recall_versions.py#L70) |
+| function | `stamp` | `(group)` | Check all trigger definitions and the current generation on the source connection. | [src](../../../core/services/prompt_sections/central_recall_versions.py#L88) |
+| function | `connection_stamp` | `(conn, group, *, chat=…)` | Verify on the caller's own connection without changing transaction state. | [src](../../../core/services/prompt_sections/central_recall_versions.py#L99) |
 
 ## `core/services/prompt_sections/central_self_report.py`
 _Centralen prepares model dependencies and computes only the live Desk view._

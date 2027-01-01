@@ -6,6 +6,7 @@ its own encrypted messages. No text or plaintext from decryption is retained.
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 
 from core.services.prompt_sections import central_prompt_recall as central
@@ -15,28 +16,15 @@ from core.services.prompt_sections import central_recall_versions as versions
 def _index_stamp(conn):
     # The existing summary generation includes every INSERT, UPDATE and DELETE
     # of chat_messages and quarantine. Also notice an FTS-only rebuild/reset.
-    if conn.in_transaction or conn.execute(
-        "SELECT 1 FROM sqlite_temp_master WHERE name IN ('chat_messages','chat_messages_fts',"
-        "'recall_ownership_quarantine') LIMIT 1"
-    ).fetchone():
-        return None
-    generation = versions.connection_stamp(conn, "session_summary")
-    if generation is None:
-        return None
-    # Standard FTS5 averages and structure records. Unknown layout means miss.
-    records = conn.execute(
-        "SELECT block FROM main.chat_messages_fts_data WHERE id IN (1,10) ORDER BY id"
-    ).fetchall()
-    if len(records) != 2 or not all(isinstance(r[0], bytes) for r in records):
-        return None
-    return generation, records[0][0], records[1][0]
+    return versions.connection_stamp(conn, "session_summary", chat=True)
 
 
 def _live_rows(conn, ranks, principals):
     marks = ",".join("?" for _ in principals)
     ids = ",".join("?" for _ in ranks)
-    rows = conn.execute(
-        "SELECT m.id,m.message_id,m.session_id,m.role,m.content,m.created_at "
+    packed = conn.execute(
+        "SELECT json_group_array(json_array(m.id,m.message_id,m.session_id,"
+        "m.role,m.content,m.created_at)) "
         f"FROM main.chat_messages m WHERE m.id IN ({ids}) "
         "AND EXISTS (SELECT 1 FROM main.chat_messages own "
         f"WHERE own.session_id=m.session_id AND own.user_id IN ({marks})) "
@@ -44,8 +32,8 @@ def _live_rows(conn, ranks, principals):
         "WHERE other.session_id=m.session_id AND other.user_id IS NOT NULL "
         f"AND other.user_id<>'' AND other.user_id NOT IN ({marks}))",
         [*(rid for rid, _ in ranks), *principals, *principals],
-    ).fetchall()
-    by_id = {row[0]: tuple(row) for row in rows}
+    ).fetchone()[0]
+    by_id = {row[0]: row for row in json.loads(packed)}
     if len(by_id) == len(ranks) and all(rid in by_id for rid, _ in ranks):
         return [(*by_id[rid], rank) for rid, rank in ranks]
     return None
@@ -70,8 +58,8 @@ def ranked_rows(conn, sql, params, owner, principals):
             return False  # A lost scope must stop the encrypted supplement too.
 
     def stamp():
-        if not same_scope():
-            return None
+        # params already contains both sets of principals resolved by this
+        # caller. Verify them again after the actual read, before delivery.
         version = _index_stamp(conn)
         if version is not None:
             return version, owner, tuple(params)
@@ -99,9 +87,10 @@ def ranked_rows(conn, sql, params, owner, principals):
         rows = _live_rows(conn, ranks, principals)
         if (rows is not None and matched is not None and stamp() == matched
                 and central.verified_read_binding()):
-            return rows
-    except (sqlite3.Error, OSError):
+            return rows if same_scope() else None
+    except (sqlite3.Error, OSError, ValueError, TypeError):
         pass  # Use the ordinary scoped search on observer failure.
     if not same_scope():
         return None
-    return live()
+    rows = live()
+    return rows if same_scope() else None

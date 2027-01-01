@@ -7,6 +7,7 @@ An absent marker, a changed schema or a missing trigger means read normally.
 from __future__ import annotations
 
 from contextlib import closing
+import json
 import logging
 import os
 from pathlib import Path
@@ -95,20 +96,39 @@ def stamp(group):
         return connection_stamp(conn, group)
 
 
-def connection_stamp(conn, group):
+def connection_stamp(conn, group, *, chat=False):
     """Verify on the caller's own connection without changing transaction state."""
     from core.runtime import db_core
 
     if conn.in_transaction:
         return None
-    if not _complete(_schema(conn), group):
+    # One snapshot and one SQLite row, even with multiple busy Python workers.
+    # FTS5 records 1 and 10 describe the averages and the index structure.
+    extra = """
+        , (SELECT block FROM main.chat_messages_fts_data WHERE id=1)
+        , (SELECT block FROM main.chat_messages_fts_data WHERE id=10)
+        , EXISTS(SELECT 1 FROM sqlite_temp_master WHERE name COLLATE NOCASE IN
+                 ('chat_messages','chat_messages_fts','recall_ownership_quarantine'))
+    """ if chat else ""
+    row = conn.execute(f"""
+        SELECT d.file, p.schema_version, r.generation,
+               (SELECT json_group_object(name,sql) FROM main.sqlite_master
+                WHERE name GLOB 'central_recall_*')
+               {extra}
+        FROM main.{_TABLE} AS r, main.pragma_database_list AS d, main.pragma_schema_version AS p
+        WHERE r.source=? AND d.name='main'
+    """, (group,)).fetchone()
+    if not row or not _complete(json.loads(row[3]), group):
         return None
-    name = conn.execute("PRAGMA database_list").fetchone()[2]
-    if not name or not os.path.samefile(name, db_core.DB_PATH):
+    name, schema, generation = row[:3]
+    if not name or not isinstance(generation, bytes) or len(generation) != 16:
         return None
     info = os.stat(name)
-    schema = conn.execute("PRAGMA main.schema_version").fetchone()[0]
-    row = conn.execute(f"SELECT generation FROM main.{_TABLE} WHERE source=?", (group,)).fetchone()
-    if row and isinstance(row[0], bytes) and len(row[0]) == 16:
-        return (name, info.st_dev, info.st_ino, schema, row[0])
-    return None
+    if not os.path.samestat(info, os.stat(db_core.DB_PATH)):
+        return None
+    stamp = name, info.st_dev, info.st_ino, schema, generation
+    if not chat:
+        return stamp
+    if row[6] or not isinstance(row[4], bytes) or not isinstance(row[5], bytes):
+        return None
+    return stamp, row[4], row[5]

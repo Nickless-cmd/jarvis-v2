@@ -18,6 +18,18 @@ from core.costing.ledger import recent_costs, telemetry_summary
 
 def build_runtime_resource_signal_surface() -> dict[str, object]:
     summary = telemetry_summary()
+    surface = _recent_resource_signal()
+    surface["lifetime"] = {
+        "rows": int(summary.get("cost_rows") or 0),
+        "input_tokens": int(summary.get("input_tokens") or 0),
+        "output_tokens": int(summary.get("output_tokens") or 0),
+        "total_cost_usd": round(float(summary.get("total_cost_usd") or 0.0), 4),
+    }
+    return surface
+
+
+def _recent_resource_signal() -> dict[str, object]:
+    """Read the fresh sample used by both the prompt and the full surface."""
     rows = recent_costs(limit=40)
     today_iso = datetime.now(UTC).date().isoformat()
     today_rows = [r for r in rows if str(r.get("created_at") or "").startswith(today_iso)]
@@ -46,12 +58,6 @@ def build_runtime_resource_signal_surface() -> dict[str, object]:
             "cost_usd": round(today_cost, 4),
             "lanes": lanes_today,
             "providers": providers_today,
-        },
-        "lifetime": {
-            "rows": int(summary.get("cost_rows") or 0),
-            "input_tokens": int(summary.get("input_tokens") or 0),
-            "output_tokens": int(summary.get("output_tokens") or 0),
-            "total_cost_usd": round(float(summary.get("total_cost_usd") or 0.0), 4),
         },
         "latest": {
             "lane": str(latest.get("lane") or ""),
@@ -87,7 +93,7 @@ def _derive_pressure(today_total_tokens: int, today_cost_usd: float) -> str:
 
 
 def build_runtime_resource_prompt_section() -> str | None:
-    surface = build_runtime_resource_signal_surface()
+    surface = _recent_resource_signal()
     if not surface.get("active"):
         return None
     today = surface.get("today") or {}

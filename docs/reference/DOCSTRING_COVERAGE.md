@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13641/24693 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13642/24694 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13641/24693 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1144 | 1988 | 57% |
-| `core.services` | 9316 | 16925 | 55% |
+| `core.services` | 9317 | 16926 | 55% |
 | `core.services.brain_search` | 14 | 36 | 38% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
@@ -2498,7 +2498,7 @@ Generated from source. 13641/24693 functions/methods documented (55%). The list 
 - `core/services/runtime_operational_memory.py` :: `summarize_note_loop_synergies` (L245)
 - `core/services/runtime_operational_memory.py` :: `summarize_runtime_learning_signals` (L307)
 - `core/services/runtime_operational_memory.py` :: `summarize_semantic_feedback` (L347)
-- `core/services/runtime_resource_signal.py` :: `build_runtime_resource_prompt_section` (L89)
+- `core/services/runtime_resource_signal.py` :: `build_runtime_resource_prompt_section` (L95)
 - `core/services/runtime_resource_signal.py` :: `build_runtime_resource_signal_surface` (L19)
 - `core/services/runtime_self_model_surfaces.py` :: `build_action_router_prompt_section` (L1049)
 - `core/services/runtime_self_model_surfaces.py` :: `build_anticipatory_action_prompt_section` (L817)

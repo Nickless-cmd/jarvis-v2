@@ -239,8 +239,9 @@ _Runtime resource awareness signal._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `build_runtime_resource_signal_surface` | `()` | — | [src](../../../core/services/runtime_resource_signal.py#L19) |
-| function | `_derive_pressure` | `(today_total_tokens, today_cost_usd)` | Bounded heuristic for runtime resource pressure. | [src](../../../core/services/runtime_resource_signal.py#L69) |
-| function | `build_runtime_resource_prompt_section` | `()` | — | [src](../../../core/services/runtime_resource_signal.py#L89) |
+| function | `_recent_resource_signal` | `()` | Read the fresh sample used by both the prompt and the full surface. | [src](../../../core/services/runtime_resource_signal.py#L31) |
+| function | `_derive_pressure` | `(today_total_tokens, today_cost_usd)` | Bounded heuristic for runtime resource pressure. | [src](../../../core/services/runtime_resource_signal.py#L75) |
+| function | `build_runtime_resource_prompt_section` | `()` | — | [src](../../../core/services/runtime_resource_signal.py#L95) |
 
 ## `core/services/runtime_self_knowledge.py`
 _Runtime self-knowledge — a bounded map of what Jarvis can do, what_

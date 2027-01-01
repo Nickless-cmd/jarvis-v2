@@ -487,6 +487,24 @@ def close_pooled_connection() -> None:
         _note_pool_death()
 
 
+def closing_thread_target(target):
+    """Release a dedicated thread's reader before exit, even on failure.
+
+    Wrap only at Thread creation. A direct call, borrowed executor or custom
+    scheduler may own an existing connection that must stay open.
+    """
+    from functools import wraps
+
+    @wraps(target)
+    def run(*args, **kwargs):
+        try:
+            return target(*args, **kwargs)
+        finally:
+            close_pooled_connection()
+
+    return run
+
+
 def connect() -> sqlite3.Connection:
     """DEL 1 — connection pooling (2026-07-12): genbrug ÉN thread-local forbindelse i
     stedet for at åbne en frisk (open + PRAGMA×2 + close) ved HVERT opslag. Profilering

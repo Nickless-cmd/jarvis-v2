@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13613/24643 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13614/24644 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,7 +27,7 @@ Generated from source. 13613/24643 functions/methods documented (55%). The list 
 | `core.identity` | 90 | 179 | 50% |
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 1142 | 1985 | 57% |
+| `core.runtime` | 1143 | 1986 | 57% |
 | `core.services` | 9306 | 16905 | 55% |
 | `core.services.brain_search` | 14 | 35 | 40% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
@@ -566,8 +566,8 @@ Generated from source. 13613/24643 functions/methods documented (55%). The list 
 - `core/runtime/db_concept_baseline.py` :: `upsert_concept_baseline_stat` (L29)
 - `core/runtime/db_core.py` :: `PooledConnection.close` (L106)
 - `core/runtime/db_core.py` :: `PooledConnection.set_authorizer` (L92)
-- `core/runtime/db_core.py` :: `get_runtime_state_value` (L827)
-- `core/runtime/db_core.py` :: `set_runtime_state_value` (L807)
+- `core/runtime/db_core.py` :: `get_runtime_state_value` (L845)
+- `core/runtime/db_core.py` :: `set_runtime_state_value` (L825)
 - `core/runtime/db_decisions.py` :: `count_decisions` (L662)
 - `core/runtime/db_decisions.py` :: `create_decision` (L157)
 - `core/runtime/db_decisions.py` :: `delete_decision` (L647)
@@ -2148,7 +2148,7 @@ Generated from source. 13613/24643 functions/methods documented (55%). The list 
 - `core/services/prompt_section_impact.py` :: `observe_answer_impact` (L50)
 - `core/services/prompt_section_impact.py` :: `observe_last_prompt_answer_impact` (L86)
 - `core/services/prompt_section_impact.py` :: `remember_prompt_sections` (L75)
-- `core/services/prompt_section_stale_cache.py` :: `clear` (L109)
+- `core/services/prompt_section_stale_cache.py` :: `clear` (L111)
 - `core/services/prompt_sections/chat_capability.py` :: `chat_capability_facts` (L55)
 - `core/services/prompt_sections/continuity_handoff.py` :: `is_enabled` (L30)
 - `core/services/prompt_sections/cross_session_arc.py` :: `invalidate_cache` (L192)
@@ -2618,7 +2618,7 @@ Generated from source. 13613/24643 functions/methods documented (55%). The list 
 - `core/services/semantic_vector_index.py` :: `SemanticVectorIndex.live_count` (L117)
 - `core/services/semantic_vector_index.py` :: `enabled` (L63)
 - `core/services/semantic_vector_index.py` :: `load_snapshot` (L336)
-- `core/services/semantic_vector_index.py` :: `reset_for_tests` (L545)
+- `core/services/semantic_vector_index.py` :: `reset_for_tests` (L550)
 - `core/services/sensory_archive.py` :: `count` (L616)
 - `core/services/sensory_archive.py` :: `get` (L612)
 - `core/services/sensory_archive.py` :: `list_recent` (L591)

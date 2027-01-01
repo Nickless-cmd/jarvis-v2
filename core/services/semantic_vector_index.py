@@ -503,6 +503,8 @@ def _background_build(version: str, *, fresh: bool = False) -> None:
 
 
 def _background_refresh(idx: SemanticVectorIndex) -> None:
+    from core.runtime.db_core import closing_thread_target
+
     global _refreshing, _building, _last_rebuild
     try:
         if refresh(idx) and time.time() - _last_rebuild > REBUILD_MIN_GAP_S:
@@ -512,7 +514,8 @@ def _background_refresh(idx: SemanticVectorIndex) -> None:
             if start:
                 _last_rebuild = time.time()
                 logger.info("semantic_vector_index: stor afvigelse / delta fuldt — bygger nyt indeks i baggrunden")
-                threading.Thread(target=_background_build, args=(idx.version,), kwargs={"fresh": True},
+                threading.Thread(target=closing_thread_target(_background_build),
+                                 args=(idx.version,), kwargs={"fresh": True},
                                  name="semantic-index-rebuild", daemon=True).start()
     except Exception:
         logger.warning("semantic_vector_index: opdatering fejlede", exc_info=True)
@@ -523,6 +526,8 @@ def _background_refresh(idx: SemanticVectorIndex) -> None:
 
 def get(version: str) -> SemanticVectorIndex | None:
     """Det klare indeks, eller ``None`` mens det bygges (kalderen bruger saa skanningen)."""
+    from core.runtime.db_core import closing_thread_target
+
     global _building, _refreshing, _last_refresh
     with _state_lock:
         idx = _current
@@ -531,13 +536,13 @@ def get(version: str) -> SemanticVectorIndex | None:
         if idx is None:
             if not _building:
                 _building = True
-                threading.Thread(target=_background_build, args=(version,),
+                threading.Thread(target=closing_thread_target(_background_build), args=(version,),
                                  name="semantic-index-build", daemon=True).start()
             return None
         if not _refreshing and time.time() - _last_refresh > REFRESH_EVERY_S:
             _refreshing = True
             _last_refresh = time.time()
-            threading.Thread(target=_background_refresh, args=(idx,),
+            threading.Thread(target=closing_thread_target(_background_refresh), args=(idx,),
                              name="semantic-index-refresh", daemon=True).start()
         return idx
 

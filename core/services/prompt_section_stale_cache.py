@@ -30,8 +30,10 @@ _lock = threading.Lock()
 
 
 def _default_spawn(callback: Callable[[], None]) -> None:
+    from core.runtime.db_core import closing_thread_target
+
     threading.Thread(
-        target=callback, name="prompt-section-refresh", daemon=True,
+        target=closing_thread_target(callback), name="prompt-section-refresh", daemon=True,
     ).start()
 
 

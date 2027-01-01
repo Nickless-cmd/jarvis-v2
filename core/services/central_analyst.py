@@ -65,8 +65,10 @@ def measure_observer_effect() -> dict[str, Any]:
     except Exception as exc:
         logger.warning("analyst: kunne ikke importere analyze: %s", exc)
         return {"divergence_pct": None, "felt": "Kan ikke måle klang lige nu."}
-    vis = analyze(_texts(autonomous=False))
-    aut = analyze(_texts(autonomous=True))
+    from core.services.prompt_sections.central_analyst_source import verified
+    visible = _texts(autonomous=False)
+    autonomous = _texts(autonomous=True)
+    vis, aut = verified(visible, autonomous) or (analyze(visible), analyze(autonomous))
     if not vis or not aut:
         return {"visible": vis, "autonomous": aut, "divergence_pct": None,
                 "felt": "For lidt data i én af konteksterne til at måle observatør-effekten endnu."}

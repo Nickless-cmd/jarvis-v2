@@ -556,18 +556,30 @@ def summary_level(summary: dict[str, Any], which: str = "avg") -> Any:
 
 def tick_quality_summary(*, days: int = 7) -> dict[str, Any]:
     """Aggregate stats over recent evaluations."""
-    try:
-        evals = load_json(_TICK_EVAL_KEY, [])
-        if not isinstance(evals, list):
+    from core.services.prompt_sections import central_quality_source as source
+
+    series = source.verified()
+    if series is None:
+        try:
+            evals = load_json(_TICK_EVAL_KEY, [])
+            if not isinstance(evals, list):
+                evals = []
+        except Exception:
             evals = []
-    except Exception:
-        evals = []
     cutoff = (datetime.now(UTC) - timedelta(days=days)).isoformat()
-    recent = [e for e in evals if str(e.get("evaluated_at", "")) >= cutoff]
-    if not recent:
+    if series is None:
+        points = [source._point(e, comparable_score) for e in evals if str(e.get("evaluated_at", "")) >= cutoff]
+        historik_dage = source.history_days(evals) if points else None
+    else:
+        points = [p for p in series.points if p.timestamp >= cutoff]
+        historik_dage = series.history_days
+    if not points:
         return {"status": "ok", "count": 0, "avg_score": None, "trend": "no data"}
-    avg = sum(int(e.get("score") or 0) for e in recent) / len(recent)
-    last_5_avg = sum(int(e.get("score") or 0) for e in recent[-5:]) / min(5, len(recent))
+    scores = [p.score for p in points]
+    pcts = [p.percent for p in points if p.percent is not None]
+    versioner = sorted({p.rubric for p in points})
+    avg = sum(scores) / len(scores)
+    last_5_avg = sum(scores[-5:]) / min(5, len(scores))
     trend = "stable"
     if last_5_avg > avg + 5:
         trend = "improving"
@@ -577,23 +589,14 @@ def tick_quality_summary(*, days: int = 7) -> dict[str, Any]:
     # 200 slag, og fladen så ud som "stable" i alle overflader — en konstant der
     # udgav sig for en måling. Er der kun én værdi i vinduet, måler vi ingenting,
     # og det skal stå i svaret i stedet for at skulle graves frem.
-    scores = [int(e.get("score") or 0) for e in recent]
     distinct = sorted(set(scores))
-    laast = len(distinct) == 1 and len(recent) >= 10
+    laast = len(distinct) == 1 and len(scores) >= 10
     # 3/11-2026: et 30-dages vindue over 2,2 døgns historik er en etiket, ikke
     # en måling — de tre kald gav identiske tal. Nu står det i svaret hvor
     # langt historikken rækker, og om vinduet faktisk er dækket.
-    stamps = [
-        ts for ts in (_parse_ts(e.get("evaluated_at")) for e in evals if isinstance(e, dict))
-        if ts is not None
-    ]
-    historik_dage = None
-    if len(stamps) >= 2:
-        historik_dage = round((max(stamps) - min(stamps)).total_seconds() / 86400, 1)
     daekket = historik_dage is not None and historik_dage >= days - 0.5
     # Sammenlignelig serie: % af rubrikkens max uden nyhed. TÆRSKLER og trends
     # skal læse denne, ikke `avg_score` — som blander rubrik 1 og 2 i overgangen.
-    pcts = [p for p in (comparable_score(e) for e in recent) if p is not None]
     avg_pct = round(sum(pcts) / len(pcts), 1) if pcts else None
     last5_pct = round(sum(pcts[-5:]) / len(pcts[-5:]), 1) if pcts else None
     if pcts and not laast:
@@ -605,7 +608,7 @@ def tick_quality_summary(*, days: int = 7) -> dict[str, Any]:
             trend = "stable"
     ud = {
         "status": "ok",
-        "count": len(recent),
+        "count": len(scores),
         "avg_score": round(avg, 1),
         "last_5_avg": round(last_5_avg, 1),
         "avg_score_pct": avg_pct,
@@ -617,7 +620,6 @@ def tick_quality_summary(*, days: int = 7) -> dict[str, Any]:
         "history_days": historik_dage,
         "window_covered": daekket,
     }
-    versioner = sorted({int(e.get("rubric_version") or 1) for e in recent})
     ud["rubric_versions"] = versioner
     if len(versioner) > 1:
         ud["rubric_warning"] = (
@@ -632,7 +634,7 @@ def tick_quality_summary(*, days: int = 7) -> dict[str, Any]:
     if laast:
         ud["warning"] = (
             "alle %d slag scorede %d — målingen er låst og siger intet"
-            % (len(recent), distinct[0])
+            % (len(scores), distinct[0])
         )
     return ud
 

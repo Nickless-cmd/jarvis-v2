@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13632/24677 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13638/24688 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -32,7 +32,7 @@ Generated from source. 13632/24677 functions/methods documented (55%). The list 
 | `core.services.brain_search` | 14 | 36 | 38% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
-| `core.services.prompt_sections` | 223 | 363 | 61% |
+| `core.services.prompt_sections` | 229 | 374 | 61% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 58 | 101 | 57% |
 | `core.skills` | 0 | 0 | 0% |
@@ -917,7 +917,7 @@ Generated from source. 13632/24677 functions/methods documented (55%). The list 
 - `core/services/agent_sandbox.py` :: `bwrap_path` (L58)
 - `core/services/agent_sandbox.py` :: `pids_limit_disabled` (L144)
 - `core/services/agent_sandbox.py` :: `python_prefixes` (L65)
-- `core/services/agent_self_evaluation.py` :: `stale_goals_section` (L744)
+- `core/services/agent_self_evaluation.py` :: `stale_goals_section` (L746)
 - `core/services/agent_skill_distiller.py` :: `distill_all_known_roles` (L133)
 - `core/services/agent_skill_library.py` :: `list_skill_mutations` (L217)
 - `core/services/agent_task_facade.py` :: `derive` (L342)
@@ -1101,8 +1101,8 @@ Generated from source. 13632/24677 functions/methods documented (55%). The list 
 - `core/services/canonical_token_authority.py` :: `writer_enabled` (L19)
 - `core/services/central_adaptation.py` :: `is_paused` (L230)
 - `core/services/central_agenda.py` :: `is_authoritative` (L42)
-- `core/services/central_analyst.py` :: `build_analyst_surface` (L133)
-- `core/services/central_analyst.py` :: `record_analyst` (L137)
+- `core/services/central_analyst.py` :: `build_analyst_surface` (L135)
+- `core/services/central_analyst.py` :: `record_analyst` (L139)
 - `core/services/central_belief_gap.py` :: `build_belief_gap_surface` (L85)
 - `core/services/central_belief_gap.py` :: `record_belief_gap` (L89)
 - `core/services/central_body_mood_feel.py` :: `get_affective_reading` (L248)

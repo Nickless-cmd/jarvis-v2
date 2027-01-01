@@ -759,6 +759,11 @@ _NON_FILE_PREFIXES: tuple[str, ...] = ("/dev/", "/proc/")
 #: ``2>/dev/null`` nåede tidligere igennem som target fra ``rm -f x 2>/dev/null``.
 _SHELL_SYNTAX: frozenset[str] = frozenset('(){}`$"\'><|&;\\')
 
+#: Glob-tegn. Et mønster er ikke en fil: ``apps/jarvis-desk/dist-web.bak-*``
+#: kan pr. konstruktion aldrig læses tilbage, så advarslen pegede på et mål
+#: ingen readback kan ramme (målt 1/1-2027 blandt de døde targets i vinduet).
+_GLOB_CHARS: frozenset[str] = frozenset("*?[]")
+
 
 def _strip_heredoc_bodies(command: str) -> str:
     """Fjern heredoc-kroppe; behold kommandolinjen der bærer redirectet."""
@@ -790,6 +795,8 @@ def _is_file_target(token: str) -> bool:
         return False
     if token.startswith(_NON_FILE_PREFIXES):
         return False
+    if any(ch in _GLOB_CHARS for ch in token):
+        return False
     return ("/" in token or "." in token) and not any(ch in _SHELL_SYNTAX for ch in token)
 
 
@@ -806,6 +813,18 @@ def _shell_targets(command: str) -> list[str]:
     en sti fjernes ikke; en quoted sti giver derfor ingen target, hvilket er
     den sikre fejlretning.
     """
+    from core.tools.tool_call_telemetry import COMMAND_GRAENSE
+
+    command = command or ""
+    # Kommandoen gemmes KLIPPET ved COMMAND_GRAENSE (målt 1/1-2027: 2.983 af
+    # 10.815 bash-kommandoer i syv døgn er præcis 400 tegn). Det sidste token i
+    # en klippet kommando kan være skåret midt over, og resten bliver så et
+    # target der aldrig kan læses tilbage — målt som ``n``, ``t``, ``c``, ``a``,
+    # ``/``. Alle fem ikke-eksisterende targets i vinduet kom fra netop det.
+    # Sidste token droppes: hellere ét mål for lidt end et mål der ikke findes.
+    if len(command) >= COMMAND_GRAENSE:
+        dele = command.rsplit(None, 1)
+        command = dele[0] if len(dele) == 2 else ""
     command = _strip_heredoc_bodies(command)
     stier: list[str] = []
     for raw in _REDIRECT_RE.findall(command):

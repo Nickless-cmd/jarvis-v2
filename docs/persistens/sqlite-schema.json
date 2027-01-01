@@ -8479,7 +8479,7 @@
       ]
     },
     "central_hypotheses": {
-      "digest": "4a:7c:76:78:33:65:df:35:b0:27:77:38:4f:ac:78:88:e5:d8:16:1a:04:a1:c5:c8:11:bb:d6:de:7e:d7:0d:71",
+      "digest": "41:1c:1d:41:15:79:6c:b7:4f:ec:96:52:03:19:fb:d5:a7:59:53:e9:bd:db:ed:b0:95:99:cc:30:68:45:2e:77",
       "schema": {
         "columns": [
           {
@@ -8621,6 +8621,25 @@
         ],
         "indexes": [
           {
+            "name": "idx_ch_outcome",
+            "unique": false,
+            "origin": "c",
+            "partial": true,
+            "parts": [
+              {
+                "column": "outcome",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_ch_outcome ON central_hypotheses(outcome) WHERE outcome IS NOT NULL"
+          },
+          {
             "name": "idx_ch_provfam",
             "unique": false,
             "origin": "c",
@@ -8643,6 +8662,25 @@
               }
             ],
             "sql": "CREATE INDEX idx_ch_provfam ON central_hypotheses(source, status)"
+          },
+          {
+            "name": "idx_ch_resolved_at",
+            "unique": false,
+            "origin": "c",
+            "partial": true,
+            "parts": [
+              {
+                "column": "resolved_at",
+                "descending": true,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_ch_resolved_at ON central_hypotheses(resolved_at DESC) WHERE resolved_at IS NOT NULL"
           },
           {
             "name": "idx_ch_status",
@@ -9532,6 +9570,51 @@
       "created_at_formats": [
         "unobserved"
       ]
+    },
+    "central_recall_revisions": {
+      "digest": "5a:63:e3:b1:e5:e7:6c:ac:cf:d4:49:94:99:af:82:4b:14:35:a0:ca:36:17:ea:0a:50:0b:68:7c:11:69:22:3b",
+      "schema": {
+        "columns": [
+          {
+            "name": "generation",
+            "type": "BLOB",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "source",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          }
+        ],
+        "indexes": [
+          {
+            "name": "sqlite_autoindex_central_recall_revisions_1",
+            "unique": true,
+            "origin": "pk",
+            "partial": false,
+            "parts": [
+              {
+                "column": "source",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "generation",
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": null
+          }
+        ]
+      },
+      "created_at_formats": []
     },
     "central_sentinel_attacks": {
       "digest": "08:29:50:72:ce:59:3a:c1:d2:3e:6b:68:92:19:c2:fd:11:2b:c2:fe:4a:af:1d:4f:1e:40:f3:ea:cc:c7:7a:77",

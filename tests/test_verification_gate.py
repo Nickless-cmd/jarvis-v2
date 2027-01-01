@@ -896,6 +896,26 @@ class TestShellTargets:
     def test_flag_og_shell_syntaks_er_ikke_maal(self) -> None:
         assert _shell_targets("touch -c $(pwd)/x") == []
 
+    def test_glob_moenster_er_ikke_et_maal(self) -> None:
+        """Et glob kan pr. konstruktion ikke læses tilbage (målt 1/1-2027)."""
+        assert _shell_targets("rm -f apps/jarvis-desk/dist-web.bak-*") == []
+
+    def test_klippet_kommando_giver_ikke_et_halvt_maal(self) -> None:
+        """Sidste token i en gemt kommando kan være skåret midt over.
+
+        Målt 1/1-2027: 2.983 af 10.815 bash-kommandoer i syv døgn er præcis
+        COMMAND_GRAENSE tegn, og alle fem ikke-eksisterende targets i vinduet
+        var halve ord fra netop sådan en kommando (``n``, ``t``, ``c``, ``a``).
+        """
+        from core.tools.tool_call_telemetry import COMMAND_GRAENSE
+
+        prefix = "echo hi > /tmp/ok.txt && " + " " * 320 + "touch "
+        hel = prefix + "tests/test_lower_transport_and_followup_field_continuity.py"
+        assert len(hel) > COMMAND_GRAENSE
+        klippet = hel[:COMMAND_GRAENSE]
+        assert not klippet.endswith(".py")
+        assert _shell_targets(klippet) == ["/tmp/ok.txt"]
+
 
 def test_recent_events_henter_kun_tool_completed(monkeypatch):
     """Vinduet skal filtrere på kind i SQL, ikke bagefter.

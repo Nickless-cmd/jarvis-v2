@@ -116,6 +116,7 @@ def prepare() -> bool:
         if not texts:
             return False
         lexical = ms._fit_tfidf(texts)
+        penalties = tuple(i for i, text in enumerate(texts) if ms._candidate_er_primaer(text))
         if not current():
             return False
         # Keep references to the original immutable strings only with their
@@ -125,6 +126,7 @@ def prepare() -> bool:
             if ms._MEM_INDEX.get(key) is not mem:
                 return False
             mem["central_lexical"] = (corpus, lexical)
+            mem["central_penalties"] = (corpus, penalties)
         _ready = replace(staged, lexical=True)
         _log.info("central-workspace-recall ready semantic=%d lexical=1", staged.normalized is not None)
         return True
@@ -161,6 +163,30 @@ def normalized_rows(root, matrix):
             return ready.normalized
     except Exception as exc:
         _log.debug("central-workspace-recall numeric fallback (%s)", type(exc).__name__)
+    return None
+
+
+def penalty_indices(root, rows, chunks):
+    """Only reuse marker positions for the verified matrix and exact ordered texts."""
+    ready = _ready
+    if rows is None or not ready or rows is not ready.normalized:
+        return None
+    try:
+        from core.services import memory_search as ms
+        key = str(ms._cache_path(root))
+        if not ms._INDEX_LOCK.acquire(blocking=False):
+            return None  # Checking the live markers is cheaper than waiting for a reload.
+        try:
+            mem = ms._MEM_INDEX.get(key)
+            if not mem or mem["version"] != ready.version or id(mem["data"]) != ready.generation:
+                return None
+            prepared = mem.get("central_penalties")
+        finally:
+            ms._INDEX_LOCK.release()
+        if prepared and prepared[0] == tuple(c.text for c in chunks):
+            return prepared[1]
+    except Exception as exc:
+        _log.debug("central-workspace-recall penalty fallback (%s)", type(exc).__name__)
     return None
 
 

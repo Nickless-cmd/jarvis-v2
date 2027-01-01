@@ -349,8 +349,8 @@ _Semantic memory search — embeddings-based search over Jarvis's workspace memo
 | function | `_candidate_er_primaer` | `(text)` | True når `[CANDIDATE→`-markøren er chunkens PRIMÆRE indhold. | [src](../../../core/services/memory_search.py#L868) |
 | function | `_source_matches` | `(chunk_source, sources)` | — | [src](../../../core/services/memory_search.py#L905) |
 | function | `search_memory` | `(query, *, limit=…, sources=…, workspace_dir=…)` | Search workspace memory files by semantic similarity. | [src](../../../core/services/memory_search.py#L912) |
-| function | `invalidate_index` | `()` | Force index rebuild on next search (call after memory file writes). | [src](../../../core/services/memory_search.py#L1001) |
-| function | `get_index_stats` | `()` | Return stats about the current index (without rebuilding). | [src](../../../core/services/memory_search.py#L1010) |
+| function | `invalidate_index` | `()` | Force index rebuild on next search (call after memory file writes). | [src](../../../core/services/memory_search.py#L1005) |
+| function | `get_index_stats` | `()` | Return stats about the current index (without rebuilding). | [src](../../../core/services/memory_search.py#L1014) |
 
 ## `core/services/memory_state_surface.py`
 _Samlet flade for hukommelses-lagene — de build_*_surface ingen rute kaldte._

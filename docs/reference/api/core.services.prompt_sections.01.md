@@ -222,9 +222,10 @@ _Prepare the workspace's two search representations on the idle API worker._
 | function | `_enabled` | `()` | — | [src](../../../core/services/prompt_sections/central_workspace_recall.py#L43) |
 | function | `_owner_index` | `()` | — | [src](../../../core/services/prompt_sections/central_workspace_recall.py#L48) |
 | function | `prepare` | `()` | Never hold a foreground search or fitting lock while doing heavy work. | [src](../../../core/services/prompt_sections/central_workspace_recall.py#L64) |
-| function | `_match` | `(root)` | — | [src](../../../core/services/prompt_sections/central_workspace_recall.py#L137) |
-| function | `normalized_rows` | `(root, matrix)` | Check the actual numerical inputs, including in-place changes. | [src](../../../core/services/prompt_sections/central_workspace_recall.py#L154) |
-| function | `lexical_model` | `(root, texts)` | Use only the exact ordered text corpus. Return no cached hits. | [src](../../../core/services/prompt_sections/central_workspace_recall.py#L167) |
+| function | `_match` | `(root)` | — | [src](../../../core/services/prompt_sections/central_workspace_recall.py#L139) |
+| function | `normalized_rows` | `(root, matrix)` | Check the actual numerical inputs, including in-place changes. | [src](../../../core/services/prompt_sections/central_workspace_recall.py#L156) |
+| function | `penalty_indices` | `(root, rows, chunks)` | Only reuse marker positions for the verified matrix and exact ordered texts. | [src](../../../core/services/prompt_sections/central_workspace_recall.py#L169) |
+| function | `lexical_model` | `(root, texts)` | Use only the exact ordered text corpus. Return no cached hits. | [src](../../../core/services/prompt_sections/central_workspace_recall.py#L193) |
 
 ## `core/services/prompt_sections/chat_capability.py`
 _Chat Mode B+: kapabilitetssætningen GENERERES fra det faktiske Chat-katalog._

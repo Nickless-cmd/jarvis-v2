@@ -967,9 +967,13 @@ def search_memory(
             # demoterede 89 % af alle daily-chunks fordi de bærer markøren som
             # `carried:`-metadata — se helperens docstring for målingen.
             adjusted_scores = scores.copy()
-            for i in range(len(chunks)):
-                if _candidate_er_primaer(chunks[i].text):
-                    adjusted_scores[i] = adjusted_scores[i] * 0.3
+            if rows is not None:
+                chunks = tuple(chunks)  # Keep the checked immutable chunks aligned through ranking.
+            penalties = prepared.penalty_indices(workspace_dir, rows, chunks)
+            if penalties is None:
+                penalties = (i for i, chunk in enumerate(chunks) if _candidate_er_primaer(chunk.text))
+            for i in penalties:
+                adjusted_scores[i] = adjusted_scores[i] * 0.3
             top_idx = np.argsort(adjusted_scores)[::-1][:limit * 3]
             results = []
             for i in top_idx:

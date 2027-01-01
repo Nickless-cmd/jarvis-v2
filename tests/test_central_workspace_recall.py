@@ -74,6 +74,51 @@ def test_idle_worker_prepares_both_searches_without_changing_ranking(workspace, 
     assert ms.search_memory("blå") == prepared and fits == [4, 4]
 
 
+def test_prepared_penalties_require_the_same_ordered_texts(workspace, monkeypatch):
+    from core.services.prompt_sections import central_workspace_recall as central
+
+    cache, _, _ = workspace
+    expected = ms.search_memory("blå")
+    assert [r["text"] for r in expected] == [
+        "blå morgenkaffe", "[CANDIDATE→] blå kaffe", "grøn agurk",
+    ]
+    assert [r["candidate_penalty"] for r in expected] == [False, True, False]
+    assert central.prepare()
+    checked = []
+    classify = ms._candidate_er_primaer
+
+    def observe(text):
+        checked.append(text)
+        return classify(text)
+
+    monkeypatch.setattr(ms, "_candidate_er_primaer", observe)
+    assert ms.search_memory("blå") == expected
+    assert len(checked) <= len(expected)  # No full corpus scan on the visible path.
+    loaded = ms._MEM_INDEX[str(cache)]["data"]["chunks"]
+    loaded[0], loaded[3] = loaded[3], loaded[0]
+    loaded[3] = ms.Chunk("[QUARANTINED] ny", "MEMORY.md", "memo")
+    changed = ms.search_memory("blå")
+    assert [r["text"] for r in changed] == ["[CANDIDATE→] blå kaffe", "grøn agurk"]
+    assert [r["candidate_penalty"] for r in changed] == [True, False]
+    monkeypatch.setenv("JARVIS_CENTRAL_WORKSPACE_RECALL", "0")
+    assert ms.search_memory("blå") == changed
+
+
+def test_busy_index_falls_back_to_live_marker_check(workspace):
+    from concurrent.futures import ThreadPoolExecutor
+    from core.services.prompt_sections import central_workspace_recall as central
+
+    cache, _, _ = workspace
+    ms.search_memory("blå")
+    assert central.prepare()
+    chunks = ms._MEM_INDEX[str(cache)]["data"]["chunks"]
+    rows = central._ready.normalized
+    assert central.penalty_indices(cache.parent.parent, rows, chunks) == (3,)
+    with ThreadPoolExecutor(1) as pool, ms._INDEX_LOCK:
+        future = pool.submit(central.penalty_indices, cache.parent.parent, rows, chunks)
+        assert future.result(timeout=1) is None
+
+
 def test_freshness_identity_and_role_are_checked_on_read(workspace, monkeypatch):
     cache, fits, scans = workspace
     before = ms.search_memory("blå")

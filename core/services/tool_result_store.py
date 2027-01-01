@@ -332,7 +332,12 @@ def render_tool_result_for_prompt(
             return normalized
         return _hoved_og_hale(normalized, max_chars)
 
-    data = get_tool_result(ref["result_id"])
+    # A G2 receipt already contains the session's bounded preview, both
+    # handles and the instruction for an explicit, authorized detail read.
+    # Reopening the raw file anonymously on every transcript pass cannot
+    # improve it. Use exactly the same normalization and clipping as before.
+    inline = not expand and _has_inline_receipt(raw, ref)
+    data = None if inline else get_tool_result(ref["result_id"])
     if not data:
         normalized = " ".join(raw.split()).strip()
         return normalized[: max_chars - 1].rstrip() + "…" if len(normalized) > max_chars else normalized
@@ -346,6 +351,19 @@ def render_tool_result_for_prompt(
     summary = str(data.get("summary") or ref.get("summary") or "").strip()
     normalized_summary = summarize_result(summary, max_length=max_chars)
     return _prefixed_tool_text(tool_name, normalized_summary)
+
+
+def _has_inline_receipt(raw: str, ref: dict[str, str]) -> bool:
+    """Recognize the two-reference format written by chat_message_write."""
+    lines = raw.splitlines()
+    rid = ref["result_id"]
+    return bool(
+        len(lines) == 4 and ref["tool_name"]
+        and lines[0] == f"[tool_result:{rid}]"
+        and lines[2] == f'Use read_tool_result with result_id="{rid}" to inspect the full output.'
+        and re.fullmatch(r"\[ref:rr:tool_result:[a-f0-9]{32}@[0-9]+ — tool_result, "
+                         r"(?:application/json|text/plain), [0-9]+ bytes\]", lines[3])
+    )
 
 
 def _redact(tekst: str) -> str:

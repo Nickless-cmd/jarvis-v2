@@ -151,3 +151,76 @@ def test_isolated_runtime_rammer_ikke_read_only_prod_store(isolated_runtime, tmp
     monkeypatch.undo()
     rid_after = store.save_tool_result("bash", {}, "efter undo")
     assert (config.TOOL_RESULTS_DIR / f"{rid_after}.json").exists()
+
+
+def _history_ref(rid, summary):
+    return (store.build_tool_result_reference(rid, tool_name="recall", summary=summary)
+            + "\n[ref:rr:tool_result:" + "a" * 32 + "@1 — tool_result, text/plain, 6000 bytes]")
+
+
+def test_dual_reference_uses_only_the_session_text_in_both_prompt_builds(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "TOOL_RESULTS_DIR", tmp_path)
+    rows = []
+    for i in range(66):
+        summary = f"allerede synlig observation {i} " + "ø" * 490
+        rid = store.save_tool_result("recall", {"_runtime_user_id": "u", "_runtime_session_id": "s"},
+                                     "private body", summary="other summary",
+                                     extra_fields={"reference_id": "rr:tool_result:" + "a" * 32,
+                                                   "reference_revision": 1})
+        rows.append(_history_ref(rid, summary))
+    reads = []
+    lookup = store.get_tool_result
+
+    def trace(*args, **kwargs):
+        reads.append(args[0])
+        return lookup(*args, **kwargs)
+
+    monkeypatch.setattr(store, "get_tool_result", trace)
+    for _ in ("initial", "post_tool"):
+        for history, cap in ((rows, 1500), (rows, 1500), (rows[-5:], 100)):
+            for raw in history:
+                expected = " ".join(raw.split())
+                if len(expected) > cap:
+                    expected = expected[:cap - 1].rstrip() + "…"
+                assert _render(raw, expand=False, max_chars=cap) == expected
+    assert not reads
+    assert lookup(rid, user_id="u")["result"] == "private body"
+    assert lookup(rid, user_id="v") is None
+    assert lookup(rid) is None
+
+
+def test_history_reference_shortcut_never_loads_full_data_or_grants_access(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "TOOL_RESULTS_DIR", tmp_path)
+    rid = store.save_tool_result("recall", {"_runtime_user_id": "other"}, "private text")
+    raw = _history_ref(rid, "bounded summary")
+    assert _render(raw, expand=False) == " ".join(raw.split())
+    assert "private text" not in _render(raw, expand=True)
+    assert "private text" not in _render(raw, expand=False, stub=True)
+    legacy = store.save_tool_result("recall", {}, "legitimate legacy")
+    receipt = store.build_tool_result_reference(legacy, tool_name="recall", summary="preview")
+    assert _render(receipt, expand=False) == "[recall]: legitimate legacy"
+    assert _render(receipt, expand=True) == "[recall]: legitimate legacy"
+
+
+def test_tool_history_respects_classification_in_all_three_consumers(monkeypatch):
+    from core.services import agentic_checkpoints as checkpoints
+    from core.services.prompt_sections import memory_recall as memory
+    from core.services.prompt_sections import transcript_sections as transcript
+
+    raw = _history_ref("tool-result-" + "c" * 32, "known line")
+    history = [{"id": 1, "role": "user", "content": "question"},
+               {"id": 2, "role": "tool", "content": raw}]
+    monkeypatch.setattr(transcript, "chat_session_messages_since_last_compact", lambda *a, **k: history)
+    monkeypatch.setattr(transcript, "_lifecycle_enabled", lambda: False)
+    monkeypatch.setattr(memory, "recent_chat_tool_messages", lambda *a, **k: history[-1:])
+    monkeypatch.setattr(store, "get_tool_result", lambda *a, **k: (_ for _ in ()).throw(
+        AssertionError("an inline reference needs no disk lookup")))
+    for protected in (False, True):
+        monkeypatch.setattr(checkpoints, "_classified_source_restricted", lambda: protected)
+        flat = transcript._recent_transcript_section("s", limit=10, include=True)
+        structured = transcript._build_structured_transcript_messages(
+            "s", limit=10, include=True, bivirkninger=False)
+        recent = memory._recent_tool_recall_lines("s", limit=5)
+        for value in (flat, structured, recent):
+            assert ("known line" in str(value)) is not protected
+            assert ("tool-result-" in str(value)) is not protected

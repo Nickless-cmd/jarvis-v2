@@ -494,6 +494,25 @@ def search_chat_messages(
             else:
                 sql += " ORDER BY rank LIMIT ?"
                 params.append(int(limit))
+            if uid and not session_id and not role and 0 < int(limit) <= 150:
+                from core.services.prompt_sections.central_chat_recall import ranked_rows
+                rows = ranked_rows(conn, sql, params, uid, principals)
+                if rows is None:
+                    return []  # Scope changed while reloading authorized hits.
+            else:
+                rows = conn.execute(sql, params).fetchall()
+            # FTS kan ikke se gennem `enc:v1:`-ciffertekst. Supplér derfor med en
+            # dekrypteret søgning i den kaldendes EGNE rækker, så en medlems egen
+            # historik er søgbar — se `_search_encrypted_for_owner`.
+            krypterede = (
+                _search_encrypted_for_owner(
+                    conn, query=query, limit=limit, session_id=session_id,
+                    role=role, principals=principals,
+                )
+                if uid else []
+            )
+            # Check quarantine after loading the bodies, including a re-read
+            # after a generation change during prompt assembly.
             if _base_table_exists(conn, "recall_ownership_quarantine"):
                 # Quarantine stores only SHA-256 source hashes; SQLite has no
                 # portable sha256(), so fetch the bounded FTS set then filter
@@ -506,17 +525,6 @@ def search_chat_messages(
                 }
             else:
                 quarantine_hashes = set()
-            rows = conn.execute(sql, params).fetchall()
-            # FTS kan ikke se gennem `enc:v1:`-ciffertekst. Supplér derfor med en
-            # dekrypteret søgning i den kaldendes EGNE rækker, så en medlems egen
-            # historik er søgbar — se `_search_encrypted_for_owner`.
-            krypterede = (
-                _search_encrypted_for_owner(
-                    conn, query=query, limit=limit, session_id=session_id,
-                    role=role, principals=principals,
-                )
-                if uid else []
-            )
     except sqlite3.OperationalError as exc:
         logger.debug("db_fts: chat search failed: %s", exc)
         return []

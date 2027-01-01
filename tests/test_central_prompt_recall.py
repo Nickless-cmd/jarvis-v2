@@ -291,7 +291,7 @@ def test_workspace_live_filters_and_changed_query_vector(bound, monkeypatch):
 
 
 @pytest.mark.parametrize("compact", [False, True])
-def test_three_prompt_sections_match_direct_render_and_side_effects(bound, monkeypatch, capsys, compact):
+def test_three_prompt_sections_match_direct_render_and_side_effects(bound, chat_search, monkeypatch, capsys, compact):
     import json
     from core.services import contextual_resolution as cr, contextual_resolution_chat as chat
     from core.services import contextual_resolution_code as code, contextual_resolution_continuity as kont
@@ -299,6 +299,8 @@ def test_three_prompt_sections_match_direct_render_and_side_effects(bound, monke
     from core.services.prompt_sections import memory_recall as bundle
 
     _, calls = bound
+    _, queries = chat_search
+    monkeypatch.setattr(recall, "_default_sources_for_query", lambda q: ["session_summary", "chat"])
     effects = []
     for module in (chat, code):
         monkeypatch.setattr(module, "contextual_resolution_enabled", lambda: True)
@@ -328,6 +330,8 @@ def test_three_prompt_sections_match_direct_render_and_side_effects(bound, monke
 
     ordinary = render()
     assert len(calls) == 3
+    assert queries.count("rank") == 3
+    queries.clear()
     assert ordinary[0].count("havn privat") == 1 and "tool result" in ordinary[0]
     assert "CHAT-KONTRAKT" in ordinary[1] and "CODE-KONTRAKT" in ordinary[2]
     assert [k for k, _ in effects] == ["associate", "selection", "injection", "protected", "protected"]
@@ -339,6 +343,8 @@ def test_three_prompt_sections_match_direct_render_and_side_effects(bound, monke
               if line.startswith("prompt-central-recall ")]
     assert len(events) == 3 and all(e["phase"] == "post_tool" and "havn" not in str(e) for e in events)
     assert sum("session_summary" in e["shared"] for e in events) == (1 if compact else 2)
+    assert sum("chat" in e["shared"] for e in events) == (1 if compact else 2)
+    assert queries.count("rank") == (2 if compact else 1)
 
 
 def test_partial_exception_timeout_and_late_worker_cannot_supply_next_call(bound, monkeypatch):
@@ -1037,3 +1043,119 @@ def test_desk_edge_cleanup_and_live_tool_change(decision_brain, worker_target, m
         assert "Kaj nummer syv" not in repr(last)
     else:
         assert last == first
+
+
+@pytest.fixture
+def chat_search(bound, monkeypatch):
+    """Trace real FTS5 searches. Only the test's own messages are accessible."""
+    db, _ = bound
+    db.executescript("""
+        ALTER TABLE chat_messages ADD COLUMN message_id TEXT;
+        ALTER TABLE chat_messages ADD COLUMN encrypted INTEGER DEFAULT 0;
+        UPDATE chat_messages SET message_id='first' WHERE id=8;
+        INSERT INTO chat_messages VALUES(9,'s','u','assistant','havn','2026','second',0);
+        INSERT INTO chat_messages VALUES(10,'t','other','user','havn','2026','foreign',0);
+    """)
+    calls = []
+    connect = db_fts.connect
+
+    def trace(sql):
+        if "chat_messages_fts MATCH" in sql:
+            calls.append("rank")
+        if "WHERE m.encrypted = 1" in sql:
+            calls.append("encrypted")
+
+    def traced():
+        conn = connect()
+        conn.set_trace_callback(trace)
+        return conn
+
+    monkeypatch.setattr(db_fts, "connect", traced)
+    monkeypatch.setattr(recall, "_default_sources_for_query", lambda q: ["chat"])
+    return db, calls
+
+
+def test_three_chat_reads_share_only_ranks_inside_each_build(chat_search, monkeypatch):
+    db, calls = chat_search
+    expected = read()
+    assert [r["ref"] for r in expected["results"]] == ["first", "second"]
+    for _ in ("initial", "post_tool"):
+        calls.clear()
+        with assembly():
+            for i in range(3):
+                assert read() == expected
+            assert calls.count("rank") == 1
+            assert calls.count("encrypted") == 3
+            db.execute("INSERT INTO noise VALUES(1)")
+            db.commit()
+            assert read() == expected
+            assert calls.count("rank") == 1
+            assert read(limit=3) == recall.recall("havn", limit=3, session_id="s")
+            assert calls.count("rank") == 3
+    with monkeypatch.context() as m:
+        m.setenv("JARVIS_CENTRAL_PROMPT_RECALL", "0")
+        calls.clear()
+        with assembly():
+            assert read() == expected == read()
+        assert calls.count("rank") == 2
+
+
+@pytest.mark.parametrize("sql", [
+    "UPDATE chat_messages SET content='rettelse' WHERE id=8",
+    "DELETE FROM chat_messages WHERE id=9",
+    "INSERT INTO chat_messages VALUES(11,'s','other','user','x','2026','other',0)",
+    "INSERT INTO recall_ownership_quarantine VALUES ('chat_session','HASH')",
+    "DROP TRIGGER central_recall_chat_messages_update",
+    "INSERT INTO chat_messages_fts(chat_messages_fts) VALUES('delete-all')",
+])
+def test_chat_hits_never_outlive_reindex_revocation_or_edit(chat_search, sql):
+    import hashlib
+    _, calls = chat_search
+    with assembly():
+        before = read()
+        assert read() == before and calls.count("rank") == 1
+        with closing(sqlite3.connect(db_core.DB_PATH)) as writer:
+            writer.execute(sql.replace("HASH", hashlib.sha256(b"s").hexdigest()))
+            writer.commit()
+        value = read()
+        assert calls.count("rank") == 2
+        assert value == recall.recall("havn", limit=5, session_id="s")
+        if not sql.startswith("DROP"):
+            assert value["results"] != before["results"]
+
+
+def test_quarantine_during_chat_reload_wins_over_ranked_ids(chat_search, monkeypatch):
+    import hashlib
+    from core.services.prompt_sections import central_chat_recall as chat
+
+    original = chat._live_rows
+
+    def revoke(*args):
+        with closing(sqlite3.connect(db_core.DB_PATH)) as writer:
+            writer.execute("INSERT INTO recall_ownership_quarantine VALUES ('chat_session',?)",
+                           (hashlib.sha256(b"s").hexdigest(),))
+            writer.commit()
+        return original(*args)
+
+    with assembly():
+        assert read()["count"] == 2
+        monkeypatch.setattr(chat, "_live_rows", revoke)
+        assert read()["results"] == []
+
+
+def test_identity_change_during_chat_reload_also_stops_encrypted_lookup(chat_search, monkeypatch):
+    from core.services.prompt_sections import central_chat_recall as chat
+
+    original = chat._live_rows
+
+    def change(*args):
+        monkeypatch.setattr(db_fts, "_equivalent_principals", lambda *_: ("other",))
+        return original(*args)
+
+    _, calls = chat_search
+    with assembly():
+        assert read()["count"] == 2
+        monkeypatch.setattr(chat, "_live_rows", change)
+        calls.clear()
+        assert read()["results"] == []
+        assert "encrypted" not in calls

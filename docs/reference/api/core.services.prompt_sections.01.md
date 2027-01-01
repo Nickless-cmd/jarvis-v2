@@ -101,6 +101,15 @@ _Causal patterns — surface recurring (parent_kind → child_kind) flows._
 | function | `causal_patterns_section` | `()` | Build the recurring-causal-patterns awareness section. ``""`` if none. | [src](../../../core/services/prompt_sections/causal_patterns.py#L141) |
 | function | `invalidate_cache` | `()` | Force next call to rebuild. Useful in tests. | [src](../../../core/services/prompt_sections/causal_patterns.py#L167) |
 
+## `core/services/prompt_sections/central_chat_recall.py`
+_One ranked list of authorized chat IDs inside a verified prompt assembly._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_index_stamp` | `(conn)` | — | [src](../../../core/services/prompt_sections/central_chat_recall.py#L15) |
+| function | `_live_rows` | `(conn, ranks, principals)` | — | [src](../../../core/services/prompt_sections/central_chat_recall.py#L35) |
+| function | `ranked_rows` | `(conn, sql, params, owner, principals)` | Reuse only eligible IDs and rank, preserving the original tie order. | [src](../../../core/services/prompt_sections/central_chat_recall.py#L54) |
+
 ## `core/services/prompt_sections/central_memory_source.py`
 _Prepare the owner's MEMORY.md line count and masking ranges on the API worker._
 
@@ -166,6 +175,7 @@ _Transactional source revisions for the three scoped prompt reads._
 | function | `install` | `(conn)` | Add missing markers atomically. Do not repair or replace foreign objects. | [src](../../../core/services/prompt_sections/central_recall_versions.py#L42) |
 | function | `prepare` | `()` | Only during idle API preparation. Never block a prompt or an active writer. | [src](../../../core/services/prompt_sections/central_recall_versions.py#L69) |
 | function | `stamp` | `(group)` | Check all trigger definitions and the current generation on the source connection. | [src](../../../core/services/prompt_sections/central_recall_versions.py#L87) |
+| function | `connection_stamp` | `(conn, group)` | Verify on the caller's own connection without changing transaction state. | [src](../../../core/services/prompt_sections/central_recall_versions.py#L98) |
 
 ## `core/services/prompt_sections/central_self_report.py`
 _Centralen prepares model dependencies and computes only the live Desk view._
@@ -455,22 +465,4 @@ _core/services/prompt_sections/memory_scoring.py_
 | function | `_memory_line_relevance_score` | `(entry, user_message)` | — | [src](../../../core/services/prompt_sections/memory_scoring.py#L16) |
 | function | `_heuristic_relevant_memory_entries` | `(entries, *, user_message, max_lines)` | — | [src](../../../core/services/prompt_sections/memory_scoring.py#L81) |
 | function | `_merge_ordered_memory_entries` | `(primary, secondary, *, max_lines)` | — | [src](../../../core/services/prompt_sections/memory_scoring.py#L104) |
-
-## `core/services/prompt_sections/memory_selection.py`
-_MEMORY.md line/section selection for the visible prompt._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `MemorySectionSelection` | `` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L46) |
-| function | `_track_memory_selection` | `(selection, mode, candidate_count)` | Telemetry lives in prompt_contract (module-level history); lazy import avoids a cycle. | [src](../../../core/services/prompt_sections/memory_selection.py#L58) |
-| function | `_workspace_memory_section` | `(path, *, label, user_message, max_lines, max_chars, workspace_dir, mode=…)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L67) |
-| function | `_today_daily_memory_lines` | `(*, limit=…)` | Read today's daily memory lines for injection into visible prompts. | [src](../../../core/services/prompt_sections/memory_selection.py#L139) |
-| function | `_recent_daily_memory_lines` | `(*, limit=…, days=…)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L152) |
-| function | `_workspace_memory_line_count` | `(path)` | Antal linjer der VILLE blive entries — uden at maskere hemmeligheder. | [src](../../../core/services/prompt_sections/memory_selection.py#L164) |
-| function | `_count_lines` | `(text)` | Count eligible entries on either the background or the ordinary path. | [src](../../../core/services/prompt_sections/memory_selection.py#L184) |
-| function | `_workspace_memory_entries` | `(path)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L196) |
-| function | `_select_relevant_memory_entries` | `(entries, *, user_message, max_lines, max_chars, workspace_dir, mode=…)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L215) |
-| function | `memory_could_change_answer` | `(user_message, memory_text)` | Cheap gate: inject memory only when it can affect this answer's substance. | [src](../../../core/services/prompt_sections/memory_selection.py#L307) |
-| function | `_filter_answer_changing_memory` | `(user_message, lines)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L327) |
-| function | `_bounded_nl_memory_selection` | `(*, user_message, entries, max_lines, workspace_dir, mode=…)` | — | [src](../../../core/services/prompt_sections/memory_selection.py#L331) |
 

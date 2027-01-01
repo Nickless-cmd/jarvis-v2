@@ -92,14 +92,23 @@ def stamp(group):
     if conn.in_transaction:
         return None
     with conn:
-        if not _complete(_schema(conn), group):
-            return None
-        name = conn.execute("PRAGMA database_list").fetchone()[2]
-        if not name or not os.path.samefile(name, db_core.DB_PATH):
-            return None
-        info = os.stat(name)
-        schema = conn.execute("PRAGMA main.schema_version").fetchone()[0]
-        row = conn.execute(f"SELECT generation FROM main.{_TABLE} WHERE source=?", (group,)).fetchone()
-        if row and isinstance(row[0], bytes) and len(row[0]) == 16:
-            return (name, info.st_dev, info.st_ino, schema, row[0])
+        return connection_stamp(conn, group)
+
+
+def connection_stamp(conn, group):
+    """Verify on the caller's own connection without changing transaction state."""
+    from core.runtime import db_core
+
+    if conn.in_transaction:
+        return None
+    if not _complete(_schema(conn), group):
+        return None
+    name = conn.execute("PRAGMA database_list").fetchone()[2]
+    if not name or not os.path.samefile(name, db_core.DB_PATH):
+        return None
+    info = os.stat(name)
+    schema = conn.execute("PRAGMA main.schema_version").fetchone()[0]
+    row = conn.execute(f"SELECT generation FROM main.{_TABLE} WHERE source=?", (group,)).fetchone()
+    if row and isinstance(row[0], bytes) and len(row[0]) == 16:
+        return (name, info.st_dev, info.st_ino, schema, row[0])
     return None

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13630/24675 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13632/24677 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -32,7 +32,7 @@ Generated from source. 13630/24675 functions/methods documented (55%). The list 
 | `core.services.brain_search` | 14 | 36 | 38% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
-| `core.services.prompt_sections` | 221 | 361 | 61% |
+| `core.services.prompt_sections` | 223 | 363 | 61% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 58 | 101 | 57% |
 | `core.skills` | 0 | 0 | 0% |
@@ -2869,7 +2869,7 @@ Generated from source. 13630/24675 functions/methods documented (55%). The list 
 - `core/services/turn_trace.py` :: `active` (L36)
 - `core/services/ui_catalog_version.py` :: `mode_for_request` (L49)
 - `core/services/upload_sandbox.py` :: `ExtractResult.as_dict` (L55)
-- `core/services/user_hensyn.py` :: `Hensyn.from_dict` (L189)
+- `core/services/user_hensyn.py` :: `Hensyn.from_dict` (L196)
 - `core/services/user_hensyn.py` :: `Hensyn.to_dict` (L185)
 - `core/services/user_md_update_proposal_tracking.py` :: `build_runtime_user_md_update_proposal_surface` (L73)
 - `core/services/user_md_update_proposal_tracking.py` :: `refresh_runtime_user_md_update_proposal_statuses` (L42)

@@ -110,6 +110,15 @@ _One ranked list of authorized chat IDs inside a verified prompt assembly._
 | function | `_live_rows` | `(conn, ranks, principals)` | — | [src](../../../core/services/prompt_sections/central_chat_recall.py#L22) |
 | function | `ranked_rows` | `(conn, live, params, owner, principals)` | Reuse only eligible IDs and rank, preserving the original tie order. | [src](../../../core/services/prompt_sections/central_chat_recall.py#L42) |
 
+## `core/services/prompt_sections/central_hensyn_source.py`
+_Verify a fully archived user_hensyn source on the API worker._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `_Index` | `` | — | [src](../../../core/services/prompt_sections/central_hensyn_source.py#L20) |
+| function | `prepare` | `()` | Check stored terminal statuses only, never expire a rule by wall clock. | [src](../../../core/services/prompt_sections/central_hensyn_source.py#L28) |
+| function | `archived` | `()` | Verify the exact live file before omitting a no-op read in a visible build. | [src](../../../core/services/prompt_sections/central_hensyn_source.py#L70) |
+
 ## `core/services/prompt_sections/central_memory_source.py`
 _Prepare MEMORY.md line counts and owner file masking ranges on the API worker._
 
@@ -466,14 +475,4 @@ _Memory recall section builder — udskilt fra prompt_contract.py (Boy Scout)._
 | function | `_recent_tool_recall_lines` | `(session_id, *, limit)` | — | [src](../../../core/services/prompt_sections/memory_recall.py#L395) |
 | function | `_memory_candidate_recall_lines` | `(*, limit, session_id=…)` | — | [src](../../../core/services/prompt_sections/memory_recall.py#L434) |
 | function | `_clip_line` | `(value, *, limit)` | — | [src](../../../core/services/prompt_sections/memory_recall.py#L494) |
-
-## `core/services/prompt_sections/memory_scoring.py`
-_core/services/prompt_sections/memory_scoring.py_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_contains_any` | `(text, needles)` | — | [src](../../../core/services/prompt_sections/memory_scoring.py#L12) |
-| function | `_memory_line_relevance_score` | `(entry, user_message)` | — | [src](../../../core/services/prompt_sections/memory_scoring.py#L16) |
-| function | `_heuristic_relevant_memory_entries` | `(entries, *, user_message, max_lines)` | — | [src](../../../core/services/prompt_sections/memory_scoring.py#L81) |
-| function | `_merge_ordered_memory_entries` | `(primary, secondary, *, max_lines)` | — | [src](../../../core/services/prompt_sections/memory_scoring.py#L104) |
 

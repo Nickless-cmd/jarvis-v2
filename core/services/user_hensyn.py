@@ -183,13 +183,30 @@ class Hensyn:
     ekstra: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        try:
+            return asdict(self)
+        except RecursionError:
+            # A legacy chain may end in real metadata. The JSON codec can
+            # round-trip deeper JSON than dataclasses.asdict without losing it.
+            import json
+
+            return json.loads(json.dumps(vars(self), ensure_ascii=False))
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Hensyn:
         kendte = {f for f in cls.__dataclass_fields__ if f != "ekstra"}
         felter = {k: v for k, v in (data or {}).items() if k in kendte}
         ekstra = {k: v for k, v in (data or {}).items() if k not in kendte}
+        # Older reads wrapped the serialized field in another "ekstra" on
+        # every write. Unpack the field once. Only collapse a legacy chain
+        # when *every* wrapper is empty of other data and ends at {}.
+        if len(ekstra) == 1 and isinstance(ekstra.get("ekstra"), dict):
+            ekstra = ekstra["ekstra"]
+            rest = ekstra
+            while isinstance(rest, dict) and len(rest) == 1 and "ekstra" in rest:
+                rest = rest["ekstra"]
+            if rest == {}:
+                ekstra = {}
         return cls(**felter, ekstra=ekstra)
 
 
@@ -663,6 +680,11 @@ def byg_hensyn_sektion(
     efterleves hører ikke sammen med en note fra i sidste uge. Ingen modelkald —
     dette er læsesiden og kaldes ved hver prompt-bygning.
     """
+    from core.services import assembly_prewarm
+    from core.services.prompt_sections import central_hensyn_source
+
+    if central_hensyn_source.archived():
+        return ""
     nu = nu or _nu()
     alle_hensyn = _load()
     if not alle_hensyn:
@@ -686,7 +708,8 @@ def byg_hensyn_sektion(
     if not linjer:
         return ""
 
-    if taeller_injektion:
+    # Throwaway builds must not retire an active rule before a real turn.
+    if taeller_injektion and not assembly_prewarm.is_prewarm_active():
         marker_injiceret(alle_hensyn, valgte)
         _save(alle_hensyn)
 

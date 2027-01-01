@@ -363,3 +363,52 @@ def test_brud_taeller_ikke_for_kategorier_uden_noegleord() -> None:
     h = u.Hensyn(hensyn_id="b2", kategori="foelelser", regel="nævn ikke hans sorg",
                  graense="medmindre han selv bringer det op")
     assert u.tjek_brud(h, "Du bør prøve at tale om sorg med nogen.") is False
+
+
+def test_tomme_ekstra_lag_forsvinder_uden_at_aendre_felter_eller_taellere(tmp_path, monkeypatch):
+    from core.runtime import state_store
+
+    monkeypatch.setattr(state_store, "_STATE_DIR", tmp_path)
+    row = u.Hensyn("a", "sprog", "Skriv på dansk", "medmindre andet er ønsket",
+                  levetid=u.VARIG, injiceret=8, ramte=4, forekomster=5, brud=1).to_dict()
+    old = dict(row)
+    for _ in range(542):
+        old["ekstra"] = {"ekstra": old["ekstra"]}
+    state_store.save_json_strict(u._STATE_KEY, {"items": [old]})
+    assert u.byg_hensyn_sektion() == (
+        "Hensyn om Bjørn (efterlev dem; grænsen står ved hver linje):\n"
+        "• Skriv på dansk — medmindre andet er ønsket"
+    )
+    row["injiceret"] += 1
+    assert state_store.load_json(u._STATE_KEY, {}) == {"items": [row]}
+    for _ in range(3):
+        u._save(u._load())
+        assert state_store.load_json(u._STATE_KEY, {}) == {"items": [row]}
+
+
+def test_ekstra_bevarer_baade_ukendte_og_indlejrede_felter():
+    nested = {"kilde": {"ekstra": {"info": [1, False]}}, "spor": 1}
+    row = u.Hensyn("a", "sprog", "regel", "grænse", ekstra=nested).to_dict()
+    assert u.Hensyn.from_dict(row).to_dict() == row
+    both = u.Hensyn.from_dict(dict(row, spor=2, senere="Ø")).to_dict()
+    assert both == dict(row, ekstra={"spor": 2, "senere": "Ø", "ekstra": nested})
+    assert u.Hensyn.from_dict(both).to_dict() == both
+    legacy = {"ekstra": {"ekstra": {"regel": "bevar også dette"}}}
+    assert u.Hensyn.from_dict(dict(row, ekstra=legacy)).to_dict() == dict(row, ekstra=legacy)
+
+
+def test_dybe_ukendte_ekstra_felter_tabes_ikke_ved_gentagen_lagring(tmp_path, monkeypatch):
+    import json
+    from core.runtime import state_store
+
+    monkeypatch.setattr(state_store, "_STATE_DIR", tmp_path)
+    row = u.Hensyn("a", "sprog", "regel", "grænse", ekstra={"andet": 6}).to_dict()
+    for _ in range(542):
+        row["ekstra"] = {"ekstra": row["ekstra"]}
+    data = {"items": [row]}
+    state_store.save_json_strict(u._STATE_KEY, data)
+    data["items"][0]["injiceret"] = 1
+    assert u.byg_hensyn_sektion().endswith("• regel — grænse")
+    assert json.dumps(state_store.load_json(u._STATE_KEY, {})) == json.dumps(data)
+    u._save(u._load())
+    assert json.dumps(state_store.load_json(u._STATE_KEY, {})) == json.dumps(data)

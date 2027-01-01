@@ -10472,7 +10472,7 @@
       "created_at_formats": []
     },
     "chat_messages": {
-      "digest": "60:28:d3:a2:ad:09:0e:78:70:92:bc:58:5c:cc:e7:7e:1d:b3:8c:1d:3d:c5:f7:35:67:c6:35:fd:91:95:1f:d7",
+      "digest": "88:b2:3b:57:49:41:ae:2d:53:8d:82:7f:ad:03:3e:bf:73:7a:1a:96:4b:a6:c7:05:06:2c:92:7c:26:46:88:e4",
       "schema": {
         "columns": [
           {
@@ -10611,6 +10611,30 @@
             "sql": "CREATE INDEX idx_chat_assistant_workspace ON chat_messages(workspace_name, id, session_id) WHERE role='assistant'"
           },
           {
+            "name": "idx_chat_encrypted_recent",
+            "unique": false,
+            "origin": "c",
+            "partial": true,
+            "parts": [
+              {
+                "column": "id",
+                "descending": true,
+                "key": true
+              },
+              {
+                "column": "session_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_chat_encrypted_recent ON chat_messages(id DESC, session_id) WHERE encrypted = 1"
+          },
+          {
             "name": "idx_chat_messages_rolle_tid",
             "unique": false,
             "origin": "c",
@@ -10676,6 +10700,30 @@
               }
             ],
             "sql": "CREATE INDEX idx_chat_messages_session_id ON chat_messages(session_id, id)"
+          },
+          {
+            "name": "idx_chat_owner_session",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "user_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "session_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_chat_owner_session ON chat_messages(user_id, session_id)"
           },
           {
             "name": "sqlite_autoindex_chat_messages_1",

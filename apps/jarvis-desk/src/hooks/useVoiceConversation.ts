@@ -411,7 +411,9 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
   function start(){
     if(suspended)return
     const saved=preference(config,deps().account)
-    if(saved==='local'){
+    if(!realtime(saved) && typeof MediaRecorder==='undefined'){
+      paint({selecting:true})
+    }else if(saved==='local'){
       if(mode()==='hands-free')void listen()
     }else{
       paint({selecting:true})
@@ -502,7 +504,7 @@ export function useVoiceConversation(config:ApiConfig | undefined, deps:VoiceStr
   const call = useRef<ReturnType<typeof conversation> | null>(null)
   const latest = useRef({config,deps,mode})
   const supported = !!config && typeof navigator!=='undefined' && !!navigator.mediaDevices?.getUserMedia &&
-    typeof MediaRecorder!=='undefined'
+    (typeof MediaRecorder!=='undefined' || typeof RTCPeerConnection!=='undefined')
   useSyncExternalStore(abonnérPauseLukket,pauseLukketSnapshot,pauseLukketSnapshot)
   const ask = active ? pauseAskIn(deps.blocks.filter(Boolean)) : null
   const blocked = !!deps.blocked || !!(ask && !erPauseLukket(pauseIdentitet(ask)))
@@ -534,7 +536,7 @@ export function useVoiceConversation(config:ApiConfig | undefined, deps:VoiceStr
     next.update()
     next.start()
   },[supported])
-  return {...screen,active,supported,orb,mode,blocked,enter,exit,
+  return {...screen,active,supported,classicSupported:typeof MediaRecorder!=='undefined',orb,mode,blocked,enter,exit,
     workingStep: deps.turnSession===deps.sessionId && deps.status==='working'
       ? deps.workingStep || (deps.blocks.some(b=>b?.type==='tool_use') ? 'Arbejder i baggrunden' : null)
       : null,

@@ -62,6 +62,7 @@ export function VoiceConversation(p:Props) {
             <button type="button" onClick={()=>p.choose('jesper-probe')}>Prøv ElevenLabs Live</button>
           </div>
           <small>Sig “Hej Jarvis”. Lydprøven varer op til 26 sekunder. Intet sendes til Chat eller Code.</small>
+          {p.classicSupported && <>
           <button type="button" onClick={()=>p.choose('local')}>Lokal talegenkendelse</button>
           <small>Mikrofonlyden bliver hos Jarvis. ElevenLabs eller OpenAI læser svaret op.</small>
           <div className="voice-actions">
@@ -69,6 +70,7 @@ export function VoiceConversation(p:Props) {
             <button type="button" onClick={()=>p.choose('elevenlabs')}>ElevenLabs</button>
           </div>
           <small>Den valgte tjeneste får én optagelse ad gangen og teksten til oplæsning.</small>
+          </>}
         </div> : <>
         <div className="voice-middle">
           <button className="voice-orb" type="button" ref={p.orb} data-state={p.state} disabled={busy}

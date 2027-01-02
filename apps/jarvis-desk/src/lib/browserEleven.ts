@@ -1,3 +1,4 @@
+import { resumeSpeech } from './resumeSpeech'
 import { speechInput } from '../../../mobile/src/lib/speechLevel'
 import type { WebRTCConnection } from '@elevenlabs/client'
 import { apiFetch, type ApiConfig } from './api'
@@ -10,6 +11,7 @@ type Turn={id:string;text:string}
  * by Jarvis' authenticated Speech Engine relay may reach the chat sender. */
 export function openBrowserEleven(config:ApiConfig, h:LiveCallbacks, probe=false) {
   const request=new AbortController()
+  const playback=resumeSpeech(config,'elevenlabs',h.audioBlocked)
   let rtc:WebRTCConnection|undefined, socket:WebSocket|undefined
   let bound=false, ready=false, connected=false, muted=false, speaking=false, duck=false
   let current='', pending:Turn|undefined
@@ -42,13 +44,13 @@ export function openBrowserEleven(config:ApiConfig, h:LiveCallbacks, probe=false
     }catch{fail()}
   }
   let size=0
-  function answer(id:string|undefined, text:string, final:boolean){
+  function answer(id:string, text:string, final:boolean){
     if(size+text.length>63000){
       text=text.slice(0,63000-size).replace(/[\uD800-\uDBFF]$/,'')+' Resten kan du læse i samtalen.'
       final=true
     }
     size+=text.length
-    const action=id?{type:'answer',id}:{type:'resume'}
+    const action={type:'answer',id}
     while(text.length>4096){
       const cut=/[\uD800-\uDBFF]/.test(text[4095]!)?4095:4096
       send({...action,text:text.slice(0,cut),final:false})
@@ -122,6 +124,10 @@ export function openBrowserEleven(config:ApiConfig, h:LiveCallbacks, probe=false
       if(closed())return
       if(e.type==='ping')void session.sendMessage({type:'pong',event_id:e.ping_event.event_id}).catch(()=>fail())
       if(e.type==='interruption'){restore();speaking=false;state()}
+      if(e.type==='user_transcript'){
+        const words=e.user_transcription_event?.user_transcript
+        if(typeof words==='string' && /[\p{L}\p{N}]/u.test(words))h.caption('user',words)
+      }
       if(e.type==='agent_response')h.caption('agent',e.agent_response_event.agent_response)
       if(e.type==='agent_response_correction')h.caption('agent',e.agent_response_correction_event.corrected_agent_response)
       if(e.type==='error')fail()
@@ -168,8 +174,9 @@ export function openBrowserEleven(config:ApiConfig, h:LiveCallbacks, probe=false
       muted=on
       if(connected)void rtc?.input.setMuted(on).catch(()=>fail('Kunne ikke ændre mikrofonen. Opkaldet er lukket.'))
     },
-    resume(text:string,final:boolean){if(connected && !current && !probe)answer(undefined,text,final)},
+    resume:playback.resume,
     enableAudio(){
+      if(playback.retry())return
       restore()
       const room=rtc?.getRoom()
       if(room)void room.startAudio().then(()=>{

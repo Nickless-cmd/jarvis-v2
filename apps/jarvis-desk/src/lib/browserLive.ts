@@ -1,5 +1,6 @@
 import { appleTouch, prepareAudio } from './iphoneVoice'
-import { createLiveDelegation, resumedCommentary } from '../../../mobile/src/lib/liveDelegation'
+import { resumeSpeech } from './resumeSpeech'
+import { createLiveDelegation } from '../../../mobile/src/lib/liveDelegation'
 import { speechInput } from '../../../mobile/src/lib/speechLevel'
 import { apiFetch, type ApiConfig } from './api'
 
@@ -15,8 +16,9 @@ export function openBrowserLive(config:ApiConfig, mode:'chat'|'code', h:LiveCall
   audio.autoplay=true
   let audioAttempt=0
   let startup:ReturnType<typeof setTimeout>|undefined
+  const pending=resumeSpeech(config,'openai',h.audioBlocked)
   function enableAudio(){
-    if(closed() || !audio.srcObject)return
+    if(closed() || pending.retry() || !audio.srcObject)return
     const id=++audioAttempt
     const report=(blocked:boolean)=>{
       if(id!==audioAttempt || closed())return
@@ -130,6 +132,5 @@ export function openBrowserLive(config:ApiConfig, mode:'chat'|'code', h:LiveCall
     if(!closed())await peer.setRemoteDescription({sdp:answer.sdp,type:'answer'})
   }
   void connect().catch(()=>fail('Kunne ikke åbne Jarvis Live. Tjek mikrofon, ejeradgang og HTTPS.'))
-  function resume(text:string){if(!probe && ready)resumedCommentary(send,text)}
-  return {stop,mute,interrupt,enableAudio,resume}
+  return {stop,mute,interrupt,enableAudio,resume:pending.resume}
 }

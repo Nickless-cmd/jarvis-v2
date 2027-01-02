@@ -110,6 +110,7 @@ class _Read:
         self.dispatched = False
         self.facts = False
         self.query_vector = None
+        self.vector_query = state.query if number is not None else None
 
 
 def _bound_read(query, session_id, limit, *, index_only=False):
@@ -199,13 +200,13 @@ def take_fact_vector(text):
     return None
 
 
-def decision_index(message, session_id):
+def decision_index(message, session_id, *, query=None):
     """Keep the original decision reader separate from the prompt facts reader."""
-    return index_only(message, session_id)
+    return index_only(message, session_id, decision_query=query)
 
 
 @contextmanager
-def index_only(message, session_id, *, facts=False):
+def index_only(message, session_id, *, facts=False, decision_query=None):
     """Prove the full assembly input but only expose query-independent index rows.
 
     The decision consumer strips attachments and truncates its own query. Never
@@ -214,6 +215,10 @@ def index_only(message, session_id, *, facts=False):
     current = _bound_read(message, session_id, None, index_only=True)
     if current:
         current.facts = facts
+        if not facts and decision_query:
+            # Match recall() after attachment stripping and its own 500-char cap.
+            # This reader never owns a source pool or the full prompt's vector.
+            current.vector_query = _query(decision_query)
     outer = _read.set(None)
     token = _decision.set(current)
     try:
@@ -222,6 +227,7 @@ def index_only(message, session_id, *, facts=False):
         if current:
             with current.state.lock:
                 current.done = True
+                current.query_vector = None
         _decision.reset(token)
         _read.reset(outer)
 
@@ -300,15 +306,16 @@ def query_vector(text, model, compute):
     The sources still perform their own searches. No wait under the assembly
     lock, no prefetch for greetings, and no new cache across readers or turns.
     """
-    current = _read.get()
-    if not current or text != current.state.query or os.getenv("JARVIS_CENTRAL_QUERY_VECTOR") == "0":
+    current = _reader(index=True)
+    if (not current or not current.vector_query or text != current.vector_query
+            or os.getenv("JARVIS_CENTRAL_QUERY_VECTOR") == "0"):
         return compute()
 
     from core.services import brain_embeddings as emb
     from core.services.brain_search import recall_timing
 
     def valid():
-        return (verified_read_binding() == current.key[0]
+        return (verified_read_binding(index=True) == current.key[0]
                 and emb._brain_embed_model_name() == model
                 and os.getenv("JARVIS_CENTRAL_QUERY_VECTOR") != "0")
 

@@ -20,7 +20,7 @@ def cold(bound, monkeypatch):
     monkeypatch.delenv("JARVIS_CENTRAL_QUERY_VECTOR", raising=False)
 
 
-def _three(monkeypatch, provider, *, text="hej", initial=True):
+def _three(monkeypatch, provider, *, text="hej", initial=True, decision=False):
     # Force all three cold lookups past the existing process cache.
     ready = threading.Barrier(3)
     calls, vectors, metrics = [], {}, []
@@ -47,9 +47,51 @@ def _three(monkeypatch, provider, *, text="hej", initial=True):
     monkeypatch.setattr(recall, "fuse", lambda q, candidates: candidates)
     monkeypatch.setattr(frame_timing, "_emit", lambda fields, prefix: metrics.append(dict(fields)))
     with frame_timing.assembly("initial" if initial else "post_tool"), central.assembly(text, "s", 8, initial=initial):
-        result = central.lookup(text, session_id="s", limit=5)
-    assert len(vectors) == 3, result.get("errors")
+        if decision:
+            from core.services.decision_action_gate import query_current_memory
+            result = query_current_memory(text, "s")
+        else:
+            result = central.lookup(text, session_id="s", limit=5)
+    assert len(vectors) == 3, result
     return calls, vectors, metrics, result
+
+
+@pytest.mark.parametrize("text,query", [
+    ("Hvad  husker du?", "Hvad husker du?"),
+    ("[The user attached 1 file]\n\n---\n\nHvad husker du?", "Hvad husker du?"),
+    ("x" * 510, "x" * 500),
+])
+def test_decision_query_joins_only_its_own_three_readers(cold, monkeypatch, text, query):
+    def provider(texts):
+        return [np.array([.88, .22])]
+
+    with monkeypatch.context() as m:
+        m.setenv("JARVIS_CENTRAL_QUERY_VECTOR", "0")
+        calls, _, _, before = _three(m, provider, text=text, decision=True)
+        assert calls == [[query]] * 3 and before
+    emb._BRAIN_EMBED_CACHE.clear()
+    calls, vectors, metrics, after = _three(monkeypatch, provider, text=text, decision=True)
+    assert calls == [[query]]
+    assert after == before
+    assert len({id(v) for v in vectors.values()}) == 3
+    assert sum("shared_vector_wait_ms" in fields and fields.get("consumer") == "decision_current_recall"
+               for fields in metrics) == 2
+
+
+def test_no_cross_reader_decision_vector_or_access_to_source_results(cold):
+    def read(q):
+        return central.query_vector(q, emb._OPENAI_EMBED_MODEL, lambda: np.array([next(seq)])).item()
+    seq = iter(range(1, 10))
+    with central.assembly("full message", "s", 8):
+        for expected in [1, 3]:
+            with central.decision_index("full message", "s", query="full"):
+                assert central.reading(index=True) and not central.reading()
+                assert read("full") == read("full") == expected
+                assert read("full message") == expected + 1
+        with central.index_only("full message", "s", facts=True):
+            assert read("full") != read("full")
+        with central.decision_index("wrong", "s", query="full"):
+            assert read("full") != read("full")
 
 
 @pytest.mark.parametrize("initial", [True, False])

@@ -101,8 +101,9 @@ def query_current_memory(user_message: str, session_id: str | None) -> str | Non
     from core.services.prompt_sections.central_prompt_recall import decision_index
     from core.services.recall import recall
 
-    with recall_timing.decision(), decision_index(user_message, session_id):
-        result = recall(_turn_text(user_message)[:500], limit=3, session_id=session_id)
+    query = _turn_text(user_message)[:500]
+    with recall_timing.decision(), decision_index(user_message, session_id, query=query):
+        result = recall(query, limit=3, session_id=session_id)
     if result.get("status") != "ok":
         return None
     return str(result.get("text") or "")[:1200] or None

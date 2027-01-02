@@ -80,7 +80,7 @@ it('binder WebRTC, publicerer én mikrofon, følger flere taleture og lukker én
   expect(sdk.create).toHaveBeenCalledWith(expect.objectContaining({
     conversationToken:'token', connectionType:'webrtc', textOnly:true,
   }))
-  expect(mic).toHaveBeenCalledWith(true)
+  expect(mic).toHaveBeenCalledWith(true,{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1})
   expect(mic).toHaveBeenCalledTimes(1)
   expect(session.conversationId).toBe('conv_123')
   expect(callbacks.connected).toHaveBeenCalledWith('conv_123')

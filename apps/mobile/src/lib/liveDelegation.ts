@@ -1,4 +1,6 @@
-import type { EngineHandler, Phase } from './speechEngine'
+// Shared by the native and browser WebRTC transports. No platform imports.
+type Phase = 'connecting' | 'listening' | 'thinking' | 'speaking'
+type EngineHandler = (text:string, reply:(delta:string, final:boolean)=>void)=>void
 
 type Handlers = {
   send: (packet: object) => void

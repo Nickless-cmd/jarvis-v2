@@ -31,6 +31,7 @@ export function useComposerDictation(config: ApiConfig | null | undefined, scope
   const poll = useRef<ReturnType<typeof setInterval> | null>(null)
   const recorder = useAudioRecorder({
     ...RecordingPresets.HIGH_QUALITY,
+    numberOfChannels: 1,
     isMeteringEnabled: true,
     android: { ...RecordingPresets.HIGH_QUALITY.android, audioSource: 'voice_recognition' },
   })

@@ -1,5 +1,6 @@
 import type { WebRTCConnection } from '@elevenlabs/client'
 import { AppState } from 'react-native'
+import { speechInput } from './speechLevel'
 import { microphonePermission } from './microphonePermission'
 import { reserveRtcAudio } from './rtcAudioSession'
 
@@ -157,7 +158,7 @@ export async function openJesperRTC(token: string, callbacks: JesperCallbacks): 
           break
       }
     })
-    const publication = await room.localParticipant.setMicrophoneEnabled(true)
+    const publication = await room.localParticipant.setMicrophoneEnabled(true, speechInput)
     const track = publication?.track
     if (closed || inactive()) {
       track?.stop()

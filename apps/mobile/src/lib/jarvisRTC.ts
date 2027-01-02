@@ -1,6 +1,7 @@
 import { AppState } from 'react-native'
 import type { MediaStream, MediaStreamTrack, RTCPeerConnection } from '@livekit/react-native-webrtc'
 import { apiFetch } from './apiClient'
+import { speechInput } from './speechLevel'
 import { microphonePermission } from './microphonePermission'
 import { reserveRtcAudio } from './rtcAudioSession'
 import type { ApiConfig } from './types'
@@ -192,7 +193,10 @@ export async function openJarvisRTC(config: ApiConfig, options: JarvisRTCOptions
     }
     await starting
     if (cleanup) return
-    const input = await native.mediaDevices.getUserMedia({ audio: true, video: false })
+    // Android reads the WebRTC audio constraints even though this RN version
+    // only declares optional device selection and video fields.
+    const audio: typeof speechInput & {deviceId?:string} = speechInput
+    const input = await native.mediaDevices.getUserMedia({ audio, video: false })
     if (cleanup) return release(input)
     stream = input
     microphone = input.getAudioTracks()[0]

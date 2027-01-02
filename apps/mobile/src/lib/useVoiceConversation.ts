@@ -6,8 +6,9 @@ import {
   RecordingPresets,
 } from 'expo-audio'
 import {
-  BARGE_POLL_MS, createBargeDetector, freshWatch, isPlaybackEcho, levelFromDb, utteranceStep,
+  BARGE_POLL_MS, createBargeDetector, isPlaybackEcho, levelFromDb,
 } from './voiceActivity'
+import { speechGate } from './speechLevel'
 import { startCapture, stopCapture, recordingDb, forgetRecording, trimInterruption } from './audioCapture'
 import { takeSpeakable } from './speechQueue'
 import { stopReading } from './readAloud'
@@ -22,9 +23,7 @@ import { transcribeAudio } from './voiceApi'
 
 export type VoiceState = 'idle' | 'listening' | 'transcribing' | 'thinking' | 'speaking'
 
-const _SILENCE_MS = 1000
 const _MAX_UTTERANCE_MS = 30000
-const _SPEECH_DB = -40
 /** Hvor tit niveauet aflæses. Det SKAL hentes selv med getStatus(): status-
  *  tilbagekaldet på useAudioRecorder bærer ikke metering og fyrer først når
  *  optagelsen slutter — hænderfri var bygget på det og stoppede derfor aldrig. */
@@ -125,6 +124,7 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
   // baggrundsstøj op i pauserne — netop dét whisper tager fejl af.
   const recorder = useAudioRecorder({
     ...RecordingPresets.HIGH_QUALITY,
+    numberOfChannels: 1,
     isMeteringEnabled: true,
     android: { ...RecordingPresets.HIGH_QUALITY.android, audioSource: 'voice_recognition' },
   })
@@ -275,7 +275,7 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
    */
   const startCapturePoll = useCallback((alreadySpeaking = false) => {
     stopPoll()
-    let watch = { ...freshWatch(), sawSpeech: alreadySpeaking }
+    const measure = speechGate(alreadySpeaking)
     let smooth = 0
     pollRef.current = setInterval(() => {
       const source = recordingRef.current
@@ -295,9 +295,8 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
       smooth += (levelFromDb(db) - smooth) * 0.4
       level.setValue(smooth)
       const now = Date.now()
-      const r = utteranceStep(watch, db, now, { speechDb: _SPEECH_DB, silenceMs: _SILENCE_MS, onsetMs: 80 })
-      watch = r.watch
-      if (pending.current && !watch.sawSpeech && watch.onset == null && db < _SPEECH_DB) {
+      const r = measure(db, now)
+      if (pending.current && !r.talking && !r.starting) {
         recordingRef.current = null
         stopPoll()
         level.setValue(0)
@@ -311,7 +310,7 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
       }
       if (r.ended) { void stopListeningRef.current?.(); return }
       if (now - startedAtRef.current >= _MAX_UTTERANCE_MS) {
-        if (watch.sawSpeech) { void stopListeningRef.current?.(); return }
+        if (r.talking) { void stopListeningRef.current?.(); return }
         // Upload aldrig et halvt minut stilhed til genkendelse.
         recordingRef.current = null
         stopPoll()

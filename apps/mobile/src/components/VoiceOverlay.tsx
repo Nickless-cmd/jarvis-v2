@@ -146,7 +146,7 @@ export function VoiceOverlay(p: VoiceOverlayProps) {
           ) : null}
           {p.lastTranscriber ? <Text style={s.hint}>Talegenkendelse · {providerTitle(p.lastTranscriber)}</Text> : null}
           {live ? <>
-            <Text style={s.hint}>{gpt ? 'Jarvis Live · GPT-Live 1.2' : 'Jesper · ElevenLabs Speech Engine'}</Text>
+            <Text style={s.hint}>{gpt ? 'Jarvis Live · OpenAI GPT-Live 1.2' : 'Jesper · ElevenLabs Speech Engine'}</Text>
             {live.restricted && <Text style={s.hint}>Chatværktøjer · flere i delt Code fra Desk</Text>}
             {live.full && <Text style={s.hint}>Alle tilladte værktøjer</Text>}
             {!opening && !failed && <Text style={s.hint}>{live.muted ? 'Du er på lydløs' : 'Tal ind over mig for at afbryde'}</Text>}

@@ -21,6 +21,7 @@ export function AudioSettings({ config, code, close, back, busy }: {
   const pending = useRef<AbortController | null>(null)
   const recorder = useAudioRecorder({
     ...RecordingPresets.HIGH_QUALITY,
+    numberOfChannels: 1,
     android: { ...RecordingPresets.HIGH_QUALITY.android, audioSource: 'voice_recognition' },
   })
 

@@ -90,7 +90,7 @@ it('venter på ICE og session.started, sender kun færdig SDP og videresender ko
   const pending = openJarvisRTC(config,{...options,mode:'code',probe:true}).then(rtc => { opened(); return rtc })
   await tick()
   expect(d.peer.createDataChannel).toHaveBeenCalledWith('oai-events')
-  expect(mediaDevices.getUserMedia).toHaveBeenCalledWith({audio:true,video:false})
+  expect(mediaDevices.getUserMedia).toHaveBeenCalledWith({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1},video:false})
   expect(d.track.enabled).toBe(false)
   expect(apiFetch).not.toHaveBeenCalled()
   d.peer.iceGatheringState = 'complete'

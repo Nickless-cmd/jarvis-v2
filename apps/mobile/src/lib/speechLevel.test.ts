@@ -1,0 +1,33 @@
+import {speechGate} from './speechLevel'
+
+test('soft speech in a quiet room and a brief click',()=>{
+  const measure=speechGate()
+  for(let t=0;t<600;t+=60) expect(measure(-69,t).talking).toBe(false)
+  expect(measure(-12,600).talking).toBe(false)
+  expect(measure(-68,660).talking).toBe(false)
+  expect(measure(-45,720).talking).toBe(false)
+  expect(measure(-47,840).talking).toBe(true)
+  expect(measure(-69,950).ended).toBe(false)
+  expect(measure(-48,1590).ended).toBe(false)
+  expect(measure(-67,1700).ended).toBe(false)
+  expect(measure(-67,2701).ended).toBe(true)
+})
+test('continuous fan noise is not a request, and the pause still works above -40 dB',()=>{
+  const measure=speechGate()
+  for(let t=0;t<800;t+=80) expect(measure(-37,t).talking).toBe(false)
+  measure(-21,800)
+  expect(measure(-30,920).talking).toBe(true)
+  expect(measure(-37,1040).ended).toBe(false)
+  expect(measure(-38,2070).ended).toBe(true)
+})
+test('loud speech at startup is not lost and silence never lowers the gate without bound',()=>{
+  const measure=speechGate()
+  measure(-16,0)
+  expect(measure(-19,120).talking).toBe(true)
+  const quiet=speechGate()
+  for(let t=0;t<900;t+=60) expect(quiet(-160,t).talking).toBe(false)
+  quiet(-60,1000)
+  expect(quiet(-60,1200).talking).toBe(false)
+  quiet(-45,1320)
+  expect(quiet(-43,1440).talking).toBe(true)
+})

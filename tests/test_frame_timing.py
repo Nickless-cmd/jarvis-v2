@@ -14,6 +14,66 @@ from core.services.prompt_future_resolution import resolve_future
 from core.services.prompt_sections import attention_frame as attention
 
 
+def test_inner_life_timing_only_on_blocking_build_and_no_text(monkeypatch, capsys):
+    from core.services import prompt_section_stale_cache as snap
+    from core.services import visible_inner_life as life
+
+    labels = ("mood somatic hardware_body emotional self_narrative file_awareness governance "
+              "pulse mc_whisper recall_hints visible_continuity room network voice surfaces "
+              "world_model longing identity_drift experiment finitude surprise self_model").split()
+    calls = []
+
+    def value(label):
+        calls.append(label)
+        return "PRIVATE-" + label
+
+    for label in labels:
+        if label not in ("network", "surfaces", "self_model"):
+            monkeypatch.setattr(life, "_" + label + "_line", lambda key=label: value(key))
+    monkeypatch.setattr("core.services.signal_network_visualizer.describe_inner_network",
+                        lambda: value("network"))
+    monkeypatch.setattr("core.services.self_model_signal_tracking.build_self_model_signal_prompt_section",
+                        lambda limit: "- " + value("self_model"))
+    monkeypatch.setattr(life, "_build_active_surfaces", lambda: [value("surfaces")])
+    key = ("inner_life", "PRIVATE-workspace", "PRIVATE-user", "PRIVATE-role", "PRIVATE-session", "")
+    snap.clear()
+    scheduled = []
+    try:
+        direct = life.build_inner_life_section()
+        assert calls == labels and "PRIVATE-mood" in direct and "PRIVATE-self_model" in direct
+        with timing.assembly("initial"):
+            for now in (1, 2, 60):
+                assert snap.get_or_refresh(key, life.build_inner_life_section, now=now,
+                                           spawn=scheduled.append) == direct
+            assert calls == labels * 2 and len(scheduled) == 1
+            scheduled[0]()
+            assert calls == labels * 3
+        data = [json.loads(l.split(" ", 1)[1]) for l in capsys.readouterr().err.splitlines()
+                if l.startswith("prompt-inner-life-timing ")]
+        assert len(data) == 1 and "PRIVATE" not in str(data)
+        assert [row[0] for row in data[0]["calls"]] == labels
+        assert all(wall >= 0 and cpu >= 0 for _, wall, cpu in data[0]["calls"])
+        assert data[0]["end_ms"] >= data[0]["start_ms"] and data[0]["phase"] == "initial"
+    finally:
+        snap.clear()
+
+
+def test_inner_life_timing_preserves_errors_and_resets(monkeypatch, capsys):
+    def broken():
+        raise ValueError("PRIVATE-error")
+
+    with timing.assembly("post_tool"):
+        monkeypatch.setattr(timing.time, "thread_time_ns", broken)
+        with pytest.raises(ValueError, match="PRIVATE-error"), timing.blocking_inner_life():
+            assert timing.inner_line("PRIVATE-label", str, "ok") == "ok"
+            timing.inner_line("surfaces", broken)
+        assert timing._inner_life.get() is None
+    records = [json.loads(line.split(" ", 1)[1]) for line in capsys.readouterr().err.splitlines()
+               if line.startswith("prompt-inner-life-timing ")]
+    assert len(records) == 1 and "PRIVATE" not in str(records)
+    assert records[0]["calls"] == [["surfaces", None, None]]
+
+
 def test_prompt_section_durations_not_gaps(monkeypatch, isolated_runtime, capsys):
     from core.context import output_style
     from core.services import inbox_prompt_section as inbox

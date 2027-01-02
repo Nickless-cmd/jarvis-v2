@@ -21,6 +21,7 @@ _build: ContextVar[dict | None] = ContextVar("prompt_frame_build", default=None)
 _origin: ContextVar[tuple | None] = ContextVar("prompt_frame_origin", default=None)
 _worker: ContextVar[dict | None] = ContextVar("prompt_frame_worker", default=None)
 _knowledge: ContextVar[list | None] = ContextVar("self_knowledge_groups", default=None)
+_inner_life: ContextVar[list | None] = ContextVar("blocking_inner_life", default=None)
 
 
 def _clock():
@@ -64,6 +65,45 @@ _SECTION_NAMES = frozenset({
     "tail_evaluation", "tail_lessons", "tail_learned", "tail_profile", "tail_user_model",
     "tail_hensyn", "tail_candidates", "tail_morning", "tail_decision", "tail_wonder",
 })
+
+
+@contextmanager
+def blocking_inner_life():
+    """Measure only synchronous builds. Background refresh copies the caller context."""
+    if _build.get() is None:
+        yield
+        return
+    calls = []
+    token = _inner_life.set(calls)
+    start = _clock()
+    try:
+        yield
+    finally:
+        end = _clock()
+        _inner_life.reset(token)
+        wall, cpu = _duration(start, end)
+        _emit({"calls": calls, "wall_ms": wall, "cpu_ms": cpu, **_interval(start, end)},
+              "prompt-inner-life-timing")
+
+
+_INNER_SOURCES = frozenset({
+    "mood", "somatic", "hardware_body", "emotional", "self_narrative", "file_awareness",
+    "governance", "pulse", "mc_whisper", "recall_hints", "visible_continuity", "room",
+    "network", "voice", "surfaces", "world_model", "longing", "identity_drift",
+    "experiment", "finitude", "surprise", "self_model",
+})
+
+
+def inner_line(label, read, /, *args, **kwargs):
+    """Time one known source without retaining its arguments, output or error."""
+    calls = _inner_life.get()
+    if calls is None or label not in _INNER_SOURCES or len(calls) >= len(_INNER_SOURCES):
+        return read(*args, **kwargs)
+    start = _clock()
+    try:
+        return read(*args, **kwargs)
+    finally:
+        calls.append((label, *_elapsed(start)))
 
 
 @contextmanager

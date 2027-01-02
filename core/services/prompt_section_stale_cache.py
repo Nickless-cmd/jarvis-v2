@@ -59,7 +59,13 @@ def get_or_refresh(
     with _lock:
         entry = _entries.get(key)
     if entry is None or checked_at - entry.stored_at >= STALE_TTL_S:
-        value = builder()
+        if key and key[0] == "inner_life":
+            from core.services.frame_timing import blocking_inner_life
+
+            with blocking_inner_life():
+                value = builder()
+        else:
+            value = builder()
         _store(key, value, stored_at=checked_at)
         return value
     if checked_at - entry.stored_at < FRESH_TTL_S:

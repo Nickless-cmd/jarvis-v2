@@ -1279,6 +1279,8 @@ def build_somatic_snapshot() -> list[str]:
 
 def build_inner_life_section() -> str | None:
     """Compose the structured [INDRE LIV] block, or None if nothing is live."""
+    from core.services.frame_timing import inner_line
+
     lines: list[str] = []
 
     # State — mood baseline, somatic body, felt emotional chords, self-narrative,
@@ -1287,11 +1289,14 @@ def build_inner_life_section() -> str | None:
     # `_memory_resurfacing_line` er FLYTTET UD (7/11-2026): den stod her, men
     # blokken har chat-vægt 0.1 og skæres i samtale-scope. Mindet lever nu som
     # egen sektion via `build_resurfaced_memory_section` — ét sted, ikke to.
-    for fn in (_mood_line, _somatic_line, _hardware_body_line, _emotional_line,
-               _self_narrative_line, _file_awareness_line,
-               _governance_line, _pulse_line,
-               _mc_whisper_line, _recall_hints_line, _visible_continuity_line, _room_line):
-        line = fn()
+    for label, fn in (
+        ("mood", _mood_line), ("somatic", _somatic_line), ("hardware_body", _hardware_body_line),
+        ("emotional", _emotional_line), ("self_narrative", _self_narrative_line),
+        ("file_awareness", _file_awareness_line), ("governance", _governance_line),
+        ("pulse", _pulse_line), ("mc_whisper", _mc_whisper_line), ("recall_hints", _recall_hints_line),
+        ("visible_continuity", _visible_continuity_line), ("room", _room_line),
+    ):
+        line = inner_line(label, fn)
         if line:
             lines.append("· " + line)
 
@@ -1299,23 +1304,23 @@ def build_inner_life_section() -> str | None:
     try:
         from core.services.signal_network_visualizer import describe_inner_network
 
-        desc = (describe_inner_network() or "").strip()
+        desc = (inner_line("network", describe_inner_network) or "").strip()
         if desc and desc != "Mit indre netværk er stille":
             lines.append(f"· Indre netværk: {_truncate_clean(desc, 200)}")
     except Exception:
         logger.debug("inner-life: network failed", exc_info=True)
 
     # Voice — his current felt sense.
-    vl = _voice_line()
+    vl = inner_line("voice", _voice_line)
     if vl:
         lines.append("· " + vl)
 
     # Texture — active felt surfaces (thought/curiosity/wonder/aesthetic/...).
-    for s in _run_with_timeout(_build_active_surfaces, timeout=2.5):
+    for s in inner_line("surfaces", _run_with_timeout, _build_active_surfaces, timeout=2.5):
         lines.append("· " + s)
 
     # World-view.
-    wm = _world_model_line()
+    wm = inner_line("world_model", _world_model_line)
     if wm:
         lines.append("· " + wm)
 
@@ -1325,9 +1330,11 @@ def build_inner_life_section() -> str | None:
     # Pull / emergence — only when actually present (longing rises with absence,
     # identity drift is rare, cognitive experiments carry only sometimes, and Lag 8:
     # his finitude and his own sequence-surprises surface only when real).
-    for fn in (_longing_line, _identity_drift_line, _experiment_line,
-               _finitude_line, _surprise_line):
-        line = fn()
+    for label, fn in (
+        ("longing", _longing_line), ("identity_drift", _identity_drift_line),
+        ("experiment", _experiment_line), ("finitude", _finitude_line), ("surprise", _surprise_line),
+    ):
+        line = inner_line(label, fn)
         if line:
             lines.append("· " + line)
 
@@ -1337,7 +1344,7 @@ def build_inner_life_section() -> str | None:
             build_self_model_signal_prompt_section,
         )
 
-        sm = (build_self_model_signal_prompt_section(limit=2) or "").strip()
+        sm = (inner_line("self_model", build_self_model_signal_prompt_section, limit=2) or "").strip()
         if sm:
             # collapse to a single compact line
             first = next((l.strip("- ").strip() for l in sm.splitlines()

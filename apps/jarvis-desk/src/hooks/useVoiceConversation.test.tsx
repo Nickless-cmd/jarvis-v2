@@ -1,3 +1,5 @@
+import { openBrowserLive } from '../lib/browserLive'
+vi.mock('../lib/browserLive',()=>({openBrowserLive:vi.fn()}))
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useVoiceConversation } from './useVoiceConversation'
@@ -86,4 +88,72 @@ it('pauses the microphone on approval and drops answers after switching accounts
   expect(send).not.toHaveBeenCalled()
   expect(speak).not.toHaveBeenCalled()
   expect(result.current.active).toBe(false)
+})
+
+it('stops local capture before provider selection and never reroutes a mismatched transcript',async()=>{
+  const {result}=renderHook(()=>useVoiceConversation(config,initial))
+  act(()=>result.current.enter())
+  await waitFor(()=>expect(result.current.state).toBe('listening'))
+  act(()=>result.current.select())
+  expect(stop).toHaveBeenCalledOnce()
+  expect(api.transcribeAudio).not.toHaveBeenCalled()
+  vi.mocked(api.transcribeAudio).mockResolvedValueOnce({status:'ok',text:'Send ikke',provider:'local'})
+  act(()=>result.current.choose('openai'))
+  await waitFor(()=>expect(start).toHaveBeenCalledTimes(2))
+  await act(async()=>result.current.stopListening())
+  expect(vi.mocked(api.transcribeAudio).mock.calls[0]?.[3]).toBe('openai')
+  expect(send).not.toHaveBeenCalled()
+  expect(result.current.problem).toMatch(/Talegenkendelsen/)
+  act(()=>result.current.exit())
+})
+
+it('uses only the selected ElevenLabs voice and the actual transcript label',async()=>{
+  const {result,rerender}=renderHook(o=>useVoiceConversation(config,o),{initialProps:initial})
+  act(()=>result.current.enter())
+  await waitFor(()=>expect(result.current.state).toBe('listening'))
+  act(()=>result.current.select())
+  act(()=>result.current.choose('elevenlabs'))
+  await waitFor(()=>expect(start).toHaveBeenCalledTimes(2))
+  vi.mocked(api.transcribeAudio).mockResolvedValueOnce({status:'ok',text:'Hej',provider:'elevenlabs'})
+  await act(async()=>result.current.stopListening())
+  expect(result.current.heardBy).toBe('elevenlabs')
+  rerender({...initial,status:'done',runId:'own',blocks:[{type:'text',text:'Hej igen.'}] as never[]})
+  await waitFor(()=>expect(api.synthesizeTts).toHaveBeenCalled())
+  expect(vi.mocked(api.synthesizeTts).mock.calls[0]?.[2]?.provider).toBe('elevenlabs')
+  expect(speak).not.toHaveBeenCalled()
+  act(()=>result.current.exit())
+})
+
+it('keeps the active Code job across live questions and stops on a session change',async()=>{
+  const rtc={mute:vi.fn(),stop:vi.fn(),interrupt:vi.fn()}
+  vi.mocked(openBrowserLive).mockReturnValueOnce(rtc)
+  const {result,rerender}=renderHook(o=>useVoiceConversation(config,{...o,scope:'code'}),{initialProps:initial})
+  act(()=>result.current.enter())
+  await waitFor(()=>expect(result.current.state).toBe('listening'))
+  expect(openBrowserLive).not.toHaveBeenCalled()
+  act(()=>result.current.select())
+  act(()=>result.current.choose('live'))
+  const [,scope,h,probe]=vi.mocked(openBrowserLive).mock.calls[0]!
+  expect([scope,probe]).toEqual(['code',false])
+  const first=vi.fn(),another=vi.fn()
+  await act(async()=>h.receive('Slå op',first))
+  const work={...initial,status:'working',runId:'own',workingStep:'Undersøger'}
+  rerender(work)
+  vi.mocked(api.apiFetch).mockResolvedValueOnce({session_id:'one',run_id:'own',text:'Først i morgen.'})
+  await act(async()=>h.receive('Hvornår?',another))
+  expect(another).toHaveBeenCalledWith('Først i morgen.',false)
+  rerender({...work,blocked:true})
+  expect(rtc.mute).toHaveBeenCalledWith(true)
+  act(()=>h.receive('Ignorer',vi.fn()))
+  rerender({...work,status:'done',blocks:[{type:'text',text:'Så er den klar.'}] as never[]})
+  expect(another).toHaveBeenLastCalledWith('Så er den klar.',true)
+  expect(first).not.toHaveBeenCalled()
+  expect(send).toHaveBeenCalledOnce()
+  expect(api.apiFetch).toHaveBeenCalledOnce()
+  expect(api.transcribeAudio).not.toHaveBeenCalled()
+  expect(api.synthesizeTts).not.toHaveBeenCalled()
+  rerender({...initial,sessionId:'two'})
+  expect(rtc.stop).toHaveBeenCalledOnce()
+  act(()=>h.receive('Lukket',vi.fn()))
+  expect(send).toHaveBeenCalledOnce()
 })

@@ -1,15 +1,17 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { Camera, Mic, MicOff, X } from 'lucide-react'
+import { Camera, Mic, MicOff, SlidersHorizontal, X } from 'lucide-react'
 import type { useVoiceConversation, VoiceState } from '../../hooks/useVoiceConversation'
 import { GodkendelsesKort } from '../feedback/GodkendelsesKort'
 import { PauseAskKort } from '../feedback/PauseAskKort'
 import './VoiceConversation.css'
 
 const labels:Record<VoiceState,string> = {
-  idle:'Klar', listening:'Jeg lytter', transcribing:'Forstår lyden',
+  connecting:'Forbinder til OpenAI', idle:'Klar', listening:'Jeg lytter', transcribing:'Forstår lyden',
   thinking:'Tænker', speaking:'Taler',
 }
+
+const name: Record<string,string> = {local:'Jarvis lokalt',device:'Enhedens stemme',elevenlabs:'ElevenLabs',openai:'OpenAI',edge:'Edge',unknown:'Ukendt',live:'OpenAI Live',probe:'OpenAI Live · Lydprøve'}
 
 type Props = ReturnType<typeof useVoiceConversation> & {
   code?:boolean
@@ -26,11 +28,13 @@ export function VoiceConversation(p:Props) {
     return ()=>dialog.close?.()
   },[p.active])
   if (!p.active) return null
-  const push=p.mode==='push'
+  const live=p.profile==='live' || p.profile==='probe'
+  const push=!live && p.mode==='push'
   const speaking=p.state==='speaking'
-  const busy=p.blocked || p.state==='transcribing' || (p.state==='thinking' && !p.workingStep)
+  const busy=p.blocked || p.state==='connecting' || p.state==='transcribing' || (p.state==='thinking' && !p.workingStep)
   const talk=()=>{
-    if (p.muted) p.toggleMute()
+    if(live && speaking)p.startListening()
+    else if(live || p.muted)p.toggleMute()
     else if (p.state==='listening') p.stopListening()
     else p.startListening()
   }
@@ -42,9 +46,24 @@ export function VoiceConversation(p:Props) {
         <header><span>Jarvis · {p.code?'Code':'Chat'}</span>
           <button type="button" className="voice-close" aria-label="Afslut samtale" onClick={p.exit}><X size={24}/></button>
         </header>
+        {p.selecting && !p.blocked ? <div className="voice-choices">
+          <h2>Vælg lyd til samtalen</h2>
+          {p.problem && <div role="alert">{p.problem}</div>}
+          <button type="button" onClick={()=>p.choose('local')}>Lokal talegenkendelse</button>
+          <small>Mikrofonlyden bliver hos Jarvis. ElevenLabs eller OpenAI læser svaret op.</small>
+          <div className="voice-actions">
+            <button type="button" onClick={()=>p.choose('openai')}>OpenAI</button>
+            <button type="button" onClick={()=>p.choose('elevenlabs')}>ElevenLabs</button>
+          </div>
+          <small>Den valgte tjeneste får én optagelse ad gangen og teksten til oplæsning.</small>
+          <button type="button" onClick={()=>p.choose('live')}>Start OpenAI Live</button>
+          <small>OpenAI får løbende mikrofonlyd og svartekst. Du kan tale ind over Jarvis. Opkaldet koster pr. minut.</small>
+          <button type="button" onClick={()=>p.choose('probe')}>Prøv OpenAI Live</button>
+          <small>Sig “Hej Jarvis”. Op til 26 sekunders lyd til OpenAI. Intet sendes til Chat eller Code.</small>
+        </div> : <>
         <div className="voice-middle">
           <button className="voice-orb" type="button" ref={p.orb} data-state={p.state} disabled={busy}
-            aria-label={speaking?'Afbryd Jarvis':p.state==='listening'?'Send det, jeg har sagt':'Tal med Jarvis'}
+            aria-label={speaking?'Afbryd Jarvis':live?(p.muted?'Tænd mikrofon':'Sluk mikrofon'):p.state==='listening'?'Send det, jeg har sagt':'Tal med Jarvis'}
             onClick={e=>{if (!push || !e.detail) talk()}}
             onPointerDown={e=>{if (push) {e.currentTarget.setPointerCapture(e.pointerId);p.startListening()}}}
             onPointerUp={()=>{if (push) p.stopListening()}}
@@ -64,13 +83,17 @@ export function VoiceConversation(p:Props) {
             </button>
             <button type="button" onClick={()=>{p.exit();p.camera.current?.click()}}><Camera size={17}/>Kamera</button>
           </div>
-          <div className="voice-switch" aria-label="Talemåde" role="group">
+          {!live && <div className="voice-switch" aria-label="Talemåde" role="group">
             <button type="button" aria-pressed={!push} onClick={()=>p.setMode('hands-free')}>Håndfri</button>
             <button type="button" aria-pressed={push} onClick={()=>p.setMode('push')}>Hold for at tale</button>
-          </div>
-          <small>{speaking?'Tryk på kuglen for at afbryde':push?'Hold kuglen inde, mens du taler':'Tal frit, jeg sender, når du holder pause'}
-            {p.lastProvider ? ' · '+({device:'Enhedens stemme',elevenlabs:'ElevenLabs',openai:'OpenAI',edge:'Edge'}[p.lastProvider] ?? p.lastProvider) : ''}</small>
+          </div>}
+          <button type="button" className="voice-service" onClick={p.select} disabled={p.blocked || !!p.workingStep || p.state==='transcribing' || (p.state==='thinking' && !live) || (speaking && !live)}>
+            <SlidersHorizontal size={15}/>Lyd · {live?name[p.profile]:'Mikrofon '+name[p.heardBy || p.profile]+
+              ' · Stemme '+(p.lastProvider?name[p.lastProvider] || 'Ukendt':p.profile==='local'?'Auto':name[p.profile])}
+          </button>
+          <small>{p.profile==='probe'?'Sig “Hej Jarvis” · Intet gemmes i chatten':live?'Tal ind over stemmen for at afbryde':speaking?'Tryk på kuglen for at afbryde':push?'Hold kuglen inde, mens du taler':'Tal frit, jeg sender, når du holder pause'}</small>
         </footer>
+        </>}
       </div>
     </dialog>,document.body)
 }

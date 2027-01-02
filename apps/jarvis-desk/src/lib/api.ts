@@ -519,18 +519,21 @@ export async function uploadAttachment(
   return res.json() as Promise<{ id: string; filename?: string; mime_type?: string }>
 }
 
-/** Send optaget lyd til /transcribe (lokal faster-whisper) → tekst. */
+/** Default to local recognition unless this recording has an explicit destination. */
 export async function transcribeAudio(
   config: ApiConfig,
   blob: Blob,
   filename = 'dictation.webm',
-): Promise<{ status: string; text: string; language?: string; error?: string }> {
+  provider:'openai'|'elevenlabs'|'local'='local',
+  signal?:AbortSignal,
+): Promise<{ status: string; text: string; provider?:string; language?: string; error?: string }> {
   const url = new URL('/transcribe', config.apiBaseUrl).toString()
   const form = new FormData()
   form.append('file', blob, filename)
+  form.append('provider',provider)
   const headers: Record<string, string> = {}
   if (config.authToken) headers.Authorization = `Bearer ${config.authToken}`
-  const res = await fetch(url, { method: 'POST', headers, body: form })
+  const res = await fetch(url, { method: 'POST', headers, body: form, signal })
   if (!res.ok) throw new StreamError('unknown', `Transskription fejlede: ${await serverForklaring(res)}`, { retryable: false })
   return res.json() as Promise<{ status: string; text: string; language?: string; error?: string }>
 }
@@ -539,7 +542,7 @@ export async function transcribeAudio(
 export async function synthesizeTts(
   config: ApiConfig,
   text: string,
-  opts?: { provider?: 'auto' | 'elevenlabs' | 'edge' },
+  opts?: { provider?: 'auto' | 'elevenlabs' | 'openai' | 'edge'; signal?:AbortSignal; openAIBackup?:boolean },
 ): Promise<{ blob: Blob; provider: string }> {
   const url = new URL('/api/tts/synthesize', config.apiBaseUrl).toString()
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
@@ -547,10 +550,12 @@ export async function synthesizeTts(
   const res = await fetch(url, {
     method: 'POST',
     headers,
-    body: JSON.stringify({ text, provider: opts?.provider ?? 'auto' }),
+    signal: opts?.signal,
+    body: JSON.stringify({ text, provider: opts?.provider ?? 'auto', openai_fallback:opts?.openAIBackup }),
   })
   if (!res.ok) throw new StreamError('unknown', `TTS fejlede: ${await serverForklaring(res)}`, { retryable: false })
   const provider = res.headers.get('X-TTS-Provider') || 'unknown'
+  if (opts?.provider && opts.provider!=='auto' && provider!==opts.provider) throw Error('Ukendt stemme')
   return { blob: await res.blob(), provider }
 }
 

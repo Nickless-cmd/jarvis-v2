@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ApiConfig } from '../lib/api'
+import { speechInput } from '../../../mobile/src/lib/speechLevel'
 import { transcribeAudio } from '../lib/api'
 
 /** Dikterings-hook via MediaRecorder + backend /transcribe (lokal faster-
@@ -41,7 +42,7 @@ export function useDictation(
   const start = useCallback(async () => {
     if (!supported || !config) return
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: speechInput })
       streamRef.current = stream
       chunksRef.current = []
       const rec = new MediaRecorder(stream)

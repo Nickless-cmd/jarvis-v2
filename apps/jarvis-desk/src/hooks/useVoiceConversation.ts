@@ -1,12 +1,16 @@
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { apiFetch, synthesizeTts, transcribeAudio, type ApiConfig } from '../lib/api'
+import { openBrowserLive } from '../lib/browserLive'
+import { speechGate, speechInput } from '../../../mobile/src/lib/speechLevel'
 import type { ContentBlock } from '../lib/sseProtocol'
 import { abonnérPauseLukket, pauseLukketSnapshot, erPauseLukket, pauseAskIn, pauseIdentitet } from '../lib/pauseAsk'
 
-export type VoiceState = 'idle' | 'listening' | 'transcribing' | 'thinking' | 'speaking'
+export type AudioProfile = 'local' | 'openai' | 'elevenlabs' | 'live' | 'probe'
+export type VoiceState = 'connecting' | 'idle' | 'listening' | 'transcribing' | 'thinking' | 'speaking'
 export type VoiceMode = 'push' | 'hands-free'
 export type Accepted = (runId: string, sessionId: string) => void
 export interface VoiceStreamDeps {
+  scope?:'chat'|'code'
   sessionId?: string | null
   turnSession?: string | null
   runId?: string | null
@@ -19,8 +23,8 @@ export interface VoiceStreamDeps {
 }
 
 type Job = { ids: Set<string>; session: string; timeout?: ReturnType<typeof setTimeout> }
-type Screen = { state: VoiceState; caption: string; problem: string; muted: boolean; lastProvider: string }
-const normal: Screen = { state:'idle', caption:'', problem:'', muted:false, lastProvider:'' }
+type Screen = { selecting:boolean; profile:AudioProfile; heardBy:string; state: VoiceState; caption: string; problem: string; muted: boolean; lastProvider: string }
+const normal: Screen = { selecting:false, profile:'local', heardBy:'', state:'idle', caption:'', problem:'', muted:false, lastProvider:'' }
 const clean = (text:string) => text.replace(/<(think|thinking|reasoning)>[\s\S]*?(?:<\/\1>|$)/gi,'')
   .replace(/(?:\x60{3}|~~~)[\s\S]*?(?:\x60{3}|~~~|$)/g, ' ').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').trim()
 
@@ -38,6 +42,9 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
   let frame = 0, capture = 0, playback = 0
   let talking = false, preparing = false, processing = false, playing = false, suspended = false
   let resume:ReturnType<typeof setTimeout> | undefined
+  let live:ReturnType<typeof openBrowserLive>|undefined
+  let respond:((delta:string,final:boolean)=>void)|undefined
+  let callId=0
   const queue:string[] = []
   const active = () => !life.signal.aborted
   const paint = (next:Partial<Screen>) => {
@@ -76,6 +83,7 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
 
   function close() {
     life.abort()
+    endLive()
     clearTimeout(resume)
     clearTimeout(job?.timeout)
     job = undefined
@@ -89,12 +97,24 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
     if (!active()) return
     paint({state:'idle'})
     clearTimeout(resume)
-    if (mode()==='hands-free' && !ui.muted && !suspended)
+    if (!live && !ui.selecting && mode()==='hands-free' && !ui.muted && !suspended)
       resume = setTimeout(()=>void listen(),180)
   }
 
   async function pump() {
     if (!active() || processing || playing || talking || suspended) return
+    if(!live && (ui.profile==='live'||ui.profile==='probe')){
+      queue.length=0
+      paint({selecting:true,state:'idle',problem:'Forbindelsen sluttede. Du kan læse svaret i samtalen.'})
+      return
+    }
+    if(live){
+      if(respond && queue.length){
+        respond(queue.splice(0).join(' '), !job)
+        if(!job)respond=undefined
+      }
+      return
+    }
     const text = queue.shift()
     if (!text) { if (!recorder) idle(); return }
     release()
@@ -112,7 +132,10 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
       else idle()
     }
     try {
-      const {blob,provider} = await synthesizeTts(config,text)
+      const {blob,provider} = await synthesizeTts(config,text,{
+        provider:ui.profile==='openai'||ui.profile==='elevenlabs'?ui.profile:'auto',
+        openAIBackup:ui.profile==='local',signal:life.signal,
+      })
       if (!valid()) return
       const ac = output ??= new AudioContext()
       if (ac.state === 'suspended') await ac.resume()
@@ -126,6 +149,11 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
       source.start()
     } catch {
       if (!valid()) return
+      if(ui.profile!=='local'){
+        paint({problem:'Den valgte stemme kunne ikke afspilles. Svaret står i samtalen.',lastProvider:''})
+        done()
+        return
+      }
       try {
         const utterance = new SpeechSynthesisUtterance(text)
         utterance.lang='da-DK'
@@ -139,13 +167,24 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
     }
   }
 
-  async function submit(blob:Blob) {
+  async function submit(input:Blob|string) {
     processing = true
-    paint({state:'transcribing'})
     try {
-      const result = await transcribeAudio(config,blob)
-      if (!active() || suspended) return
-      const text = result.status==='ok' ? result.text.trim() : ''
+      let text:string
+      if(typeof input==='string')text=input.trim()
+      else{
+        const chosen=ui.profile
+        if(chosen==='live'||chosen==='probe')return
+        paint({state:'transcribing',heardBy:''})
+        const result = await transcribeAudio(config,input,input.type.includes('mp4')?'speech.m4a':'speech.webm',chosen,life.signal)
+        if (!active() || suspended) return
+        if(result.status!=='ok' || (chosen!=='local' && result.provider!==chosen)){
+          paint({state:'idle',problem:'Talegenkendelsen fejlede. Prøv igen eller vælg en anden lydtjeneste.'})
+          return
+        }
+        paint({heardBy:result.provider || ''})
+        text=result.text.trim()
+      }
       if (!text) { idle(); return }
       paint({state:'thinking',caption:'Du · '+text.slice(0,200)})
       const own = job
@@ -179,6 +218,7 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
       }
     } catch {
       if (job && !job.ids.size) {clearTimeout(job.timeout);job=undefined}
+      respond?.('Jeg kunne ikke svare på det. Tjek samtalen, før du prøver igen.',!job)
       paint({problem:'Jeg kunne ikke svare på det. Tjek samtalen, før du prøver igen.'})
       idle()
     } finally {
@@ -194,14 +234,15 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
   }
 
   async function listen() {
-    if (!active() || suspended || processing || preparing || recorder || ui.muted) return
+    if (live) {if(ui.state==='speaking')live.interrupt();return}
+    if (!active() || ui.selecting || suspended || processing || preparing || recorder || ui.muted) return
     clearTimeout(resume)
     silence()
     paint({problem:''})
     preparing = true
     const id = ++capture
     try {
-      const ms = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})
+      const ms = await navigator.mediaDevices.getUserMedia({audio:speechInput})
       if (!active() || id!==capture) {ms.getTracks().forEach(t=>t.stop());return}
       stream = ms
       const chunks:Blob[]=[]
@@ -218,25 +259,27 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
       preparing = false
       paint({state:'listening'})
       const began = Date.now()
-      let quiet = 0
+      const measure = speechGate()
       let meter:AnalyserNode | undefined
       try {
         input = new AudioContext()
         meter = input.createAnalyser()
-        meter.fftSize=512
+        meter.fftSize=2048
         input.createMediaStreamSource(ms).connect(meter)
         void input.resume().catch(()=>{})
       } catch { meter=undefined }
-      const buf = new Uint8Array(512)
+      const buf = new Float32Array(2048)
       const tick = ()=>{
         if (id!==capture || rec.state!=='recording') return
         if (meter) {
-          meter.getByteTimeDomainData(buf)
-          const rms = Math.sqrt(buf.reduce((sum,n)=>sum+((n-128)/128)**2,0)/buf.length)
-          level(Math.min(1,rms*8))
-          if (rms>0.015) {talking=true;quiet=0}
-          else if (talking && !quiet) quiet=Date.now()
-          if (quiet && Date.now()-quiet>1000 && mode()==='hands-free') {stopListening();return}
+          meter.getFloatTimeDomainData(buf)
+          const rms = Math.sqrt(buf.reduce((sum,n)=>sum+n*n,0)/buf.length)
+          const db=20*Math.log10(Math.max(rms,1e-8))
+          level(Math.max(0,Math.min(1,(db+60)/45)))
+          const speech=measure(db,Date.now())
+          talking=speech.talking || speech.starting
+          if(speech.ended && mode()==='hands-free'){stopListening();return}
+          if(!talking && queue.length){void pump();return}
         }
         if (Date.now()-began>30000) {
           if (talking || !meter) stopListening()
@@ -253,22 +296,74 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
     }
   }
 
+  function endLive(){
+    callId++
+    live?.stop()
+    live=undefined
+    respond=undefined
+  }
+  function select(){
+    if(!active() || processing || suspended || job || playing)return
+    clearTimeout(resume)
+    release()
+    endLive()
+    paint({selecting:true,state:'idle',problem:''})
+  }
+  function choose(profile:AudioProfile){
+    if(!active() || !ui.selecting || processing || suspended || job)return
+    paint({...normal,profile,muted:ui.muted})
+    if(profile!=='live' && profile!=='probe'){
+      if(mode()==='hands-free' && !ui.muted)void listen()
+      return
+    }
+    const id=++callId
+    const valid=()=>active() && id===callId
+    paint({state:'connecting'})
+    live=openBrowserLive(config,deps().scope??'chat',{
+      caption(role,text){
+        if(!valid() || suspended)return
+        paint({caption:(role==='user'?'Du · ':'Jarvis · ')+text.slice(-180)})
+      },
+      state(state){if(valid() && !suspended)paint({state})},
+      failed(problem){
+        if(!valid())return
+        endLive()
+        paint({state:'idle',problem,selecting:!job,muted:true})
+      },
+      receive(text,reply){
+        if(!valid() || suspended || ui.muted || profile==='probe')return
+        if(processing || (job && !job.ids.size)){
+          // The newest delegation owns the audio. Keep the original result.
+          respond=reply
+          reply('Vent et øjeblik. Det sidste spørgsmål skal gentages.',false)
+          return
+        }
+        respond=reply
+        void submit(text)
+      },
+    },profile==='probe')
+    if(ui.muted)live.mute(true)
+  }
+
   function update() {
     if (!active()) return
     const o = deps()
     if (o.blocked && !suspended) {
       suspended=true
+      live?.mute(true)
       release()
       silence()
       paint({state:'idle'})
     } else if (suspended && !o.blocked) {
       suspended=false
+      live?.mute(ui.muted)
       if (queue.length) void pump()
+      else if(live)paint({state:'listening'})
       else idle()
     }
     if (!job || !job.ids.size || o.turnSession!==job.session || !o.runId || !job.ids.has(o.runId)) return
     if (o.status==='working') {
-      if (!suspended && !processing && ui.state==='thinking' && mode()==='hands-free' &&
+      if (!live && !suspended && !processing && ui.state==='thinking' && mode()==='hands-free' &&
           (o.workingStep || o.blocks.some(b=>b?.type==='tool_use'))) void listen()
       return
     }
@@ -285,6 +380,8 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
   }
 
   function toggleMute() {
+    if(suspended || ui.selecting)return
+    if(live){live.mute(!ui.muted);paint({muted:!ui.muted});return}
     if (ui.muted) {paint({muted:false});if (!playing) void listen()}
     else {release();paint({muted:true,...(!playing && !processing ? {state:'idle' as const} : {})})}
   }
@@ -295,7 +392,7 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
       if (preparing || recorder) {release();paint({state:'idle'})}
     } else if (!playing && !processing) void listen()
   }
-  return { listen, stopListening, close, update, toggleMute, change }
+  return { listen, stopListening, close, update, toggleMute, change, select, choose }
 }
 
 export function useVoiceConversation(config:ApiConfig | undefined, deps:VoiceStreamDeps) {
@@ -342,6 +439,8 @@ export function useVoiceConversation(config:ApiConfig | undefined, deps:VoiceStr
     workingStep: deps.turnSession===deps.sessionId && deps.status==='working'
       ? deps.workingStep || (deps.blocks.some(b=>b?.type==='tool_use') ? 'Arbejder i baggrunden' : null)
       : null,
+    select:()=>call.current?.select(),
+    choose:(profile:AudioProfile)=>call.current?.choose(profile),
     setMode:(next:VoiceMode)=>{setMode(next);call.current?.change(next)},
     startListening:()=>void call.current?.listen(),
     stopListening:()=>call.current?.stopListening(),

@@ -11,7 +11,7 @@ type Handlers = {
 }
 
 type Span = { text: string; end: number }
-type Request = { id: string; offset: number }
+type Request = { id: string; offset: number; extended:boolean }
 type Job = { id: string; quiet: boolean; answered: boolean }
 type Update = 'thinking' | 'commentary'
 const span = (): Span => ({ text: '', end: -1 })
@@ -33,7 +33,7 @@ function byteLength(char: string) {
   return n < 128 ? 1 : n < 2048 ? 2 : n < 65536 ? 3 : 4
 }
 
-function* pieces(text: string) {
+export function* pieces(text: string) {
   let part = ''
   let bytes = 0
   for (const char of text) {
@@ -57,12 +57,17 @@ function* pieces(text: string) {
   if (part) yield part
 }
 
+export function resumedCommentary(send:(packet:object)=>void, text:string) {
+  for (const content of pieces(text)) send({type:'session.commentary.append', delegation_id:null, content})
+}
+
 export function createLiveDelegation(handlers: Handlers) {
   const events = new Set<string>()
   const delegations = new Set<string>()
   let input = span()
   let output = span()
   let consumed = -1
+  let lastFrameStart = -1
   let pending: Request | null = null
   let job: Job | null = null
   let settleTimer: ReturnType<typeof setTimeout> | undefined
@@ -126,7 +131,7 @@ export function createLiveDelegation(handlers: Handlers) {
     const fresh = input.text.length <= 12000 && input.end > consumed && offset >= input.end && offset - input.end <= STALE_MS
     consumed = offset
     input = span()
-    if (!fresh || !text) {
+    if (!fresh || !text || /^[.,?!…\s]+$/.test(text)) {
       // Neither the delegation metadata nor the assistant transcript is an
       // instruction from the user. Never retry a previous action as fallback.
       if (!job) append('commentary', id, 'Bed brugeren gentage sit spørgsmål. Der mangler en tydelig ny besked.')
@@ -164,8 +169,11 @@ export function createLiveDelegation(handlers: Handlers) {
     const { delegation, offset_ms: offset } = packet
     if (delegation?.target !== 'client' || !validId(delegation.id) || !ms(offset) || delegations.has(delegation.id)) return
     delegations.add(delegation.id)
-    if (offset <= consumed || offset < input.end || (pending && offset <= pending.offset)) return
-    pending = { id: delegation.id, offset }
+    // Live may stamp the request at the *start* of the last 200 ms
+    // audio frame. Only accept that exact boundary, never a stale offset.
+    const end = offset === lastFrameStart && input.end-offset===200 ? input.end : offset
+    if (offset <= consumed || end < input.end || (pending && end <= pending.offset)) return
+    pending = { id: delegation.id, offset:end, extended:end!==offset }
     state('thinking')
     schedule()
   }
@@ -187,11 +195,25 @@ export function createLiveDelegation(handlers: Handlers) {
     // The WebRTC microphone is the only source allowed to trigger a send.
     // Ignore app-provided context and already consumed audio, even on replay.
     if (packet.client_event_id != null || start < consumed) return
-    if (pending && end > pending.offset) {
+    // A standalone space can be timestamped *after* the delegation.
+    // Keep word separation without advancing the last spoken timestamp.
+    if (!delta.trim()) {
+      if (input.text && !input.text.endsWith(' ')) input.text += ' '
+      return
+    }
+    if (/^[.,?!…\s]+$/.test(delta) && input.text && start-input.end<=GAP_MS) {
+      input.text = (input.text.trimEnd()+delta.trim()).slice(0,12001)
+      return
+    }
+    if (pending && !pending.extended && start===pending.offset && end-start===200 && input.end===start) {
+      pending.offset=end
+      pending.extended=true
+    } else if (pending && end > pending.offset) {
       // The speaker continued or corrected the request. Don't send a prefix.
       clearTimeout(settleTimer)
       pending = null
     }
+    lastFrameStart = input.end>=0 && start-input.end<=GAP_MS ? start : -1
     if (start - input.end > GAP_MS) input = span()
     input = { text: (input.text + delta).slice(0, 12001), end: Math.max(input.end, end) }
     handlers.caption('user', input.text)

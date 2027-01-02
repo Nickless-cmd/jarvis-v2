@@ -40,6 +40,7 @@ export async function openJesperRTC(token: string, callbacks: JesperCallbacks): 
   let stopAudio: (() => Promise<void>) | undefined
   let subscription: ReturnType<typeof AppState.addEventListener> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
+  let activity: ReturnType<typeof setInterval> | undefined
   let closed: Promise<void> | undefined
   let problem: string | undefined
   let cancelStartup!: () => void
@@ -52,6 +53,7 @@ export async function openJesperRTC(token: string, callbacks: JesperCallbacks): 
   function finish(error?: string): Promise<void> {
     if (closed) return closed
     problem = error
+    clearInterval(activity)
     clearTimeout(timer)
     signal?.removeEventListener('abort', abort)
     subscription?.remove()
@@ -166,6 +168,10 @@ export async function openJesperRTC(token: string, callbacks: JesperCallbacks): 
     }
     if (!track) throw new Error(failed)
     clearTimeout(timer)
+    activity = setInterval(() => {
+      if (closed || inactive() || speaking) return
+      void connection.sendMessage({type:'user_activity'}).catch(() => { void finish(interrupted) })
+    },20000)
     callbacks.connected(conversationId)
     return {
       conversationId,

@@ -105,6 +105,35 @@ it('kræver en gyldig klientdelegering og et friskt input til hver handling', ()
   expect(h.receive).toHaveBeenCalledTimes(1)
 })
 
+it('et afsluttende mellemrum efter talegrænsen må ikke tabe spørgsmålet', () => {
+  const h = open()
+  h.event(transcript('Hvad er klokken', 3400, 3600))
+  h.event(transcript(' ', 3600, 3800))
+  h.event(request('time', 3600))
+  jest.advanceTimersByTime(300)
+  expect(h.receive).toHaveBeenCalledWith('Hvad er klokken', expect.any(Function))
+})
+
+it.each([true,false])('medtager sidste lydramme ved en delegering på selve starten, tidlig=%s', first => {
+  const h = open()
+  h.event(transcript('Hvad er kl', 5600, 5800))
+  if (first) h.event(request('time',5800))
+  h.event(transcript('okken', 5800, 6000))
+  if (!first) h.event(request('time',5800))
+  jest.advanceTimersByTime(300)
+  expect(h.receive).toHaveBeenCalledWith('Hvad er klokken', expect.any(Function))
+})
+
+it('et spørgsmålstegn efter et særskilt mellemrum hører til spørgsmålet', () => {
+  const h = open()
+  h.event(transcript('En blå bil', 3600, 3800))
+  h.event(transcript(' ', 3800, 4000))
+  h.event(transcript('?', 4000, 4200))
+  h.event(request('time',4000))
+  jest.advanceTimersByTime(300)
+  expect(h.receive).toHaveBeenCalledWith('En blå bil?', expect.any(Function))
+})
+
 it('udfører ingen afkortet besked, når brugeren fortsætter før afsendelse', () => {
   const h = open()
   h.event(transcript('Skriv', 20, 300))

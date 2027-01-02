@@ -141,6 +141,7 @@ export function speechEngine(config: ApiConfig, handlers: LiveHandlers) {
   void start().catch(() => fail())
   return {
     stop,
+    resume(text:string, final:boolean) { if (connected && !current) send({type:'resume',text,final}) },
     interrupt: () => {
       if (!live() || !speaking) return
       clearTimeout(reminder)

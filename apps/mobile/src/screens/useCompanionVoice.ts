@@ -5,7 +5,8 @@ import { audioChoices, type LiveProvider } from '../lib/voicePreferences'
 import { microphonePermission } from '../lib/microphonePermission'
 import { stopReading } from '../lib/readAloud'
 import { jarvisLive } from '../lib/jarvisLive'
-import { speechEngine, type LiveHandlers, type Phase } from '../lib/speechEngine'
+import { keepLive } from '../lib/liveLink'
+import { speechEngine, type Phase } from '../lib/speechEngine'
 import { useVoiceTurn, type Options } from './useVoiceTurn'
 import { useEngineTurn } from './useEngineTurn'
 
@@ -17,12 +18,14 @@ export function useCompanionVoice(opts: Options) {
   const [provider, setProvider] = useState<LiveProvider>('jesper')
   const [caption, setCaption] = useState('')
   const [problem, setProblem] = useState('')
+  const changingMic = useRef(false)
   const [muted, setMuted] = useState(false)
+  const [paused,setPaused] = useState(false)
   const [full, setFull] = useState(false)
   const [restricted, restrict] = useState(false)
   const classic = useVoiceTurn(phase ? { ...opts, settings:{ ...opts.settings, stemme:false } } : opts)
   const generation = useRef(0)
-  const call = useRef<ReturnType<typeof speechEngine> | null>(null)
+  const call = useRef<ReturnType<typeof keepLive> | null>(null)
   const latest = useRef(opts)
   const starting = useRef(false)
   const turn = useEngineTurn({...opts, settings: {
@@ -36,6 +39,7 @@ export function useCompanionVoice(opts: Options) {
     starting.current = false
     call.current?.stop()
     call.current = null
+    setPaused(false)
     setCaption('')
     turn.reset()
   }
@@ -46,20 +50,24 @@ export function useCompanionVoice(opts: Options) {
     setProblem('')
     classic.exit()
   }
-  useLayoutEffect(() => { latest.current = opts })
+  useLayoutEffect(() => {
+    const old = latest.current.sessions.activeId
+    latest.current = opts
+    if (call.current && old && old !== sessions.activeId) exit()
+  })
   useLayoutEffect(() => {
     setPhase(null)
     return shutdown
   }, [config,mode])
   useEffect(() => {
-    if (!phase || phase === 'failed') return
+    if (!phase || phase === 'failed' || paused) return
     const awake = require('expo-keep-awake') as typeof import('expo-keep-awake')
     const tag = 'companion-live-' + generation.current
     const started = awake.activateKeepAwakeAsync(tag)
     void started.catch(() => {})
     const release = () => { void started.then(() => awake.deactivateKeepAwake(tag)).catch(() => {}) }
     return release
-  }, [!!phase && phase !== 'failed'])
+  }, [!!phase && phase !== 'failed',paused])
   useEffect(() => {
     if (!phase) return
     const sub = AppState.addEventListener('change', state => { if (state !== 'active') exit() })
@@ -107,7 +115,12 @@ export function useCompanionVoice(opts: Options) {
       if (!current()) return
       if (!sessionId || (latest.current.sessions.activeId && latest.current.sessions.activeId !== sessionId))
         return failed('Åbn samtalen igen, før du ringer op.')
-      const handlers: LiveHandlers = {
+      call.current = keepLive(events => {
+        const handlers = {...events, closed:events.failed}
+        const transport = engine === 'jarvis' ? jarvisLive(config,mode,handlers) : speechEngine(config,handlers)
+        return {...transport, async mute(){await transport.toggleMute()}}
+      }, {
+        notice:setProblem,
         caption(role, text) {
           if (current()) setCaption((role === 'user' ? 'Du · ' : 'Jarvis · ') + text.trim().slice(-200))
         },
@@ -116,7 +129,7 @@ export function useCompanionVoice(opts: Options) {
           setCaption(previous => previous === 'Jarvis · ' + before.trim().slice(0,200)
             ? (after.trim() ? 'Jarvis · ' + after.trim().slice(0,200) : '') : previous)
         },
-        closed:failed,
+        failed,
         state:next => { if (current()) setPhase(next) },
         receive(text, reply) {
           if (!current() || latest.current.sessions.activeId !== sessionId) {
@@ -130,19 +143,28 @@ export function useCompanionVoice(opts: Options) {
             reply(piece,final)
           })
         },
-      }
-      call.current = engine === 'jarvis' ? jarvisLive(config,mode,handlers) : speechEngine(config,handlers)
+      }, current)
     } catch { failed('Kunne ikke åbne liveopkaldet. Prøv igen.') }
     finally { if (generation.current === id) starting.current = false }
   }
   const toggle = async () => {
     const active = call.current
-    if (!active) return
-    const value = await active.toggleMute()
-    if (call.current === active) setMuted(value)
+    if (!active || changingMic.current || paused || phase === 'connecting') return
+    changingMic.current = true
+    try {
+      const value = !muted
+      await active.mute(value)
+      if (call.current === active) setMuted(value)
+    } finally { changingMic.current = false }
   }
   const live = phase && {
-    provider, phase, caption, muted, restricted, full, toggle, retry:enter,
+    provider, phase, caption, muted, restricted, full, toggle, retry:enter, paused,
+    pause:() => {
+      if (!call.current) return
+      call.current.pause(!paused)
+      setPaused(!paused)
+      if (!paused || muted) setPhase('listening')
+    },
     classic: () => { exit(); classic.enter() },
   }
   if (!live) return { ...classic, enter, exit, live:undefined }

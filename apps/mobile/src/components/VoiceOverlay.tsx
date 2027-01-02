@@ -54,6 +54,7 @@ export function VoiceOverlay(p: VoiceOverlayProps) {
   const busy = opening || p.state === 'transcribing' || p.state === 'thinking'
 
   const tap = () => {
+    if (live?.paused) { live.pause(); return }
     if (live && failed) { void live.retry(); return }
     if (live && p.state !== 'speaking') { void live.toggle(); return }
     if (p.state === 'speaking') { p.interrupt(); return }
@@ -96,11 +97,11 @@ export function VoiceOverlay(p: VoiceOverlayProps) {
             <VoiceOrb state={p.state} level={p.level} size={asking ? 128 : 232} />
           </Pressable>
           <Text style={s.state}>{asking ? t('voice.waitingApproval') : opening ? (gpt ? 'Forbinder til Jarvis Live…' : 'Forbinder til Jesper…') :
-            failed ? 'Opkaldet er lukket' : live?.muted && p.state === 'listening' ? 'Mikrofon slået fra' :
+            live?.paused ? 'Samtalen er på pause' : failed ? 'Opkaldet er lukket' : live?.muted && p.state === 'listening' ? 'Mikrofon slået fra' :
             copy.primary || copy.action}</Text>
           {!asking && p.background ? (
             <Text style={s.step} numberOfLines={2} accessibilityLiveRegion="polite">
-              {p.workingStep || 'Arbejder i baggrunden'} · Du kan tale videre
+              {p.workingStep || 'Arbejder i baggrunden'}{live?.paused ? '' : ' · Du kan tale videre'}
             </Text>
           ) : !asking && p.workingStep && (p.state === 'thinking' || p.state === 'speaking') ? (
             <Text style={s.step} numberOfLines={2}>{p.workingStep}</Text>
@@ -119,7 +120,12 @@ export function VoiceOverlay(p: VoiceOverlayProps) {
         </View>
 
         <View style={s.bottom}>
-          {live && !failed && !opening && (
+          {live && !failed && !opening && !asking && (
+            <Pressable onPress={live.pause} accessibilityRole="button" style={s.cameraBtn}>
+              <Text style={s.cameraText}>{live.paused ? 'Fortsæt samtalen' : 'Sæt på pause'}</Text>
+            </Pressable>
+          )}
+          {live && !failed && !opening && !live.paused && (
             <Pressable onPress={live.toggle} accessibilityRole="button" style={s.cameraBtn}>
               {live.muted ? <MicOff size={17} color={tokens.color.fg1} /> : <Mic size={17} color={tokens.color.fg1} />}
               <Text style={s.cameraText}>{live.muted ? 'Slå mikrofon til' : 'Slå mikrofon fra'}</Text>

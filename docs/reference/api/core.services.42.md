@@ -56,6 +56,23 @@ _Voice anchor — combined static seed + auto-refreshed external exemplars._
 |---|---|---|---|---|
 | function | `read_voice_anchor` | `()` | Return concatenated VOICE.md + VOICE_RECENT.md, or empty string. | [src](../../../core/services/voice_anchor.py#L20) |
 
+## `core/services/voice_conversation.py`
+_Speech is a channel, independent of Chat/Code permissions and the tool runner._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `is_reply` | `()` | A conversational follow-up never owns the tool loop. | [src](../../../core/services/voice_conversation.py#L28) |
+| function | `spoken_prompt` | `(assembly, session_id)` | Use a fresh system block before the volatile tail. Never mutate cached input. | [src](../../../core/services/voice_conversation.py#L33) |
+| function | `begin` | `(session_id, enabled)` | The detached producer copies the request's context before returning. | [src](../../../core/services/voice_conversation.py#L50) |
+| function | `end` | `(token)` | — | [src](../../../core/services/voice_conversation.py#L55) |
+| function | `identity` | `()` | — | [src](../../../core/services/voice_conversation.py#L59) |
+| class | `Conversation` | `` | Only acknowledged spoken runs have this state. No global session cache. | [src](../../../core/services/voice_conversation.py#L64) |
+| method | `Conversation.permitted` | `(self)` | — | [src](../../../core/services/voice_conversation.py#L77) |
+| method | `Conversation.finish` | `(self)` | Write interleaved speech after tool synthesis so it cannot change the active task. | [src](../../../core/services/voice_conversation.py#L84) |
+| method | `Conversation._persist` | `(self, turns)` | — | [src](../../../core/services/voice_conversation.py#L91) |
+| method | `Conversation.reply` | `(self, text)` | Serialize only the short replies, never wait on a background tool. | [src](../../../core/services/voice_conversation.py#L106) |
+| method | `Conversation._record_cost` | `(self, result)` | — | [src](../../../core/services/voice_conversation.py#L150) |
+
 ## `core/services/voice_curator.py`
 _Voice curator — refresh VOICE_RECENT.md from EXTERNAL output only._
 

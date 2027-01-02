@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13659/24724 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13667/24737 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 13659/24724 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 70 | 88 | 79% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 858 | 1270 | 67% |
+| `apps.api.jarvis_api.routes` | 859 | 1271 | 67% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 72 | 175 | 41% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -28,7 +28,7 @@ Generated from source. 13659/24724 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1144 | 1990 | 57% |
-| `core.services` | 9328 | 16948 | 55% |
+| `core.services` | 9335 | 16960 | 55% |
 | `core.services.brain_search` | 14 | 36 | 38% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
@@ -48,7 +48,7 @@ Generated from source. 13659/24724 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3394)
+## Undocumented public functions (3397)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L242)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -105,7 +105,7 @@ Generated from source. 13659/24724 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/chat_projects.py` :: `list_projekter` (L80)
 - `apps/api/jarvis_api/routes/chat_projects.py` :: `opret_projekt` (L89)
 - `apps/api/jarvis_api/routes/chat_steer.py` :: `enqueue_steer` (L7)
-- `apps/api/jarvis_api/routes/chat_stream_v2.py` :: `chat_render_ack` (L86)
+- `apps/api/jarvis_api/routes/chat_stream_v2.py` :: `chat_render_ack` (L111)
 - `apps/api/jarvis_api/routes/cheap_lane_control.py` :: `audit` (L192)
 - `apps/api/jarvis_api/routes/cheap_lane_control.py` :: `capacity` (L123)
 - `apps/api/jarvis_api/routes/cheap_lane_control.py` :: `control` (L218)
@@ -2438,14 +2438,14 @@ Generated from source. 13659/24724 functions/methods documented (55%). The list 
 - `core/services/run_autonomy_context.py` :: `set_round_key` (L210)
 - `core/services/run_autonomy_context.py` :: `set_run_identity` (L176)
 - `core/services/run_closure_gate.py` :: `stop_run_closure_gate` (L1066)
-- `core/services/run_event_log.py` :: `active_run_for_session` (L682)
+- `core/services/run_event_log.py` :: `active_run_for_session` (L702)
 - `core/services/run_event_log.py` :: `append` (L435)
 - `core/services/run_event_log.py` :: `create` (L254)
-- `core/services/run_event_log.py` :: `is_live` (L693)
-- `core/services/run_event_log.py` :: `live_run_ids` (L735)
-- `core/services/run_event_log.py` :: `session_for_run` (L794)
-- `core/services/run_event_log.py` :: `subscriber_closed` (L832)
-- `core/services/run_event_log.py` :: `subscriber_opened` (L825)
+- `core/services/run_event_log.py` :: `is_live` (L713)
+- `core/services/run_event_log.py` :: `live_run_ids` (L755)
+- `core/services/run_event_log.py` :: `session_for_run` (L814)
+- `core/services/run_event_log.py` :: `subscriber_closed` (L852)
+- `core/services/run_event_log.py` :: `subscriber_opened` (L845)
 - `core/services/run_stream_proxy.py` :: `stream_error` (L19)
 - `core/services/run_trailing.py` :: `RundeHale.antal_naeste` (L291)
 - `core/services/run_trailing.py` :: `RundeHale.antal_vedvarende` (L287)
@@ -2981,6 +2981,9 @@ Generated from source. 13659/24724 functions/methods documented (55%). The list 
 - `core/services/visible_work_surfaces.py` :: `get_visible_work` (L21)
 - `core/services/visible_work_surfaces.py` :: `get_visible_work_surface` (L61)
 - `core/services/vision_backend.py` :: `build_vision_backend_surface` (L243)
+- `core/services/voice_conversation.py` :: `Conversation.permitted` (L77)
+- `core/services/voice_conversation.py` :: `end` (L55)
+- `core/services/voice_conversation.py` :: `identity` (L59)
 - `core/services/voice_daemon.py` :: `start_voice_daemon` (L60)
 - `core/services/voice_daemon.py` :: `stop_voice_daemon` (L73)
 - `core/services/wakeup_ticker.py` :: `stop_wakeup_ticker` (L105)

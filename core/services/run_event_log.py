@@ -569,6 +569,23 @@ def touch_liveness(run_id: str) -> None:
             st["last_append_at"] = time.monotonic()
 
 
+def bind_voice(run_id: str, conversation) -> None:
+    """Bind only the newly admitted producer, never an attached stream."""
+    with _lock:
+        st = _RUNS.get(run_id)
+        if st and not st["done"] and st["session_id"] == conversation.session:
+            st["voice"] = conversation
+
+
+def open_voice(run_id: str, session_id: str):
+    """Resolve the SSE id or its registered alias within the same live session."""
+    with _lock:
+        st = _hent(run_id)
+        if st and not st["done"] and st["session_id"] == session_id:
+            return st.get("voice")
+    return None
+
+
 def mark_done(run_id: str) -> bool:
     """Luk loggen. False (og intet ændres) mens terminalen ikke er gemt."""
     with _lock:
@@ -578,8 +595,11 @@ def mark_done(run_id: str) -> bool:
                 logger.warning("run-stream: mark_done afvist, replay ikke gemt run=%s", run_id)
                 return False
             st["done"] = True
+        conversation = st.pop("voice", None) if st else None
         _DURABLE_PENDING.discard((run_id or "").strip())
-        return True
+    if conversation:
+        conversation.finish()
+    return True
 
 
 # Gap-markør til en efternøler-læser hvis position er rullet ud af ring-vinduet.

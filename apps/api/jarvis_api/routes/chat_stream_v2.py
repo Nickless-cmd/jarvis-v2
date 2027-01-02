@@ -34,6 +34,31 @@ logger = logging.getLogger(__name__)
 from core.services.flade_ack_connections import connections as _render_ack_connections
 
 
+class VoiceReply(BaseModel):
+    session_id: str = Field(min_length=1, max_length=200)
+    run_id: str = Field(min_length=1, max_length=200)
+    message: str = Field(min_length=1, max_length=4000)
+
+
+@router.post("/voice/reply")
+def voice_reply(body: VoiceReply) -> dict:
+    """A spoken follow-up does not enter the ordinary single-flight tool queue."""
+    from core.services.run_event_log import open_voice
+
+    conversation = open_voice(body.run_id, body.session_id)
+    if not conversation or not body.message.strip():
+        raise HTTPException(409, detail="voice_turn_unavailable")
+    try:
+        answer = conversation.reply(body.message.strip())
+    except PermissionError:
+        raise HTTPException(403, detail="voice_turn_unavailable") from None
+    except BlockingIOError:
+        raise HTTPException(409, detail="voice_turn_busy") from None
+    except Exception:
+        raise HTTPException(503, detail="voice_reply_failed") from None
+    return {"text": answer, "run_id": body.run_id, "session_id": body.session_id}
+
+
 class RenderAckBody(BaseModel):
     session_id: str = Field(min_length=1, max_length=200)
     run_id: str = Field(min_length=1, max_length=200)
@@ -933,6 +958,9 @@ async def _start_stream(
             http_request, session_id, _uid,
             enabled=_tool_scope == "code" and not _local_exec and not request.research_mode,
         )
+        from core.services import voice_conversation as _voice
+        _voice_mode = bool(getattr(request, "voice_mode", False) and not request.research_mode and not _local_exec)
+        _voice_token = _voice.begin(session_id, _voice_mode)
         _pause_token = _pause_run_scope.current.set(_pause_scope)
         try:
             from core.services import turn_timeline as _ttft
@@ -960,10 +988,15 @@ async def _start_stream(
             )
             if not _attached and post_key is not None:
                 rel.register_interactive_post(run_id, post_key)
+            if _voice_mode and not _attached:
+                rel.bind_voice(run_id, _voice.Conversation(
+                    session_id, _eff_provider, _eff_model, request.thinking_mode, _tool_scope,
+                ))
             _ttft.bind_run(run_id, attached=_attached)  # binder tidslinjen til runnet så arbejdstråden og skrivepunktet kan finde den
         except DeliveryRejected as exc:
             raise HTTPException(409, detail="message_not_delivered") from exc
         finally:
+            _voice.end(_voice_token)
             ptc_owner_presence.reset_request(_ptc_token)
             _pause_run_scope.current.reset(_pause_token)
         if not _attached:

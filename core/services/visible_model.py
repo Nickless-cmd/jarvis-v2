@@ -953,7 +953,8 @@ def _build_visible_prompt_assembly(
         # Forsøget bærer netop den assemblys manifest — også ved et turn-cache-hit,
         # hvor teksten er genbrugt og dens manifest følger med.
         attempt.manifest = getattr(assembly, "continuity_manifest", None)
-    return assembly
+    from core.services.voice_conversation import spoken_prompt
+    return spoken_prompt(assembly, session_id)
 
 
 # ── Bottom re-exports (boy-scout split, 2026-07-07) ─────────────────────────

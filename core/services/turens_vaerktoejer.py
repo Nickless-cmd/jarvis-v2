@@ -282,6 +282,9 @@ def vaerktoejer_for_turen(
     from core.tools.copilot_tool_pruning import select_tools_for_visible
 
     assert_request_allowed(session_id=session_id)
+    from core.services.voice_conversation import is_reply
+    if is_reply():
+        return []
     routine_active = has_active_routine_fence(session_id=session_id)
     if routine_active:
         rutine_payload = active_routine_tools_payload(session_id=session_id)

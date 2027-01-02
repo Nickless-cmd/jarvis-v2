@@ -762,6 +762,7 @@ class ChatStreamRequest(BaseModel):
     #: Klientens spor-id for TTFT-målingen (``tt_`` + base64url). Måledata-nøgle og intet andet: styrer ingen rettigheder, indgår ikke i
     #: deduplikeringen og sendes aldrig til udbyderen. Se core/services/turn_timeline.py.
     trace_id: str = ""
+    voice_mode: bool = False  # Per turn only. Never grants Code or changes approval policy.
     attachment_ids: list[str] = []
     approval_mode: str = "ask"  # "ask" | "trust"
     # Thinking mode for reasoning-capable models (deepseek-v4-flash et al.).

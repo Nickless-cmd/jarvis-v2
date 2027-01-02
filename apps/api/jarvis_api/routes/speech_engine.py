@@ -133,7 +133,6 @@ class _Call:
     answer_size: int = 0
     last_words: str = field(default="", repr=False)
     last_at: float = 0
-    resumed: bool = False
 
     def drop(self) -> None:
         if _CALLS.get(self.cid) is self:
@@ -185,6 +184,13 @@ class _Call:
         # under a second event ID. Neither is another instruction to Jarvis.
         words = re.sub(r"[.,?!…]+(?=\s|$)", "", " ".join(text.casefold().split())).strip()
         if not words:
+            # Close synthetic silence prompts so the provider does not wait
+            # for a missing upstream reply. Do not cut off an active job.
+            if self.engine and not self.current and text.strip() in {"...", "…"}:
+                self.event_id = event
+                await _send(self.engine, {
+                    "type": "agent_response", "event_id": event, "content": "", "is_final": True,
+                })
             return
         self.event_id = event
         now = asyncio.get_running_loop().time()
@@ -238,11 +244,6 @@ class _Call:
                     await _send(ws, {"type": "pong"})
                 elif mobile and kind == "answer":
                     await self.answer(msg)
-                elif mobile and kind == "resume" and self.engine and not self.history_length and not self.resumed:
-                    # Only unsent speech on a fresh binding. Never a user turn.
-                    self.current = self.current or secrets.token_urlsafe(16)
-                    await self.answer({**msg, "id": self.current})
-                    self.resumed = self.current is None
                 elif not mobile and kind == "user_transcript":
                     await self.transcript(msg)
 

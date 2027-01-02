@@ -228,19 +228,18 @@ def test_revised_punctuation_cannot_start_a_second_job(client):
         assert phone.receive_json()["text"] == "Hvad er klokken?"
 
 
-def test_reconnected_voice_only_accepts_pending_output_before_new_input(client):
+def test_silence_releases_the_engine_without_starting_or_replacing_a_job(client):
     ticket = _ticket(client)
     with _mobile(client) as phone, _provider(client) as provider:
         _bind(phone, ticket)
         _init(provider)
         assert phone.receive_json()["type"] == "ready"
-        phone.send_json({"type": "resume", "text": "Opslaget er klar.", "final": True})
-        assert provider.receive_json()["content"] == "Opslaget er klar."
-        assert provider.receive_json()["is_final"] is True
-        provider.send_json(_turn(1, "Hej"))
-        assert phone.receive_json()["text"] == "Hej"
-        phone.send_json({"type": "resume", "text": "Gammelt", "final": True})
-        phone.send_json({"type": "ping"})
-        assert phone.receive_json()["type"] == "pong"
-        provider.send_json({"type": "ping"})
-        assert provider.receive_json()["type"] == "pong"
+        provider.send_json(_turn(1, "..."))
+        assert provider.receive_json() == {"type": "agent_response", "event_id": 1, "content": "", "is_final": True}
+        provider.send_json(_turn(2, "Tjek bilen"))
+        first = phone.receive_json()
+        assert first["text"] == "Tjek bilen"
+        provider.send_json(_turn(3, "…"))
+        phone.send_json({"type": "answer", "id": first["id"], "text": "Bilen er blå.", "final": True})
+        assert provider.receive_json()["content"] == "Bilen er blå."
+        assert provider.receive_json()["is_final"]

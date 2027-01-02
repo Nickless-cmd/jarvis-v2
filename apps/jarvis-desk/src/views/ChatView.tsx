@@ -868,6 +868,7 @@ export function ChatView({
   const voiceCamera = useRef<HTMLInputElement>(null)
   const voicePlan = useRef(false)
   const voice = useVoiceConversation(voiceConfig, {
+    account:auth?.canonical_user_id || auth?.user_id || undefined,
     status: stream.status, blocks: stream.blocks, runId: stream.activeRunId,
     sessionId, turnSession: stream.turSessionId, workingStep: stream.workingStep,
     busy: bgActive || followState.status === 'working' || !!koe.items.length,

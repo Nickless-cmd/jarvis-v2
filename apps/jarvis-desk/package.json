@@ -2,7 +2,7 @@
   "name": "jarvis-desktop",
   "productName": "J.A.R.V.I.S.",
   "private": true,
-  "version": "0.6.645",
+  "version": "0.6.646",
   "description": "J.A.R.V.I.S. \\u2014 Calm, robust desktop app. Built on /chat/stream/v2 Anthropic-style protocol.",
   "homepage": "https://github.com/Nickless-cmd/jarvis-v2",
   "main": "dist-electron/main.js",
@@ -77,6 +77,7 @@
     }
   },
   "dependencies": {
+    "@elevenlabs/client": "1.45.0",
     "@modelcontextprotocol/client": "^2.4.0",
     "@modelcontextprotocol/ext-apps": "^2.0.4",
     "@nut-tree-fork/nut-js": "^4.2.6",

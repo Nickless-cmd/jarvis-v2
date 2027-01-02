@@ -1018,7 +1018,7 @@ app.whenReady().then(() => {
   // Shiki behøver WebAssembly i produktion; JavaScript eval er stadig lukket.
   const csp = rendererCsp({
     development: isDev,
-    connectOrigins: [apiOrigin, wsOrigin, LOGIN_API_ORIGIN, LOGIN_WS_ORIGIN],
+    connectOrigins: [apiOrigin, wsOrigin, LOGIN_API_ORIGIN, LOGIN_WS_ORIGIN, 'wss://livekit.rtc.elevenlabs.io'],
     widgetNonce: WIDGET_NONCE,
   })
 

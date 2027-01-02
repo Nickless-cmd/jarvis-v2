@@ -1,16 +1,32 @@
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { apiFetch, synthesizeTts, transcribeAudio, type ApiConfig } from '../lib/api'
 import { iphoneVoice } from '../lib/iphoneVoice'
+import { keepLive } from '../../../mobile/src/lib/liveLink'
+import { openBrowserEleven } from '../lib/browserEleven'
 import { openBrowserLive } from '../lib/browserLive'
 import { speechGate, speechInput } from '../../../mobile/src/lib/speechLevel'
 import type { ContentBlock } from '../lib/sseProtocol'
 import { abonnérPauseLukket, pauseLukketSnapshot, erPauseLukket, pauseAskIn, pauseIdentitet } from '../lib/pauseAsk'
 
-export type AudioProfile = 'local' | 'openai' | 'elevenlabs' | 'live' | 'probe'
+export type AudioProfile = 'local' | 'openai' | 'elevenlabs' | 'live' | 'probe' | 'jesper' | 'jesper-probe'
+const realtime=(p:AudioProfile):p is 'live'|'probe'|'jesper'|'jesper-probe'=>
+  p==='live'||p==='probe'||p==='jesper'||p==='jesper-probe'
+const temporary=(p:AudioProfile)=>p==='probe'||p==='jesper-probe'
+function preference(config:ApiConfig, account?:string, save?:AudioProfile):AudioProfile {
+  if(!account)return 'local'
+  try{
+    const key='voice.provider.v1.'+JSON.stringify([config.apiBaseUrl,account])
+    if(save && !temporary(save))localStorage.setItem(key,save)
+    const value=localStorage.getItem(key)
+    if(value==='live'||value==='jesper'||value==='openai'||value==='elevenlabs')return value
+  }catch{ /* Private browsing can disable storage. */ }
+  return 'local'
+}
 export type VoiceState = 'connecting' | 'idle' | 'listening' | 'transcribing' | 'thinking' | 'speaking'
 export type VoiceMode = 'push' | 'hands-free'
 export type Accepted = (runId: string, sessionId: string) => void
 export interface VoiceStreamDeps {
+  account?:string
   scope?:'chat'|'code'
   sessionId?: string | null
   turnSession?: string | null
@@ -24,8 +40,8 @@ export interface VoiceStreamDeps {
 }
 
 type Job = { ids: Set<string>; session: string; timeout?: ReturnType<typeof setTimeout> }
-type Screen = { needsAudio:boolean; selecting:boolean; profile:AudioProfile; heardBy:string; state: VoiceState; caption: string; problem: string; muted: boolean; lastProvider: string }
-const normal: Screen = { needsAudio:false, selecting:false, profile:'local', heardBy:'', state:'idle', caption:'', problem:'', muted:false, lastProvider:'' }
+type Screen = { paused:boolean; needsAudio:boolean; selecting:boolean; profile:AudioProfile; heardBy:string; state: VoiceState; caption: string; problem: string; muted: boolean; lastProvider: string }
+const normal: Screen = { paused:false, needsAudio:false, selecting:false, profile:'local', heardBy:'', state:'idle', caption:'', problem:'', muted:false, lastProvider:'' }
 const clean = (text:string) => text.replace(/<(think|thinking|reasoning)>[\s\S]*?(?:<\/\1>|$)/gi,'')
   .replace(/(?:\x60{3}|~~~)[\s\S]*?(?:\x60{3}|~~~|$)/g, ' ').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').trim()
 
@@ -44,7 +60,19 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
   let frame = 0, capture = 0, playback = 0
   let talking = false, preparing = false, processing = false, playing = false, suspended = false
   let resume:ReturnType<typeof setTimeout> | undefined
-  let live:ReturnType<typeof openBrowserLive>|undefined
+  let live:ReturnType<typeof keepLive>|undefined
+  const waiting:string[]=[]
+  let wake:WakeLockSentinel|undefined
+  let wakeId=0
+  function screenOn(on:boolean){
+    const sequence=++wakeId
+    void wake?.release().catch(()=>{})
+    wake=undefined
+    if(on)void navigator.wakeLock?.request('screen').then(lock=>{
+      if(sequence!==wakeId)void lock.release().catch(()=>{})
+      else wake=lock
+    }).catch(()=>{})
+  }
   let respond:((delta:string,final:boolean)=>void)|undefined
   let callId=0
   const queue:string[] = []
@@ -109,7 +137,7 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
 
   async function pump() {
     if (!active() || processing || playing || talking || suspended) return
-    if(!live && (ui.profile==='live'||ui.profile==='probe')){
+    if(!live && realtime(ui.profile)){
       queue.length=0
       paint({selecting:true,state:'idle',problem:'Forbindelsen sluttede. Du kan læse svaret i samtalen.'})
       return
@@ -180,6 +208,14 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
     }
   }
 
+  function followUp(){
+    if(!waiting.length || processing || suspended || !active() || !live || ui.paused)return
+    if(!job){
+      waiting.length=0
+      paint({problem:'Opgaven sluttede, før opfølgningen nåede frem. Gentag den gerne.'})
+    }else if(job.ids.size)void submit(waiting.shift()!)
+  }
+
   async function submit(input:Blob|string) {
     processing = true
     try {
@@ -187,7 +223,7 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
       if(typeof input==='string')text=input.trim()
       else{
         const chosen=ui.profile
-        if(chosen==='live'||chosen==='probe')return
+        if(realtime(chosen))return
         paint({state:'transcribing',heardBy:''})
         const result = await transcribeAudio(config,input,input.type.includes('mp4')?'speech.m4a':'speech.webm',chosen,life.signal)
         if (!active() || suspended) return
@@ -219,6 +255,7 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
         next.timeout=setTimeout(()=>{
           if (job!==next || !active() || next.ids.size) return
           job=undefined
+          waiting.length=0
           paint({problem:'Mangler kvittering. Tjek samtalen, før du prøver igen.',state:'idle'})
         },20000)
         await o.sendMessage(text,(id,sid)=>{
@@ -226,6 +263,7 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
           clearTimeout(next.timeout)
           next.session=sid
           next.ids.add(id)
+          followUp()
           update()
         })
       }
@@ -236,6 +274,7 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
       idle()
     } finally {
       processing = false
+      followUp()
       if (queue.length) void pump()
       else update()
     }
@@ -313,6 +352,8 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
 
   function endLive(){
     callId++
+    screenOn(false)
+    waiting.length=0
     live?.stop()
     if(live)phone?.release()
     live=undefined
@@ -323,12 +364,13 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
     clearTimeout(resume)
     release()
     endLive()
-    paint({selecting:true,state:'idle',problem:''})
+    paint({selecting:true,state:'idle',problem:'',paused:false,needsAudio:false})
   }
   function choose(profile:AudioProfile){
     if(!active() || !ui.selecting || processing || suspended || job)return
-    paint({...normal,profile,muted:ui.muted})
-    if(profile!=='live' && profile!=='probe'){
+    preference(config,deps().account,profile)
+    paint({...normal,profile,muted:!realtime(profile) && ui.muted})
+    if(!realtime(profile)){
       if(mode()==='hands-free' && !ui.muted)void listen()
       return
     }
@@ -336,7 +378,12 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
     const valid=()=>active() && id===callId
     paint({state:'connecting'})
     phone?.record()
-    live=openBrowserLive(config,deps().scope??'chat',{
+    const probe=temporary(profile)
+    screenOn(true)
+    live=keepLive(h=>profile==='jesper'||profile==='jesper-probe'
+      ? openBrowserEleven(config,h,probe)
+      : openBrowserLive(config,deps().scope??'chat',h,probe),{
+      notice(problem){if(valid())paint({problem})},
       audioBlocked(needsAudio){if(valid())paint({needsAudio})},
       caption(role,text){
         if(!valid() || suspended)return
@@ -349,18 +396,38 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
         paint({state:'idle',problem,selecting:!job,muted:true,needsAudio:false})
       },
       receive(text,reply){
-        if(!valid() || suspended || ui.muted || profile==='probe')return
+        if(!valid() || suspended || ui.muted || probe || ui.paused)return
+        respond=reply
         if(processing || (job && !job.ids.size)){
-          // The newest delegation owns the audio. Keep the original result.
-          respond=reply
-          reply('Vent et øjeblik. Det sidste spørgsmål skal gentages.',false)
+          if(waiting.length<4)waiting.push(text)
+          else paint({problem:'Flere spørgsmål venter. Gentag det sidste, når der er plads.'})
           return
         }
-        respond=reply
         void submit(text)
       },
-    },profile==='probe')
-    if(ui.muted)live.mute(true)
+    },()=>valid() && !document.hidden,probe)
+  }
+
+  function start(){
+    if(suspended)return
+    const saved=preference(config,deps().account)
+    if(saved==='local'){
+      if(mode()==='hands-free')void listen()
+    }else{
+      paint({selecting:true})
+      choose(saved)
+    }
+  }
+
+  function pause(){
+    if(!live || suspended || temporary(ui.profile))return
+    const paused=!ui.paused
+    paint({paused,needsAudio:false,state:paused||ui.muted?'idle':'connecting',problem:''})
+    screenOn(!paused)
+    if(paused)phone?.release()
+    else if(!ui.muted)phone?.record()
+    live.pause(paused)
+    if(!paused)followUp()
   }
 
   function update() {
@@ -374,7 +441,8 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
       paint({state:'idle'})
     } else if (suspended && !o.blocked) {
       suspended=false
-      live?.mute(ui.muted)
+      void live?.mute(ui.muted)
+      followUp()
       if (queue.length) void pump()
       else if(live)paint({state:'listening'})
       else idle()
@@ -404,8 +472,15 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
   }
 
   function toggleMute() {
-    if(suspended || ui.selecting)return
-    if(live){live.mute(!ui.muted);paint({muted:!ui.muted});return}
+    if(suspended || ui.selecting || ui.paused)return
+    if(live){
+      if(!ui.muted || ui.state!=='connecting'){
+        if(ui.muted)phone?.record()
+        void live.mute(!ui.muted)
+        paint({muted:!ui.muted})
+      }
+      return
+    }
     if (ui.muted) {paint({muted:false});if (!playing) void listen()}
     else {release();paint({muted:true,...(!playing && !processing ? {state:'idle' as const} : {})})}
   }
@@ -416,7 +491,7 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
       if (preparing || recorder) {release();paint({state:'idle'})}
     } else if (!playing && !processing) void listen()
   }
-  return { listen, stopListening, close, update, toggleMute, change, select, choose, enableAudio }
+  return { start, pause, listen, stopListening, close, update, toggleMute, change, select, choose, enableAudio }
 }
 
 export function useVoiceConversation(config:ApiConfig | undefined, deps:VoiceStreamDeps) {
@@ -441,7 +516,7 @@ export function useVoiceConversation(config:ApiConfig | undefined, deps:VoiceStr
     const old = latest.current
     latest.current={config,deps:{...deps,blocked},mode}
     if (old.config?.authToken!==config?.authToken || old.config?.apiBaseUrl!==config?.apiBaseUrl ||
-        (old.deps.sessionId && old.deps.sessionId!==deps.sessionId)) {exit();return}
+        old.deps.account!==deps.account || (old.deps.sessionId && old.deps.sessionId!==deps.sessionId)) {exit();return}
     call.current?.update()
   })
   useLayoutEffect(()=>{
@@ -457,12 +532,13 @@ export function useVoiceConversation(config:ApiConfig | undefined, deps:VoiceStr
     call.current=next
     setActive(true)
     next.update()
-    if (now.mode==='hands-free') void next.listen()
+    next.start()
   },[supported])
   return {...screen,active,supported,orb,mode,blocked,enter,exit,
     workingStep: deps.turnSession===deps.sessionId && deps.status==='working'
       ? deps.workingStep || (deps.blocks.some(b=>b?.type==='tool_use') ? 'Arbejder i baggrunden' : null)
       : null,
+    pause:()=>call.current?.pause(),
     enableAudio:()=>call.current?.enableAudio(),
     select:()=>call.current?.select(),
     choose:(profile:AudioProfile)=>call.current?.choose(profile),

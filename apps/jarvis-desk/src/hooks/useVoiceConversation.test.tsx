@@ -1,3 +1,5 @@
+import { openBrowserEleven } from '../lib/browserEleven'
+vi.mock('../lib/browserEleven',()=>({openBrowserEleven:vi.fn()}))
 import { openBrowserLive } from '../lib/browserLive'
 vi.mock('../lib/browserLive',()=>({openBrowserLive:vi.fn()}))
 import { act, renderHook, waitFor } from '@testing-library/react'
@@ -125,7 +127,7 @@ it('uses only the selected ElevenLabs voice and the actual transcript label',asy
 })
 
 it('keeps the active Code job across live questions and stops on a session change',async()=>{
-  const rtc={mute:vi.fn(),stop:vi.fn(),interrupt:vi.fn(),enableAudio:vi.fn()}
+  const rtc={mute:vi.fn(),stop:vi.fn(),interrupt:vi.fn(),enableAudio:vi.fn(),resume:vi.fn()}
   vi.mocked(openBrowserLive).mockReturnValueOnce(rtc)
   const {result,rerender}=renderHook(o=>useVoiceConversation(config,{...o,scope:'code'}),{initialProps:initial})
   act(()=>result.current.enter())
@@ -195,4 +197,49 @@ it('unlocks iPhone output on entry and reuses the same blocked MP3 without resen
     act(()=>result.current.exit())
     expect(session.type).toBe('auto')
   }finally{ua.mockRestore();vi.restoreAllMocks();Reflect.deleteProperty(navigator,'audioSession')}
+})
+
+it('remembers only the selected account’s live service and resumes pending work without reposting',async()=>{
+  const rtc={mute:vi.fn(),stop:vi.fn(),interrupt:vi.fn(),enableAudio:vi.fn(),resume:vi.fn()}
+  vi.mocked(openBrowserEleven).mockReturnValue(rtc)
+  const {result,rerender}=renderHook(o=>useVoiceConversation(config,o),{initialProps:{...initial,account:'A'}})
+  act(()=>result.current.enter())
+  act(()=>result.current.select())
+  act(()=>result.current.choose('jesper'))
+  const h=vi.mocked(openBrowserEleven).mock.calls[0]![1]
+  await act(async()=>{h.state('listening');h.receive('Slå op',vi.fn())})
+  act(()=>result.current.pause())
+  expect(rtc.stop).toHaveBeenCalledOnce()
+  rerender({...initial,account:'A',status:'done',runId:'own',blocks:[{type:'text',text:'Fandt den.'}] as never[]})
+  expect(rtc.resume).not.toHaveBeenCalled()
+  act(()=>result.current.pause())
+  act(()=>vi.mocked(openBrowserEleven).mock.calls[1]![1].state('listening'))
+  expect(rtc.resume).toHaveBeenCalledWith('Fandt den.',true)
+  expect(send).toHaveBeenCalledOnce()
+  act(()=>result.current.exit())
+  act(()=>result.current.enter())
+  expect(result.current.profile).toBe('jesper')
+  rerender({...initial,account:'B'})
+  expect(result.current.active).toBe(false)
+  act(()=>result.current.enter())
+  expect(result.current.profile).toBe('local')
+  act(()=>result.current.exit())
+})
+
+it('routes speech during acknowledgement through the existing job exactly once',async()=>{
+  const rtc={mute:vi.fn(),stop:vi.fn(),interrupt:vi.fn(),enableAudio:vi.fn(),resume:vi.fn()}
+  vi.mocked(openBrowserLive).mockReturnValue(rtc)
+  const post=vi.fn()
+  const {result}=renderHook(()=>useVoiceConversation(config,{...initial,sendMessage:post}))
+  act(()=>result.current.enter())
+  act(()=>result.current.select())
+  act(()=>result.current.choose('live'))
+  const h=vi.mocked(openBrowserLive).mock.calls[0]![2]
+  const reply=vi.fn()
+  await act(async()=>{h.receive('Slå op',vi.fn());h.receive('Hvor langt er du?',reply)})
+  vi.mocked(api.apiFetch).mockResolvedValueOnce({session_id:'one',run_id:'job',text:'Et øjeblik.'})
+  await act(async()=>post.mock.calls[0]![1]('job','one'))
+  expect(post).toHaveBeenCalledOnce()
+  expect(reply).toHaveBeenCalledWith('Et øjeblik.',false)
+  act(()=>result.current.exit())
 })

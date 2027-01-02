@@ -1,12 +1,12 @@
 import { appleTouch, prepareAudio } from './iphoneVoice'
-import { createLiveDelegation } from '../../../mobile/src/lib/liveDelegation'
+import { createLiveDelegation, resumedCommentary } from '../../../mobile/src/lib/liveDelegation'
 import { speechInput } from '../../../mobile/src/lib/speechLevel'
 import { apiFetch, type ApiConfig } from './api'
 
-type Handlers = Omit<Parameters<typeof createLiveDelegation>[0], 'send'> & {audioBlocked?:(blocked:boolean)=>void}
+export type LiveCallbacks = Omit<Parameters<typeof createLiveDelegation>[0], 'send'> & {audioBlocked?:(blocked:boolean)=>void}
 /** A single opt-in call. SDP is exchanged by Jarvis. No credentials in the
  * WebRTC channel, no native microphone capture until the user selects Live. */
-export function openBrowserLive(config:ApiConfig, mode:'chat'|'code', h:Handlers, probe=false) {
+export function openBrowserLive(config:ApiConfig, mode:'chat'|'code', h:LiveCallbacks, probe=false) {
   const request = new AbortController()
   let mic: MediaStreamTrack|undefined
   let pc:RTCPeerConnection|undefined, ch:RTCDataChannel|undefined
@@ -130,5 +130,6 @@ export function openBrowserLive(config:ApiConfig, mode:'chat'|'code', h:Handlers
     if(!closed())await peer.setRemoteDescription({sdp:answer.sdp,type:'answer'})
   }
   void connect().catch(()=>fail('Kunne ikke åbne Jarvis Live. Tjek mikrofon, ejeradgang og HTTPS.'))
-  return {stop,mute,interrupt,enableAudio}
+  function resume(text:string){if(!probe && ready)resumedCommentary(send,text)}
+  return {stop,mute,interrupt,enableAudio,resume}
 }

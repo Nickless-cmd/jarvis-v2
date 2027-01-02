@@ -126,7 +126,7 @@ export function CodeView({
 }: { sessionId: string | null; userName?: string; role?: Role; onOpenPrivacy?: () => void }) {
   const stream = useStreamForSession(sessionId)
   const { permission } = usePermission()
-  const { settings } = useSettings()
+  const { settings, auth } = useSettings()
   const sessions = useSessions()
   const panel = usePanel()
   const isOwner = role === 'owner'
@@ -958,6 +958,7 @@ export function CodeView({
   const voiceCamera = useRef<HTMLInputElement>(null)
   const voicePlan = useRef(false)
   const voice = useVoiceConversation(config, {
+    account:auth?.canonical_user_id || auth?.user_id || undefined,
     scope:'code',
     status: stream.status, blocks: stream.blocks, runId: stream.activeRunId,
     sessionId, turnSession: stream.turSessionId, workingStep: stream.workingStep,

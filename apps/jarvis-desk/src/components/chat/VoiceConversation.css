@@ -67,6 +67,7 @@
   margin:auto;display:flex;flex-direction:column;text-align:center;align-items:center;
   gap:10px;max-width:390px;padding:24px 0;
 }
+.voice-room .voice-actions {flex-wrap:wrap}
 .voice-choices h2 {font-size:22px;letter-spacing:-.03em}
 .voice-room .voice-choices button {border:1px solid var(--border);border-radius:var(--radius-pill);min-height:46px;padding:0 20px}
 .voice-choices small {margin-bottom:10px}

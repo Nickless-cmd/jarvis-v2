@@ -109,7 +109,7 @@ class PooledConnection(_ObservedConnection):
 
 import os as _os_pool
 import threading as _threading_pool
-import gc as _gc  # kun til sweepet: en død tråds forbindelse frigives først ved collect
+import gc as _gc  # fallback when the exiting thread could not confirm close
 _conn_pool = _threading_pool.local()
 # Kill-switch: JARVIS_DB_NOPOOL=1 → gammel adfærd (frisk forbindelse pr. connect()).
 _POOL_DISABLED = bool(_os_pool.environ.get("JARVIS_DB_NOPOOL"))
@@ -323,6 +323,32 @@ _POOL_BIRTH_SEQ: int = 0
 _POOL_DEATH_SEQ: int = 0
 
 
+class _CloseOnThreadExit:
+    """Keep cleanup in thread-local storage, outside SQLite's cycles.
+
+    The registry holds only metadata and reports an implicit exit until the
+    next sweep. The connection stays with its owning thread.
+    """
+    __slots__ = ("conn", "record")
+
+    def __init__(self, conn, record):
+        self.conn = conn
+        self.record = record
+
+    def __del__(self):
+        if self.conn is None:
+            return
+        try:
+            # Native close enforces check_same_thread and rolls back unfinished
+            # work. PooledConnection.close itself deliberately does nothing.
+            sqlite3.Connection.close(self.conn)
+            self.record["closed_on_exit"] = True
+        except Exception:
+            # Unconfirmed cleanup keeps the old full sweep. No logging or
+            # locks here: teardown can also run at interpreter exit.
+            return
+
+
 def _note_pool_birth() -> None:
     """Registrér at DENNE tråd netop fik en NY pool-forbindelse. Self-safe."""
     global _POOL_BIRTH_SEQ
@@ -331,11 +357,12 @@ def _note_pool_birth() -> None:
         with _pool_events_lock:
             _POOL_BIRTH_SEQ += 1
             seq = _POOL_BIRTH_SEQ
-            _pool_births[th.ident] = {
+            record = {
                 "seq": seq,
                 "thread_name": th.name,
                 "daemon": bool(th.daemon),
                 "live_threads_at_birth": _threading_pool.active_count(),
+                "closed_on_exit": False,
                 # INGEN conn-reference her — og det er med vilje.
                 # Målt 17/10-2026: en pinnet reference holdt filen åben efter
                 # trådens død (2 fd), mens den samme proces gik til 0 fd så
@@ -343,7 +370,9 @@ def _note_pool_birth() -> None:
                 # når tråden dør, så refcounting lukker forbindelsen af sig
                 # selv — hvis altså ikke dette dict holder den fast.
             }
+            _pool_births[th.ident] = record
             pooled = len(_pool_births)
+        _conn_pool.exit_guard = _CloseOnThreadExit(_conn_pool.conn, record)
         _core_logger.info(
             "DB_POOL_BIRTH #%d: thread=%s ident=%s daemon=%s live_threads=%d pooled=%d",
             seq, th.name, th.ident, bool(th.daemon),
@@ -357,6 +386,10 @@ def _note_pool_death() -> None:
     """Registrér at DENNE tråds pool-forbindelse blev lukket rigtigt. Self-safe."""
     global _POOL_DEATH_SEQ
     try:
+        guard = getattr(_conn_pool, "exit_guard", None)
+        if guard is not None:
+            guard.conn = None
+            _conn_pool.exit_guard = None
         th = _threading_pool.current_thread()
         with _pool_events_lock:
             _POOL_DEATH_SEQ += 1
@@ -380,13 +413,8 @@ def _sweep_orphaned_pool_connections() -> dict:
     dem — den fejlede tavst bag ``except: pass``, og fd-tallet steg mens
     ``deaths_total`` steg.
 
-    Det er heller ikke nødvendigt. Thread-local storage frigives når tråden
-    dør, så refcounting lukker forbindelsen af sig selv — forudsat at
-    ``_pool_births`` IKKE holder den fast. Målt i isoleret proces: 2 fd med en
-    pinnet ``conn``-reference, 0 fd så snart referencen blev sluppet.
-
-    Sweepet gør derfor kun én ting: fjerner posten, så der ikke længere findes
-    nogen reference fra dette modul. Filen lukkes af refcounting bagefter.
+    Trådens egen vagt lukker forbindelsen ved exit. Vi rydder posterne her
+    og beholder fuld opsamling ved manglende bekræftelse fra blot én vagt.
 
     Thread-ident-genbrug er værn: en post hvis ident findes blandt de LEVENDE
     tråde røres ikke, så en ny tråd der har fået en gammel ident ikke mister
@@ -399,21 +427,21 @@ def _sweep_orphaned_pool_connections() -> dict:
             dead = [i for i in _pool_births if i not in live]
             if not dead:
                 return {"closed": 0, "remaining": len(_pool_births)}
+            confirmed = sum(bool(_pool_births[i].get("closed_on_exit")) for i in dead)
             for ident in dead:
                 _pool_births.pop(ident, None)
                 _POOL_DEATH_SEQ += 1
             remaining = len(_pool_births)
-        # Refcounting alene frigiver dem ikke: thread-local storage og trådens
-        # objekter danner en cyklus, så filen holdes åben indtil en collect
-        # rammer den. Målt 17/10-2026: 2 fd indtil collect, 0 fd efter.
-        # FULD collect, ikke kun generation 0: de døde trådes objekter kan
-        # allerede være promoveret (målt: collect(0) frigav intet i et løb med
-        # otte tråde, fuld collect frigav dem). Kører kun når der faktisk VAR
-        # døde poster, så den almindelige connect-sti er urørt.
-        _gc.collect()
+        # A full collection can pause every request for hundreds of ms.
+        # Unconfirmed connections may still be in older cyclic generations.
+        gc_ms = 0.0
+        if confirmed != len(dead):
+            started = _time_rs.monotonic()
+            _gc.collect()
+            gc_ms = (_time_rs.monotonic() - started) * 1000
         _core_logger.info(
-            "DB_POOL_SWEEP: slap %d forældreløse poster, %d tilbage",
-            len(dead), remaining,
+            "DB_POOL_SWEEP: slap %d forældreløse poster, %d tilbage closed_on_exit=%d gc_ms=%.2f",
+            len(dead), remaining, confirmed, gc_ms,
         )
         return {"closed": len(dead), "remaining": remaining}
     except Exception:  # self-safe: en sweeper må aldrig kunne vælte et DB-kald

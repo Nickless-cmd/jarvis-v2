@@ -2952,7 +2952,7 @@ Generated from source. 13643/24697 functions/methods documented (55%). The list 
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L936)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)
 - `core/services/visible_runs_sections/desk_timing.py` :: `interactive_desk` (L18)
-- `core/services/visible_runs_sections/first_pass_action.py` :: `recovering` (L43)
+- `core/services/visible_runs_sections/first_pass_action.py` :: `recovering` (L53)
 - `core/services/visible_runs_sections/prompt_scope.py` :: `PromptTarget.matches` (L29)
 - `core/services/visible_runs_sections/run_control_state.py` :: `append_visible_run_steer` (L224)
 - `core/services/visible_runs_sections/run_control_state.py` :: `consume_visible_run_steers` (L234)

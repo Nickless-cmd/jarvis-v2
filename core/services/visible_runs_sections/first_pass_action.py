@@ -15,6 +15,16 @@ ACTION_NOTE = (
     "svar som en eventuel indledning. Mangler du oplysninger eller godkendelse, så spørg "
     "først. Svar direkte, når der ikke er brug for værktøjer."
 )
+_LOOKUP = (
+    "Har brugeren allerede bedt om et tilladt opslag, og har du oplysningerne og "
+    "adgangen, så udfør opslaget nu uden at bede om samme bestilling igen. "
+    "Vurdér andre handlinger og deres godkendelser særskilt."
+)
+_RETRY_LOOKUP = (
+    "Der blev ikke kaldt værktøjer i første forsøg. Tag udgangspunkt i den seneste "
+    "brugerbesked. Brug kun værktøjer, når opgaven kræver det og er tilladt. "
+    "Gentag ikke den tekst, brugeren allerede har fået. "
+)
 _action = ContextVar("desk_first_action", default=None)
 
 
@@ -50,10 +60,17 @@ def with_action_note(messages, provider, session_id, tools):
         return messages
     from core.services.hollow_promise_guard import HOLLOW_PROMISE_NUDGE, hollow_promise_guard_enabled
     from core.services.run_trailing import runtime_instruction_message
+    has_web = any(
+        isinstance(tool, dict) and isinstance(tool.get("function"), dict)
+        and tool["function"].get("name") in ("web_search", "web_fetch")
+        for tool in tools
+    )
     if recovering(provider, session_id):
-        note = HOLLOW_PROMISE_NUDGE
+        # A first-pass retry has the original request but no assistant reply
+        # or tool exchange from this turn. Never promote model text to system.
+        note = _RETRY_LOOKUP + _LOOKUP if has_web else HOLLOW_PROMISE_NUDGE
     elif _matches(provider, session_id, recovery=False) and hollow_promise_guard_enabled():
-        note = ACTION_NOTE
+        note = ACTION_NOTE + (" " + _LOOKUP if has_web else "")
     else:
         return messages
     instruction = runtime_instruction_message(note)

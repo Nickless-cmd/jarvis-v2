@@ -111,6 +111,37 @@ def test_promise_with_native_call_one_request(wire):
     assert HOLLOW_PROMISE_NUDGE not in str(req)
 
 
+def test_requested_source_lookup_is_distinct_from_an_unapproved_action(wire):
+    wire.tools.append({"type": "function", "function": {"name": "web_search",
+                       "parameters": {"type": "object"}}})
+    run = desk(user_message="Læs den offentlige vejledning. Vent med at sende ansøgningen.")
+    call = dict(CALL, name="web_search", arguments='{"query":"offentlig vejledning"}')
+    wire.events = [[PROMISE], [call, dict(PROMISE, finish_reason="tool_calls", full_text="")]]
+    calls = turn(run)
+    first, retry = wire.requests
+    for req in (first, retry):
+        assert req["messages"][-1] == {"role": "user", "content": run.user_message}
+        assert req["tools"] == wire.tools and "tool_choice" not in req
+        note = req["messages"][-2]["content"]
+        assert "allerede bedt om et tilladt opslag" in note
+        assert "andre handlinger" in note
+    note = retry["messages"][-2]["content"]
+    assert "Der blev ikke kaldt værktøjer" in note
+    assert "seneste brugerbesked" in note
+    assert "Dit sidste svar" not in note
+    assert PROMISE["full_text"] not in str(retry)
+    assert [c["function"]["name"] for c in calls] == ["web_search"]
+
+
+def test_no_lookup_request_or_new_tool_is_inferred_from_a_refusal(wire):
+    wire.tools.append({"type": "function", "function": {"name": "web_fetch"}})
+    wire.events = [[dict(PROMISE, full_text="Jeg sender ikke ansøgningen.")]]
+    assert not turn(desk(user_message="Undlad at slå noget op."))
+    req, = wire.requests
+    assert "tool_choice" not in req and req["tools"] == wire.tools
+    assert "Der blev ikke kaldt værktøjer" not in str(req)
+
+
 @pytest.mark.parametrize("second", [[CALL, PROMISE], [PROMISE]])
 def test_single_recovery_original_query_runtime_provenance(wire, second):
     wire.events = [[PROMISE], second]

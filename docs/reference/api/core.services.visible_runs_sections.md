@@ -67,14 +67,14 @@ _One opportunity for native first-pass calls, one guarded recovery on a bare pro
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_eligible` | `(run)` | — | [src](../../../core/services/visible_runs_sections/first_pass_action.py#L21) |
-| function | `action_context` | `(run, *, recovery=…)` | Only the live Desk pump or its one recovery can supply a runtime note. | [src](../../../core/services/visible_runs_sections/first_pass_action.py#L28) |
-| function | `_matches` | `(provider, session_id, *, recovery)` | — | [src](../../../core/services/visible_runs_sections/first_pass_action.py#L38) |
-| function | `recovering` | `(provider, session_id)` | — | [src](../../../core/services/visible_runs_sections/first_pass_action.py#L43) |
-| function | `with_action_note` | `(messages, provider, session_id, tools)` | Keep the original user, replayed reasoning, stable prefix and tool definitions. | [src](../../../core/services/visible_runs_sections/first_pass_action.py#L47) |
-| function | `_record_recovery` | `(run, result, attempt_id)` | The first answer keeps its own usage, even when recovery produced no calls. | [src](../../../core/services/visible_runs_sections/first_pass_action.py#L68) |
-| function | `_retry` | `(run, tool_scope, controller, target)` | — | [src](../../../core/services/visible_runs_sections/first_pass_action.py#L81) |
-| function | `resolve_first_action` | `(run, result, tool_scope, collected, controller, target=…)` | Forward heartbeats and append native calls only once, before normal approval. | [src](../../../core/services/visible_runs_sections/first_pass_action.py#L110) |
+| function | `_eligible` | `(run)` | — | [src](../../../core/services/visible_runs_sections/first_pass_action.py#L31) |
+| function | `action_context` | `(run, *, recovery=…)` | Only the live Desk pump or its one recovery can supply a runtime note. | [src](../../../core/services/visible_runs_sections/first_pass_action.py#L38) |
+| function | `_matches` | `(provider, session_id, *, recovery)` | — | [src](../../../core/services/visible_runs_sections/first_pass_action.py#L48) |
+| function | `recovering` | `(provider, session_id)` | — | [src](../../../core/services/visible_runs_sections/first_pass_action.py#L53) |
+| function | `with_action_note` | `(messages, provider, session_id, tools)` | Keep the original user, replayed reasoning, stable prefix and tool definitions. | [src](../../../core/services/visible_runs_sections/first_pass_action.py#L57) |
+| function | `_record_recovery` | `(run, result, attempt_id)` | The first answer keeps its own usage, even when recovery produced no calls. | [src](../../../core/services/visible_runs_sections/first_pass_action.py#L85) |
+| function | `_retry` | `(run, tool_scope, controller, target)` | — | [src](../../../core/services/visible_runs_sections/first_pass_action.py#L98) |
+| function | `resolve_first_action` | `(run, result, tool_scope, collected, controller, target=…)` | Forward heartbeats and append native calls only once, before normal approval. | [src](../../../core/services/visible_runs_sections/first_pass_action.py#L127) |
 
 ## `core/services/visible_runs_sections/prompt_scope.py`
 _Read-only run targets for recovery and the three post-tool prompt paths._

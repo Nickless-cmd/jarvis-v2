@@ -49,8 +49,8 @@ class ToolSelection:
     selected_names: list[str]
     always_core: list[str] = field(default_factory=list)
     embedding_picks: list[str] = field(default_factory=list)
-    confidence: float = 0.0
-    threshold: float = 0.0
+    confidence: float | None = 0.0
+    threshold: float | None = 0.0
     fallback_used: bool = False
     fallback_reason: str = ""
     elapsed_ms: int = 0
@@ -552,6 +552,16 @@ def _select_inner(
     )
     _persist(sel, user_message, session_id, lane, run_id)
     return sel
+
+
+def record_session_pin(names, *, user_message, session_id, lane, run_id, elapsed_ms):
+    """Keep the audit row without fabricating a confidence score for a non-ranking."""
+    try:
+        sel = ToolSelection(selected_names=names, confidence=None, threshold=None,
+                            fallback_reason="session-pin", elapsed_ms=elapsed_ms)
+        _persist(sel, user_message, session_id, lane, run_id)
+    except Exception as exc:
+        logger.warning("session-pin telemetry unavailable (%s)", type(exc).__name__)
 
 
 def _persist(

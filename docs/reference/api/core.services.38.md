@@ -399,7 +399,8 @@ _Per-turn tool selection._
 | function | `_sprog_bro_taendt` | `()` | Live-kontakt for sprog-broen. Self-safe: kan config ikke laeses, er den TIL. | [src](../../../core/services/tool_router.py#L450) |
 | function | `_embedding_query` | `(user_message)` | Forespoergslen der embeddes — dansk broet til engelsk. | [src](../../../core/services/tool_router.py#L459) |
 | function | `_select_inner` | `(*, user_message, session_id, lane, run_id, settings, started_at)` | — | [src](../../../core/services/tool_router.py#L490) |
-| function | `_persist` | `(sel, user_message, session_id, lane, run_id)` | — | [src](../../../core/services/tool_router.py#L557) |
+| function | `record_session_pin` | `(names, *, user_message, session_id, lane, run_id, elapsed_ms)` | Keep the audit row without fabricating a confidence score for a non-ranking. | [src](../../../core/services/tool_router.py#L557) |
+| function | `_persist` | `(sel, user_message, session_id, lane, run_id)` | — | [src](../../../core/services/tool_router.py#L567) |
 
 ## `core/services/tool_router_runtime.py`
 _Nightly daemon: recompute tool embeddings and publish a run summary._
@@ -509,13 +510,14 @@ _Ét værktøjssæt for HELE turen — begge trin ser det samme._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_navn` | `(d)` | — | [src](../../../core/services/turens_vaerktoejer.py#L47) |
-| function | `_session_extras` | `(catalog)` | Keep the PTC entry promised by the prompt available even on an old pin. | [src](../../../core/services/turens_vaerktoejer.py#L51) |
-| function | `_meld_uleverbare` | `(alle, eget, *, chat_scope=…)` | Meld HOEJT de garanterede som scopets katalog ikke kan baere. | [src](../../../core/services/turens_vaerktoejer.py#L63) |
-| function | `_injected_definitions` | `(by_name, *, registered_names=…)` | Pruner-injicerede definitioner (aktuelt kun `call_loaded_tool`) som | [src](../../../core/services/turens_vaerktoejer.py#L84) |
-| function | `_filtrer` | `(alle, saet, eget, *, by_name=…)` | Katalog-rækkefølgen, filtreret på navn — og med prunerens egne som hale. | [src](../../../core/services/turens_vaerktoejer.py#L102) |
-| function | `vaerktoejer_for_session` | `(alle, *, session_id, authorized_names=…, registered_names=…)` | Det LÅSTE værktøjssæt for sessionen — samme array som turen sender. | [src](../../../core/services/turens_vaerktoejer.py#L133) |
-| function | `vaerktoejer_for_turen` | `(alle, *, user_message, session_id, lane=…, run_id=…, authorized_names=…, registered_names=…)` | Værktøjerne for DENNE tur — samme sæt i begge trin. | [src](../../../core/services/turens_vaerktoejer.py#L211) |
+| function | `_navn` | `(d)` | — | [src](../../../core/services/turens_vaerktoejer.py#L49) |
+| function | `_session_extras` | `(catalog)` | Keep the PTC entry promised by the prompt available even on an old pin. | [src](../../../core/services/turens_vaerktoejer.py#L53) |
+| function | `_meld_uleverbare` | `(alle, eget, *, chat_scope=…)` | Meld HOEJT de garanterede som scopets katalog ikke kan baere. | [src](../../../core/services/turens_vaerktoejer.py#L65) |
+| function | `_injected_definitions` | `(by_name, *, registered_names=…)` | Pruner-injicerede definitioner (aktuelt kun `call_loaded_tool`) som | [src](../../../core/services/turens_vaerktoejer.py#L86) |
+| function | `_filtrer` | `(alle, saet, eget, *, by_name=…)` | Katalog-rækkefølgen, filtreret på navn — og med prunerens egne som hale. | [src](../../../core/services/turens_vaerktoejer.py#L104) |
+| function | `vaerktoejer_for_session` | `(alle, *, session_id, authorized_names=…, registered_names=…)` | Det LÅSTE værktøjssæt for sessionen — samme array som turen sender. | [src](../../../core/services/turens_vaerktoejer.py#L135) |
+| function | `_desk_pin` | `(sid, allowed, extras)` | Skip ranking only where resolve() would ignore every new candidate. | [src](../../../core/services/turens_vaerktoejer.py#L213) |
+| function | `vaerktoejer_for_turen` | `(alle, *, user_message, session_id, lane=…, run_id=…, authorized_names=…, registered_names=…)` | Værktøjerne for DENNE tur — samme sæt i begge trin. | [src](../../../core/services/turens_vaerktoejer.py#L229) |
 
 ## `core/services/turn_changelog.py`
 _End-of-turn changelog — auto-summarize what this turn changed._

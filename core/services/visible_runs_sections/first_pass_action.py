@@ -54,6 +54,12 @@ def recovering(provider, session_id):
     return _matches(provider, session_id, recovery=True)
 
 
+def desk_first_pass_active(session_id):
+    """True inside the bound interactive Desk pump or its single recovery."""
+    return (_matches("deepseek", session_id, recovery=False)
+            or recovering("deepseek", session_id))
+
+
 def with_action_note(messages, provider, session_id, tools):
     """Keep the original user, replayed reasoning, stable prefix and tool definitions."""
     if not tools or not messages or messages[-1].get("role") != "user":

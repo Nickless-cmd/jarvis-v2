@@ -33,6 +33,8 @@ inde i en «pruning»-funktion — og to eksisterende tests faldt på præcis de
 from __future__ import annotations
 
 import logging
+import os
+import time
 from typing import Any, Iterable
 
 from core.tools.operational_core_tools import (
@@ -208,6 +210,22 @@ def vaerktoejer_for_session(
         return None
 
 
+def _desk_pin(sid, allowed, extras):
+    """Skip ranking only where resolve() would ignore every new candidate."""
+    from core.services.session_tool_pin import get_pinned
+    from core.services.visible_runs_sections.first_pass_action import desk_first_pass_active
+
+    if os.getenv("JARVIS_DESK_PIN_FAST_PATH") == "0" or not desk_first_pass_active(sid):
+        return None
+    try:
+        names = get_pinned(sid)  # checks the live setting and compaction epoch
+        if names and set(names) <= allowed and set(extras) <= set(names):
+            return names
+    except Exception as exc:
+        logger.debug("Desk pin unavailable (%s)", type(exc).__name__)
+    return None
+
+
 def vaerktoejer_for_turen(
     alle: list[dict[str, Any]],
     *,
@@ -283,7 +301,8 @@ def vaerktoejer_for_turen(
 
     try:
         from core.runtime.settings import load_settings
-        if not load_settings().visible_tools_unified:
+        settings = load_settings()
+        if not settings.visible_tools_unified:
             return _finalize(_fallback_visible())
         from core.services.session_tool_pin import (
             _er_chat_scope,
@@ -292,42 +311,51 @@ def vaerktoejer_for_turen(
             get_pinned,
             resolve as _pin_resolve,
         )
-        from core.services.tool_router import select_tools as _router
-        valg = _router(
-            user_message=user_message,
-            session_id=str(session_id),
-            lane=str(lane or "visible"),
-            run_id=run_id,
-        )
+        from core.services.tool_router import record_session_pin, select_tools as _router
+        started = time.monotonic()
         fra_katalog = set(by_name)
         leverbare = set(deliverable)
-        if valg.fallback_used:
-            valid_existing = [n for n in get_pinned(str(session_id)) if n in leverbare]
-            if valid_existing:
-                kandidater = valid_existing
-            else:
-                eget = _fallback_visible()
-                kandidater = [_navn(d) for d in eget]
-        else:
-            kandidater = list(valg.selected_names or [])
         ekstra = tuple(sorted(_session_extras(fra_katalog)))
-        # First-pass adapters use the default lane even during autonomous work.
-        # A temporary restriction must never prune or seed the shared session pin.
-        if routine_active or is_autonomous() or lane == "autonomous":
-            existing_pin = [n for n in get_pinned(str(session_id)) if n in leverbare]
-            navne = existing_pin if existing_pin else list(kandidater)
+        restricted = routine_active or is_autonomous() or lane == "autonomous"
+        locked = None
+        if not restricted and lane == "visible" and getattr(settings, "tool_router_enabled", False):
+            locked = _desk_pin(str(session_id), leverbare, ekstra)
+        if locked is not None:
+            navne = locked
         else:
-            navne, _kilde = _pin_resolve(
-                str(session_id),
-                kandidater,
-                extra_required=ekstra,
-                allowed_names=leverbare,
+            valg = _router(
+                user_message=user_message,
+                session_id=str(session_id),
+                lane=str(lane or "visible"),
+                run_id=run_id,
             )
+            if valg.fallback_used:
+                valid_existing = [n for n in get_pinned(str(session_id)) if n in leverbare]
+                if valid_existing:
+                    kandidater = valid_existing
+                else:
+                    eget = _fallback_visible()
+                    kandidater = [_navn(d) for d in eget]
+            else:
+                kandidater = list(valg.selected_names or [])
+            # A temporary restriction must never prune or seed the shared session pin.
+            if restricted:
+                existing_pin = [n for n in get_pinned(str(session_id)) if n in leverbare]
+                navne = existing_pin if existing_pin else list(kandidater)
+            else:
+                navne, _kilde = _pin_resolve(
+                    str(session_id), kandidater, extra_required=ekstra, allowed_names=leverbare,
+                )
         chat_scope = pin_enabled() and _er_chat_scope(str(session_id))
         saet = (set(navne) | set(_med_garanterede([], chat_scope=chat_scope)) | set(ekstra)) & leverbare
         ud = _filtrer(alle, saet, injected, by_name=by_name)
         _meld_uleverbare(list(by_name.values()), injected, chat_scope=chat_scope)
-        return _finalize(ud if ud else _fallback_visible())
+        result = _finalize(ud if ud else _fallback_visible())
+        if locked is not None:
+            record_session_pin([_navn(d) for d in result], user_message=user_message,
+                               session_id=str(session_id), lane=lane, run_id=run_id,
+                               elapsed_ms=int((time.monotonic() - started) * 1000))
+        return result
     except (OperationalCoreError, RoutineFenceDenied):
         raise
     except Exception as exc:  # en forening maa aldrig koste turen dens vaerktoejer

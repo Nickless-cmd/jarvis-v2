@@ -289,6 +289,14 @@ _Transcript rendering + session compaction for prompts._
 | function | `_run_session_compaction` | `(session_id, keep_recent, *, low_water_tokens=…, focus=…)` | Baggrundstraaden. Selve arbejdet sker i kompaktering.komprimer_session; | [src](../../../core/services/prompt_sections/transcript_sections.py#L860) |
 | function | `_maybe_auto_compact_session` | `(session_id, current_messages, settings)` | Trigger session compact hvis transcript-tokens overstiger tærsklen — i BAGGRUNDEN. | [src](../../../core/services/prompt_sections/transcript_sections.py#L896) |
 
+## `core/services/prompt_sections/turn_context_reads.py`
+_Start only approved current-turn reads, before the existing Matrix wait when possible._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `start` | `(*, submit, resolve, relevance_future, fallback, select_memory, recall, workspace_dir, compact, user_message, session_id, support)` | Use one relevance result and one future per selected producer. | [src](../../../core/services/prompt_sections/turn_context_reads.py#L9) |
+| function | `can_overlap` | `(matrix, relevance, decision, session_id, message)` | Avoid competing with an embedding or starting work without a current binding. | [src](../../../core/services/prompt_sections/turn_context_reads.py#L21) |
+
 ## `core/services/prompt_sections/visible_capability_truth.py`
 _Scope-aware capability truth for visible prompts._
 

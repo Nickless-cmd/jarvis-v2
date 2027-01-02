@@ -1557,6 +1557,54 @@ def _build_visible_chat_prompt_assembly_impl(
     except Exception as _e:
         _sec_err("agent smith", _e)
 
+    from core.services.prompt_sections import turn_context_reads
+
+    def start_support(relevance):
+        # CAP DEN. Se `_visible_support_signal_sections` for maalingen: 27,4 s af en
+        # 30,8-sekunders kold promptopbygning laa her, ucappet. Samme behandling som
+        # de oevrige hot-resolves siden 18/7 — berigelse maa aldrig fryse svaret.
+        #
+        # Akkumulatoren gør det billigt at ramme loftet: vi beholder de sektioner
+        # der NAAEDE at blive bygget, og mister kun den der haenger.
+        _support_acc: list[str] = []
+        _future_support = _measured_submit(
+            "support_signals", _visible_support_signal_sections,
+            compact=compact,
+            include=relevance.include_support_signals,
+            user_message=user_message,
+            session_id=session_id,
+            acc=_support_acc,
+        )
+
+        def finish():
+            support_raw = _timed_result(
+                _future_support, "support_signals",
+                default=None, max_s=_HOT_RESOLVE_CAP_S,
+            )
+            if support_raw is None:
+                # Deadline ramt: tag et oejebliksbillede af det der blev naaet. Traaden
+                # koerer videre i baggrunden og faerdiggoer sig selv; vi venter bare
+                # ikke paa den.
+                support_raw = list(_support_acc)
+            return support_raw
+
+        return finish
+
+    def start_context_reads():
+        return turn_context_reads.start(
+            submit=_measured_submit, resolve=_timed_result, relevance_future=future_relevance,
+            fallback=_permissive_relevance, select_memory=_workspace_memory_section,
+            recall=_visible_memory_recall_bundle_section, workspace_dir=workspace_dir,
+            compact=compact, user_message=user_message, session_id=session_id, support=start_support,
+        )
+
+    # Resolve Matrix at its original position with the same deadline and lifecycle.
+    # Only the independent reads move, and only when relevance is already known.
+    phase_two = None
+    if not is_autonomous() and turn_context_reads.can_overlap(
+            matrix_observation, future_relevance, _future_decision_memory, session_id, user_message):
+        phase_two = start_context_reads()
+
     # Matrix-ensemblet — hans indre karakterer, med deres EGNE ord i stedet for et tal.
     # Prio 6: lige efter pending nudges, før identity-pins. Sektionen er None når ingen
     # har noget at sige, så de kommer og går efter behov. Relevansen ligger i hver
@@ -1689,47 +1737,8 @@ def _build_visible_chat_prompt_assembly_impl(
     # ovenfor eller i de senere inline-sektioner. Pinpoint → cap som recall.
     _mark("seg_brain_dream_done")
 
-    # Overlap current-turn memory and support with the remaining prompt sections.
-    # A slow relevance decision must never stall this earlier phase.
-    def start_context_reads():
-        relevance = _timed_result(future_relevance, "relevance", default=_permissive_relevance(mode="visible_chat"))
-        selection, recall = _assembly_runtime.submit_memory_reads(
-            _measured_submit, relevance=relevance, select_memory=_workspace_memory_section,
-            recall=_visible_memory_recall_bundle_section, workspace_dir=workspace_dir,
-            compact=compact, user_message=user_message, session_id=session_id,
-        )
-        # CAP DEN. Se `_visible_support_signal_sections` for maalingen: 27,4 s af en
-        # 30,8-sekunders kold promptopbygning laa her, ucappet. Samme behandling som
-        # de oevrige hot-resolves siden 18/7 — berigelse maa aldrig fryse svaret.
-        #
-        # Akkumulatoren gør det billigt at ramme loftet: vi beholder de sektioner
-        # der NAAEDE at blive bygget, og mister kun den der haenger.
-        _support_acc: list[str] = []
-        _future_support = _measured_submit(
-            "support_signals", _visible_support_signal_sections,
-            compact=compact,
-            include=relevance.include_support_signals,
-            user_message=user_message,
-            session_id=session_id,
-            acc=_support_acc,
-        )
-
-        def finish():
-            support_raw = _timed_result(
-                _future_support, "support_signals",
-                default=None, max_s=_HOT_RESOLVE_CAP_S,
-            )
-            if support_raw is None:
-                # Deadline ramt: tag et oejebliksbillede af det der blev naaet. Traaden
-                # koerer videre i baggrunden og faerdiggoer sig selv; vi venter bare
-                # ikke paa den.
-                support_raw = list(_support_acc)
-            return support_raw
-
-        return relevance, selection, recall, finish
-
-    phase_two = start_context_reads() if future_relevance.done() else None
-
+    if phase_two is None and future_relevance.done():
+        phase_two = start_context_reads()
 
     # Svarstil pr. bruger — påmindelsen gentages HVER tur, som Claude Codes
     # output styles. Logikken bor i core.context.output_style (19/9-2026: før

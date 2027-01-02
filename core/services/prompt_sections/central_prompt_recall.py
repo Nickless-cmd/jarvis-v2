@@ -178,6 +178,18 @@ def start_fact_vector(submit, message, session_id):
         return  # Optional scheduling must never stop prompt construction.
 
 
+def ready_for_memory_reads(session_id, message):
+    """Only overlap initial reads after the input, live scope and vector permit it."""
+    state = _build.get()
+    if (not state or state.closed or not state.initial or state.session != session_id
+            or state.exact_query != message or os.getenv("JARVIS_CENTRAL_PROMPT_RECALL") == "0"
+            or (state.vector is not None and not state.vector[1].done())):
+        return False
+    binding = _checked(_binding, session_id)
+    return bool(binding and binding[0] == state.message and not state.closed
+                and (state.vector is None or state.vector[0] == binding))
+
+
 def take_fact_vector(text):
     """Only the live facts reader of this exact build may await the operation."""
     state = _build.get()

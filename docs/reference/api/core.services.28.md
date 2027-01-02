@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/procedure_bank.py`
+_Procedure Bank — reusable procedures learned from experience._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `record_procedure` | `(*, name, trigger_pattern, procedure_text, success_count=…)` | Record or update a learned procedure. | [src](../../../core/services/procedure_bank.py#L19) |
+| function | `build_procedure_surface` | `()` | — | [src](../../../core/services/procedure_bank.py#L45) |
+
 ## `core/services/procedure_bank_pipeline.py`
 _Procedure Bank Pipeline — lærte rutiner der kan pin'es og matches._
 
@@ -550,13 +558,4 @@ _Den faste prompt-prefix' størrelse i tokens — DELT kilde for trigger og visn
 | function | `_workspace_for_session` | `(session_id)` | Workspace-navnet der styrer hvilke identitetsfiler prefixen bærer. | [src](../../../core/services/prompt_overhead.py#L47) |
 | function | `stable_prefix_tokens` | `(provider=…, model=…, session_id=…)` | Tokens i den stabile system-prefix. 0 når den ikke kan måles. | [src](../../../core/services/prompt_overhead.py#L69) |
 | function | `reset_cache` | `()` | Ryd memoen. Bruges af tests; prefixen selv ændrer sig kun ved workspace-edit. | [src](../../../core/services/prompt_overhead.py#L96) |
-
-## `core/services/prompt_owner_cache_epoch.py`
-_Cross-process invalidation epoch for one owner's visible prompt caches._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_key` | `(user_id)` | — | [src](../../../core/services/prompt_owner_cache_epoch.py#L18) |
-| function | `owner_prompt_cache_epoch` | `(user_id)` | Return this owner's epoch, or None when cache reuse is unsafe. | [src](../../../core/services/prompt_owner_cache_epoch.py#L23) |
-| function | `bump_owner_prompt_cache_epoch` | `(user_id)` | Invalidate one owner's prompt caches in every process; fail on DB error. | [src](../../../core/services/prompt_owner_cache_epoch.py#L46) |
 

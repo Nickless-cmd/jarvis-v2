@@ -37,7 +37,7 @@ def _eligible(run):
 @contextmanager
 def action_context(run, *, recovery=False):
     """Only the live Desk pump or its one recovery can supply a runtime note."""
-    target = (run.run_id, run.session_id, recovery) if _eligible(run) else None
+    target = (run.run_id, run.session_id, recovery, run) if _eligible(run) else None
     token = _action.set(target)
     try:
         yield
@@ -47,7 +47,16 @@ def action_context(run, *, recovery=False):
 
 def _matches(provider, session_id, *, recovery):
     from core.services.run_autonomy_context import current_run_id
-    return provider == "deepseek" and _action.get() == (current_run_id(), session_id, recovery)
+    target = _action.get()
+    return (provider == "deepseek" and target is not None
+            and target[:3] == (current_run_id(), session_id, recovery))
+
+
+def initial_desk_run(provider, session_id):
+    """Only the live first request, excluding replays and recovery attempts."""
+    if _matches(provider, session_id, recovery=False):
+        return _action.get()[3]
+    return None
 
 
 def recovering(provider, session_id):

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13651/24706 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13654/24717 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,13 +28,13 @@ Generated from source. 13651/24706 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1144 | 1990 | 57% |
-| `core.services` | 9321 | 16931 | 55% |
+| `core.services` | 9323 | 16941 | 55% |
 | `core.services.brain_search` | 14 | 36 | 38% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 233 | 378 | 61% |
 | `core.services.trading` | 4 | 20 | 20% |
-| `core.services.visible_runs_sections` | 59 | 102 | 57% |
+| `core.services.visible_runs_sections` | 60 | 103 | 58% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
 | `core.tools` | 760 | 1440 | 52% |
@@ -48,7 +48,7 @@ Generated from source. 13651/24706 functions/methods documented (55%). The list 
 | `scripts.pipelines` | 64 | 83 | 77% |
 | `scripts.testing` | 0 | 5 | 0% |
 
-## Undocumented public functions (3393)
+## Undocumented public functions (3394)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L242)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1173)
@@ -1422,6 +1422,7 @@ Generated from source. 13651/24706 functions/methods documented (55%). The list 
 - `core/services/derived_data_erasure.py` :: `erase_sense_derived` (L212)
 - `core/services/derived_data_erasure.py` :: `read_daily_snapshot` (L348)
 - `core/services/desire_daemon.py` :: `build_desire_surface` (L141)
+- `core/services/desk_tool_query.py` :: `preparing` (L142)
 - `core/services/desktop_notifications.py` :: `drain` (L30)
 - `core/services/desktop_notifications.py` :: `enqueue` (L20)
 - `core/services/desktop_notifications.py` :: `prune` (L37)
@@ -2913,7 +2914,7 @@ Generated from source. 13651/24706 functions/methods documented (55%). The list 
 - `core/services/visible_model.py` :: `available_ollama_models_for_visible_target` (L501)
 - `core/services/visible_model.py` :: `available_provider_models` (L177)
 - `core/services/visible_model.py` :: `execute_visible_model` (L278)
-- `core/services/visible_model_adapters.py` :: `visible_execution_readiness` (L741)
+- `core/services/visible_model_adapters.py` :: `visible_execution_readiness` (L657)
 - `core/services/visible_model_prompt.py` :: `visible_capability_continuity_summary` (L295)
 - `core/services/visible_model_prompt.py` :: `visible_continuity_summary` (L336)
 - `core/services/visible_model_prompt.py` :: `visible_session_continuity_summary` (L327)
@@ -2952,7 +2953,7 @@ Generated from source. 13651/24706 functions/methods documented (55%). The list 
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L936)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)
 - `core/services/visible_runs_sections/desk_timing.py` :: `interactive_desk` (L18)
-- `core/services/visible_runs_sections/first_pass_action.py` :: `recovering` (L53)
+- `core/services/visible_runs_sections/first_pass_action.py` :: `recovering` (L62)
 - `core/services/visible_runs_sections/prompt_scope.py` :: `PromptTarget.matches` (L29)
 - `core/services/visible_runs_sections/run_control_state.py` :: `append_visible_run_steer` (L224)
 - `core/services/visible_runs_sections/run_control_state.py` :: `consume_visible_run_steers` (L234)

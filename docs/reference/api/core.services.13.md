@@ -522,6 +522,21 @@ _Desk render capabilities — fra gæt til måling._
 | function | `measure` | `(*, runner=…, timeout_s=…, koersel=…)` | Kør målingen og returnér en MÅLT confidence. Skriver intet. | [src](../../../core/services/desk_render_capability.py#L197) |
 | function | `record` | `(*, runner=…, timeout_s=…, koersel=…)` | Mål og skriv resultatet ind i domænet. Ét kald = én målt sandhed. | [src](../../../core/services/desk_render_capability.py#L282) |
 
+## `core/services/desk_tool_query.py`
+_Overlap one authorised Desk tool query with the first prompt._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_allowed` | `(target)` | — | [src](../../../core/services/desk_tool_query.py#L19) |
+| function | `_endpoint` | `()` | — | [src](../../../core/services/desk_tool_query.py#L42) |
+| class | `_Query` | `` | Single-use handle passed explicitly down the normal ranking path. | [src](../../../core/services/desk_tool_query.py#L49) |
+| method | `_Query.__init__` | `(self, target, controller, query, timeout, endpoint)` | — | [src](../../../core/services/desk_tool_query.py#L52) |
+| method | `_Query.compute` | `(self)` | — | [src](../../../core/services/desk_tool_query.py#L60) |
+| method | `_Query.take` | `(self, query, timeout, sid, lane)` | — | [src](../../../core/services/desk_tool_query.py#L72) |
+| method | `_Query.close` | `(self, setup)` | — | [src](../../../core/services/desk_tool_query.py#L95) |
+| function | `_prepare` | `(provider, sid, message, controller)` | — | [src](../../../core/services/desk_tool_query.py#L105) |
+| function | `preparing` | `(provider, session_id, message, controller)` | — | [src](../../../core/services/desk_tool_query.py#L142) |
+
 ## `core/services/desktop_notifications.py`
 _Per-bruger in-memory kø af proaktive desktop-notifikationer. Desktop poller_
 
@@ -621,27 +636,4 @@ _Development senses — realtime felt-sense of growth, stuck, appetite, resistan
 | function | `resistance_signal` | `()` | Where am I acting against my own commitments / drifting from baseline? | [src](../../../core/services/development_sense.py#L233) |
 | function | `_is_after` | `(ts, cutoff)` | — | [src](../../../core/services/development_sense.py#L278) |
 | function | `development_sense_section` | `()` | Render all 4 senses as one COMPACT prompt-awareness block (2026-05-03). | [src](../../../core/services/development_sense.py#L288) |
-
-## `core/services/developmental_valence.py`
-_Developmental Valence — compass needle for flourishing vs withering._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_within_window` | `(iso_str, days=…)` | — | [src](../../../core/services/developmental_valence.py#L41) |
-| function | `_clamp` | `(x, lo=…, hi=…)` | — | [src](../../../core/services/developmental_valence.py#L49) |
-| function | `_intention_closure_rate` | `()` | Of goal_signals updated in the window, what fraction are still active? | [src](../../../core/services/developmental_valence.py#L55) |
-| function | `_dream_confirmation_rate` | `()` | Of dream_hypothesis_signals in window, fraction still carried. | [src](../../../core/services/developmental_valence.py#L76) |
-| function | `_loop_health` | `()` | Closed vs total loops in window. Higher = closing what opens. | [src](../../../core/services/developmental_valence.py#L93) |
-| function | `_relation_sustained` | `()` | Trust trajectory tail + recent contact density. | [src](../../../core/services/developmental_valence.py#L111) |
-| function | `_metabolism` | `()` | Signal → action conversion. | [src](../../../core/services/developmental_valence.py#L149) |
-| function | `_compute_components` | `()` | — | [src](../../../core/services/developmental_valence.py#L175) |
-| function | `_components_to_vector` | `(components)` | Average of available components, re-centered to [-1, +1]. | [src](../../../core/services/developmental_valence.py#L185) |
-| function | `_trajectory_label` | `(vector, delta)` | Map vector + derivative to trajectory label. | [src](../../../core/services/developmental_valence.py#L198) |
-| function | `_recompute` | `()` | — | [src](../../../core/services/developmental_valence.py#L211) |
-| function | `get_developmental_state` | `()` | Return cached compass state, recomputing only periodically. | [src](../../../core/services/developmental_valence.py#L242) |
-| function | `tick` | `(_seconds=…)` | Heartbeat hook — no hot work, just trigger recompute when due. | [src](../../../core/services/developmental_valence.py#L252) |
-| function | `build_developmental_valence_surface` | `()` | — | [src](../../../core/services/developmental_valence.py#L257) |
-| function | `_surface_summary` | `(state)` | — | [src](../../../core/services/developmental_valence.py#L274) |
-| function | `build_developmental_valence_prompt_section` | `()` | Speaks up when trajectory is notable — quiet when steady. | [src](../../../core/services/developmental_valence.py#L282) |
-| function | `reset_developmental_valence` | `()` | Reset cached state (for testing). | [src](../../../core/services/developmental_valence.py#L305) |
 

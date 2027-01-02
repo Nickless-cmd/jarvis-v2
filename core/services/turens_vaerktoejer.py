@@ -226,12 +226,37 @@ def _desk_pin(sid, allowed, extras):
     return None
 
 
+def validated_turn_catalog(alle, *, authorized_names=None, registered_names=None):
+    """Check the live definitions before ranking, including required injected tools."""
+    from core.tools.copilot_tool_pruning import required_native_tool_names
+
+    by_name, malformed_names, unregistered_names = index_catalog_definitions(
+        alle, registered_names=registered_names,
+    )
+    injected = _injected_definitions(by_name, registered_names=registered_names)
+    deliverable = dict(by_name)
+    for d in injected:
+        n = _navn(d)
+        if n and n not in deliverable:
+            deliverable[n] = d
+    resolve_required_in_catalog(
+        required_native_tool_names(),
+        deliverable,
+        authorized_names=authorized_names,
+        registered_names=registered_names,
+        malformed_names=malformed_names,
+        unregistered_names=unregistered_names,
+    )
+    return by_name, injected, deliverable
+
+
 def vaerktoejer_for_turen(
     alle: list[dict[str, Any]],
     *,
     user_message: str,
     session_id: str | None,
     lane: str = "visible",
+    prepared_query=None,
     run_id: str | None = None,
     authorized_names: Iterable[str] | None = None,
     registered_names: Iterable[str] | None = None,
@@ -254,10 +279,7 @@ def vaerktoejer_for_turen(
         has_active_routine_fence,
     )
     from core.services.run_autonomy_context import is_autonomous
-    from core.tools.copilot_tool_pruning import (
-        required_native_tool_names,
-        select_tools_for_visible,
-    )
+    from core.tools.copilot_tool_pruning import select_tools_for_visible
 
     assert_request_allowed(session_id=session_id)
     routine_active = has_active_routine_fence(session_id=session_id)
@@ -281,22 +303,8 @@ def vaerktoejer_for_turen(
     if not session_id:
         return _finalize(_fallback_visible())
 
-    by_name, malformed_names, unregistered_names = index_catalog_definitions(
-        alle, registered_names=registered_names,
-    )
-    injected = _injected_definitions(by_name, registered_names=registered_names)
-    deliverable = dict(by_name)
-    for d in injected:
-        n = _navn(d)
-        if n and n not in deliverable:
-            deliverable[n] = d
-    resolve_required_in_catalog(
-        required_native_tool_names(),
-        deliverable,
-        authorized_names=authorized_names,
-        registered_names=registered_names,
-        malformed_names=malformed_names,
-        unregistered_names=unregistered_names,
+    by_name, injected, deliverable = validated_turn_catalog(
+        alle, authorized_names=authorized_names, registered_names=registered_names,
     )
 
     try:
@@ -328,6 +336,7 @@ def vaerktoejer_for_turen(
                 session_id=str(session_id),
                 lane=str(lane or "visible"),
                 run_id=run_id,
+                **({"prepared_query": prepared_query} if prepared_query is not None and not restricted else {}),
             )
             if valg.fallback_used:
                 valid_existing = [n for n in get_pinned(str(session_id)) if n in leverbare]

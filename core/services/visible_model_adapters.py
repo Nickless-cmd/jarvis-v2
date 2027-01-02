@@ -285,92 +285,18 @@ def _stream_openai_compatible_model(
             # her den rigtige, fordi alternativet er at miste svaret.
             pass
 
-    from core.services.cheap_provider_runtime import (
-        _iter_openai_compatible_chat_events,
-        provider_runtime_defaults,
+    from core.services.cheap_provider_runtime import _iter_openai_compatible_chat_events
+    from core.services.visible_runs_sections.first_pass_action import recovering
+    from core.services.visible_stream_request import build_request
+
+    request = build_request(
+        provider=provider, model=model, message=message, session_id=session_id,
+        controller=controller, thinking_mode=thinking_mode,
+        build_messages=_build_visible_chat_messages_for_github,
     )
-    # DeepSeek thinking-mode er REQUEST-PARAMS siden alias-pensioneringen 24/7
-    # (fast → thinking disabled, think → reasoning_effort=high, deep → max).
-    # Den streamede første-pas swappede kun modelnavnet (som ikke længere
-    # swapper) → composerens ⚡ Fast har været virkningsløs på DeepSeek siden
-    # da (målt 4/9: fast-probe fik reasoning-deltas). Nu samme params som den
-    # ikke-streamede sti i visible_model.py.
-    _thinking_body: dict | None = None
-    if provider == "deepseek":
-        from core.services.cheap_provider_runtime_adapters import (
-            deepseek_request_for_thinking_mode,
-        )
-        model, _thinking_body = deepseek_request_for_thinking_mode(model, thinking_mode)
-    from core.services import provider_adapter as _pa
-    _profile = _pa.resolve_profile(provider, model)
-    from core.tools.simple_tools import get_tool_definitions
-    from core.services.turens_vaerktoejer import vaerktoejer_for_turen
-
-    defaults = provider_runtime_defaults(provider)
-    base_url = str(defaults.get("base_url") or "")
-
-    # Auth profile lookup — same logic as _run_openai_compatible_visible.
-    try:
-        from core.runtime.provider_router import load_provider_router_registry
-        _registry = load_provider_router_registry()
-        auth_profile = ""
-        for _p in _registry.get("providers") or []:
-            if str(_p.get("provider") or "") == provider:
-                auth_profile = str(_p.get("auth_profile") or "").strip()
-                break
-        auth_profile = auth_profile or provider
-    except Exception:
-        auth_profile = provider
-
-    chat_messages = _build_visible_chat_messages_for_github(
-        message=message, session_id=session_id, provider=provider, model=model,
-    )
-    # G3/MN-004: kontinuitet og reasoning-krav styres af HarnessProfile via
-    # provider_adapter — aldrig en hardkodet model- eller provider-streng.
-    _adapted = _pa.adapt_messages_for_profile(
-        chat_messages, target_profile=_profile, has_tools=True, strict=False,
-    )
-    chat_messages = _adapted.messages
-    _continuity = _adapted.report
-    if _adapted.unresolved_capabilities:
-        logger.warning(
-            "visible-stream uafklarede capabilities for %s: %s",
-            _profile.id, ", ".join(_adapted.unresolved_capabilities),
-        )
-    tools = vaerktoejer_for_turen(
-        get_tool_definitions(), user_message=message, session_id=session_id,
-    )
-
-    from core.services.visible_runs_sections.first_pass_action import recovering, with_action_note
-    chat_messages = with_action_note(chat_messages, provider, session_id, tools)
-    from core.services import turn_spans as _turn_spans
-    _turn_spans.note_request(chat_messages)  # den endelige request i STREAM-grenen, efter profil-tilpasning
-
+    model, chat_messages, tools = request["model"], request["messages"], request["tools"]
     collected_tool_calls: list[dict] = []
 
-    # Lag 10 Phase 1 (2026-05-12): unconscious modulation of sampling params.
-    # Visible-lane only — cheap-lane callers of _iter_openai_compatible_chat_events
-    # don't pass these kwargs, so server-side defaults are preserved for them.
-    from core.services.unconscious_modulation import compute_unconscious_modulation
-    _mod_temp, _mod_top_p = compute_unconscious_modulation(
-        base_temperature=None,
-        base_top_p=None,
-        workspace_id=current_workspace_name(),
-    )
-
-    # Gated fuld-payload-dump (touch /tmp/jarvis-prompt-dump): skriver HELE
-    # requesten — messages, tools og params — så den kan læses/diff'es.
-    # Se core/services/prompt_dump.py + scripts/prompt_dump_split.py.
-    try:
-        from core.services import prompt_dump as _pd
-        _pd.dump_payload(
-            provider=provider, model=model, messages=chat_messages,
-            tools=tools or None, lane="visible-stream",
-            params={"temperature": _mod_temp, "top_p": _mod_top_p,
-                    "extra_body": _thinking_body or None, "stream": True},
-        )
-    except Exception:  # self-safe: en dump maa ikke kaste ind i stream-stien
-        pass
     try:
         from core.services import turn_trace as _tt
         _tt.mark("prompt_leaves", f"{provider}/{model} → provider (SSE)")
@@ -391,17 +317,7 @@ def _stream_openai_compatible_model(
         assert_request_allowed(session_id=session_id)
         _har_streamet_event = False
         try:
-            for ev in _iter_openai_compatible_chat_events(
-                provider=provider,
-                model=model,
-                auth_profile=auth_profile,
-                base_url=base_url,
-                messages=chat_messages,
-                tools=tools or None,
-                temperature=_mod_temp,
-                top_p=_mod_top_p,
-                extra_body=_thinking_body or None,
-            ):
+            for ev in _iter_openai_compatible_chat_events(**request):
                 _har_streamet_event = True
                 if controller is not None and controller.is_cancelled():
                     raise VisibleModelStreamCancelled("visible-run-cancelled")

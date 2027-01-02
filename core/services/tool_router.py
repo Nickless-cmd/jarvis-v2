@@ -409,6 +409,7 @@ def build_tool_router_surface() -> dict[str, object]:
 
 def select_tools(
     *, user_message: str, session_id: str | None, lane: str, run_id: str | None = None,
+    prepared_query=None,
 ) -> ToolSelection:
     """Select a subset of tools for this turn. Always returns a ToolSelection."""
     started_at = time.monotonic()
@@ -433,6 +434,7 @@ def select_tools(
             run_id=run_id,
             settings=settings,
             started_at=started_at,
+            prepared_query=prepared_query,
         )
     except Exception as exc:
         logger.exception("tool_router.select_tools failed; falling back to full list")
@@ -488,7 +490,7 @@ def _embedding_query(user_message: str) -> str:
 
 
 def _select_inner(
-    *, user_message, session_id, lane, run_id, settings, started_at,
+    *, user_message, session_id, lane, run_id, settings, started_at, prepared_query=None,
 ) -> ToolSelection:
     from core.services.tool_embeddings import top_k_similar
 
@@ -504,6 +506,8 @@ def _select_inner(
             # lade turen staa stille. Se `tool_router_embed_timeout_s` for
             # maalingen bag de 4 sekunder.
             timeout_s=float(getattr(settings, "tool_router_embed_timeout_s", 4.0) or 4.0),
+            **({"prepared_query": prepared_query, "session_id": session_id, "lane": lane}
+               if prepared_query is not None else {}),
         )
     except Exception as exc:
         logger.warning("tool_router: embedding lookup failed: %s", exc)

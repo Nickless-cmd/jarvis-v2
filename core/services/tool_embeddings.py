@@ -249,7 +249,8 @@ def score_known_candidates(query: list[float], candidates: list[tuple[str, str]]
 
 
 def top_k_similar(query: str, k: int = 30, *,
-                  timeout_s: float = _DEFAULT_TIMEOUT_S) -> list[tuple[str, float]]:
+                  timeout_s: float = _DEFAULT_TIMEOUT_S, prepared_query=None,
+                  session_id=None, lane=None) -> list[tuple[str, float]]:
     """Return (tool_name, similarity) sorted desc by cosine similarity.
 
     `timeout_s` er kalderens deadline paa selve embed-kaldet. Ollama
@@ -258,7 +259,10 @@ def top_k_similar(query: str, k: int = 30, *,
     6/10-2026: det raa embed er 28 ms naar det er alene, og 5-7 s naar det
     ikke er.
     """
-    qv = _compute_embedding(query, timeout_s=timeout_s)
+    qv = (prepared_query.take(query, timeout_s, session_id, lane)
+          if prepared_query is not None else None)
+    if qv is None:
+        qv = _compute_embedding(query, timeout_s=timeout_s)
     out: list[tuple[str, float]] = []
     with _connect() as c:
         rows = c.execute("SELECT name, embedding FROM tool_embeddings").fetchall()

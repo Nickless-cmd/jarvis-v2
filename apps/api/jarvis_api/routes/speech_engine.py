@@ -133,12 +133,16 @@ class _Call:
     answer_size: int = 0
     last_words: str = field(default="", repr=False)
     last_at: float = 0
+    settling: asyncio.Task | None = field(default=None, repr=False)
 
     def drop(self) -> None:
         if _CALLS.get(self.cid) is self:
             del _CALLS[self.cid]
         if self.expiry:
             self.expiry.cancel()
+        if self.settling:
+            self.settling.cancel()
+            self.settling = None
         self.last_words = self.pending = self.ticket = ""
         self.current = None
         self.closed.set()
@@ -153,12 +157,24 @@ class _Call:
                 self.expiry.cancel()
             self.expiry = asyncio.get_running_loop().call_later(_CALL_SECONDS, self.drop)
             await _send(self.mobile, {"type": "ready"})
-            await self.deliver()
+            if not self.settling:
+                await self.deliver()
 
     async def deliver(self) -> None:
         if self.mobile and self.pending:
             await _send(self.mobile, {"type": "turn", "id": self.current, "text": self.pending})
             self.pending = ""
+
+    async def settle(self, delay: float) -> None:
+        # Keep the websocket reader free for revisions, pings and hangup.
+        try:
+            await asyncio.sleep(delay)
+            async with self.lock:
+                if self.settling is asyncio.current_task() and not self.closed.is_set():
+                    self.settling = None
+                    await self.deliver()
+        except (WebSocketDisconnect, RuntimeError, OSError, TimeoutError):
+            self.drop()
 
     async def transcript(self, frame: dict) -> None:
         # The provider sends its whole transcript. Only a new trailing user
@@ -201,7 +217,12 @@ class _Call:
         self.current = secrets.token_urlsafe(16)
         self.answer_size = 0
         self.pending = text.strip()
-        await self.deliver()
+        # The provider may revise a whole sentence several times under
+        # successive IDs. Never start multiple jobs for those hypotheses.
+        if self.settling:
+            self.settling.cancel()
+        greeting = re.fullmatch(r"(?:(?:hej|hallo|hey) )?jarvis|hej|hallo", words)
+        self.settling = asyncio.create_task(self.settle(1.35 if greeting else 0.56))
 
     async def answer(self, frame: dict) -> None:
         if not self.engine or not self.current or frame.get("id") != self.current:

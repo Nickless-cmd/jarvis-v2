@@ -243,3 +243,39 @@ def test_silence_releases_the_engine_without_starting_or_replacing_a_job(client)
         phone.send_json({"type": "answer", "id": first["id"], "text": "Bilen er blå.", "final": True})
         assert provider.receive_json()["content"] == "Bilen er blå."
         assert provider.receive_json()["is_final"]
+
+
+def test_fast_danish_revisions_deliver_one_complete_request(client):
+    ticket = _ticket(client)
+    with _mobile(client) as phone, _provider(client) as provider:
+        _bind(phone, ticket)
+        _init(provider)
+        assert phone.receive_json()["type"] == "ready"
+        for index, words in enumerate((
+            "Hej Jarvis.", "Hej Jarvis. Kan du fortælle mig lidt mere?",
+            "Hej Jarvis. Kan du fortælle mig lidt om vores børn?",
+            "Hej Jarvis. Kan du fortælle mig lidt om vores blå bil?",
+        )):
+            provider.send_json(_turn(index, words))
+        provider.send_json({"type": "ping"})
+        assert provider.receive_json()["type"] == "pong"
+        first = phone.receive_json()
+        assert first["text"] == "Hej Jarvis. Kan du fortælle mig lidt om vores blå bil?"
+        phone.send_json({"type": "answer", "id": first["id"], "text": "Ja.", "final": True})
+        assert provider.receive_json()["event_id"] == 3
+        assert provider.receive_json()["is_final"]
+        phone.send_json({"type": "ping"})
+        assert phone.receive_json() == {"type": "pong"}
+
+
+def test_pending_revision_cannot_escape_after_hangup(client):
+    ticket = _ticket(client)
+    with _mobile(client) as phone, _provider(client) as provider:
+        _bind(phone, ticket)
+        _init(provider)
+        assert phone.receive_json()["type"] == "ready"
+        provider.send_json(_turn(1, "Hej Jarvis."))
+        provider.send_json({"type": "close"})
+        with pytest.raises(WebSocketDisconnect):
+            phone.receive_json()
+    assert not relay._CALLS

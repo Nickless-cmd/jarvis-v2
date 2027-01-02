@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13668/24738 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13668/24739 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 13668/24738 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 70 | 88 | 79% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 859 | 1271 | 67% |
+| `apps.api.jarvis_api.routes` | 859 | 1272 | 67% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 72 | 175 | 41% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -219,8 +219,8 @@ Generated from source. 13668/24738 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/sensory.py` :: `record_memory` (L67)
 - `apps/api/jarvis_api/routes/sensory.py` :: `search_memories` (L44)
 - `apps/api/jarvis_api/routes/sensory.py` :: `summary` (L54)
-- `apps/api/jarvis_api/routes/speech_engine.py` :: `mobile_socket` (L312)
-- `apps/api/jarvis_api/routes/speech_engine.py` :: `provider_socket` (L317)
+- `apps/api/jarvis_api/routes/speech_engine.py` :: `mobile_socket` (L333)
+- `apps/api/jarvis_api/routes/speech_engine.py` :: `provider_socket` (L338)
 - `apps/api/jarvis_api/routes/speech_engine.py` :: `token` (L89)
 - `apps/api/jarvis_api/routes/system_health.py` :: `system_health` (L19)
 - `apps/api/jarvis_api/routes/tool_hooks.py` :: `get_tool_hook_log` (L126)

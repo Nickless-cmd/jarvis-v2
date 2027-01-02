@@ -11,7 +11,9 @@ Model-størrelse kan overstyres via runtime.json-nøglen
 """
 from __future__ import annotations
 
+import io
 import logging
+import wave
 from pathlib import Path
 from threading import Lock
 from typing import Any
@@ -174,3 +176,67 @@ def transcribe_file(
     except Exception as exc:
         logger.error("dictation: local failed (%s)", type(exc).__name__)
         return _error()
+
+
+def lift_quiet_speech(data: bytes, suffix: str) -> bytes | None:
+    """Return mono PCM only for weak, varying audio. None preserves the exact upload."""
+    if len(data) > 2_000_000:
+        return None
+    if suffix == ".webm" and data.startswith(b"\x1aE\xdf\xa3"):
+        fmt = "webm"
+    elif suffix in {".mp4", ".m4a"} and data[4:8] == b"ftyp":
+        fmt = "mov"
+    else:
+        return None
+
+    try:
+        import av
+        import numpy as np
+    except ImportError:
+        logger.debug("Microphone levelling unavailable, keeping original clip")
+        return None
+
+    rate = 24000
+    pcm = bytearray()
+    try:
+        # Never auto-detect a playlist or follow external file references.
+        with av.open(io.BytesIO(data), format=fmt, options={"protocol_whitelist": "pipe"}) as source:
+            if len(source.streams) != 1 or len(source.streams.audio) != 1:
+                return None
+            track = source.streams.audio[0]
+            if track.codec_context.name not in ("aac", "opus") or not 1 <= track.channels <= 2:
+                return None
+            if not 8000 <= track.rate <= 96000:
+                return None
+            resample = av.AudioResampler(format="s16", layout="mono", rate=rate)
+            for frame in source.decode(track):
+                for chunk in resample.resample(frame):
+                    pcm.extend(chunk.to_ndarray().tobytes())
+                if len(pcm) > 2 * rate * 32:
+                    return None
+            for chunk in resample.resample(None):
+                pcm.extend(chunk.to_ndarray().tobytes())
+    except (av.error.FFmpegError, OSError, ValueError, TypeError, OverflowError) as exc:
+        logger.debug("Keeping original microphone clip (%s)", type(exc).__name__)
+        return None
+    if len(pcm) < rate // 2:
+        return None
+    samples = np.frombuffer(pcm, dtype=np.int16).astype(np.float32)
+    peak = float(np.max(np.abs(samples)))
+    if not 100 < peak < 6554:
+        return None
+    # Compare energy across 20 ms frames. Keep constant noise and near-silence unchanged.
+    width = rate // 50
+    frames = samples[:len(samples) // width * width].reshape(-1, width)
+    quiet, loud = np.percentile(np.sqrt(np.mean(frames**2, axis=1)), [15, 95])
+    if loud < 45 or loud < 3 * quiet:
+        return None
+    # One fixed gain for the whole clip. Maximum +12 dB, no pumping, no trimming.
+    gain = min(3.98, 8192 / peak, 3300 / loud)
+    if gain < 1.25:
+        return None
+    out = io.BytesIO()
+    with wave.open(out, "wb") as wav:
+        wav.setparams((1, 2, rate, 0, "NONE", "not compressed"))
+        wav.writeframes((samples * gain).astype("<i2").tobytes())
+    return out.getvalue()

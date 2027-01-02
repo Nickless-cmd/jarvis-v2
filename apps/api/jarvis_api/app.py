@@ -1000,6 +1000,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
         expose_headers=[
             "X-Stream-Protocol",
+            "X-TTS-Provider",
             "Content-Type",
             "Last-Event-ID",
         ],

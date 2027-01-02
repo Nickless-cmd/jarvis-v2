@@ -44,6 +44,11 @@ async def transcribe(
     suffix = os.path.splitext(file.filename or "")[1].lower()
     if suffix not in {".m4a", ".webm", ".opus", ".wav", ".mp3", ".mp4", ".ogg", ".flac", ".aac", ".mpeg"}:
         suffix = ".m4a" if file.content_type in ("audio/m4a", "audio/mp4") else ".webm"
+    from core.services.dictation import lift_quiet_speech
+
+    lifted = await asyncio.to_thread(lift_quiet_speech, data, suffix)
+    if lifted is not None:
+        data, suffix = lifted, ".wav"
     tmp_path = ""
     try:
         with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:

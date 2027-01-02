@@ -17,9 +17,13 @@ Self-safe: måler read-only, kaster aldrig. Ekskluderer vendored kode (node_modu
 from __future__ import annotations
 
 import ast
+from contextlib import contextmanager
+from contextvars import ContextVar
+from copy import deepcopy
 import os
 import stat
 import subprocess
+from threading import get_ident
 from typing import Any
 
 REPO = "/media/projects/jarvis-v2"
@@ -34,6 +38,35 @@ _HARD_LINES = 2000
 _counts: dict[str, tuple[tuple[int, ...], int]] = {}
 
 
+class _Inventory:
+    """One worker's view of repository size for Architect and Red Pill."""
+
+    def __init__(self):
+        self.owner = get_ident()
+        self.complete = True
+        self.surface = None
+
+    def incomplete(self, _error=None):
+        self.complete = False
+
+
+_inventory = ContextVar("matrix_file_inventory", default=None)
+
+
+@contextmanager
+def matrix_inventory():
+    """Share a single measurement within one Matrix observation, never across prompts."""
+    inventory = _Inventory() if os.getenv("JARVIS_MATRIX_INVENTORY") != "0" else None
+    token = _inventory.set(inventory)
+    try:
+        yield
+    finally:
+        _inventory.reset(token)
+        if inventory is not None:
+            inventory.owner = None  # Context copies may outlive this observation.
+            inventory.surface = None
+
+
 def _file_stamp(path: str) -> tuple[int, ...] | None:
     try:
         s = os.stat(path, follow_symlinks=False)
@@ -44,7 +77,7 @@ def _file_stamp(path: str) -> tuple[int, ...] | None:
     return s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns
 
 
-def _measure_files(files: list[str]):
+def _measure_files(files: list[str], inventory=None):
     global _counts
     previous = _counts
     current = {}
@@ -56,18 +89,21 @@ def _measure_files(files: list[str]):
             yield path, last[1]
             continue
         n = _line_count(path)
-        if n and stamp is not None and _file_stamp(path) == stamp:
-            current[path] = (stamp, n)
+        if stamp is not None and (n or stamp[2] == 0) and _file_stamp(path) == stamp:
+            if n:
+                current[path] = (stamp, n)
+        elif inventory is not None:
+            inventory.incomplete()
         yield path, n
     # Publish only a complete pass. Concurrent readers validate every stamp.
     _counts = current
 
 
-def _own_py_files() -> list[str]:
+def _own_py_files(*, onerror=None) -> list[str]:
     out: list[str] = []
     for d in _SCAN_DIRS:
         base = os.path.join(REPO, d)
-        for root, dirs, files in os.walk(base):
+        for root, dirs, files in os.walk(base, onerror=onerror):
             dirs[:] = [x for x in dirs if x not in _EXCLUDE]
             if any(e in root for e in _EXCLUDE):
                 continue
@@ -96,10 +132,32 @@ def build_excess_surface() -> dict[str, Any]:
     """MÆRK vægten: samlet linjer, service-antal, oversized filer → ét pres (0-100) + somatisk linje.
     Billig (kun fil-scan) → cadence-sikker. Self-safe."""
     try:
-        files = _own_py_files()
+        inventory = _inventory.get()
+        if inventory is not None and inventory.owner == get_ident():
+            from core.services import matrix_timing
+            if inventory.surface is not None:
+                return matrix_timing.measure("inventory/shared", deepcopy, inventory.surface)
+            result = matrix_timing.measure("inventory/scan", _scan_surface, inventory)
+            if inventory.complete:
+                inventory.surface = deepcopy(result)
+            return result
+        return _scan_surface()
+    except Exception:
+        return _empty_surface()
+
+
+def _empty_surface():
+    return {"pressure": 0, "felt": "", "total_lines": 0, "service_count": 0,
+            "oversized_count": 0, "over_hard_count": 0, "worst_files": []}
+
+
+def _scan_surface(inventory=None):
+    """Keep normal partial results for the current reader, retry failures on the next."""
+    try:
+        files = _own_py_files(onerror=inventory.incomplete) if inventory is not None else _own_py_files()
         total_lines = 0
         oversized: list[dict[str, Any]] = []
-        for p, n in _measure_files(files):
+        for p, n in _measure_files(files, inventory):
             total_lines += n
             if n >= _SPLIT_LINES:
                 oversized.append({"file": os.path.relpath(p, REPO), "lines": n,
@@ -127,8 +185,9 @@ def build_excess_surface() -> dict[str, Any]:
             "worst_files": oversized[:8],
         }
     except Exception:
-        return {"pressure": 0, "felt": "", "total_lines": 0, "service_count": 0,
-                "oversized_count": 0, "over_hard_count": 0, "worst_files": []}
+        if inventory is not None:
+            inventory.incomplete()
+        return _empty_surface()
 
 
 def _felt_line(pressure: int, hard: int, worst: int, worst_file: str) -> str:

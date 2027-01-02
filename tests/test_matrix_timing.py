@@ -130,7 +130,13 @@ def test_preserve_exception_identity_and_no_content_on_error(capsys):
     assert "PRIVATE" not in str(samples)
 
 
-def test_real_assembly_covers_the_registered_sources(isolated_runtime, capsys):
+def test_real_assembly_covers_the_registered_sources(isolated_runtime, capsys, tmp_path, monkeypatch):
+    from core.services import central_excess
+    for subdir in central_excess._SCAN_DIRS:
+        (tmp_path / subdir).mkdir(parents=True, exist_ok=True)
+    (tmp_path / "core" / "sample.py").write_text("value = 1\n")
+    monkeypatch.setattr(central_excess, "REPO", str(tmp_path))
+    monkeypatch.delenv("JARVIS_MATRIX_INVENTORY", raising=False)
     pc = isolated_runtime.prompt_contract
     assembly = pc.build_visible_chat_prompt_assembly(
         provider="deepseek", model="deepseek-flash", user_message="hej", session_id="PRIVATE-session",
@@ -143,7 +149,10 @@ def test_real_assembly_covers_the_registered_sources(isolated_runtime, capsys):
     assert wait["result"] == "ready" and render["ok"]
     assert {row[0] for row in observation["calls"] if row[0].startswith("surface/")} == {
         "surface/" + cid for cid in matrix._SURFACE_BUILDERS}
-    assert len(observation["calls"]) <= 65  # 31 pairs plus prepare/admission/await for dejavu
+    labels = [row[0] for row in observation["calls"]]
+    nested = [label for label in labels if label.startswith(("inventory/", "trinity/"))]
+    assert nested == ["inventory/scan", "trinity/hypotheses", "trinity/ledger", "inventory/shared"]
+    assert len(labels) - len(nested) <= 65  # 31 pairs plus prepare/admission/await for dejavu
     assert len(json.dumps(observation, separators=(",", ":"))) < 4000
 
 

@@ -11,7 +11,9 @@ def submit_matrix(submit):
 
 def observe_matrix(*, queued=None):
     """Mål kilder én gang pr. prompt uden at flytte visning eller aldring."""
-    with timing.stage("observe", queued=queued):
+    from core.services.central_excess import matrix_inventory
+
+    with timing.stage("observe", queued=queued), matrix_inventory():
         from core.services import central_matrix_ensemble as matrix
 
         return matrix._karakterer_med_behov()

@@ -16,6 +16,7 @@ Fase 1 = shadow (assess + ledger + surface, INGEN pending-oprettelse).
 from __future__ import annotations
 
 from datetime import UTC, datetime
+import sqlite3
 from typing import Any
 
 _KEY_THRESHOLD = 150            # > Keymakers 100 (dette er kraftigere) — bevidst konservativt
@@ -77,12 +78,22 @@ def _mature_hypotheses() -> list[dict[str, Any]]:
         return []
 
 
-def _ledger() -> dict[str, dict[str, Any]]:
+def _ledger(keys: tuple[str, ...] | None = None) -> dict[str, dict[str, Any]]:
+    """Only materialize candidate rows. Keep the unfiltered read for direct callers."""
     _ensure_table()
+    if keys == ():
+        return {}
     try:
         from core.runtime.db import connect
         with connect() as conn:
-            rows = conn.execute("SELECT * FROM trinity_affirmations").fetchall()
+            if (keys and hasattr(conn, "getlimit")
+                    and len(keys) <= conn.getlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER)):
+                marks = ",".join("?" for _ in keys)
+                rows = conn.execute(
+                    f"SELECT * FROM trinity_affirmations WHERE pattern_key IN ({marks})", keys,
+                ).fetchall()
+            else:
+                rows = conn.execute("SELECT * FROM trinity_affirmations").fetchall()
         return {str(r["pattern_key"]): dict(r) for r in rows}
     except Exception:
         return {}
@@ -90,10 +101,13 @@ def _ledger() -> dict[str, dict[str, Any]]:
 
 def assess_affirmations() -> list[dict[str, Any]]:
     """Konvergens-vurdering pr. moden hypotese → affirmationer med progress mod nøgle. Read-only."""
-    led = _ledger()
+    from core.services import matrix_timing
+
+    mature = matrix_timing.measure("trinity/hypotheses", _mature_hypotheses)
+    keys = tuple(f"hyp:{h['hyp_id']}" for h in mature)
+    led = matrix_timing.measure("trinity/ledger", _ledger, keys)
     out: list[dict[str, Any]] = []
-    for h in _mature_hypotheses():
-        key = f"hyp:{h['hyp_id']}"
+    for key, h in zip(keys, mature):
         row = led.get(key, {})
         streak = int(row.get("affirm_count") or 0)
         contra = int(row.get("contradiction_count") or 0)

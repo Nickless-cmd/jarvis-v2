@@ -285,14 +285,20 @@ _Sense of Excess — Centralens gartner-muskel._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_file_stamp` | `(path)` | — | [src](../../../core/services/central_excess.py#L37) |
-| function | `_measure_files` | `(files)` | — | [src](../../../core/services/central_excess.py#L47) |
-| function | `_own_py_files` | `()` | — | [src](../../../core/services/central_excess.py#L66) |
-| function | `_line_count` | `(path)` | — | [src](../../../core/services/central_excess.py#L80) |
-| function | `build_excess_surface` | `()` | MÆRK vægten: samlet linjer, service-antal, oversized filer → ét pres (0-100) + somatisk linje. | [src](../../../core/services/central_excess.py#L95) |
-| function | `_felt_line` | `(pressure, hard, worst, worst_file)` | — | [src](../../../core/services/central_excess.py#L134) |
-| function | `record_excess_pressure` | `()` | Observér pressets tyngde til Centralen (nerve system/excess) så Jarvis MÆRKER det over tid. | [src](../../../core/services/central_excess.py#L145) |
-| function | `propose_cuts` | `(*, max_files=…)` | FORESLÅ konkrete snit: døde module-level funktioner (0 referencer udenfor def) + oversized | [src](../../../core/services/central_excess.py#L163) |
+| class | `_Inventory` | `` | One worker's view of repository size for Architect and Red Pill. | [src](../../../core/services/central_excess.py#L41) |
+| method | `_Inventory.__init__` | `(self)` | — | [src](../../../core/services/central_excess.py#L44) |
+| method | `_Inventory.incomplete` | `(self, _error=…)` | — | [src](../../../core/services/central_excess.py#L49) |
+| function | `matrix_inventory` | `()` | Share a single measurement within one Matrix observation, never across prompts. | [src](../../../core/services/central_excess.py#L57) |
+| function | `_file_stamp` | `(path)` | — | [src](../../../core/services/central_excess.py#L70) |
+| function | `_measure_files` | `(files, inventory=…)` | — | [src](../../../core/services/central_excess.py#L80) |
+| function | `_own_py_files` | `(*, onerror=…)` | — | [src](../../../core/services/central_excess.py#L102) |
+| function | `_line_count` | `(path)` | — | [src](../../../core/services/central_excess.py#L116) |
+| function | `build_excess_surface` | `()` | MÆRK vægten: samlet linjer, service-antal, oversized filer → ét pres (0-100) + somatisk linje. | [src](../../../core/services/central_excess.py#L131) |
+| function | `_empty_surface` | `()` | — | [src](../../../core/services/central_excess.py#L149) |
+| function | `_scan_surface` | `(inventory=…)` | Keep normal partial results for the current reader, retry failures on the next. | [src](../../../core/services/central_excess.py#L154) |
+| function | `_felt_line` | `(pressure, hard, worst, worst_file)` | — | [src](../../../core/services/central_excess.py#L193) |
+| function | `record_excess_pressure` | `()` | Observér pressets tyngde til Centralen (nerve system/excess) så Jarvis MÆRKER det over tid. | [src](../../../core/services/central_excess.py#L204) |
+| function | `propose_cuts` | `(*, max_files=…)` | FORESLÅ konkrete snit: døde module-level funktioner (0 referencer udenfor def) + oversized | [src](../../../core/services/central_excess.py#L222) |
 
 ## `core/services/central_exile.py`
 _The Exiles — et sind der ikke er Jarvis._

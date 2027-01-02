@@ -4,7 +4,7 @@ import { createLiveDelegation } from '../../../mobile/src/lib/liveDelegation'
 import { speechInput } from '../../../mobile/src/lib/speechLevel'
 import { apiFetch, type ApiConfig } from './api'
 
-export type LiveCallbacks = Omit<Parameters<typeof createLiveDelegation>[0], 'send'> & {audioBlocked?:(blocked:boolean)=>void}
+export type LiveCallbacks = import('../../../mobile/src/lib/liveLink').Events
 /** A single opt-in call. SDP is exchanged by Jarvis. No credentials in the
  * WebRTC channel, no native microphone capture until the user selects Live. */
 export function openBrowserLive(config:ApiConfig, mode:'chat'|'code', h:LiveCallbacks, probe=false) {
@@ -52,10 +52,11 @@ export function openBrowserLive(config:ApiConfig, mode:'chat'|'code', h:LiveCall
     ch?.close()
     pc?.close()
   }
-  function fail(message='Jarvis Live mistede forbindelsen. Prøv igen.'){
+  function fail(message='Jarvis Live mistede forbindelsen. Prøv igen.',retryable=false){
     if(closed())return
     stop()
-    h.failed(message)
+    if(retryable)h.failed(message,true)
+    else h.failed(message)
   }
   function send(packet:object) {
     if(closed())return
@@ -79,7 +80,7 @@ export function openBrowserLive(config:ApiConfig, mode:'chat'|'code', h:LiveCall
   async function connect(){
     const url=new URL(config.apiBaseUrl)
     if(url.protocol!=='https:' || url.username || url.password)throw Error()
-    timer=setTimeout(()=>fail('Ingen forbindelse til OpenAI Live.'),30000)
+    timer=setTimeout(()=>fail('Ingen forbindelse til OpenAI Live.',true),30000)
     const stream=await navigator.mediaDevices.getUserMedia({audio:speechInput,video:false})
     if(closed()){stream.getTracks().forEach(t=>t.stop());return}
     mic=stream.getAudioTracks()[0]

@@ -41,7 +41,7 @@ export function openBrowserEleven(config:ApiConfig, h:LiveCallbacks, probe=false
     }catch{ /* LiveKit still supplies the local speaker state. */ }
   }
   const closed=()=>request.signal.aborted
-  const deadline=setTimeout(()=>fail(),30000)
+  const deadline=setTimeout(()=>fail(undefined,true),30000)
   let timer:ReturnType<typeof setTimeout>|undefined
   function stop(){
     if(closed())return
@@ -57,10 +57,11 @@ export function openBrowserEleven(config:ApiConfig, h:LiveCallbacks, probe=false
     pending=undefined
     seen.clear()
   }
-  function fail(message='ElevenLabs mistede forbindelsen.'){
+  function fail(message='ElevenLabs mistede forbindelsen.',retryable=false){
     if(closed())return
     stop()
-    h.failed(message)
+    if(retryable)h.failed(message,true)
+    else h.failed(message)
   }
   function send(packet:object){
     if(closed())return

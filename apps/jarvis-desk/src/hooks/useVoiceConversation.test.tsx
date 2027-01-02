@@ -255,3 +255,48 @@ it('offers live WebRTC in WebKit without MediaRecorder and waits for explicit se
   expect(openBrowserEleven).not.toHaveBeenCalled()
   act(()=>result.current.exit())
 })
+
+it('lets the user type with mic off and keeps the response across a screen change',async()=>{
+  const rtc={mute:vi.fn(),stop:vi.fn(),interrupt:vi.fn(),enableAudio:vi.fn(),resume:vi.fn()}
+  vi.mocked(openBrowserLive).mockReturnValue(rtc)
+  const {result,rerender}=renderHook(o=>useVoiceConversation(config,o),{initialProps:initial})
+  act(()=>{result.current.enter();result.current.select();result.current.choose('live')})
+  const h=vi.mocked(openBrowserLive).mock.calls[0]![2]
+  await act(async()=>{h.state('listening');result.current.toggleMute()})
+  await act(async()=>{expect(result.current.write('Slå op')).toBe(true)})
+  expect(send).toHaveBeenCalledOnce()
+  act(()=>result.current.toggleMute())
+  const hidden=vi.spyOn(document,'hidden','get').mockReturnValue(true)
+  act(()=>{document.dispatchEvent(new Event('visibilitychange'))})
+  expect(result.current.paused).toBe(true)
+  expect(rtc.stop).toHaveBeenCalledOnce()
+  rerender({...initial,status:'done',runId:'own',blocks:[{type:'text',text:'Fandt den.'}] as never[]})
+  hidden.mockRestore()
+  expect(rtc.resume).not.toHaveBeenCalled()
+  expect(result.current.lines.map(x=>x.text)).toEqual(['Slå op','Fandt den.'])
+  act(()=>result.current.pause())
+  await act(async()=>vi.mocked(openBrowserLive).mock.calls[1]![2].state('listening'))
+  expect(rtc.resume).toHaveBeenCalledWith('Fandt den.',expect.any(AbortSignal))
+  await act(async()=>{result.current.repeat()})
+  expect(rtc.resume).toHaveBeenCalledTimes(2)
+  expect(send).toHaveBeenCalledOnce()
+  act(()=>result.current.exit())
+  expect(result.current.lines).toEqual([])
+})
+
+it('streams complete public sentences only once before a long tool finishes',async()=>{
+  const rtc={mute:vi.fn(),stop:vi.fn(),interrupt:vi.fn(),enableAudio:vi.fn(),resume:vi.fn()}
+  vi.mocked(openBrowserLive).mockReturnValue(rtc)
+  const {result,rerender}=renderHook(o=>useVoiceConversation(config,o),{initialProps:initial})
+  act(()=>{result.current.enter();result.current.select();result.current.choose('live')})
+  const h=vi.mocked(openBrowserLive).mock.calls[0]![2],reply=vi.fn()
+  await act(async()=>{h.state('listening');h.receive('Slå op',reply)})
+  const first='Jeg undersøger det i din kalender.'
+  const work={...initial,status:'working',runId:'own',blocks:[{type:'text',text:'<think>Hemmelig</think>'+first+' Du har'}] as never[]}
+  rerender(work)
+  rerender({...work})
+  expect(reply.mock.calls).toEqual([[first,false]])
+  rerender({...work,status:'done',blocks:[{type:'text',text:first+' Du har fri.'}] as never[]})
+  expect(reply.mock.calls).toEqual([[first,false],[' Du har fri.',true]])
+  act(()=>result.current.exit())
+})

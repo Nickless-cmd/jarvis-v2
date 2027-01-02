@@ -1,7 +1,9 @@
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { apiFetch, synthesizeTts, transcribeAudio, type ApiConfig } from '../lib/api'
+import { resumeSpeech } from '../lib/resumeSpeech'
 import { iphoneVoice } from '../lib/iphoneVoice'
-import { keepLive } from '../../../mobile/src/lib/liveLink'
+import { spokenAnswer } from '../../../mobile/src/lib/spokenAnswer'
+import { keepLive, type VoiceLine } from '../../../mobile/src/lib/liveLink'
 import { openBrowserEleven } from '../lib/browserEleven'
 import { openBrowserLive } from '../lib/browserLive'
 import { speechGate, speechInput } from '../../../mobile/src/lib/speechLevel'
@@ -39,9 +41,9 @@ export interface VoiceStreamDeps {
   sendMessage: (text: string, accepted: Accepted) => void | Promise<void>
 }
 
-type Job = { ids: Set<string>; session: string; timeout?: ReturnType<typeof setTimeout> }
-type Screen = { paused:boolean; needsAudio:boolean; selecting:boolean; profile:AudioProfile; heardBy:string; state: VoiceState; caption: string; problem: string; muted: boolean; lastProvider: string }
-const normal: Screen = { paused:false, needsAudio:false, selecting:false, profile:'local', heardBy:'', state:'idle', caption:'', problem:'', muted:false, lastProvider:'' }
+type Job = { taken:string; ids: Set<string>; session: string; timeout?: ReturnType<typeof setTimeout> }
+type Screen = { lines:VoiceLine[]; paused:boolean; needsAudio:boolean; selecting:boolean; profile:AudioProfile; heardBy:string; state: VoiceState; caption: string; problem: string; muted: boolean; lastProvider: string }
+const normal: Screen = { lines:[], paused:false, needsAudio:false, selecting:false, profile:'local', heardBy:'', state:'idle', caption:'', problem:'', muted:false, lastProvider:'' }
 const clean = (text:string) => text.replace(/<(think|thinking|reasoning)>[\s\S]*?(?:<\/\1>|$)/gi,'')
   .replace(/(?:\x60{3}|~~~)[\s\S]*?(?:\x60{3}|~~~|$)/g, ' ').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').trim()
 
@@ -250,7 +252,7 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
       } else {
         const o = deps()
         if (o.busy || ['working','reconnecting','hung'].includes(o.status)) throw new Error()
-        const next:Job = {session:o.sessionId ?? '',ids:new Set()}
+        const next:Job = {taken:'',session:o.sessionId ?? '',ids:new Set()}
         job = next
         next.timeout=setTimeout(()=>{
           if (job!==next || !active() || next.ids.size) return
@@ -383,6 +385,14 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
     live=keepLive(h=>profile==='jesper'||profile==='jesper-probe'
       ? openBrowserEleven(config,h,probe)
       : openBrowserLive(config,deps().scope??'chat',h,probe),{
+      lines(lines){if(valid())paint({lines})},
+      hold,
+      playback(){
+        const player=resumeSpeech(config,profile==='jesper'?'elevenlabs':'openai',needsAudio=>{
+          if(valid() && !ui.paused)paint({needsAudio})
+        })
+        return {resume:player.resume,enableAudio:player.retry}
+      },
       notice(problem){if(valid())paint({problem})},
       audioBlocked(needsAudio){if(valid())paint({needsAudio})},
       caption(role,text){
@@ -395,8 +405,8 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
         endLive()
         paint({state:'idle',problem,selecting:!job,muted:true,needsAudio:false})
       },
-      receive(text,reply){
-        if(!valid() || suspended || ui.muted || probe || ui.paused)return
+      receive(text,reply,typed){
+        if(!valid() || suspended || (ui.muted && !typed) || probe || ui.paused)return
         respond=reply
         if(processing || (job && !job.ids.size)){
           if(waiting.length<4)waiting.push(text)
@@ -421,9 +431,14 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
     }
   }
 
-  function pause(){
-    if(!live || suspended || temporary(ui.profile))return
-    const paused=!ui.paused
+  function hold(){
+    if(!live || temporary(ui.profile))return false
+    if(!ui.paused)pause(true)
+    return true
+  }
+  function pause(force=false){
+    if(!live || temporary(ui.profile) || (!force && (suspended || document.hidden)))return
+    const paused=force || !ui.paused
     paint({paused,needsAudio:false,state:paused||ui.muted?'idle':'connecting',problem:''})
     screenOn(!paused)
     if(paused)phone?.release()
@@ -446,10 +461,22 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
       void live?.mute(ui.muted)
       followUp()
       if (queue.length) void pump()
-      else if(live)paint({state:'listening'})
+      else if(live)paint({state:ui.paused?'idle':'listening'})
       else idle()
     }
     if (!job || !job.ids.size || o.turnSession!==job.session || !o.runId || !job.ids.has(o.runId)) return
+    if(live && (o.status==='working' || o.status==='done')){
+      const final=o.status==='done'
+      const raw=o.blocks.flatMap(b=>b?.type==='text'?[b.text]:[]).join(' ')
+      const prefix=!!job.taken
+      const delta=spokenAnswer(job,raw,final)
+      if(final)job=undefined
+      if(delta || final){
+        queue.push((prefix && delta?' ':'')+(delta ?? ''))
+        void pump()
+      }
+      return
+    }
     if (o.status==='working') {
       if (!live && !suspended && !processing && ui.state==='thinking' && mode()==='hands-free' &&
           (o.workingStep || o.blocks.some(b=>b?.type==='tool_use'))) void listen()
@@ -493,7 +520,11 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
       if (preparing || recorder) {release();paint({state:'idle'})}
     } else if (!playing && !processing) void listen()
   }
-  return { start, pause, listen, stopListening, close, update, toggleMute, change, select, choose, enableAudio }
+  function write(text:string){
+    return !suspended && waiting.length<4 && !!live?.write(text)
+  }
+  function repeat(){return !suspended && !!live?.repeat()}
+  return { start, pause, hold, write, repeat, listen, stopListening, close, update, toggleMute, change, select, choose, enableAudio }
 }
 
 export function useVoiceConversation(config:ApiConfig | undefined, deps:VoiceStreamDeps) {
@@ -522,7 +553,7 @@ export function useVoiceConversation(config:ApiConfig | undefined, deps:VoiceStr
     call.current?.update()
   })
   useLayoutEffect(()=>{
-    const hidden=()=>{if (document.hidden) exit()}
+    const hidden=()=>{if (document.hidden && !call.current?.hold()) exit()}
     document.addEventListener('visibilitychange',hidden)
     return ()=>{document.removeEventListener('visibilitychange',hidden);call.current?.close();call.current=null}
   },[exit])
@@ -540,6 +571,9 @@ export function useVoiceConversation(config:ApiConfig | undefined, deps:VoiceStr
     workingStep: deps.turnSession===deps.sessionId && deps.status==='working'
       ? deps.workingStep || (deps.blocks.some(b=>b?.type==='tool_use') ? 'Arbejder i baggrunden' : null)
       : null,
+    write:(text:string)=>call.current?.write(text) ?? false,
+    repeat:()=>call.current?.repeat() ?? false,
+    hold:()=>call.current?.hold() ?? false,
     pause:()=>call.current?.pause(),
     enableAudio:()=>call.current?.enableAudio(),
     select:()=>call.current?.select(),

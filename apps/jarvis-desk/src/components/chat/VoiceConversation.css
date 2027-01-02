@@ -72,3 +72,35 @@
 .voice-room .voice-choices button {border:1px solid var(--border);border-radius:var(--radius-pill);min-height:46px;padding:0 20px}
 .voice-choices small {margin-bottom:10px}
 .voice-choices button:hover,.voice-room .voice-service:hover {background:var(--bg-3)}
+.voice-view, .voice-write, .voice-mini, .voice-mini button {
+  display:flex; align-items:center; gap:8px;
+}
+.voice-view {margin-left:auto}
+.voice-room .voice-view button {font-size:14px;min-height:44px;padding-inline:6px;color:var(--fg-2)}
+.voice-room .voice-view button[aria-pressed=true] {color:var(--accent-text,var(--fg-1))}
+.voice-room.with-text {height:100%;min-height:530px;max-width:760px;padding-block:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-bottom))}
+.voice-room.with-text .voice-middle {min-height:0;gap:7px;padding-block:10px}
+.voice-room.with-text button.voice-orb {width:48px;flex-shrink:0}
+.voice-room.with-text .voice-status {font-size:15px;margin-top:0}
+.voice-room.with-text footer {gap:8px;padding:0}
+.voice-lines {flex:1;overflow:auto;min-height:100px;width:100%;text-align:left;overflow-wrap:anywhere;overscroll-behavior:contain}
+.voice-lines [data-role] {width:fit-content;max-width:94%;line-height:1.55;white-space:pre-wrap;padding:10px 0}
+.voice-lines [data-role=user] {margin-left:auto;max-width:84%;padding:10px 16px;border-radius:var(--radius-lg);background:var(--bg-2)}
+.voice-lines small {display:block;font-size:13px;font-weight:600}
+.voice-write {box-sizing:border-box;width:100%;background:var(--bg-2);border:1px solid var(--border);border-radius:var(--radius-pill);padding:4px 5px 4px 16px}
+.voice-write:focus-within {border-color:var(--accent)}
+.voice-write input {flex:1;min-width:0;font:inherit;font-size:16px;border:none;outline:none;background:transparent;color:inherit}
+.voice-room .voice-write button {background:var(--fg-1);color:var(--bg-0);border-radius:var(--radius-cirkel);width:40px;height:40px}
+.voice-room button:disabled:not(.voice-orb) {opacity:.55;cursor:default}
+.voice-mini {position:fixed;top:max(56px,calc(env(safe-area-inset-top) + 10px));left:50%;transform:translateX(-50%);z-index:90;background:var(--bg-2);color:var(--fg-1);padding:2px 8px;white-space:nowrap;border-radius:var(--radius-pill);border:1px solid var(--border);-webkit-app-region:no-drag}
+.voice-mini button {min-height:44px;padding:0 10px;background:transparent;border:0;color:inherit;font:inherit;font-size:14px;cursor:pointer}
+@media (max-width:520px) {
+  .voice-room {padding-inline:14px}
+  .voice-room header {gap:5px;font-size:13px}
+  .voice-room .voice-view button {font-size:13px;padding:0}
+  .voice-room .voice-actions {gap:7px}
+  .voice-room .voice-actions button {padding:10px 12px;min-height:42px}
+  .voice-room .voice-middle {padding-block:16px;gap:11px}
+  .voice-room footer {gap:10px;padding-block:6px}
+  .voice-room.with-text footer>small {display:none}
+}

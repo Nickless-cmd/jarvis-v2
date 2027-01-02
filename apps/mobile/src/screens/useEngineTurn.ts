@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo } from 'react'
-import { takeSpeakable } from '../lib/speechQueue'
+import { spokenAnswer } from '../lib/spokenAnswer'
 import { stripForSpeech } from '../lib/speechText'
 import { voiceText } from '../state/StreamContext'
 import { useVoiceSender, voiceBusy, voiceDraft, voiceNeedsAttention, type Options } from './useVoiceSender'
@@ -129,20 +129,8 @@ function engineTurns({ latest, sendMessage, followup }: ReturnType<typeof useVoi
       if (final) turn.finished = raw
       return
     }
-    const full = raw.replace(/<(think|thinking|reasoning)>[\s\S]*?(?:<\/\1>|$)/gi, '')
-    // Et kortere genspil læses ikke op igen. En ny værktøjsrunde med et
-    // andet svar skal derimod begynde forfra, selv ved samme run-id.
-    if (!full.startsWith(turn.taken)) {
-      if (turn.taken.startsWith(full)) return publish(turn, '', final)
-      turn.taken = ''
-    }
-    const { taken } = takeSpeakable(full, turn.taken.length, final)
-    if (!final && taken === turn.taken.length) return
-    const piece = full.slice(turn.taken.length, taken).replace(/(`{3}|~~~)[\s\S]*?(?:\1|$)/g, ' ')
-    // Undgå at klippe midt i et link eller et stykke inline-kode.
-    if (!final && (/\[[^\]]*$|\]\([^)]*$/.test(piece) || piece.split('`').length % 2 === 0)) return
-    turn.taken = full.slice(0, taken)
-    publish(turn, stripForSpeech(piece.replace(/`[^`]*(?:`|$)/g, ' ')), final)
+    const delta=spokenAnswer(turn,raw,final)
+    if(delta!==undefined)publish(turn,delta,final)
   }
 
   function receive(text: string, reply: Reply) {

@@ -4,8 +4,10 @@ import { hentKodeAdgang } from '../lib/apiClient'
 import { audioChoices, type LiveProvider } from '../lib/voicePreferences'
 import { microphonePermission } from '../lib/microphonePermission'
 import { stopReading } from '../lib/readAloud'
+import { resumeSpeech } from '../lib/resumeSpeech'
 import { jarvisLive } from '../lib/jarvisLive'
-import { keepLive } from '../lib/liveLink'
+import { voiceNeedsAttention } from './useVoiceSender'
+import { keepLive, type VoiceLine } from '../lib/liveLink'
 import { speechEngine, type Phase } from '../lib/speechEngine'
 import { useVoiceTurn, type Options } from './useVoiceTurn'
 import { useEngineTurn } from './useEngineTurn'
@@ -16,6 +18,8 @@ export function useCompanionVoice(opts: Options) {
   const { config, mode, sessions } = opts
   const [phase, setPhase] = useState<LiveState>(null)
   const [provider, setProvider] = useState<LiveProvider>('jesper')
+  const [lines,setLines]=useState<VoiceLine[]>([])
+  const [minimized,minimize]=useState(false)
   const [caption, setCaption] = useState('')
   const [problem, setProblem] = useState('')
   const changingMic = useRef(false)
@@ -30,7 +34,6 @@ export function useCompanionVoice(opts: Options) {
   const starting = useRef(false)
   const turn = useEngineTurn({...opts, settings: {
     ...opts.settings,
-    thinkingMode: mode === 'chat' && opts.settings.thinkingMode === 'think' ? 'fast' : opts.settings.thinkingMode,
     vaerktoejer: full ? 'fuldt' : restricted ? 'samtale' : opts.settings.vaerktoejer,
   },
     onDraft: () => exit() })
@@ -39,9 +42,18 @@ export function useCompanionVoice(opts: Options) {
     starting.current = false
     call.current?.stop()
     call.current = null
+    minimize(false)
+    setLines([])
     setPaused(false)
     setCaption('')
     turn.reset()
+  }
+  function hold() {
+    if (!call.current) return false
+    call.current.pause(true)
+    setPaused(true)
+    setPhase('listening')
+    return true
   }
   function exit() {
     shutdown()
@@ -50,10 +62,15 @@ export function useCompanionVoice(opts: Options) {
     setProblem('')
     classic.exit()
   }
+  const blocked=!!phase && (opts.blocked || voiceNeedsAttention(opts))
   useLayoutEffect(() => {
     const old = latest.current.sessions.activeId
     latest.current = opts
     if (call.current && old && old !== sessions.activeId) exit()
+    else if (call.current && blocked && !paused) {
+      hold()
+      if (!opts.stream.approval) minimize(true)
+    }
   })
   useLayoutEffect(() => {
     setPhase(null)
@@ -70,7 +87,7 @@ export function useCompanionVoice(opts: Options) {
   }, [!!phase && phase !== 'failed',paused])
   useEffect(() => {
     if (!phase) return
-    const sub = AppState.addEventListener('change', state => { if (state !== 'active') exit() })
+    const sub = AppState.addEventListener('change', state => { if (state !== 'active' && !hold()) exit() })
     return () => sub.remove()
   }, [!!phase])
   // A locked or revoked Code session must never send a transcript elsewhere.
@@ -120,7 +137,8 @@ export function useCompanionVoice(opts: Options) {
         const transport = engine === 'jarvis' ? jarvisLive(config,mode,handlers) : speechEngine(config,handlers)
         return {...transport, async mute(){await transport.toggleMute()}}
       }, {
-        notice:setProblem,
+        notice:setProblem, lines:setLines, hold,
+        playback:()=>({resume:(text,signal)=>resumeSpeech(config,engine==='jesper'?'elevenlabs':'openai',text,signal)}),
         caption(role, text) {
           if (current()) setCaption((role === 'user' ? 'Du · ' : 'Jarvis · ') + text.trim().slice(-200))
         },
@@ -138,7 +156,7 @@ export function useCompanionVoice(opts: Options) {
           }
           setCaption('Du · ' + text.slice(0,200))
           turn.receive(text,(piece,final) => {
-            if (!current()) return
+            if (generation.current!==id || latest.current.sessions.activeId!==sessionId) return
             if (engine === 'jesper' && piece.trim()) setCaption('Jarvis · ' + piece.trim().slice(0,200))
             reply(piece,final)
           })
@@ -159,11 +177,15 @@ export function useCompanionVoice(opts: Options) {
   }
   const live = phase && {
     provider, phase, caption, muted, restricted, full, toggle, retry:enter, paused,
+    lines, minimized, blocked, hold,
+    minimize:()=>minimize(true), expand:()=>minimize(false),
+    write:(text:string)=>!blocked && !!call.current?.write(text),
+    repeat:()=>!blocked && !!call.current?.repeat(),
     pause:() => {
-      if (!call.current) return
+      if (!call.current || blocked || AppState.currentState!=='active') return
       call.current.pause(!paused)
       setPaused(!paused)
-      if (!paused || muted) setPhase('listening')
+      if (!paused) setPhase('listening')
     },
     classic: () => { exit(); classic.enter() },
   }

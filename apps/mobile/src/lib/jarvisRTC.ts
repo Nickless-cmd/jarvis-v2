@@ -75,7 +75,7 @@ export async function openJarvisRTC(config: ApiConfig, options: JarvisRTCOptions
     try { events?.close() } catch { /* luk stadig peer */ }
     try { pc?.close() } catch { /* forbindelsen er allerede lukket */ }
   }
-  function finish(message?: string): Promise<void> {
+  function finish(message?: string, timedOut=false): Promise<void> {
     if (cleanup) {
       if (drain && (message || !foreground())) dispose()
       return cleanup
@@ -87,7 +87,11 @@ export async function openJarvisRTC(config: ApiConfig, options: JarvisRTCOptions
     cleanup = Promise.resolve().then(async () => {
       try { await stopAudio?.() } catch { /* frigiv også ved native fejl */ }
       releaseAudio()
-      if (!started) reject(new Error(message ?? ended))
+      if (!started) {
+        const error=new Error(message ?? ended)
+        if(timedOut)error.name='TimeoutError'
+        reject(error)
+      }
       else if (message) options.closed(message)
     })
     try { if (sender) peer?.removeTrack(sender) } catch { /* peer kan være lukket */ }
@@ -175,7 +179,7 @@ export async function openJarvisRTC(config: ApiConfig, options: JarvisRTCOptions
     subscription = AppState.addEventListener('change', state => {
       if (state !== 'active') void finish(ended)
     })
-    deadline = setTimeout(fail, 30000)
+    deadline = setTimeout(() => void finish(failed,true), 30000)
     const { AudioSession, AndroidAudioTypePresets } = require('@livekit/react-native') as typeof import('@livekit/react-native')
     const native = require('@livekit/react-native-webrtc') as typeof import('@livekit/react-native-webrtc')
     await AudioSession.configureAudio({

@@ -66,3 +66,22 @@ it.each([['openai','OpenAI'], ['elevenlabs','ElevenLabs'], ['device','telefonens
   const ui = await wrap({ state:'speaking', lastProvider })
   expect(ui.getByText(new RegExp(label))).toBeTruthy()
 })
+
+it('lader mig skrive, genhøre og tage et billede uden at afslutte Live',async()=>{
+  const live={phase:'listening',provider:'jarvis',muted:true,hold:jest.fn(),minimize:jest.fn(),
+    lines:[{role:'agent',text:'Fandt den.'}],repeat:jest.fn(),write:jest.fn(()=>true)} as any
+  const exit=jest.fn(),onCameraContext=jest.fn()
+  const ui=await wrap({live,state:'listening',exit,onCameraContext})
+  await fireEvent.press(ui.getByText('Vis tekst'))
+  expect(ui.getByText('Fandt den.')).toBeTruthy()
+  await fireEvent.changeText(ui.getByLabelText('Skriv til Jarvis'),'Hvad tid?')
+  await fireEvent.press(ui.getByText('Send'))
+  expect(live.write).toHaveBeenCalledWith('Hvad tid?')
+  await fireEvent.press(ui.getByText('Gentag'))
+  expect(live.repeat).toHaveBeenCalledTimes(1)
+  await fireEvent.press(ui.getByText('Kamera'))
+  expect(live.hold).toHaveBeenCalledTimes(1)
+  expect(live.minimize).toHaveBeenCalledTimes(1)
+  expect(onCameraContext).toHaveBeenCalledTimes(1)
+  expect(exit).not.toHaveBeenCalled()
+})

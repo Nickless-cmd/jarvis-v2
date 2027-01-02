@@ -1484,7 +1484,7 @@ export function ChatScreen({
         stopListening={voice.stopListening}
         exit={voice.exit}
         onCameraContext={() => {
-          voice.exit()
+          if (!voice.live) voice.exit()
           setCameraOpen(true)
         }}
       />

@@ -13,7 +13,7 @@ export type LiveHandlers = {
   interrupted?: () => void
   receive: EngineHandler
   state: (phase: Phase) => void
-  closed: (message:string) => void
+  closed: (message:string,retryable?:boolean) => void
 }
 
 // Audio goes to ElevenLabs over WebRTC. The phone owns the Jarvis turn and
@@ -40,12 +40,13 @@ export function speechEngine(config: ApiConfig, handlers: LiveHandlers) {
     try { socket?.close() } catch { /* Already closed. */ }
     void rtc?.end().catch(() => undefined)
   }
-  const fail = (why?:string) => {
+  const fail = (why?:string,retryable=false) => {
     if (!live()) return
     stop()
-    handlers.closed(why || error)
+    if(retryable)handlers.closed(why || error,true)
+    else handlers.closed(why || error)
   }
-  const deadline = setTimeout(() => fail(), 24000)
+  const deadline = setTimeout(() => fail(undefined,true), 24000)
   const send = (packet: unknown) => {
     if (!live()) return
     try { socket!.send(JSON.stringify(packet)) } catch { fail() }

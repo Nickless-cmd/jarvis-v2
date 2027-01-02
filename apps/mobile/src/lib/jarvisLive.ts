@@ -20,10 +20,11 @@ export function jarvisLive(config: ApiConfig, mode: 'chat' | 'code', handlers: L
     queue.length = 0
     controller.abort()
   }
-  function failed(reason: string) {
+  function failed(reason: string,retryable=false) {
     if (signal.aborted) return
     stop()
-    handlers.closed(reason)
+    if(retryable)handlers.closed(reason,true)
+    else handlers.closed(reason)
   }
   const delegate = createLiveDelegation({
     failed,
@@ -55,7 +56,8 @@ export function jarvisLive(config: ApiConfig, mode: 'chat' | 'code', handlers: L
   }
   handlers.state('connecting')
   void connect().catch(err => failed(err instanceof Error && err.message.startsWith('Giv Jarvis adgang')
-    ? 'Giv Jarvis adgang til mikrofonen, og prøv igen.' : 'Kunne ikke åbne Jarvis Live. Tjek forbindelsen, og prøv igen.'))
+    ? 'Giv Jarvis adgang til mikrofonen, og prøv igen.' : 'Kunne ikke åbne Jarvis Live. Tjek forbindelsen, og prøv igen.',
+    err instanceof Error && err.name==='TimeoutError'))
   return {
     stop,
     resume:(text:string,playback:AbortSignal) => resumeSpeech(config,'openai',text,playback),

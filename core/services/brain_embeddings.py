@@ -242,7 +242,10 @@ def _openai_embed_cached(texts: list[str]) -> list[np.ndarray]:
                         cached[i] = v
                         _BRAIN_EMBED_CACHE[texts[i]] = v
             missing_idx = [i for i, v in enumerate(cached) if v is None]
-    if missing_idx:
+    if not missing_idx:
+        return cached
+
+    def fill_missing():
         fresh = _openai_embed_texts([texts[i] for i in missing_idx])
         if persist:
             embed_cache_store.put_many(_OPENAI_EMBED_MODEL, {texts[i]: v for i, v in zip(missing_idx, fresh)})
@@ -255,7 +258,12 @@ def _openai_embed_cached(texts: list[str]) -> list[np.ndarray]:
                     for k in list(_BRAIN_EMBED_CACHE)[: _BRAIN_EMBED_CACHE_MAX // 2]:
                         _BRAIN_EMBED_CACHE.pop(k, None)
                 _BRAIN_EMBED_CACHE[texts[i]] = v
-    return [v for v in cached]
+        return cached
+
+    if len(texts) == 1:
+        from core.services.prompt_sections.central_prompt_recall import query_vector
+        return [query_vector(texts[0], _OPENAI_EMBED_MODEL, lambda: fill_missing()[0])]
+    return fill_missing()
 
 
 def _brain_embed_texts(texts: list[str]) -> list[np.ndarray]:

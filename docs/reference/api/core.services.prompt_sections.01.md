@@ -157,27 +157,28 @@ _Centralen owns raw reads for exactly one prompt assembly._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_query` | `(value)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L22) |
-| function | `_binding` | `(session)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L26) |
-| function | `_checked` | `(fn, *args)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L51) |
-| class | `_Assembly` | `` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L58) |
-| method | `_Assembly.__init__` | `(self, query, session, message)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L59) |
-| function | `assembly` | `(query, session, latest_message_id, *, initial=…)` | The executor copies this context. Discard its storage even on cancellation. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L74) |
-| class | `_Read` | `` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L100) |
-| method | `_Read.__init__` | `(self, state, binding, limit, number)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L101) |
-| function | `_bound_read` | `(query, session_id, limit, *, index_only=…)` | Require the current message and access proof before opening a reader. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L113) |
-| function | `start_fact_vector` | `(submit, message, session_id)` | Overlap just the original query embedding with first-pass assembly. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L136) |
-| function | `take_fact_vector` | `(text)` | Only the live facts reader of this exact build may await the operation. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L178) |
-| function | `decision_index` | `(message, session_id)` | Keep the original decision reader separate from the prompt facts reader. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L200) |
-| function | `index_only` | `(message, session_id, *, facts=…)` | Prove the full assembly input but only expose query-independent index rows. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L206) |
-| function | `lookup` | `(query, *, limit, session_id)` | Collect once per matching input. Each caller still gets an independent recall. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L227) |
-| function | `_finish` | `(current, result, started)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L244) |
-| function | `_reader` | `(index)` | Index-only readers never see the source workers or their query results. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L267) |
-| function | `reading_facts` | `()` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L272) |
-| function | `reading` | `(*, index=…)` | True only in a live, bound request from one of the prompt consumers. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L277) |
-| function | `verified_read_binding` | `(*, index=…)` | Prove the current reader again without activating a live tool session. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L283) |
-| function | `collect` | `(source, stamp, read)` | Share only a successful raw operation with equal source proofs on both sides. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L294) |
-| function | `database_source` | `(source, read, *, inputs=…)` | Authorization and row changes participate in the same source generation. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L333) |
+| function | `_query` | `(value)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L23) |
+| function | `_binding` | `(session)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L27) |
+| function | `_checked` | `(fn, *args)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L52) |
+| class | `_Assembly` | `` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L59) |
+| method | `_Assembly.__init__` | `(self, query, session, message)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L60) |
+| function | `assembly` | `(query, session, latest_message_id, *, initial=…)` | The executor copies this context. Discard its storage even on cancellation. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L75) |
+| class | `_Read` | `` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L101) |
+| method | `_Read.__init__` | `(self, state, binding, limit, number)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L102) |
+| function | `_bound_read` | `(query, session_id, limit, *, index_only=…)` | Require the current message and access proof before opening a reader. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L115) |
+| function | `start_fact_vector` | `(submit, message, session_id)` | Overlap just the original query embedding with first-pass assembly. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L138) |
+| function | `take_fact_vector` | `(text)` | Only the live facts reader of this exact build may await the operation. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L180) |
+| function | `decision_index` | `(message, session_id)` | Keep the original decision reader separate from the prompt facts reader. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L202) |
+| function | `index_only` | `(message, session_id, *, facts=…)` | Prove the full assembly input but only expose query-independent index rows. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L208) |
+| function | `lookup` | `(query, *, limit, session_id)` | Collect once per matching input. Each caller still gets an independent recall. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L229) |
+| function | `_finish` | `(current, result, started)` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L246) |
+| function | `_reader` | `(index)` | Index-only readers never see the source workers or their query results. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L270) |
+| function | `reading_facts` | `()` | — | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L275) |
+| function | `reading` | `(*, index=…)` | True only in a live, bound request from one of the prompt consumers. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L280) |
+| function | `verified_read_binding` | `(*, index=…)` | Prove the current reader again without activating a live tool session. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L286) |
+| function | `query_vector` | `(text, model, compute)` | Join a cold OpenAI query only inside a single bound recall fan-out. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L297) |
+| function | `collect` | `(source, stamp, read)` | Share only a successful raw operation with equal source proofs on both sides. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L357) |
+| function | `database_source` | `(source, read, *, inputs=…)` | Authorization and row changes participate in the same source generation. | [src](../../../core/services/prompt_sections/central_prompt_recall.py#L396) |
 
 ## `core/services/prompt_sections/central_quality_source.py`
 _Prepare immutable numeric quality inputs for the two live self assessments._

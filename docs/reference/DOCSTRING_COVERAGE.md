@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13642/24694 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13643/24695 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -32,7 +32,7 @@ Generated from source. 13642/24694 functions/methods documented (55%). The list 
 | `core.services.brain_search` | 14 | 36 | 38% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
-| `core.services.prompt_sections` | 229 | 374 | 61% |
+| `core.services.prompt_sections` | 230 | 375 | 61% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 58 | 101 | 57% |
 | `core.skills` | 0 | 0 | 0% |
@@ -2151,7 +2151,7 @@ Generated from source. 13642/24694 functions/methods documented (55%). The list 
 - `core/services/prompt_section_impact.py` :: `observe_last_prompt_answer_impact` (L86)
 - `core/services/prompt_section_impact.py` :: `remember_prompt_sections` (L75)
 - `core/services/prompt_section_stale_cache.py` :: `clear` (L111)
-- `core/services/prompt_sections/central_prompt_recall.py` :: `reading_facts` (L272)
+- `core/services/prompt_sections/central_prompt_recall.py` :: `reading_facts` (L275)
 - `core/services/prompt_sections/chat_capability.py` :: `chat_capability_facts` (L55)
 - `core/services/prompt_sections/continuity_handoff.py` :: `is_enabled` (L30)
 - `core/services/prompt_sections/cross_session_arc.py` :: `invalidate_cache` (L194)

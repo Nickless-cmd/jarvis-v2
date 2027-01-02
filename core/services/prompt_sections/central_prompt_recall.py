@@ -7,6 +7,7 @@ No prompt, completed recall, model decision or result from another turn is store
 """
 from __future__ import annotations
 
+from concurrent.futures import CancelledError, Future, TimeoutError
 from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
@@ -108,6 +109,7 @@ class _Read:
         self.done = False
         self.dispatched = False
         self.facts = False
+        self.query_vector = None
 
 
 def _bound_read(query, session_id, limit, *, index_only=False):
@@ -249,6 +251,7 @@ def _finish(current, result, started):
         complete = _checked(_binding, state.session) == current.key[0]
     with state.lock:
         current.done = True
+        current.query_vector = None
         if complete and not state.closed:
             state.observations.update(current.pending)
         current.pending.clear()
@@ -289,6 +292,66 @@ def verified_read_binding(*, index=False):
     if _checked(_binding, current.state.session) == current.key[0] and reading(index=index):
         return current.key[0]
     return None
+
+
+def query_vector(text, model, compute):
+    """Join a cold OpenAI query only inside a single bound recall fan-out.
+
+    The sources still perform their own searches. No wait under the assembly
+    lock, no prefetch for greetings, and no new cache across readers or turns.
+    """
+    current = _read.get()
+    if not current or text != current.state.query or os.getenv("JARVIS_CENTRAL_QUERY_VECTOR") == "0":
+        return compute()
+
+    from core.services import brain_embeddings as emb
+    from core.services.brain_search import recall_timing
+
+    def valid():
+        return (verified_read_binding() == current.key[0]
+                and emb._brain_embed_model_name() == model
+                and os.getenv("JARVIS_CENTRAL_QUERY_VECTOR") != "0")
+
+    if current.done or current.state.closed:
+        raise CancelledError()
+    if not valid():
+        return compute()
+    with current.state.lock:
+        if current.done or current.state.closed:
+            raise CancelledError()
+        leader = current.query_vector is None
+        if leader:
+            current.query_vector = (model, Future())
+        pending_model, pending = current.query_vector
+
+    if pending_model != model:
+        return compute()
+    if leader:
+        shared = None
+        try:
+            vector = compute()
+            if vector.any() and valid():
+                shared = vector.copy()
+            return vector
+        finally:
+            # A failed provider, zero vector or changed binding must not
+            # suppress the independent attempts of the other sources.
+            pending.set_result(shared)
+
+    @recall_timing.measured("shared_vector_wait")
+    def wait():
+        # Leave time for an independent lookup within the 3.5 s recall budget.
+        return pending.result(timeout=1.0)
+
+    try:
+        vector = wait()
+    except TimeoutError:
+        vector = None
+    if current.done or current.state.closed or not valid():
+        raise CancelledError()
+    if vector is not None:
+        return vector.copy()
+    return compute()
 
 
 def collect(source, stamp, read):

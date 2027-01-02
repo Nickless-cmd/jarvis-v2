@@ -104,6 +104,7 @@ function deskRunBridge(): DeskRunBridge | undefined {
 }
 
 export interface SendOpts {
+  voiceAccepted?: (runId: string, sessionId: string) => void
   timing?: TimingTicket
   sessionId: string
   approvalMode?: 'ask' | 'trust'
@@ -595,6 +596,7 @@ export function StreamProvider({
         message,
         selectedSurface: selection?.sessionId === opts.sessionId ? selection.surface : undefined,
         approvalMode: opts.approvalMode,
+        voiceMode: !!opts.voiceAccepted,
         thinkingMode: opts.thinkingMode,
         attachmentIds: opts.attachmentIds,
         fileRefs: opts.fileRefs,
@@ -675,6 +677,8 @@ export function StreamProvider({
         },
         onCatalogHandshake: ({ mode }) => { if (koerslenErAktuel()) setCatalogMode(mode) },
         onRunId: (id) => {
+          if (!koerslenErAktuel()) return
+          if (id && id !== 'skipped') opts.voiceAccepted?.(id, opts.sessionId)
           connectionHealthyRef.current = true
           runIdRef.current = id
           deskRunBridge()?.setActiveRun?.(id)

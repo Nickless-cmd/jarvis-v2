@@ -50,6 +50,7 @@ export interface FilMention {
 }
 
 export interface ComposerSendOpts {
+  voiceAccepted?: (runId:string, sessionId:string)=>void
   timing?: TimingTicket
   planMode: boolean
   /** Filer valgt via @ og stadig nævnt i den sendte tekst. Tom/udeladt = ingen. */
@@ -166,6 +167,7 @@ export function Composer({
   onOpenPrivacy,
   sessionId = null,
   onVoice,
+  voiceCamera,
   voiceSupported = false,
   indsaet,
   draftKey = 'chat',
@@ -184,7 +186,8 @@ export function Composer({
   sessionId?: string | null
   /** Start samtale-mode. Knappen til hoejre er en boelge naar feltet er tomt
    *  — som i mobilappen. Uden denne er den bare en doed send-knap. */
-  onVoice?: () => void
+  onVoice?: (plan:boolean) => void
+  voiceCamera?: React.RefObject<HTMLInputElement | null>
   voiceSupported?: boolean
   /** Åbner Data & privatliv (Settings) fra disclaimer-linjen. */
   onOpenPrivacy?: () => void
@@ -982,6 +985,8 @@ export function Composer({
           </div>
           )}
 
+          {voiceCamera && <input ref={voiceCamera} type="file" accept="image/*" capture="environment"
+            hidden onChange={e=>{ if (e.target.files?.length) void addFiles(e.target.files); e.target.value='' }} />}
           <input
             ref={fileRef}
             type="file"
@@ -1103,7 +1108,7 @@ export function Composer({
             <button
               type="button"
               className="composer-send composer-voice"
-              onClick={onVoice}
+              onClick={() => onVoice(planMode)}
               aria-label="Start samtale"
               title="Start samtale med stemmen"
             >

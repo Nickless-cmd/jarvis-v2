@@ -3,6 +3,7 @@ import { maaPolle, AKTIVE_RUNS_LOFT_SYNLIG_MS } from '../lib/ro'
 import { useRammeReducer } from '../lib/useRammeReducer'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVoiceConversation } from '../hooks/useVoiceConversation'
+import { VoiceConversation } from '../components/chat/VoiceConversation'
 import { PanelRight, Lock, ShieldCheck, FolderOpen, SquareStack, Diff, Bot, Globe, ListTodo, Monitor, Search, LayoutList, Terminal, Folder, Share2 } from 'lucide-react'
 import { onPauseLuk, onPauseSvar } from '../lib/pauseAsk'
 import { useStreamForSession } from '../hooks/useStreamForSession'
@@ -838,6 +839,7 @@ export function CodeView({
     })
     stream.send(message, {
       ...(opts.timing ? { timing: opts.timing } : {}),
+      ...(opts.voiceAccepted ? { voiceAccepted: opts.voiceAccepted } : {}),
       sessionId: sid,
       approvalMode: opts.permission,
       attachmentIds: opts.attachments.map((a) => a.id),
@@ -953,10 +955,21 @@ export function CodeView({
   // Samtale-mode ogsaa i code-mode. Bjoern 18/9-2026: «send i composer mangler
   // stadig wave ikon med samtale mode» — den var kun wiret i ChatView, saa i
   // code-mode var der ingen boelge overhovedet.
+  const voiceCamera = useRef<HTMLInputElement>(null)
+  const voicePlan = useRef(false)
   const voice = useVoiceConversation(config, {
-    status: stream.status,
-    blocks: stream.blocks,
-    sendMessage: resend,
+    status: stream.status, blocks: stream.blocks, runId: stream.activeRunId,
+    sessionId, turnSession: stream.turSessionId, workingStep: stream.workingStep,
+    busy: !ready || bgActive || followState.status === 'working' || !!koe.items.length,
+    blocked: !!(stream.pendingApproval || (sessionId && stream.pendingApprovals?.[sessionId])),
+    sendMessage: (text, voiceAccepted) => {
+      const prefs = readModelPrefs()
+      return doSend(text, {
+        voiceAccepted, planMode: voicePlan.current, permission, attachments: [],
+        model: isOwner ? prefs.model : (prefs.model === 'pro' ? 'pro' : 'standard'),
+        providerChoice: isOwner ? prefs.providerChoice : '', thinkingMode: readThinkingMode(),
+      })
+    },
   })
 
   // Sideopgave-kortet (CC's «Suggested task»). Worktree kun når der er en
@@ -1011,6 +1024,8 @@ export function CodeView({
   )
 
   const composer = (
+    <>
+    <VoiceConversation {...voice} code sessionId={sessionId} camera={voiceCamera} />
     <Composer
       // 4/12-2026 (Bjørn): «sluk lige for contekts ringen i composer. den er
       // daekket af den i environtment panelet». Ringen findes allerede i
@@ -1018,7 +1033,8 @@ export function CodeView({
       visKontekstRing={false}
       streaming={runLever || bgActive || followState.status === 'working'}
       onSend={handleSend}
-      onVoice={voice.enter}
+      onVoice={plan=>{voicePlan.current=plan; voice.enter()}}
+      voiceCamera={voiceCamera}
       voiceSupported={voice.supported}
       onStop={() => {
         // Mit eget svar har en lokal stream der kan afbrydes. Alt andet kører på
@@ -1051,6 +1067,7 @@ export function CodeView({
       draftKey="code"
       footerSlot={badges}
     />
+    </>
   )
 
   const [figurVist, saetFigur] = useFigurVist()

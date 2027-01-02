@@ -538,6 +538,7 @@ export function ChatView({
     melder('pin-start')
     stream.send(message, {
       ...(opts.timing ? { timing: opts.timing } : {}),
+      ...(opts.voiceAccepted ? { voiceAccepted: opts.voiceAccepted } : {}),
       sessionId: sid,
       approvalMode: opts.permission,
       attachmentIds: opts.attachments.map((a) => a.id),
@@ -864,10 +865,21 @@ export function ChatView({
 
   // Samtale-mode (Trin 2): hook + overlay. sendMessage = resend (sender med composer-prefs).
   const voiceConfig = settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : undefined
+  const voiceCamera = useRef<HTMLInputElement>(null)
+  const voicePlan = useRef(false)
   const voice = useVoiceConversation(voiceConfig, {
-    status: stream.status,
-    blocks: stream.blocks,
-    sendMessage: resend,
+    status: stream.status, blocks: stream.blocks, runId: stream.activeRunId,
+    sessionId, turnSession: stream.turSessionId, workingStep: stream.workingStep,
+    busy: bgActive || followState.status === 'working' || !!koe.items.length,
+    blocked: !!(stream.pendingApproval || (sessionId && stream.pendingApprovals?.[sessionId])),
+    sendMessage: (text, voiceAccepted) => {
+      const prefs = readModelPrefs()
+      return doSend(text, {
+        voiceAccepted, planMode: voicePlan.current, permission, attachments: [],
+        model: prefs.model,
+        providerChoice: prefs.providerChoice, thinkingMode: readThinkingMode(),
+      })
+    },
   })
 
   // Jarvis-figurens stemme-ikon (lib/figurBud): buddet kan være kommet før
@@ -958,7 +970,8 @@ export function ChatView({
            startede her. */
         streaming={runLever || bgActive || followState.status === 'working'}
         onSend={handleSend}
-        onVoice={voice.enter}
+        onVoice={plan=>{voicePlan.current=plan; voice.enter()}}
+        voiceCamera={voiceCamera}
         voiceSupported={voice.supported}
         onStop={() => {
           // Et follow-run har ingen lokal SSE at abortere — det kører på
@@ -990,17 +1003,7 @@ export function ChatView({
         indsaet={tilbage.indsaet}
         draftKey="chat"
       />
-      <VoiceConversation
-        active={voice.active}
-        state={voice.state}
-        mode={voice.mode}
-        supported={voice.supported}
-        lastProvider={voice.lastProvider}
-        setMode={voice.setMode}
-        startListening={voice.startListening}
-        stopListening={voice.stopListening}
-        exit={voice.exit}
-      />
+      <VoiceConversation {...voice} sessionId={sessionId} camera={voiceCamera} />
     </>
   )
 

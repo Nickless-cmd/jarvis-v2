@@ -188,6 +188,7 @@ export interface SelectedSurface {
 }
 
 export interface StreamRequest {
+  voiceMode?: boolean
   timing?: TurnTiming
   apiBaseUrl: string
   authToken: string | null
@@ -548,6 +549,7 @@ export function startStream(
         // sende et godkendelses-kort tilbage til DEN skærm han sidder ved,
         // i stedet for til en vilkårlig registreret telefon (20/9-2026).
         surface: 'desk',
+        ...(request.voiceMode ? { voice_mode: true } : {}),
         thinking_mode: request.thinkingMode ?? 'think',
         mode: request.mode ?? 'chat',
         workspace_kind: request.workspaceKind ?? '',

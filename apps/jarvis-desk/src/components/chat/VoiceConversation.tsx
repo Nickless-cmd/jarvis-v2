@@ -1,118 +1,76 @@
-import type { VoiceState, VoiceMode } from '../../hooks/useVoiceConversation'
+import { useEffect, useRef, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
+import { Camera, Mic, MicOff, X } from 'lucide-react'
+import type { useVoiceConversation, VoiceState } from '../../hooks/useVoiceConversation'
+import { GodkendelsesKort } from '../feedback/GodkendelsesKort'
+import { PauseAskKort } from '../feedback/PauseAskKort'
+import './VoiceConversation.css'
 
-/** Samtale-mode overlay (Trin 2). Vises når active. Push-to-talk: hold mic. Hænderfri:
- *  tryk for at starte, VAD auto-stopper. Alt best-effort — knappen vender tilbage til idle. */
-
-const _STATE_LABEL: Record<VoiceState, string> = {
-  idle: 'Klar — tryk for at tale',
-  listening: 'Lytter…',
-  transcribing: 'Hører hvad du sagde…',
-  thinking: 'Jarvis tænker…',
-  speaking: 'Jarvis taler…',
+const labels:Record<VoiceState,string> = {
+  idle:'Klar', listening:'Jeg lytter', transcribing:'Forstår lyden',
+  thinking:'Tænker', speaking:'Taler',
 }
 
-const _STATE_COLOR: Record<VoiceState, string> = {
-  idle: 'var(--text-muted, #888)',
-  listening: '#e0245e',
-  transcribing: '#f5a623',
-  thinking: '#7b61ff',
-  speaking: '#2ecc71',
+type Props = ReturnType<typeof useVoiceConversation> & {
+  code?:boolean
+  sessionId?:string | null
+  camera:RefObject<HTMLInputElement | null>
 }
 
-export interface VoiceConversationProps {
-  active: boolean
-  state: VoiceState
-  mode: VoiceMode
-  supported: boolean
-  lastProvider: string
-  setMode: (m: VoiceMode) => void
-  startListening: () => void
-  stopListening: () => void
-  exit: () => void
-}
-
-export function VoiceConversation(p: VoiceConversationProps) {
+export function VoiceConversation(p:Props) {
+  const panel = useRef<HTMLDialogElement>(null)
+  useEffect(()=>{
+    const dialog=panel.current
+    if (!p.active || !dialog) return
+    dialog.showModal?.()
+    return ()=>dialog.close?.()
+  },[p.active])
   if (!p.active) return null
-  const busy = p.state === 'transcribing' || p.state === 'thinking' || p.state === 'speaking'
-  const label = p.supported ? _STATE_LABEL[p.state] : 'Mikrofon ikke tilgængelig'
-
-  // Push-to-talk: hold. Hænderfri: tryk for at starte/stoppe en tur.
-  const micDown = () => { if (p.mode === 'push' && !busy) p.startListening() }
-  const micUp = () => { if (p.mode === 'push' && p.state === 'listening') p.stopListening() }
-  const micTap = () => {
-    if (p.mode !== 'hands-free') return
-    if (p.state === 'listening') p.stopListening()
-    else if (!busy) p.startListening()
+  const push=p.mode==='push'
+  const speaking=p.state==='speaking'
+  const busy=p.blocked || p.state==='transcribing' || (p.state==='thinking' && !p.workingStep)
+  const talk=()=>{
+    if (p.muted) p.toggleMute()
+    else if (p.state==='listening') p.stopListening()
+    else p.startListening()
   }
-
-  return (
-    <div className="voice-overlay" style={_overlay}>
-      <div style={_panel}>
-        <div style={_header}>
-          <span style={{ fontWeight: 600 }}>🎙️ Samtale med Jarvis</span>
-          <button onClick={p.exit} style={_close} title="Luk samtale-mode">✕</button>
+  const status=p.blocked?'Venter på dit svar':p.muted && !speaking?'Mikrofon slået fra':labels[p.state]
+  return createPortal(
+    <dialog className="voice-overlay" ref={panel} aria-label="Samtale med Jarvis"
+      onCancel={e=>{e.preventDefault();p.exit()}} onClose={p.exit}>
+      <div className="voice-room">
+        <header><span>Jarvis · {p.code?'Code':'Chat'}</span>
+          <button type="button" className="voice-close" aria-label="Afslut samtale" onClick={p.exit}><X size={24}/></button>
+        </header>
+        <div className="voice-middle">
+          <button className="voice-orb" type="button" ref={p.orb} data-state={p.state} disabled={busy}
+            aria-label={speaking?'Afbryd Jarvis':p.state==='listening'?'Send det, jeg har sagt':'Tal med Jarvis'}
+            onClick={e=>{if (!push || !e.detail) talk()}}
+            onPointerDown={e=>{if (push) {e.currentTarget.setPointerCapture(e.pointerId);p.startListening()}}}
+            onPointerUp={()=>{if (push) p.stopListening()}}
+            onPointerCancel={()=>{if (push) p.toggleMute()}} />
+          <div className="voice-status" role="status">{status}</div>
+          {p.workingStep && !p.blocked && <div className="voice-step">{p.workingStep} · Du kan tale videre</div>}
+          {!p.blocked && p.caption && <div className="voice-caption">{p.caption}</div>}
+          {p.problem && <div role="alert">{p.problem}</div>}
+          {p.blocked && <div className="voice-decision">
+            <GodkendelsesKort sessionId={p.sessionId ?? null}/><PauseAskKort/>
+          </div>}
         </div>
-
-        <div style={_modeRow}>
-          {(['push', 'hands-free'] as VoiceMode[]).map((m) => (
-            <button
-              key={m}
-              onClick={() => p.setMode(m)}
-              disabled={busy || p.state === 'listening'}
-              style={{ ..._modeBtn, ...(p.mode === m ? _modeBtnActive : {}) }}
-            >
-              {m === 'push' ? 'Push-to-talk' : 'Hænderfri'}
+        <footer>
+          <div className="voice-actions">
+            <button type="button" aria-pressed={p.muted} onClick={p.toggleMute}>
+              {p.muted ? <MicOff size={17}/> : <Mic size={17}/>}Slå mikrofon {p.muted?'til':'fra'}
             </button>
-          ))}
-        </div>
-
-        <button
-          onPointerDown={micDown}
-          onPointerUp={micUp}
-          onPointerLeave={micUp}
-          onClick={micTap}
-          disabled={!p.supported || (busy && p.state !== 'speaking')}
-          style={{
-            ..._mic,
-            borderColor: _STATE_COLOR[p.state],
-            boxShadow: p.state === 'listening' ? `0 0 0 6px ${_STATE_COLOR[p.state]}33` : 'none',
-          }}
-          title={p.mode === 'push' ? 'Hold for at tale' : 'Tryk for at tale'}
-        >
-          <span style={{ fontSize: 40 }}>{p.state === 'speaking' ? '🔊' : '🎤'}</span>
-        </button>
-
-        <div style={{ color: _STATE_COLOR[p.state], fontWeight: 500, minHeight: 20 }}>{label}</div>
-        <div style={_hint}>
-          {p.mode === 'push' ? 'Hold knappen inde mens du taler.' : 'Tal frit — jeg sender selv når du holder pause.'}
-          {p.lastProvider ? `  ·  stemme: ${p.lastProvider === 'elevenlabs' ? 'ElevenLabs' : p.lastProvider === 'edge' ? 'edge-tts' : p.lastProvider === 'device' ? 'enhed' : p.lastProvider}` : ''}
-        </div>
+            <button type="button" onClick={()=>{p.exit();p.camera.current?.click()}}><Camera size={17}/>Kamera</button>
+          </div>
+          <div className="voice-switch" aria-label="Talemåde" role="group">
+            <button type="button" aria-pressed={!push} onClick={()=>p.setMode('hands-free')}>Håndfri</button>
+            <button type="button" aria-pressed={push} onClick={()=>p.setMode('push')}>Hold for at tale</button>
+          </div>
+          <small>{speaking?'Tryk på kuglen for at afbryde':push?'Hold kuglen inde, mens du taler':'Tal frit, jeg sender, når du holder pause'}
+            {p.lastProvider ? ' · '+({device:'Enhedens stemme',elevenlabs:'ElevenLabs',openai:'OpenAI',edge:'Edge'}[p.lastProvider] ?? p.lastProvider) : ''}</small>
+        </footer>
       </div>
-    </div>
-  )
+    </dialog>,document.body)
 }
-
-const _overlay: React.CSSProperties = {
-  position: 'fixed', inset: 0, display: 'flex', alignItems: 'center',
-  justifyContent: 'center', background: 'rgba(0,0,0,0.35)', zIndex: 50,
-}
-const _panel: React.CSSProperties = {
-  display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16,
-  padding: '28px 32px', borderRadius: 16, minWidth: 300,
-  background: 'var(--bg-elevated, #1c1c1e)', color: 'var(--text, #eee)',
-  boxShadow: '0 12px 48px rgba(0,0,0,0.5)',
-}
-const _header: React.CSSProperties = { display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'center' }
-const _close: React.CSSProperties = { background: 'none', border: 'none', color: 'inherit', fontSize: 18, cursor: 'pointer', opacity: 0.7 }
-const _modeRow: React.CSSProperties = { display: 'flex', gap: 8 }
-const _modeBtn: React.CSSProperties = {
-  padding: '6px 14px', borderRadius: 999, border: '1px solid var(--border, #444)',
-  background: 'transparent', color: 'inherit', cursor: 'pointer', fontSize: 13,
-}
-const _modeBtnActive: React.CSSProperties = { background: 'var(--accent, #7b61ff)', borderColor: 'var(--accent, #7b61ff)', color: '#fff' }
-const _mic: React.CSSProperties = {
-  width: 96, height: 96, borderRadius: '50%', border: '3px solid',
-  background: 'var(--bg, #0e0e10)', cursor: 'pointer', display: 'flex',
-  alignItems: 'center', justifyContent: 'center', transition: 'box-shadow 0.15s',
-}
-const _hint: React.CSSProperties = { fontSize: 12, opacity: 0.6, textAlign: 'center', maxWidth: 280 }

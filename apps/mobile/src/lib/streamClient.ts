@@ -7,6 +7,7 @@ import { renderAckHeaders, type StreamEvent } from './sseProtocol'
 import { RenderAckCoordinator, hentRenderAck, saetRenderAck } from './renderAck'
 
 export interface StreamRequest {
+  voiceMode?: boolean
   config: ApiConfig
   sessionId: string
   message: string
@@ -434,6 +435,7 @@ export function startStream(request: StreamRequest, handlers: StreamHandlers): S
       // Se desk'ens tilsvarende linje: fladen følger med, så en godkendelse
       // finder tilbage hertil og ikke til skrivebordet.
       surface: 'mobil',
+      ...(request.voiceMode ? { voice_mode: true } : {}),
       thinking_mode: request.thinkingMode ?? 'think',
       mode: request.mode ?? 'chat',
       model: request.model ?? '',

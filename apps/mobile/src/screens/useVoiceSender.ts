@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { Alert } from 'react-native'
+import { apiFetch } from '../lib/apiClient'
 import { gemIndstillinger, tilStreamFelter, type ChatIndstillinger } from '../lib/chatSettings'
 import type { ApiConfig, ChatSession } from '../lib/types'
 import { activePauseAsk } from '../lib/pauseAsk'
@@ -89,6 +90,7 @@ export function useVoiceSender(options: Options) {
       try {
         stream.send(config, id, text, {
           ...tilStreamFelter(settings, mode === 'code'),
+          voiceMode: true,
           ...(onVoiceAnswer ? {onVoiceAnswer} : {}),
           onAccepted: runId => { clear(); resolve({ runId }) },
           onRejected: fail,
@@ -96,5 +98,22 @@ export function useVoiceSender(options: Options) {
       } catch { fail(new Error('Kunne ikke sende beskeden')) }
     })
   }, [])
-  return { latest, sendMessage }
+  const followup = useCallback(async (text: string, runId: string, signal: AbortSignal) => {
+    const { config, sessions, mode } = latest.current
+    const session = sessions.activeId
+    const valid = () => {
+      const o = latest.current
+      return !signal.aborted && o.config === config && o.mode === mode && o.sessions.activeId === session &&
+        !o.blocked && !o.offline && !o.sessions.sessionLoadError && !voiceNeedsAttention(o)
+    }
+    if (!session || !config || !valid() || latest.current.stream.ejerSession !== session)
+      throw new Error('Samtalen skiftede')
+    const result = await apiFetch<{session_id:string;run_id:string;text:string}>(config,'/chat/voice/reply',{
+      method:'POST', body:{session_id:session,run_id:runId,message:text}, signal,
+    })
+    if (!valid() || result.session_id !== session || result.run_id !== runId || !result.text?.trim())
+      throw new Error('Svaret tilhører en anden tur')
+    return result.text
+  }, [])
+  return { latest, sendMessage, followup }
 }

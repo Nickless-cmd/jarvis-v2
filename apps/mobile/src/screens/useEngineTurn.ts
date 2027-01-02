@@ -18,6 +18,9 @@ type Turn = {
   timer?: ReturnType<typeof setTimeout>
   taken: string
   spoken: number
+  waiting?: {text:string;reply:Reply}
+  talking?: Promise<void>
+  finished?: string
 }
 
 function mayWait(o: Options) {
@@ -29,7 +32,7 @@ function mayWait(o: Options) {
 
 // Ingen tekst fra historikken. Kun en kvitteret tur i denne session kan tale.
 // Motorens callback skal også lukkes, hvis sidste sætning allerede er sagt.
-function engineTurns({ latest, sendMessage }: ReturnType<typeof useVoiceSender>) {
+function engineTurns({ latest, sendMessage, followup }: ReturnType<typeof useVoiceSender>) {
   let current: Turn | null = null
   let mounted = false
 
@@ -81,6 +84,11 @@ function engineTurns({ latest, sendMessage }: ReturnType<typeof useVoiceSender>)
       if ('draft' in receipt) return publish(turn, 'Din besked ligger i skrivefeltet.', true)
       turn.runId = receipt.runId
       turn.phase = 'accepted'
+      if (turn.waiting) {
+        const {text,reply} = turn.waiting
+        turn.waiting = undefined
+        receive(text,reply)
+      }
       // A receipt can contain the outer id. Only the bound POST or a
       // matching run can deliver its answer, even after long tool calls.
       update() // message_stop kan være set i samme frame som kvitteringen.
@@ -117,6 +125,10 @@ function engineTurns({ latest, sendMessage }: ReturnType<typeof useVoiceSender>)
   }
 
   function speak(turn:Turn, raw:string, final:boolean) {
+    if (turn.talking || turn.waiting) {
+      if (final) turn.finished = raw
+      return
+    }
     const full = raw.replace(/<(think|thinking|reasoning)>[\s\S]*?(?:<\/\1>|$)/gi, '')
     // Et kortere genspil læses ikke op igen. En ny værktøjsrunde med et
     // andet svar skal derimod begynde forfra, selv ved samme run-id.
@@ -157,6 +169,38 @@ function engineTurns({ latest, sendMessage }: ReturnType<typeof useVoiceSender>)
       }
       return
     }
+    if (current?.phase === 'posting' && current.session === active.sessions.activeId &&
+        current.config === active.config && current.mode === active.mode &&
+        !voiceNeedsAttention(active) && !active.blocked && !active.offline) {
+      // Keep the POST and its callback during the short acknowledgement gap.
+      current.waiting = {text,reply}
+      current.reply = reply
+      return
+    }
+    // The speech provider assigns a new audio id on each interruption. Keep
+    // ownership of the original POST and route its final answer to that id.
+    if (current?.runId && current.session === active.sessions.activeId &&
+        current.config === active.config && current.mode === active.mode &&
+        active.stream.ejerSession === current.session && active.stream.state.status === 'working' &&
+        !voiceNeedsAttention(active) && !active.blocked && !active.offline && !active.sessions.sessionLoadError) {
+      const job = current
+      const run = current.runId
+      job.reply = reply
+      job.spoken = 0
+      const task: Promise<void> = (job.talking ?? Promise.resolve()).then(async () => {
+        if (job !== current || job.abort.signal.aborted) return
+        let response = ''
+        try { response = stripForSpeech(await followup(text, run, job.abort.signal)) }
+        catch { response = 'Jeg fik ikke svaret på det. Tjek samtalen.' }
+        if (current !== job || job.talking !== task || job.abort.signal.aborted) return
+        job.talking = undefined
+        publish(job,response,false)
+        if (job.finished !== undefined) speak(job,job.finished,true)
+        else update()
+      })
+      job.talking = task
+      return
+    }
     reset()
     const o = latest.current
     if (!o.config || !o.sessions.activeId) return reply('Åbn en samtale først.', true)
@@ -179,8 +223,8 @@ function engineTurns({ latest, sendMessage }: ReturnType<typeof useVoiceSender>)
 }
 
 export function useEngineTurn(options: Options) {
-  const { latest, sendMessage } = useVoiceSender(options)
-  const turns = useMemo(() => engineTurns({ latest, sendMessage }), [latest, sendMessage])
+  const { latest, sendMessage, followup } = useVoiceSender(options)
+  const turns = useMemo(() => engineTurns({ latest, sendMessage, followup }), [latest, sendMessage, followup])
   useLayoutEffect(turns.mount, [turns])
   useLayoutEffect(turns.update)
   return turns.api

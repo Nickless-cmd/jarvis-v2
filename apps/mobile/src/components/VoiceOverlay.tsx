@@ -26,6 +26,7 @@ export interface VoiceOverlayProps {
    *  endnu ikke er skrevet et ord. Uden noget at se på ligner den tavshed en
    *  fejl; med den ser man at der arbejdes. */
   workingStep?: string | null
+  background?: boolean
   lastProvider: string
   lastTranscriber?: string
   code?: boolean
@@ -97,7 +98,11 @@ export function VoiceOverlay(p: VoiceOverlayProps) {
           <Text style={s.state}>{asking ? t('voice.waitingApproval') : opening ? (gpt ? 'Forbinder til Jarvis Live…' : 'Forbinder til Jesper…') :
             failed ? 'Opkaldet er lukket' : live?.muted && p.state === 'listening' ? 'Mikrofon slået fra' :
             copy.primary || copy.action}</Text>
-          {!asking && p.workingStep && (p.state === 'thinking' || p.state === 'speaking') ? (
+          {!asking && p.background ? (
+            <Text style={s.step} numberOfLines={2} accessibilityLiveRegion="polite">
+              {p.workingStep || 'Arbejder i baggrunden'} · Du kan tale videre
+            </Text>
+          ) : !asking && p.workingStep && (p.state === 'thinking' || p.state === 'speaking') ? (
             <Text style={s.step} numberOfLines={2}>{p.workingStep}</Text>
           ) : null}
           {!asking && live?.caption ? <Text style={s.step} numberOfLines={3}>{live.caption}</Text> : null}

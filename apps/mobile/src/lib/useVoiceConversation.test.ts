@@ -245,6 +245,30 @@ describe('hænderfri holder samtalen i gang', () => {
     await waitFor(() => expect(result.current.state).toBe('listening'))
   })
 
+  it('lytter automatisk videre under et værktøj og sender næste spørgsmål uden nyt job', async () => {
+    const mic = slowRecorder(0)
+    Object.assign(mic, { getStatus: () => ({isRecording:true,metering:-68}) })
+    const sendMessage = jest.fn().mockResolvedValue({runId:'own'})
+    const followup = jest.fn().mockResolvedValue('En anden ting.')
+    const data = {...deps,sendMessage, followup, toolBusy:false, runId:'own'}
+    const {result,rerender} = await renderHook(()=>useVoiceConversation(config,data))
+    await act(async()=>result.current.enter())
+    await waitFor(()=>expect(result.current.state).toBe('listening'))
+    await act(async()=>result.current.stopListening())
+    data.status='working'
+    data.toolBusy=true
+    await rerender({})
+    await waitFor(()=>expect(mic.record).toHaveBeenCalledTimes(2))
+    await act(async()=>result.current.stopListening())
+    expect(sendMessage).toHaveBeenCalledTimes(1)
+    expect(followup).toHaveBeenCalledWith('hej Jarvis','own',expect.anything())
+    const api = jest.requireMock('./voiceApi')
+    await waitFor(()=>expect(api.synthesizeTtsToFile).toHaveBeenCalledWith(config,'En anden ting.',expect.anything()))
+    await act(async()=>result.current.exit())
+    sendMessage.mock.calls[0][2]('For sent')
+    expect(api.synthesizeTtsToFile).toHaveBeenCalledTimes(1)
+  })
+
   it('tænder ikke mikrofonen hvis samtalen lukkes før den er oppe', async () => {
     const rec = slowRecorder(0)
     const { result } = await renderHook(() => useVoiceConversation(config, deps))

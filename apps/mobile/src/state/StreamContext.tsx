@@ -35,6 +35,7 @@ interface StreamContextValue {
     sessionId: string,
     message: string,
     opts?: {
+      voiceMode?: boolean
       onAccepted?: (runId: string) => void
       onVoiceAnswer?: (text:string) => void
       onRejected?: (error: Error) => void
@@ -486,6 +487,7 @@ export function StreamProvider({ children }: { children: ReactNode }) {
             sessionId,
             message,
             mode: opts?.mode ?? 'chat',
+            voiceMode: opts?.voiceMode,
             thinkingMode: opts?.thinkingMode,
             approvalMode: opts?.approvalMode,
             model: opts?.model,

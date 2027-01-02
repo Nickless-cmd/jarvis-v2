@@ -4,6 +4,8 @@ import { STANDARD, tilStreamFelter } from '../lib/chatSettings'
 import { useEngineTurn } from './useEngineTurn'
 import type { Options } from './useVoiceTurn'
 
+jest.mock('../lib/apiClient', () => ({ apiFetch: jest.fn() }))
+const { apiFetch } = jest.requireMock('../lib/apiClient') as { apiFetch: jest.Mock }
 const config = { apiBaseUrl: 'https://example.org', authToken: 'test' }
 const send = jest.fn()
 const stop = jest.fn()
@@ -113,12 +115,40 @@ it('afslutter med en tom pakke, hvis alt allerede er sagt, også ved gentaget ta
   expect(next.mock.calls).toEqual([[text, false], ['', true]])
 })
 
-it('giver kun den nyeste afbrydelse ordet, når Jarvis er ledig', async () => {
+it.each(['chat','code'] as const)('svarer i %s mens værktøjet arbejder og afleverer resultatet én gang', async mode => {
+  const o = options(mode)
+  const {result,rerender} = await open(o)
+  result.current.receive('Undersøg det',reply)
+  await accept()
+  expect(send.mock.calls[0][3].voiceMode).toBe(true)
+  await rerender(working(o,'','inner'))
+  const next=jest.fn()
+  apiFetch.mockResolvedValueOnce({session_id:'session',run_id:'own',text:'Første replik.'})
+  await act(async()=>result.current.receive('Hvordan går det ellers?',next))
+  expect(apiFetch).toHaveBeenCalledWith(config,'/chat/voice/reply',expect.objectContaining({
+    method:'POST',body:{session_id:'session',run_id:'own',message:'Hvordan går det ellers?'},
+  }))
+  expect(next).toHaveBeenCalledWith('Første replik.',false)
+  const last=jest.fn()
+  let finish!: (v:unknown)=>void
+  apiFetch.mockReturnValueOnce(new Promise(resolve=>{finish=resolve}))
+  await act(async()=>result.current.receive('Og i morgen?',last))
+  send.mock.calls[0][3].onVoiceAnswer('Opslaget er klar.')
+  expect(last).not.toHaveBeenCalled()
+  await act(async()=>finish({session_id:'session',run_id:'own',text:'Næste replik.'}))
+  expect(last.mock.calls).toEqual([['Næste replik.',false],[' Opslaget er klar.',true]])
+  expect(send).toHaveBeenCalledTimes(1)
+  expect(reply).not.toHaveBeenCalled()
+  expect(draft).not.toHaveBeenCalled()
+})
+
+it('giver kun den nyeste afbrydelse ordet, når et andet arbejde er færdigt', async () => {
   const o = options()
   const { result, rerender } = await open(o)
   result.current.receive('Start', reply)
   await accept()
   const next = jest.fn()
+  result.current.reset() // The new call did not start the existing job.
   await rerender(working(o, 'Kort'))
   result.current.receive('Vent', reply)
   result.current.receive('Hvornår?', next)
@@ -290,4 +320,20 @@ it.each(['chat','code'] as const)('holder forbindelsen til en langsom opgave ved
   await rerender(done(o,'Nu har jeg fundet det.'))
   expect(next).toHaveBeenLastCalledWith('Nu har jeg fundet det.',true)
   expect(reply).not.toHaveBeenCalled()
+})
+
+it('bevarer begge taleture når det nye spørgsmål kommer før kvitteringen',async()=>{
+  const o=options()
+  const {result,rerender}=await open(o)
+  const next=jest.fn()
+  apiFetch.mockResolvedValueOnce({session_id:'session',run_id:'own',text:'Det kan vi godt.'})
+  result.current.receive('Undersøg det',reply)
+  await rerender(working(o,''))
+  result.current.receive('Kan vi tale videre imens?',next)
+  await accept()
+  expect(next).toHaveBeenCalledWith('Det kan vi godt.',false)
+  await rerender(done(o,'Nu er jeg færdig.'))
+  expect(next).toHaveBeenLastCalledWith(' Nu er jeg færdig.',true)
+  expect(reply).not.toHaveBeenCalled()
+  expect(send).toHaveBeenCalledTimes(1)
 })

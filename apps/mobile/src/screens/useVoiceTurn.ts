@@ -1,6 +1,6 @@
 import { useVoiceConversation } from '../lib/useVoiceConversation'
 import { voiceText } from '../state/StreamContext'
-import { useVoiceSender, type Options } from './useVoiceSender'
+import { useVoiceSender, voiceNeedsAttention, type Options } from './useVoiceSender'
 
 export type { Options } from './useVoiceSender'
 
@@ -8,10 +8,14 @@ export type { Options } from './useVoiceSender'
 // kvittering fra vores egen POST må starte oplæsning af næste svar.
 export function useVoiceTurn(options: Options) {
   const { config, sessions, stream, settings, mode } = options
-  const { sendMessage } = useVoiceSender(options)
+  const { sendMessage, followup } = useVoiceSender(options)
   const owns = !!sessions.activeId && sessions.activeId === stream.ejerSession
   return useVoiceConversation(config, {
     scope: mode,
+    session: sessions.activeId,
+    followup,
+    toolBusy: owns && !voiceNeedsAttention(options) && stream.state.status === 'working' &&
+      (!!stream.state.workingStep || stream.state.blocks.some(b => b?.type === 'tool_use')),
     status: owns ? stream.state.status : 'idle',
     blocks: owns ? stream.state.blocks : [],
     runId: owns ? stream.state.activeRunId : null,

@@ -1474,7 +1474,9 @@ export function ChatScreen({
         level={voice.level}
         problem={voice.problem}
         interrupt={voice.interrupt}
-        workingStep={stream.state.workingStep}
+        workingStep={stream.ejerSession === sessions.activeId ? stream.state.workingStep : null}
+        background={stream.ejerSession === sessions.activeId && stream.state.status === 'working' &&
+          (!!stream.state.workingStep || stream.state.blocks.some(b => b?.type === 'tool_use'))}
         approval={synligApproval}
         onApprove={config ? () => void stream.approve(config) : undefined}
         onDeny={config ? () => void stream.deny(config) : undefined}

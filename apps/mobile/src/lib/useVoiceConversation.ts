@@ -42,7 +42,10 @@ export interface VoiceStreamDeps {
   blocks: ContentBlock[]
   runId?: string | null
   completed?: { runId: string; text: string } | null
-  sendMessage: (text: string, signal?: AbortSignal) =>
+  session?: string | null
+  toolBusy?: boolean
+  followup?: (text:string, run:string, signal:AbortSignal) => Promise<string>
+  sendMessage: (text: string, signal?: AbortSignal, final?: (text:string)=>void) =>
     void | Promise<void | { runId: string } | { draft: true; reason: string }>
   extractText: (blocks: ContentBlock[]) => string
   /** Læs alle svar i den valgte samtale højt, også når de blev skrevet. */
@@ -62,6 +65,8 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
 
   const awaitingRef = useRef(false)
   const expectedRun = useRef<string | null>(null)
+  const currentRun = useRef(deps.runId)
+  useLayoutEffect(() => { currentRun.current = deps.runId }, [deps.runId])
   const [accepted, setAccepted] = useState(0)
   const spoken = useRef('')
   const exitRef = useRef<() => void>(() => {})
@@ -73,6 +78,10 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
   const starting = useRef(false)
   const stopping = useRef(false)
   const upload = useRef<AbortController | null>(null)
+  const background = useRef<{run:string; listening:boolean} | null>(null)
+  const pending = useRef('')
+  const followup = useRef(deps.followup)
+  useLayoutEffect(() => { followup.current = deps.followup }, [deps.followup])
   const send = useRef(deps.sendMessage)
   useLayoutEffect(() => { send.current = deps.sendMessage }, [deps.sendMessage])
   // Optageren KØRER (native), uafhængigt af hvad React har nået at rendere.
@@ -228,6 +237,35 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
     }
   }, [deps.status, deps.blocks, deps.completed, deps.runId, deps.extractText, speech, accepted])
 
+  // Acknowledged POST only. Keep its final answer when the recorder takes
+  // over, including when the stream reports a different inner run id.
+  const deliver = useCallback(() => {
+    if (!activeRef.current || !pending.current) return
+    const text = pending.current
+    pending.current = ''
+    spoken.current = text.slice(-4096)
+    speech.enqueue(text)
+    speech.finish()
+  }, [speech.enqueue, speech.finish])
+  useEffect(() => {
+    const job = background.current
+    if (!active || !job) return
+    if (deps.status === 'working' && deps.toolBusy && !job.listening &&
+        !speech.speaking && state === 'thinking' && !stopping.current) {
+      const timer = setTimeout(() => {
+        if (job !== background.current || !activeRef.current) return
+        job.listening = true
+        awaitingRef.current = false
+        void startListeningRef.current?.()
+      }, 240)
+      return () => clearTimeout(timer)
+    }
+    if (deps.status === 'error' || deps.status === 'interrupted') background.current = null
+  }, [deps.toolBusy, deps.status, active, state, speech.speaking, accepted])
+  useEffect(() => {
+    if (pending.current && !starting.current && !stopping.current && !recordingRef.current) deliver()
+  }, [state, accepted, deliver])
+
   /**
    * Pulsslaget mens DU taler. Det henter niveauet selv, fordi optagerens
    * status-tilbagekald ikke bærer metering — se voiceActivity.ts.
@@ -259,6 +297,18 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
       const now = Date.now()
       const r = utteranceStep(watch, db, now, { speechDb: _SPEECH_DB, silenceMs: _SILENCE_MS, onsetMs: 80 })
       watch = r.watch
+      if (pending.current && !watch.sawSpeech && watch.onset == null && db < _SPEECH_DB) {
+        recordingRef.current = null
+        stopPoll()
+        level.setValue(0)
+        const id = turn.current
+        void stopCapture(source).then(() => {
+          if (id !== turn.current || !activeRef.current) return
+          setState('thinking')
+          deliver()
+        })
+        return
+      }
       if (r.ended) { void stopListeningRef.current?.(); return }
       if (now - startedAtRef.current >= _MAX_UTTERANCE_MS) {
         if (watch.sawSpeech) { void stopListeningRef.current?.(); return }
@@ -271,7 +321,7 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
         setState('idle')
       }
     }, _POLL_MS)
-  }, [stopPoll, level])
+  }, [stopPoll, level, deliver])
 
   /** Pulsslaget mens HAN taler: hører efter om du taler hen over ham. */
   const startBargePoll = useCallback(async () => {
@@ -360,14 +410,40 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
       spoken.current = ''
       sawWorkingRef.current = false
       try {
-        const receipt = deps.runId !== undefined
-          ? await send.current(text, upload.current.signal)
-          : await send.current(text)
+        const previous = background.current
+        if (previous?.listening && previous.run && followup.current) {
+          const answer = await followup.current(text, previous.run, upload.current.signal)
+          if (id !== turn.current) return
+          spoken.current = answer.slice(-4096)
+          speech.enqueue(answer)
+          if (pending.current) deliver()
+          else speech.finish()
+          return
+        }
+        if (pending.current) deliver()
+        const job = {run:'', listening:false}
+        if (followup.current) background.current = job
+        const receipt = followup.current
+          ? await send.current(text, upload.current.signal, final => {
+              if (background.current !== job || !activeRef.current) return
+              background.current = null
+              if (!job.listening && expectedRun.current === job.run && job.run === currentRun.current) return
+              awaitingRef.current = false
+              const prefix = lastTextRef.current.slice(0, takenRef.current)
+              pending.current = (prefix && final.startsWith(prefix) ? final.slice(prefix.length) : final).trim()
+              if (!pending.current && !recordingRef.current) speech.finish()
+              setAccepted(value => value + 1)
+            })
+          : deps.runId !== undefined
+            ? await send.current(text, upload.current.signal)
+            : await send.current(text)
         if (id !== turn.current) return
         if (receipt && 'draft' in receipt) {
           exitRef.current()
           return
         }
+        job.run = receipt?.runId ?? ''
+        if (followup.current && job !== background.current) return
         expectedRun.current = receipt?.runId ?? null
         awaitingRef.current = true
         // Et kort svar kan være gemt før serverens kvittering når hooken.
@@ -388,7 +464,7 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
         upload.current = null
       }
     }
-  }, [config, deps.runId, stopPoll, level, resume])
+  }, [config, deps.runId, stopPoll, level, resume, deliver, speech.enqueue, speech.finish])
   useEffect(() => { stopListeningRef.current = stopListening }, [stopListening])
 
   const startListening = useCallback(async () => {
@@ -402,6 +478,7 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
     // optagelsen kørte videre for evigt bag et overlay der sagde «Lytter…».
     // Et hurtigt tryk er den mest almindelige måde at trykke på en knap.
     wantRef.current = true
+    if (background.current?.run) background.current.listening = true
     // At begynde at lytte er også at afbryde. Køen smides væk her, så et svar
     // han er blevet træt af ikke fortsætter oven i det næste spørgsmål.
     stopBarge()
@@ -448,6 +525,8 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
   // optagelser og sene transskriptioner, også ved skærmskift.
   const discard = useCallback(() => {
     activeRef.current = false
+    pending.current = ''
+    background.current = null
     turn.current += 1
     starting.current = false
     stopping.current = false
@@ -468,6 +547,7 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
    *  det er dét man vil, når man afbryder nogen. */
   const interrupt = useCallback((startMs?: number) => {
     if (!activeRef.current || recordingRef.current || stopping.current) return
+    if (background.current?.run) background.current.listening = true
     const promote = startMs != null && monitorOnRef.current
     // Flyt ejerskabet før oprydning. stopBarge standser nu kun måleren.
     if (promote) monitorOnRef.current = false
@@ -516,6 +596,11 @@ export function useVoiceConversation(config: ApiConfig | null | undefined, deps:
 
   useLayoutEffect(() => { exitRef.current = exit }, [exit])
 
+  const oldSession = useRef(deps.session)
+  useLayoutEffect(() => {
+    if (oldSession.current && oldSession.current !== deps.session) exit()
+    oldSession.current = deps.session
+  }, [deps.session, exit])
   const identity = [deps.scope, config?.apiBaseUrl, config?.authToken] as const
   const previous = useRef(identity)
   useLayoutEffect(() => {

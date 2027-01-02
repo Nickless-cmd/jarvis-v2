@@ -41,6 +41,7 @@ Added 2026-05-14.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
 import logging
 import threading
@@ -53,38 +54,64 @@ logger = logging.getLogger(__name__)
 
 
 _TABLE_LOCK = threading.Lock()
+_quota_schema = threading.local()
+
+
+@contextmanager
+def quota_schema_scope():
+    """Only share schema validation within one synchronous readiness check."""
+    previous = getattr(_quota_schema, "proof", None)
+    _quota_schema.proof = ()
+    try:
+        yield
+    finally:
+        _quota_schema.proof = previous
+
+
+def _create_schema(conn):
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS shared_cache (
+            cache_key   TEXT PRIMARY KEY,
+            value_json  TEXT NOT NULL,
+            expires_at  REAL NOT NULL,
+            created_at  REAL NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_shared_cache_expires "
+        "ON shared_cache(expires_at)"
+    )
+    conn.commit()
 
 
 def _ensure_table() -> None:
-    """Create the shared_cache table on first use. Idempotent.
-
-    Runs ``CREATE TABLE IF NOT EXISTS`` on every call. SQLite handles
-    this in O(1) once the table exists (single sqlite_master lookup);
-    paying ~microseconds per call avoids cross-test cache leakage
-    where a module-level "already ensured" flag would mask a fresh
-    in-memory test DB without the table.
-    """
+    """Check outside readiness on every use, including fresh test databases."""
     with _TABLE_LOCK:
         try:
             from core.runtime.db import connect
             with connect() as conn:
-                conn.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS shared_cache (
-                        cache_key   TEXT PRIMARY KEY,
-                        value_json  TEXT NOT NULL,
-                        expires_at  REAL NOT NULL,
-                        created_at  REAL NOT NULL
-                    )
-                    """
-                )
-                conn.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_shared_cache_expires "
-                    "ON shared_cache(expires_at)"
-                )
-                conn.commit()
+                _create_schema(conn)
         except Exception as exc:
             logger.debug("shared_cache: ensure_table failed: %s", exc)
+
+
+def _check_quota_table(conn):
+    """Reuse a successful check only on this connection and schema revision.
+
+    Quotas, eligibility, deadlines, reads and writes remain live for each slot.
+    """
+    proof = _quota_schema.proof
+    try:
+        if proof and proof[0] is conn and conn.execute("PRAGMA schema_version").fetchone()[0] == proof[1]:
+            return
+        with _TABLE_LOCK:
+            _create_schema(conn)
+            _quota_schema.proof = (conn, conn.execute("PRAGMA schema_version").fetchone()[0])
+    except Exception as exc:
+        _quota_schema.proof = ()
+        logger.debug("shared_cache: quota schema check failed: %s", exc)
 
 
 def get(key: str, *, delete_expired: bool = True) -> Any | None:
@@ -96,11 +123,15 @@ def get(key: str, *, delete_expired: bool = True) -> Any | None:
     key = str(key or "")
     if not key:
         return None
-    probe.call("cache_read_schema", _ensure_table)
+    scoped = key.startswith("cheap_lane:quota:") and getattr(_quota_schema, "proof", None) is not None
+    if not scoped:
+        probe.call("cache_read_schema", _ensure_table)
     try:
         from core.runtime.db import connect
-        now = time.time()
         with connect() as conn:
+            if scoped:
+                probe.call("cache_read_schema", _check_quota_table, conn)
+            now = time.time()
             with probe.span("cache_select"):
                 row = conn.execute(
                     "SELECT value_json, expires_at FROM shared_cache WHERE cache_key = ?",
@@ -147,7 +178,9 @@ def set(key: str, value: Any, *, ttl_seconds: float) -> None:
         return
     if ttl <= 0:
         return
-    probe.call("cache_write_schema", _ensure_table)
+    scoped = key.startswith("cheap_lane:quota:") and getattr(_quota_schema, "proof", None) is not None
+    if not scoped:
+        probe.call("cache_write_schema", _ensure_table)
     now = time.time()
     expires_at = now + ttl
     try:
@@ -158,6 +191,8 @@ def set(key: str, value: Any, *, ttl_seconds: float) -> None:
     try:
         from core.runtime.db import connect
         with connect() as conn:
+            if scoped:
+                probe.call("cache_write_schema", _check_quota_table, conn)
             probe.call(
                 "quota_upsert", conn.execute,
                 """

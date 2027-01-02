@@ -8,6 +8,27 @@ from core.services import shared_cache
 from core.services.weighted_slot_health import decode_state_metadata, quota_snapshot
 
 
+def test_readiness_scope_never_reuses_db_schema_after_replacement(isolated_runtime, monkeypatch, tmp_path):
+    import sqlite3
+    from contextlib import closing
+    from core.runtime import db
+
+    key = "cheap_lane:quota:example/m/default"
+    with closing(sqlite3.connect(tmp_path / "first")) as a, closing(sqlite3.connect(tmp_path / "second")) as b:
+        monkeypatch.setattr(db, "connect", lambda: a)
+        with shared_cache.quota_schema_scope():
+            shared_cache.set(key, {"n": 1}, ttl_seconds=1)
+            assert shared_cache.get(key) == {"n": 1}
+            a.execute("DROP TABLE shared_cache")
+            shared_cache.set(key, {"n": 2}, ttl_seconds=1)
+            assert shared_cache.get(key) == {"n": 2}
+            monkeypatch.setattr(db, "connect", lambda: b)
+            assert shared_cache.get(key) is None
+            shared_cache.set(key, {"n": 3}, ttl_seconds=1)
+            assert shared_cache.get(key) == {"n": 3}
+    assert shared_cache._quota_schema.proof is None
+
+
 def test_expired_quota_refreshed_in_place_and_failed_refresh_stays_expired(isolated_runtime):
     key = "test:quota:p/m/a"
     candidate = {"provider": "p", "model": "m", "auth_profile": "a",

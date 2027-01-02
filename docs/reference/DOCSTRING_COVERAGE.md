@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 13649/24703 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 13651/24706 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 13649/24703 functions/methods documented (55%). The list 
 | `core.memory` | 69 | 165 | 41% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 1144 | 1990 | 57% |
-| `core.services` | 9319 | 16928 | 55% |
+| `core.services` | 9321 | 16931 | 55% |
 | `core.services.brain_search` | 14 | 36 | 38% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
@@ -1956,11 +1956,11 @@ Generated from source. 13649/24703 functions/methods documented (55%). The list 
 - `core/services/nexus_shared_store.py` :: `parse_file_ref` (L427)
 - `core/services/nexus_worker_audit.py` :: `audit_path` (L80)
 - `core/services/nexus_worker_binding.py` :: `list_bindings` (L122)
-- `core/services/non_visible_lane_execution.py` :: `cheap_lane_execution_truth` (L52)
-- `core/services/non_visible_lane_execution.py` :: `coding_lane_execution_truth` (L454)
-- `core/services/non_visible_lane_execution.py` :: `execute_coding_lane` (L485)
-- `core/services/non_visible_lane_execution.py` :: `fetch_github_copilot_models` (L1397)
-- `core/services/non_visible_lane_execution.py` :: `local_lane_execution_truth` (L433)
+- `core/services/non_visible_lane_execution.py` :: `cheap_lane_execution_truth` (L54)
+- `core/services/non_visible_lane_execution.py` :: `coding_lane_execution_truth` (L456)
+- `core/services/non_visible_lane_execution.py` :: `execute_coding_lane` (L487)
+- `core/services/non_visible_lane_execution.py` :: `fetch_github_copilot_models` (L1399)
+- `core/services/non_visible_lane_execution.py` :: `local_lane_execution_truth` (L435)
 - `core/services/notes_connector.py` :: `add_note` (L84)
 - `core/services/notes_connector.py` :: `delete_note` (L114)
 - `core/services/notes_connector.py` :: `list_notes` (L96)

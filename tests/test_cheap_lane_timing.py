@@ -117,6 +117,26 @@ def test_warm_frame_other_callers_and_no_auth(pool, capsys, monkeypatch):
     assert not {"live", "shadow", "quota"} & {row[0] for row in detail["steps"]}
 
 
+def test_one_schema_check_per_live_selection_unchanged_quota_reads(pool):
+    # Migrate the fixture's invocation table before measuring a stable schema.
+    # The first quota read would otherwise add columns and invalidate the proof.
+    selection.count_cheap_provider_invocations(provider="SECRET", since="2000-01-01")
+    seen = []
+    with connect() as db:
+        db.set_trace_callback(seen.append)
+        try:
+            for expected_writes in (2, 0):
+                seen.clear()
+                assert lane.cheap_lane_can_execute()
+                sql = [" ".join(s.lower().split()) for s in seen]
+                assert sum("select value_json, expires_at from shared_cache" in q for q in sql) == 3
+                assert sum(q.startswith("insert into shared_cache") for q in sql) == expected_writes
+                assert sum("create table if not exists shared_cache" in q for q in sql) == 1
+                assert sum("create index if not exists idx_shared_cache_expires" in q for q in sql) == 1
+        finally:
+            db.set_trace_callback(None)
+
+
 def test_late_workers_errors_and_non_frame_routes_are_isolated(pool, capsys, monkeypatch):
     failed = Mock(side_effect=RuntimeError("SECRET-exception"))
     monkeypatch.setattr(selection, "load_provider_router_registry", failed)

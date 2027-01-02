@@ -45,7 +45,9 @@ def _target_ready(target: dict[str, object]) -> bool:
 
 def cheap_lane_can_execute() -> bool:
     """Run the same selection without rendering the per-provider operator report."""
-    target = cheap_lane_timing.call("select_target", select_cheap_lane_target, persist_trace=False)
+    from core.services.shared_cache import quota_schema_scope
+    with quota_schema_scope():
+        target = cheap_lane_timing.call("select_target", select_cheap_lane_target, persist_trace=False)
     return cheap_lane_timing.call("target_ready", _target_ready, target)
 
 

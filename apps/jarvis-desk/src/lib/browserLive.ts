@@ -1,8 +1,9 @@
+import { appleTouch, prepareAudio } from './iphoneVoice'
 import { createLiveDelegation } from '../../../mobile/src/lib/liveDelegation'
 import { speechInput } from '../../../mobile/src/lib/speechLevel'
 import { apiFetch, type ApiConfig } from './api'
 
-type Handlers = Omit<Parameters<typeof createLiveDelegation>[0], 'send'>
+type Handlers = Omit<Parameters<typeof createLiveDelegation>[0], 'send'> & {audioBlocked?:(blocked:boolean)=>void}
 /** A single opt-in call. SDP is exchanged by Jarvis. No credentials in the
  * WebRTC channel, no native microphone capture until the user selects Live. */
 export function openBrowserLive(config:ApiConfig, mode:'chat'|'code', h:Handlers, probe=false) {
@@ -10,7 +11,23 @@ export function openBrowserLive(config:ApiConfig, mode:'chat'|'code', h:Handlers
   let mic: MediaStreamTrack|undefined
   let pc:RTCPeerConnection|undefined, ch:RTCDataChannel|undefined
   const audio=new Audio()
+  if(appleTouch())prepareAudio(audio)
   audio.autoplay=true
+  let audioAttempt=0
+  let startup:ReturnType<typeof setTimeout>|undefined
+  function enableAudio(){
+    if(closed() || !audio.srcObject)return
+    const id=++audioAttempt
+    const report=(blocked:boolean)=>{
+      if(id!==audioAttempt || closed())return
+      clearTimeout(startup)
+      h.audioBlocked?.(blocked)
+    }
+    clearTimeout(startup)
+    startup=setTimeout(()=>report(audio.paused),3000)
+    try { void audio.play().then(()=>report(false),()=>report(true)) }
+    catch { report(true) }
+  }
   let ready=false, muted=false
   let timer:ReturnType<typeof setTimeout>|undefined
   let recover:ReturnType<typeof setTimeout>|undefined
@@ -21,6 +38,7 @@ export function openBrowserLive(config:ApiConfig, mode:'chat'|'code', h:Handlers
     request.abort()
     delegate.stop()
     clearTimeout(timer)
+    clearTimeout(startup)
     clearTimeout(recover)
     clearTimeout(duck)
     mic?.stop()
@@ -71,7 +89,7 @@ export function openBrowserLive(config:ApiConfig, mode:'chat'|'code', h:Handlers
     peer.ontrack=({track})=>{
       if(closed() || track.kind!=='audio')return
       audio.srcObject=new MediaStream([track])
-      void audio.play().catch(()=>fail('Afspilning blev blokeret. Tillad lyd og prøv igen.'))
+      enableAudio()
     }
     peer.onconnectionstatechange=()=>{
       clearTimeout(recover)
@@ -112,5 +130,5 @@ export function openBrowserLive(config:ApiConfig, mode:'chat'|'code', h:Handlers
     if(!closed())await peer.setRemoteDescription({sdp:answer.sdp,type:'answer'})
   }
   void connect().catch(()=>fail('Kunne ikke åbne Jarvis Live. Tjek mikrofon, ejeradgang og HTTPS.'))
-  return {stop,mute,interrupt}
+  return {stop,mute,interrupt,enableAudio}
 }

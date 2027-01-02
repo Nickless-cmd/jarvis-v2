@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { apiFetch, synthesizeTts, transcribeAudio, type ApiConfig } from '../lib/api'
+import { iphoneVoice } from '../lib/iphoneVoice'
 import { openBrowserLive } from '../lib/browserLive'
 import { speechGate, speechInput } from '../../../mobile/src/lib/speechLevel'
 import type { ContentBlock } from '../lib/sseProtocol'
@@ -23,8 +24,8 @@ export interface VoiceStreamDeps {
 }
 
 type Job = { ids: Set<string>; session: string; timeout?: ReturnType<typeof setTimeout> }
-type Screen = { selecting:boolean; profile:AudioProfile; heardBy:string; state: VoiceState; caption: string; problem: string; muted: boolean; lastProvider: string }
-const normal: Screen = { selecting:false, profile:'local', heardBy:'', state:'idle', caption:'', problem:'', muted:false, lastProvider:'' }
+type Screen = { needsAudio:boolean; selecting:boolean; profile:AudioProfile; heardBy:string; state: VoiceState; caption: string; problem: string; muted: boolean; lastProvider: string }
+const normal: Screen = { needsAudio:false, selecting:false, profile:'local', heardBy:'', state:'idle', caption:'', problem:'', muted:false, lastProvider:'' }
 const clean = (text:string) => text.replace(/<(think|thinking|reasoning)>[\s\S]*?(?:<\/\1>|$)/gi,'')
   .replace(/(?:\x60{3}|~~~)[\s\S]*?(?:\x60{3}|~~~|$)/g, ' ').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').trim()
 
@@ -32,6 +33,7 @@ const clean = (text:string) => text.replace(/<(think|thinking|reasoning)>[\s\S]*
 function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Screen)=>void,
                       level:(value:number)=>void, mode:()=>VoiceMode) {
   const life = new AbortController()
+  const phone=iphoneVoice()
   let ui = normal
   let job:Job | undefined
   let recorder:MediaRecorder | undefined
@@ -62,6 +64,7 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
     }
     recorder = undefined
     stream?.getTracks().forEach(track=>track.stop())
+    if(stream)phone?.release()
     stream = undefined
     void input?.close().catch(()=>{})
     input = undefined
@@ -77,6 +80,8 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
       source.disconnect()
       source = undefined
     }
+    if(playing)phone?.stop()
+    if(ui.needsAudio)paint({needsAudio:false})
     if (playing) window.speechSynthesis?.cancel()
     playing = false
   }
@@ -90,6 +95,7 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
     release()
     silence()
     queue.length = 0
+    phone?.close()
     void output?.close().catch(()=>{})
   }
 
@@ -137,6 +143,13 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
         openAIBackup:ui.profile==='local',signal:life.signal,
       })
       if (!valid()) return
+      if(phone){
+        paint({lastProvider:provider})
+        phone.play(blob,needsAudio=>{
+          if(valid())paint({needsAudio,state:needsAudio?'idle':'speaking'})
+        },done)
+        return
+      }
       const ac = output ??= new AudioContext()
       if (ac.state === 'suspended') await ac.resume()
       const buffer = await ac.decodeAudioData(await blob.arrayBuffer())
@@ -234,6 +247,7 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
   }
 
   async function listen() {
+    if(ui.needsAudio){enableAudio();return}
     if (live) {if(ui.state==='speaking')live.interrupt();return}
     if (!active() || ui.selecting || suspended || processing || preparing || recorder || ui.muted) return
     clearTimeout(resume)
@@ -245,6 +259,7 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
       const ms = await navigator.mediaDevices.getUserMedia({audio:speechInput})
       if (!active() || id!==capture) {ms.getTracks().forEach(t=>t.stop());return}
       stream = ms
+      phone?.record()
       const chunks:Blob[]=[]
       const rec = recorder = new MediaRecorder(ms)
       rec.ondataavailable = e=>{if (e.data.size) chunks.push(e.data)}
@@ -299,6 +314,7 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
   function endLive(){
     callId++
     live?.stop()
+    if(live)phone?.release()
     live=undefined
     respond=undefined
   }
@@ -319,7 +335,9 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
     const id=++callId
     const valid=()=>active() && id===callId
     paint({state:'connecting'})
+    phone?.record()
     live=openBrowserLive(config,deps().scope??'chat',{
+      audioBlocked(needsAudio){if(valid())paint({needsAudio})},
       caption(role,text){
         if(!valid() || suspended)return
         paint({caption:(role==='user'?'Du · ':'Jarvis · ')+text.slice(-180)})
@@ -328,7 +346,7 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
       failed(problem){
         if(!valid())return
         endLive()
-        paint({state:'idle',problem,selecting:!job,muted:true})
+        paint({state:'idle',problem,selecting:!job,muted:true,needsAudio:false})
       },
       receive(text,reply){
         if(!valid() || suspended || ui.muted || profile==='probe')return
@@ -379,6 +397,12 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
     }
   }
 
+  function enableAudio(){
+    if(!active() || suspended || !ui.needsAudio)return
+    if(live)live.enableAudio()
+    else phone?.retry()
+  }
+
   function toggleMute() {
     if(suspended || ui.selecting)return
     if(live){live.mute(!ui.muted);paint({muted:!ui.muted});return}
@@ -392,7 +416,7 @@ function conversation(config:ApiConfig, deps:()=>VoiceStreamDeps, show:(next:Scr
       if (preparing || recorder) {release();paint({state:'idle'})}
     } else if (!playing && !processing) void listen()
   }
-  return { listen, stopListening, close, update, toggleMute, change, select, choose }
+  return { listen, stopListening, close, update, toggleMute, change, select, choose, enableAudio }
 }
 
 export function useVoiceConversation(config:ApiConfig | undefined, deps:VoiceStreamDeps) {
@@ -439,6 +463,7 @@ export function useVoiceConversation(config:ApiConfig | undefined, deps:VoiceStr
     workingStep: deps.turnSession===deps.sessionId && deps.status==='working'
       ? deps.workingStep || (deps.blocks.some(b=>b?.type==='tool_use') ? 'Arbejder i baggrunden' : null)
       : null,
+    enableAudio:()=>call.current?.enableAudio(),
     select:()=>call.current?.select(),
     choose:(profile:AudioProfile)=>call.current?.choose(profile),
     setMode:(next:VoiceMode)=>{setMode(next);call.current?.change(next)},

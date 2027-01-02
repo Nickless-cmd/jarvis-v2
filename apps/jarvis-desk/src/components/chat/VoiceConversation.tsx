@@ -33,12 +33,13 @@ export function VoiceConversation(p:Props) {
   const speaking=p.state==='speaking'
   const busy=p.blocked || p.state==='connecting' || p.state==='transcribing' || (p.state==='thinking' && !p.workingStep)
   const talk=()=>{
-    if(live && speaking)p.startListening()
+    if(p.needsAudio)p.enableAudio()
+    else if(live && speaking)p.startListening()
     else if(live || p.muted)p.toggleMute()
     else if (p.state==='listening') p.stopListening()
     else p.startListening()
   }
-  const status=p.blocked?'Venter på dit svar':p.muted && !speaking?'Mikrofon slået fra':labels[p.state]
+  const status=p.blocked?'Venter på dit svar':p.needsAudio?'Lyden er sat på pause':p.muted && !speaking?'Mikrofon slået fra':labels[p.state]
   return createPortal(
     <dialog className="voice-overlay" ref={panel} aria-label="Samtale med Jarvis"
       onCancel={e=>{e.preventDefault();p.exit()}} onClose={p.exit}>
@@ -63,13 +64,16 @@ export function VoiceConversation(p:Props) {
         </div> : <>
         <div className="voice-middle">
           <button className="voice-orb" type="button" ref={p.orb} data-state={p.state} disabled={busy}
-            aria-label={speaking?'Afbryd Jarvis':live?(p.muted?'Tænd mikrofon':'Sluk mikrofon'):p.state==='listening'?'Send det, jeg har sagt':'Tal med Jarvis'}
+            aria-label={p.needsAudio?'Slå lyden til':speaking?'Afbryd Jarvis':live?(p.muted?'Tænd mikrofon':'Sluk mikrofon'):p.state==='listening'?'Send det, jeg har sagt':'Tal med Jarvis'}
             onClick={e=>{if (!push || !e.detail) talk()}}
             onPointerDown={e=>{if (push) {e.currentTarget.setPointerCapture(e.pointerId);p.startListening()}}}
             onPointerUp={()=>{if (push) p.stopListening()}}
             onPointerCancel={()=>{if (push) p.toggleMute()}} />
           <div className="voice-status" role="status">{status}</div>
-          {p.workingStep && !p.blocked && <div className="voice-step">{p.workingStep} · Du kan tale videre</div>}
+          {p.needsAudio && !p.blocked && <div className="voice-actions">
+            <button type="button" onClick={p.enableAudio}>{live?'Tænd lyd':'Afspil svaret'}</button>
+          </div>}
+          {p.workingStep && !p.blocked && !p.needsAudio && <div className="voice-step">{p.workingStep} · Du kan tale videre</div>}
           {!p.blocked && p.caption && <div className="voice-caption">{p.caption}</div>}
           {p.problem && <div role="alert">{p.problem}</div>}
           {p.blocked && <div className="voice-decision">

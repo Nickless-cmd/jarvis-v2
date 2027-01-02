@@ -125,7 +125,7 @@ it('uses only the selected ElevenLabs voice and the actual transcript label',asy
 })
 
 it('keeps the active Code job across live questions and stops on a session change',async()=>{
-  const rtc={mute:vi.fn(),stop:vi.fn(),interrupt:vi.fn()}
+  const rtc={mute:vi.fn(),stop:vi.fn(),interrupt:vi.fn(),enableAudio:vi.fn()}
   vi.mocked(openBrowserLive).mockReturnValueOnce(rtc)
   const {result,rerender}=renderHook(o=>useVoiceConversation(config,{...o,scope:'code'}),{initialProps:initial})
   act(()=>result.current.enter())
@@ -156,4 +156,43 @@ it('keeps the active Code job across live questions and stops on a session chang
   expect(rtc.stop).toHaveBeenCalledOnce()
   act(()=>h.receive('Lukket',vi.fn()))
   expect(send).toHaveBeenCalledOnce()
+})
+
+it('unlocks iPhone output on entry and reuses the same blocked MP3 without resending or opening the mic',async()=>{
+  const session={type:'auto'}
+  const play=vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new DOMException('tap','NotAllowedError')).mockResolvedValue(undefined)
+  const pause=vi.fn(),revoke=vi.fn()
+  let player!:HTMLAudioElement
+  const ua=vi.spyOn(navigator,'userAgent','get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) AppleWebKit/605.1')
+  Object.defineProperty(navigator,'audioSession',{value:session,configurable:true})
+  const make=vi.fn(()=>'blob:reply')
+  vi.stubGlobal('URL',Object.assign(class extends URL {},{createObjectURL:make,revokeObjectURL:revoke}))
+  vi.stubGlobal('Audio',class {
+    play=play; pause=pause; setAttribute=vi.fn();removeAttribute=vi.fn();load=vi.fn()
+    constructor(){player=this as unknown as HTMLAudioElement}
+  })
+  try{
+    vi.mocked(api.synthesizeTts).mockResolvedValueOnce({provider:'elevenlabs',blob:new Blob(['ok'],{type:'audio/mpeg'})})
+    const {result,rerender}=renderHook(o=>useVoiceConversation(config,o),{initialProps:initial})
+    act(()=>result.current.enter())
+    expect(play).toHaveBeenCalledTimes(1)
+    await waitFor(()=>expect(start).toHaveBeenCalledOnce())
+    await act(async()=>result.current.stopListening())
+    rerender({...initial,status:'done',runId:'own',blocks:[{type:'text',text:'Færdig.'}] as never[]})
+    await waitFor(()=>expect(result.current.needsAudio).toBe(true))
+    expect(session.type).toBe('playback')
+    expect(start).toHaveBeenCalledOnce()
+    expect(player.src).toBe('blob:reply')
+    await act(async()=>result.current.enableAudio())
+    expect(play).toHaveBeenCalledTimes(3)
+    expect(make).toHaveBeenCalledTimes(1)
+    expect(result.current.needsAudio).toBe(false)
+    expect(api.synthesizeTts).toHaveBeenCalledOnce()
+    expect(send).toHaveBeenCalledOnce()
+    act(()=>player.onended?.(new Event('ended')))
+    await waitFor(()=>expect(start).toHaveBeenCalledTimes(2))
+    expect(revoke).toHaveBeenCalledWith('blob:reply')
+    act(()=>result.current.exit())
+    expect(session.type).toBe('auto')
+  }finally{ua.mockRestore();vi.restoreAllMocks();Reflect.deleteProperty(navigator,'audioSession')}
 })

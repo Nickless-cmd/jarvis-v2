@@ -21,9 +21,9 @@ function start(probe=false){
   vi.stubGlobal('MediaStream',class{})
   Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>({getAudioTracks:()=>[src],getTracks:()=>[src]})}})
   vi.mocked(apiFetch).mockResolvedValue({sdp:'answer'})
-  const receive=vi.fn(),failed=vi.fn()
-  const call=openBrowserLive(cfg,'code',{failed,receive,state:vi.fn(),caption:vi.fn()},probe)
-  return {call,failed,receive}
+  const receive=vi.fn(),failed=vi.fn(),audioBlocked=vi.fn()
+  const call=openBrowserLive(cfg,'code',{failed,receive,state:vi.fn(),caption:vi.fn(),audioBlocked},probe)
+  return {call,failed,receive,audioBlocked}
 }
 function emit(packet:object){events.onmessage!.call(events,{data:JSON.stringify(packet)} as MessageEvent)}
 afterEach(()=>{vi.unstubAllGlobals();vi.clearAllMocks();Reflect.deleteProperty(navigator,'mediaDevices')})
@@ -60,4 +60,22 @@ it('never delegates a microphone check to Jarvis or forwards speech after closin
   expect(receive).not.toHaveBeenCalled()
   expect(send).not.toHaveBeenCalled()
   call.stop()
+})
+
+it('allows a tap to enable a blocked remote track without reconnecting or sending a turn',async()=>{
+  play.mockRejectedValueOnce(new DOMException('tap','NotAllowedError'))
+  const {call,failed,receive,audioBlocked}=start()
+  await vi.waitFor(()=>expect(apiFetch).toHaveBeenCalledOnce())
+  incoming({track:{kind:'audio'}})
+  emit({type:'session.started'})
+  await vi.waitFor(()=>expect(audioBlocked).toHaveBeenCalledWith(true))
+  call.enableAudio()
+  await vi.waitFor(()=>expect(audioBlocked).toHaveBeenLastCalledWith(false))
+  expect(apiFetch).toHaveBeenCalledOnce()
+  expect(play).toHaveBeenCalledTimes(2)
+  expect(failed).not.toHaveBeenCalled()
+  expect(receive).not.toHaveBeenCalled()
+  call.stop()
+  call.enableAudio()
+  expect(play).toHaveBeenCalledTimes(2)
 })

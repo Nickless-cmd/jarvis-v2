@@ -16,9 +16,9 @@ ACTION_NOTE = (
     "først. Svar direkte, når der ikke er brug for værktøjer."
 )
 _LOOKUP = (
-    "Har brugeren allerede bedt om et tilladt opslag, og har du oplysningerne og "
-    "adgangen, så udfør opslaget nu uden at bede om samme bestilling igen. "
-    "Vurdér andre handlinger og deres godkendelser særskilt."
+    "Brug et gyldigt resultat, der allerede dækker spørgsmålet. Mangler det, og har "
+    "brugeren allerede bedt om et tilladt opslag, så udfør det nu, hvis du har adgang "
+    "og oplysninger nok. Vurdér andre handlinger og deres godkendelser særskilt."
 )
 _RETRY_LOOKUP = (
     "Der blev ikke kaldt værktøjer i første forsøg. Tag udgangspunkt i den seneste "

@@ -111,7 +111,17 @@ def test_promise_with_native_call_one_request(wire):
     assert HOLLOW_PROMISE_NUDGE not in str(req)
 
 
-def test_requested_source_lookup_is_distinct_from_an_unapproved_action(wire):
+@pytest.mark.parametrize("with_reply", [False, True])
+def test_requested_source_lookup_is_distinct_from_an_unapproved_action(wire, with_reply, monkeypatch):
+    build = adapters._build_visible_chat_messages_for_github
+
+    def replay(**kw):
+        messages = build(**kw)
+        if with_reply and len(wire.queries) == 2:
+            messages.insert(-2, {"role": "assistant", "content": PROMISE["full_text"]})
+        return messages
+
+    monkeypatch.setattr(adapters, "_build_visible_chat_messages_for_github", replay)
     wire.tools.append({"type": "function", "function": {"name": "web_search",
                        "parameters": {"type": "object"}}})
     run = desk(user_message="Læs den offentlige vejledning. Vent med at sende ansøgningen.")
@@ -129,8 +139,32 @@ def test_requested_source_lookup_is_distinct_from_an_unapproved_action(wire):
     assert "Der blev ikke kaldt værktøjer" in note
     assert "seneste brugerbesked" in note
     assert "Dit sidste svar" not in note
-    assert PROMISE["full_text"] not in str(retry)
+    assert (PROMISE["full_text"] in str(retry)) == with_reply
+    assert PROMISE["full_text"] not in note
+    assert "gyldigt resultat" in note
     assert [c["function"]["name"] for c in calls] == ["web_search"]
+
+
+def test_existing_lookup_result_stays_available_without_retry_or_rewriting(wire, monkeypatch):
+    build = adapters._build_visible_chat_messages_for_github
+    result = "Vejledning 42 er gældende."
+    wire.tools.append({"type": "function", "function": {"name": "web_search"}})
+
+    def answered(**kw):
+        messages = build(**kw)
+        messages[-2:-2] = [
+            {"role": "assistant", "content": "", "tool_calls": [
+                {"id": "prior", "type": "function", "function": {"name": "web_search", "arguments": "{}"}}]},
+            {"role": "tool", "content": result, "tool_call_id": "prior"},
+        ]
+        return messages
+
+    monkeypatch.setattr(adapters, "_build_visible_chat_messages_for_github", answered)
+    wire.events = [[dict(PROMISE, full_text=result)]]
+    assert not turn(desk(user_message="Hvilken vejledning gjaldt ifølge opslaget?"))
+    request, = wire.requests
+    assert [m["content"] for m in request["messages"] if m["role"] == "tool"] == [result]
+    assert "gyldigt resultat" in request["messages"][-2]["content"]
 
 
 def test_no_lookup_request_or_new_tool_is_inferred_from_a_refusal(wire):

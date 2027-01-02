@@ -135,15 +135,15 @@ _Ephemeral owner-initiated Speech Engine relay on the single API worker._
 | function | `_read` | `(ws, limit)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L103) |
 | function | `_send` | `(ws, frame)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L116) |
 | class | `_Call` | `` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L121) |
-| method | `_Call.drop` | `(self)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L135) |
-| method | `_Call.attach` | `(self, ws, mobile)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L144) |
-| method | `_Call.deliver` | `(self)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L156) |
-| method | `_Call.transcript` | `(self, frame)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L161) |
-| method | `_Call.answer` | `(self, frame)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L190) |
-| method | `_Call.pump` | `(self, ws, mobile)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L206) |
-| function | `_connect` | `(ws, *, mobile)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L234) |
-| function | `mobile_socket` | `(ws)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L295) |
-| function | `provider_socket` | `(ws)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L300) |
+| method | `_Call.drop` | `(self)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L138) |
+| method | `_Call.attach` | `(self, ws, mobile)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L147) |
+| method | `_Call.deliver` | `(self)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L159) |
+| method | `_Call.transcript` | `(self, frame)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L164) |
+| method | `_Call.answer` | `(self, frame)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L200) |
+| method | `_Call.pump` | `(self, ws, mobile)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L216) |
+| function | `_connect` | `(ws, *, mobile)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L250) |
+| function | `mobile_socket` | `(ws)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L311) |
+| function | `provider_socket` | `(ws)` | — | [src](../../../apps/api/jarvis_api/routes/speech_engine.py#L316) |
 
 ## `apps/api/jarvis_api/routes/status.py`
 _Status-endpoints til forsiden — én rig og én offentlig._

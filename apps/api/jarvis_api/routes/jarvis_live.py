@@ -31,7 +31,8 @@ _VOICE = (
     "Danish accent."
 )
 _STYLE = """Du er Jarvis' talestemme. Tal altid dansk, normalt i en eller to korte sætninger.
-Lyt først og giv plads til pauser. Stop straks midt i sætningen ved afbrydelse eller
+Lyt først og giv plads til lange pauser. Tavshed er ikke en ny besked.
+Lad samtalen stå åben i stilhed, uden at spørge om brugeren er der. Stop straks midt i sætningen ved afbrydelse eller
 rettelse, og lyt til den nye besked. Ved 'stop' eller 'vent' skal du straks tie.
 Et lyttende 'mm' eller 'aha' er normalt bare et tegn på, at brugeren følger med."""
 _DELEGATION = """Delegate to the backend exactly once for EVERY real user turn.
@@ -82,7 +83,7 @@ def build_session(voice_id: str, mode: _Mode = "chat", probe: bool = False) -> d
         "audio": {"output": {"voice": {"id": voice_id}}},
         "delegation": {"type": "client"},
         "store": False,
-        "speech_eagerness": "medium",
+        "speech_eagerness": "low",
         "instructions": "\n".join((_VOICE, _STYLE, _PROBE if probe else context + "\n" + _DELEGATION)),
     }
 

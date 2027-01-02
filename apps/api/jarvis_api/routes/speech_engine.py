@@ -131,13 +131,16 @@ class _Call:
     history_length: int = 0
     pending: str = field(default="", repr=False)
     answer_size: int = 0
+    last_words: str = field(default="", repr=False)
+    last_at: float = 0
+    resumed: bool = False
 
     def drop(self) -> None:
         if _CALLS.get(self.cid) is self:
             del _CALLS[self.cid]
         if self.expiry:
             self.expiry.cancel()
-        self.pending = self.ticket = ""
+        self.last_words = self.pending = self.ticket = ""
         self.current = None
         self.closed.set()
 
@@ -178,9 +181,16 @@ class _Call:
         text = last.get("content")
         if not isinstance(text, str) or len(text) > 12000:
             raise ValueError()
-        if not text.strip():
+        # Speech Engine emits "..." on silence, and can revise punctuation
+        # under a second event ID. Neither is another instruction to Jarvis.
+        words = re.sub(r"[.,?!…]+(?=\s|$)", "", " ".join(text.casefold().split())).strip()
+        if not words:
             return
         self.event_id = event
+        now = asyncio.get_running_loop().time()
+        if words == self.last_words and now - self.last_at < 1.8 and len(history) == self.history_length:
+            return
+        self.last_words, self.last_at = words, now
         self.history_length = len(history)
         self.current = secrets.token_urlsafe(16)
         self.answer_size = 0
@@ -216,7 +226,8 @@ class _Call:
                             await _send(ws, {"type": "ping"})
                         msg = await asyncio.wait_for(_read(ws, 32768), timeout=_PING_SECONDS)
                 else:
-                    msg = await asyncio.wait_for(_read(ws, 512000), timeout=300)
+                    # The call lease and the mobile ping/pong bound idle resources.
+                    msg = await _read(ws, 512000)
             except WebSocketDisconnect:  # Normal end of call, also closes the peer.
                 return
             kind = msg.get("type")
@@ -227,6 +238,11 @@ class _Call:
                     await _send(ws, {"type": "pong"})
                 elif mobile and kind == "answer":
                     await self.answer(msg)
+                elif mobile and kind == "resume" and self.engine and not self.history_length and not self.resumed:
+                    # Only unsent speech on a fresh binding. Never a user turn.
+                    self.current = self.current or secrets.token_urlsafe(16)
+                    await self.answer({**msg, "id": self.current})
+                    self.resumed = self.current is None
                 elif not mobile and kind == "user_transcript":
                     await self.transcript(msg)
 

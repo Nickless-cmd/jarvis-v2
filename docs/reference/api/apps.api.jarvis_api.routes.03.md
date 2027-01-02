@@ -51,12 +51,12 @@ _Owner-only SDP exchange. The phone delegates through its authenticated chat._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `_PrivateCallRoute` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvis_live.py#L53) |
-| class | `Offer` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvis_live.py#L63) |
-| function | `build_session` | `(voice_id, mode=…, probe=…)` | Return only the Live session configuration. WebRTC negotiates its own format. | [src](../../../apps/api/jarvis_api/routes/jarvis_live.py#L70) |
-| function | `_settings` | `(mode, probe)` | — | [src](../../../apps/api/jarvis_api/routes/jarvis_live.py#L90) |
-| function | `_valid_sdp` | `(sdp)` | — | [src](../../../apps/api/jarvis_api/routes/jarvis_live.py#L101) |
-| function | `call` | `(offer)` | — | [src](../../../apps/api/jarvis_api/routes/jarvis_live.py#L112) |
+| class | `_PrivateCallRoute` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvis_live.py#L54) |
+| class | `Offer` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvis_live.py#L64) |
+| function | `build_session` | `(voice_id, mode=…, probe=…)` | Return only the Live session configuration. WebRTC negotiates its own format. | [src](../../../apps/api/jarvis_api/routes/jarvis_live.py#L71) |
+| function | `_settings` | `(mode, probe)` | — | [src](../../../apps/api/jarvis_api/routes/jarvis_live.py#L91) |
+| function | `_valid_sdp` | `(sdp)` | — | [src](../../../apps/api/jarvis_api/routes/jarvis_live.py#L102) |
+| function | `call` | `(offer)` | — | [src](../../../apps/api/jarvis_api/routes/jarvis_live.py#L113) |
 
 ## `apps/api/jarvis_api/routes/jarvisx.py`
 _JarvisX-specific routes — small endpoints used by the desktop app._

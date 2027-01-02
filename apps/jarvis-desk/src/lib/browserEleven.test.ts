@@ -23,7 +23,7 @@ async function call(probe=false){
   vi.stubGlobal('WebSocket',Bridge)
   const h={state:vi.fn(),receive:vi.fn(),failed:vi.fn(),caption:vi.fn(),audioBlocked:vi.fn()}
   const room={on:vi.fn(),canPlaybackAudio:false,startAudio:vi.fn(async()=>{room.canPlaybackAudio=true}),
-    localParticipant:{setMicrophoneEnabled:vi.fn(async()=>({track:{stop:vi.fn()}}))}}
+    localParticipant:{isSpeaking:false,setMicrophoneEnabled:vi.fn(async()=>({track:{stop:vi.fn()}}))}}
   const session={getRoom:()=>room,conversationId:'bound',close:vi.fn(),onDisconnect:vi.fn(),onMessage:vi.fn(),
     onModeChange:vi.fn(),onOutgoingMessage:vi.fn(),setAudioVolume:vi.fn(),sendMessage:vi.fn(async()=>{})}
   vi.mocked(WebRTCConnection.create).mockResolvedValue(session as never)
@@ -67,4 +67,18 @@ it('keeps test calls out of chat and code',async()=>{
   expect(h.receive).not.toHaveBeenCalled()
   expect(frames.at(-1)).toMatchObject({type:'answer',id:'probe',final:true})
   link.stop()
+})
+
+it('waits for the local speaker and only posts the latest revision',async()=>{
+  const {socket,room,h,link}=await call()
+  room.localParticipant.isSpeaking=true
+  socket.event({type:'turn',id:'1',text:'Første gæt'})
+  expect(h.receive).not.toHaveBeenCalled()
+  room.localParticipant.isSpeaking=false
+  socket.event({type:'turn',id:'2',text:'Hele spørgsmålet'})
+  expect(h.receive).toHaveBeenCalledWith('Hele spørgsmålet',expect.any(Function))
+  room.localParticipant.isSpeaking=true
+  socket.event({type:'turn',id:'3',text:'Må ikke nå frem'})
+  link.stop()
+  expect(h.receive).toHaveBeenCalledOnce()
 })

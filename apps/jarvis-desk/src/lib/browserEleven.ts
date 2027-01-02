@@ -17,6 +17,29 @@ export function openBrowserEleven(config:ApiConfig, h:LiveCallbacks, probe=false
   let current='', pending:Turn|undefined
   let keep:ReturnType<typeof setInterval>|undefined
   const seen=new Set<string>()
+  let context:AudioContext|undefined
+  let meter:ReturnType<typeof setInterval>|undefined
+  let settle:ReturnType<typeof setTimeout>|undefined
+  let lastVoice=-Infinity
+  function measure(track:MediaStreamTrack){
+    // A provider can finish a sentence while the actual microphone is
+    // still active. Sample the published track only. Never open another mic.
+    if(!track || typeof AudioContext==='undefined')return
+    try{
+      context=new AudioContext()
+      const analyser=context.createAnalyser()
+      analyser.fftSize=2048
+      context.createMediaStreamSource(new MediaStream([track])).connect(analyser)
+      const samples=new Float32Array(analyser.fftSize)
+      meter=setInterval(()=>{
+        if(muted || closed() || context?.state!=='running')return
+        analyser.getFloatTimeDomainData(samples)
+        let sum=0
+        for(const v of samples)sum+=v*v
+        if(sum/samples.length>0.0004)lastVoice=performance.now()
+      },60)
+    }catch{ /* LiveKit still supplies the local speaker state. */ }
+  }
   const closed=()=>request.signal.aborted
   const deadline=setTimeout(()=>fail(),30000)
   let timer:ReturnType<typeof setTimeout>|undefined
@@ -26,6 +49,9 @@ export function openBrowserEleven(config:ApiConfig, h:LiveCallbacks, probe=false
     clearTimeout(deadline)
     clearTimeout(timer)
     clearInterval(keep)
+    clearTimeout(settle)
+    clearInterval(meter)
+    void context?.close().catch(()=>{})
     socket?.close()
     try{rtc?.close()}catch{ /* already disconnected */ }
     pending=undefined
@@ -74,8 +100,28 @@ export function openBrowserEleven(config:ApiConfig, h:LiveCallbacks, probe=false
     if(muted)return reply('',true)
     h.caption('user',msg.text)
     state()
-    if(probe)reply('Jeg hører dig. Du kan afbryde mig når som helst, også midt i en sætning.',true)
-    else h.receive(msg.text,reply)
+    clearTimeout(settle)
+    settle=undefined
+    if(probe)return reply('Jeg hører dig. Du kan afbryde mig når som helst, også midt i en sætning.',true)
+    const start=performance.now()
+    let lastActive=-Infinity
+    function accept(){
+      if(closed() || current!==msg.id)return
+      const now=performance.now()
+      settle=undefined
+      if(muted)return reply('',true)
+      if(now-start>12000){
+        h.caption('agent','Der er stadig lyd på mikrofonen. Gentag gerne spørgsmålet.')
+        return reply('',true)
+      }
+      if(rtc?.getRoom().localParticipant.isSpeaking || now-lastVoice<320)lastActive=now
+      if(now-lastActive<1000){
+        settle=setTimeout(accept,80)
+        return
+      }
+      h.receive(msg.text,reply)
+    }
+    accept()
   }
   function activate(){
     if(closed() || !rtc || !ready || connected)return
@@ -136,6 +182,7 @@ export function openBrowserEleven(config:ApiConfig, h:LiveCallbacks, probe=false
     const publication=await room.localParticipant.setMicrophoneEnabled(true,speechInput)
     if(closed()){publication?.track?.stop();return}
     if(!publication?.track)return fail()
+    measure(publication.track.mediaStreamTrack)
     if(muted)await publication.track.mute()
     playback()
     activate()
@@ -172,6 +219,16 @@ export function openBrowserEleven(config:ApiConfig, h:LiveCallbacks, probe=false
     stop,
     mute(on:boolean){
       muted=on
+      if(on){
+        if(settle && current){
+          clearTimeout(settle)
+          settle=undefined
+          answer(current,'',true)
+          current=''
+          state()
+        }
+        lastVoice=-Infinity
+      }
       if(connected)void rtc?.input.setMuted(on).catch(()=>fail('Kunne ikke ændre mikrofonen. Opkaldet er lukket.'))
     },
     resume:playback.resume,

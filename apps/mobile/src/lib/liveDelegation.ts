@@ -33,7 +33,7 @@ function byteLength(char: string) {
   return n < 128 ? 1 : n < 2048 ? 2 : n < 65536 ? 3 : 4
 }
 
-export function* pieces(text: string) {
+function* pieces(text: string) {
   let part = ''
   let bytes = 0
   for (const char of text) {
@@ -55,10 +55,6 @@ export function* pieces(text: string) {
     bytes += size
   }
   if (part) yield part
-}
-
-export function resumedCommentary(send:(packet:object)=>void, text:string) {
-  for (const content of pieces(text)) send({type:'session.commentary.append', delegation_id:null, content})
 }
 
 export function createLiveDelegation(handlers: Handlers) {

@@ -1,5 +1,6 @@
 // A conversation owns the Jarvis job. A replaceable WebRTC connection only
 // owns the microphone and the right to speak the latest answer.
+import { speechParts } from './speechText'
 import type { createLiveDelegation } from './liveDelegation'
 
 export type Events = Omit<Parameters<typeof createLiveDelegation>[0], 'send'> & {
@@ -11,7 +12,7 @@ type Port = {
   interrupt():void
   mute(value:boolean):void | Promise<void>
   enableAudio?():void
-  resume(text:string,final:boolean):void
+  resume(text:string,signal:AbortSignal):Promise<void>
 }
 
 export function keepLive(open:(events:Events)=>Port, h:Events & {notice(message:string):void},
@@ -21,10 +22,22 @@ export function keepLive(open:(events:Events)=>Port, h:Events & {notice(message:
   let timer:ReturnType<typeof setTimeout>|undefined
   let generation=0, turn=0, tries=0, since=0
   let stopped=false, paused=false, muted=false, ready=false, joined=false
-  let pending='', finished=false
+  // A fresh provider session has no previous turn ID. Play only the
+  // pending text through that same provider's synthesis endpoint.
+  let pending=''
+  let audio:AbortController|undefined
+  let speaking=false
+  function cancelAudio(){
+    const controller=audio
+    audio=undefined
+    controller?.abort()
+    if(speaking && !stopped && active())h.state('listening')
+    speaking=false
+  }
   function disconnect() {
     generation++
     ready=false
+    cancelAudio()
     clearTimeout(timer)
     clearTimeout(intro)
     const previous=port
@@ -36,13 +49,29 @@ export function keepLive(open:(events:Events)=>Port, h:Events & {notice(message:
     pending=''
     disconnect()
   }
-  function flush() {
-    if(!ready || !port || !active() || (!pending && !finished))return
-    const text=pending, final=finished
+  async function flush() {
+    if(!ready || !port || !active() || !pending || audio)return
+    const text=pending
     pending=''
-    finished=false
-    if(text)h.caption('agent',text)
-    port.resume(text,final)
+    const controller=audio=new AbortController()
+    h.caption('agent',text)
+    speaking=true
+    h.state('speaking')
+    try{
+      for(const part of speechParts(text)){
+        if(!active() || controller.signal.aborted || !port)return
+        await port.resume(part,controller.signal)
+      }
+    }catch{
+      if(!controller.signal.aborted && active())h.notice('Svaret står i samtalen. Oplæsningen kunne ikke genoptages.')
+    }finally{
+      if(audio===controller){
+        audio=undefined
+        speaking=false
+        if(ready && active())h.state('listening')
+        void flush()
+      }
+    }
   }
   function connect() {
     if(stopped || paused || muted || !active())return
@@ -80,13 +109,18 @@ export function keepLive(open:(events:Events)=>Port, h:Events & {notice(message:
           since=Date.now()
           flush()
         }
-        if(current())h.state(phase)
+        if(current() && !speaking)h.state(phase)
       },
-      caption(role,text){if(current())h.caption(role,text)},
+      caption(role,text){
+        if(!current())return
+        if(role==='user')cancelAudio()
+        h.caption(role,text)
+      },
       corrected(before,after){if(current())h.corrected?.(before,after)},
       audioBlocked(value){if(current())h.audioBlocked?.(value)},
       receive(text,reply){
         if(probe || !current() || muted || !text.trim() || /^[.,?!…\s]+$/.test(text))return
+        cancelAudio()
         clearTimeout(intro)
         // Speech Engine can send a short lead-in, then the full question
         // under a new ID. Only defer standalone conversational lead-ins.
@@ -98,7 +132,6 @@ export function keepLive(open:(events:Events)=>Port, h:Events & {notice(message:
     function accept(text:string,reply:(text:string,final:boolean)=>void){
       const own=++turn
       pending=''
-      finished=false
       h.notice('')
       h.receive(text,(piece,final)=>{
         if(stopped || !active() || turn!==own)return
@@ -106,7 +139,6 @@ export function keepLive(open:(events:Events)=>Port, h:Events & {notice(message:
         else {
           // No replay of microphone frames, actions or already spoken text.
           pending=(pending+piece).slice(0,63000)
-          finished=final
           flush()
         }
       })
@@ -118,7 +150,7 @@ export function keepLive(open:(events:Events)=>Port, h:Events & {notice(message:
   connect()
   return {
     stop,
-    interrupt(){port?.interrupt()},
+    interrupt(){if(audio)cancelAudio();else port?.interrupt()},
     enableAudio(){port?.enableAudio?.()},
     pause(on:boolean){
       if(stopped || paused===on || probe)return

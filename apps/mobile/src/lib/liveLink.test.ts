@@ -2,7 +2,7 @@ import { keepLive, type Events } from './liveLink'
 
 function start() {
   const links: Events[] = []
-  const port = {stop:jest.fn(), interrupt:jest.fn(), mute:jest.fn(), resume:jest.fn()}
+  const port = {stop:jest.fn(), interrupt:jest.fn(), mute:jest.fn(), resume:jest.fn(async (_text:string,_signal:AbortSignal)=>{})}
   const receive = jest.fn()
   const failed = jest.fn()
   const link = keepLive(h => { links.push(h); return port }, {
@@ -30,8 +30,12 @@ it('bevarer ét job og kun usagte svar hen over en genforbindelse', () => {
   expect(links).toHaveLength(2)
   links[1]!.state('listening')
   links[1]!.state('listening')
-  expect(port.resume.mock.calls).toEqual([['Den er fundet.',true]])
+  expect(port.resume.mock.calls).toEqual([['Den er fundet.',expect.any(AbortSignal)]])
   expect(spoken).toHaveBeenCalledTimes(1)
+  const signal=port.resume.mock.calls[0]![1]
+  expect(signal.aborted).toBe(false)
+  links[1]!.caption('user','Vent')
+  expect(signal.aborted).toBe(true)
   expect(receive).toHaveBeenCalledTimes(1)
   link.stop()
 })

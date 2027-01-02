@@ -1,4 +1,5 @@
-import { createLiveDelegation, resumedCommentary } from './liveDelegation'
+import { resumeSpeech } from './resumeSpeech'
+import { createLiveDelegation } from './liveDelegation'
 import type { JarvisRTC } from './jarvisRTC'
 import type { LiveHandlers, Phase } from './speechEngine'
 import type { ApiConfig } from './types'
@@ -57,7 +58,7 @@ export function jarvisLive(config: ApiConfig, mode: 'chat' | 'code', handlers: L
     ? 'Giv Jarvis adgang til mikrofonen, og prøv igen.' : 'Kunne ikke åbne Jarvis Live. Tjek forbindelsen, og prøv igen.'))
   return {
     stop,
-    resume(text:string) { if (!probe && !signal.aborted) resumedCommentary(packet => rtc?.send(packet),text) },
+    resume:(text:string,playback:AbortSignal) => resumeSpeech(config,'openai',text,playback),
     interrupt() {
       if (signal.aborted || phase !== 'speaking') return
       delegate.interrupt()

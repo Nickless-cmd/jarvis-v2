@@ -1,3 +1,4 @@
+import { resumeSpeech } from './resumeSpeech'
 import { apiFetch } from './apiClient'
 import { microphonePermission } from './microphonePermission'
 import type { ApiConfig } from './types'
@@ -107,6 +108,7 @@ export function speechEngine(config: ApiConfig, handlers: LiveHandlers) {
         signal:controller.signal, expectedConversationId:offer.conversation_id,
         corrected: (before,after) => { if (live()) handlers.corrected?.(before,after) },
         interrupted: () => { if (live()) handlers.interrupted?.() },
+        message: (role,text) => { if (live() && role==='user' && text.trim() && !/^[. …]+$/.test(text)) handlers.caption?.(role,text) },
         mode: value => { speaking = value; state() },
         connected: id => { if (id !== offer.conversation_id) fail() },
         closed: () => fail(),
@@ -141,7 +143,7 @@ export function speechEngine(config: ApiConfig, handlers: LiveHandlers) {
   void start().catch(() => fail())
   return {
     stop,
-    resume(text:string, final:boolean) { if (connected && !current) send({type:'resume',text,final}) },
+    resume:(text:string,signal:AbortSignal) => resumeSpeech(config,'elevenlabs',text,signal),
     interrupt: () => {
       if (!live() || !speaking) return
       clearTimeout(reminder)

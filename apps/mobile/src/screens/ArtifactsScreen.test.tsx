@@ -1,9 +1,12 @@
-import { fireEvent, render } from '@testing-library/react-native'
+import { act, fireEvent, render } from '@testing-library/react-native'
 import { ArtifactsScreen } from './ArtifactsScreen'
+import { apiFetch } from '../lib/apiClient'
 
-jest.mock('../state/AuthContext', () => ({
-  useAuth: () => ({ config: { apiBaseUrl: 'https://api.srvlab.dk/', authToken: 'token' } })
-}))
+jest.mock('../lib/apiClient', () => ({ apiFetch: jest.fn() }))
+const mockFetch = apiFetch as jest.Mock
+
+const mockConfig = { apiBaseUrl: 'https://api.srvlab.dk/', authToken: 'token' }
+jest.mock('../state/AuthContext', () => ({ useAuth: () => ({ config: mockConfig }) }))
 
 const item = (rel: string, over: Record<string, unknown> = {}) => ({
   path: `/media/projects/jarvis-v2/${rel}`, rel, lastAt: '2026-09-18T17:40:00+00:00',
@@ -50,4 +53,22 @@ it('en fejl vises som en fejl, ikke som tom', async () => {
   expect(screen.getByText('Kunne ikke hente artefakter')).toBeTruthy()
   expect(screen.getByText('ingen gyldig mappe')).toBeTruthy()
   expect(screen.queryByText('Ingen artefakter endnu.')).toBeNull()
+})
+
+it('dokumenter i samtalen viser hvem-kan-se-hvad paa selve dokumentet', async () => {
+  mockFetch.mockResolvedValue({ visibility: 'private', recipients: [], expires_at: null })
+  const screen = await render(
+    <ArtifactsScreen
+      onClose={jest.fn()}
+      initial={liste([])}
+      sessionId="chat-1"
+      initialDocuments={[{ id: 'doc1', title: 'Familieplan', version: 2, updatedAt: '2026-09-18T17:40:00+00:00' }]}
+    />
+  )
+  await act(async () => { await Promise.resolve() })
+  expect(screen.getByText('Dokumenter i samtalen')).toBeTruthy()
+  expect(screen.getByText('Familieplan')).toBeTruthy()
+  expect(screen.getByText('Privat — kun dig')).toBeTruthy()
+  expect(mockFetch).toHaveBeenCalledWith(
+    expect.anything(), '/family/sharing/who-can-see?item_id=doc1')
 })

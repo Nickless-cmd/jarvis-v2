@@ -17,7 +17,7 @@ export function SharingBadge({ sharing, documentId }: { sharing?: WhoCanSee; doc
   const tokens = useTheme()
   const styles = useStyles(makestyles)
   useEffect(() => {
-    if (!config || !documentId) return
+    if (!config || !documentId || sharing) return
     let alive = true
     const hent = () => { void fetchWhoCanSee(config, documentId)
       .then((v) => { if (alive) setHentet({ config, documentId, value: v }) })
@@ -25,7 +25,7 @@ export function SharingBadge({ sharing, documentId }: { sharing?: WhoCanSee; doc
     hent()
     const id = setInterval(hent, 60000)
     return () => { alive = false; clearInterval(id) }
-  }, [config, documentId])
+  }, [config, documentId, sharing])
   const aktuel = sharing ?? (hentet && hentet.config === config && hentet.documentId === documentId ? hentet.value : null)
   useEffect(() => {
     if (!aktuel) return

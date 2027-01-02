@@ -6,6 +6,8 @@ import { formatRelativeTime } from '../lib/relativeDate'
 import { useAuth } from '../state/AuthContext'
 import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
 import { StatusState } from '../components/StatusState'
+import { SharingBadge } from '../components/SharingBadge'
+import { fetchSessionDocuments, type ChatDocument } from '../lib/chatDocuments'
 
 /**
  * Artefakter — de filer Jarvis har skrevet og rettet i den valgte mappe, på
@@ -21,17 +23,24 @@ export function ArtifactsScreen({
   root = 'repo',
   onOpenSession,
   initial = null,
+  sessionId,
+  initialDocuments = null,
 }: {
   onClose: () => void
   /** Mappen code står i — sti på din maskine, eller en navngiven server-rod. */
   root?: string
   onOpenSession?: (sessionId: string) => void
   initial?: ArtifactList | null
+  /** Samtalen dokumenterne hører til; uden den vises kun filer. */
+  sessionId?: string
+  initialDocuments?: ChatDocument[] | null
 }) {
   const tokens = useTheme()
   const styles = useStyles(makestyles)
   const { config } = useAuth()
   const [liste, setListe] = useState<ArtifactList | null>(initial)
+  const [dokumenter, setDokumenter] = useState<ChatDocument[] | null>(initialDocuments)
+  const [dokumentFejl, setDokumentFejl] = useState('')
 
   useEffect(() => {
     if (!config || initial) return
@@ -40,7 +49,43 @@ export function ArtifactsScreen({
     return () => { alive = false }
   }, [config, initial, root])
 
+  useEffect(() => {
+    if (!config || !sessionId || initialDocuments) return
+    let alive = true
+    void fetchSessionDocuments(config, sessionId)
+      .then((docs) => { if (alive) setDokumenter(docs) })
+      .catch((e: unknown) => {
+        if (alive) setDokumentFejl(e instanceof Error ? e.message : 'Ukendt fejl')
+      })
+    return () => { alive = false }
+  }, [config, sessionId, initialDocuments])
+
   const nu = new Date()
+
+  // Hvem-kan-se-hvad hører til på selve dokumentet (APK-review punkt 1).
+  // Samme flade som filerne, ingen ny menu. Badge'en henter status fra
+  // serveren pr. dokument; privat er standard.
+  const dokumentSektion = dokumentFejl ? (
+    <View style={styles.dokumenter}>
+      <Text style={styles.sektionTitel}>Dokumenter i samtalen</Text>
+      <Text style={styles.meta}>Kunne ikke hente dokumenter: {dokumentFejl}</Text>
+    </View>
+  ) : dokumenter && dokumenter.length > 0 ? (
+    <View style={styles.dokumenter}>
+      <Text style={styles.sektionTitel}>Dokumenter i samtalen</Text>
+      {dokumenter.map((d) => (
+        <View key={d.id} testID={`dokument-${d.id}`} style={styles.dokumentRaekke}>
+          <View style={styles.tekst}>
+            <Text style={styles.navn} numberOfLines={1}>{d.title || 'Uden titel'}</Text>
+            <Text style={styles.meta} numberOfLines={1}>
+              Version {d.version}{d.updatedAt ? ` · ${formatRelativeTime(d.updatedAt, nu)}` : ''}
+            </Text>
+          </View>
+          <SharingBadge documentId={d.id} />
+        </View>
+      ))}
+    </View>
+  ) : null
 
   return (
     <View style={styles.root}>
@@ -59,6 +104,7 @@ export function ArtifactsScreen({
         <View style={styles.circleGhost} />
       </View>
 
+      {dokumentSektion}
       {liste === null ? (
         <StatusState title="Henter artefakter" loading />
       ) : !liste.ok ? (
@@ -145,5 +191,11 @@ const makestyles = (tokens: Theme) => StyleSheet.create({
   meta: { color: tokens.color.fg3, fontSize: 12 },
   samtale: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },
   samtaleTekst: { color: tokens.color.fg3, fontSize: 12, flexShrink: 1 },
+  dokumenter: { paddingHorizontal: tokens.spacing.md, paddingBottom: tokens.spacing.sm, gap: 2 },
+  sektionTitel: { color: tokens.color.fg3, fontSize: 12, fontWeight: '700', marginBottom: 4 },
+  dokumentRaekke: {
+    flexDirection: 'row', alignItems: 'center', gap: tokens.spacing.sm,
+    paddingVertical: 10, paddingHorizontal: tokens.spacing.sm, borderRadius: tokens.radius.md
+  },
   fod: { color: tokens.color.fg3, fontSize: 11, textAlign: 'center', marginTop: tokens.spacing.md }
 })

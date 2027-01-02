@@ -49,3 +49,10 @@ it("dokumentskift: B viser ikke A status, mens B hentes", async () => {
   await view.rerender(<SharingBadge />)
   expect(view.queryByText(/Delt med A/)).toBeNull()
 })
+
+it('leveret sharing-status hentes ikke igen fra serveren', async () => {
+  const sharing = { visibility: 'private' as const, expires_at: null, recipients: [] }
+  const view = await render(<SharingBadge sharing={sharing} documentId="doc1" />)
+  expect(view.queryByText(/Privat/)).toBeTruthy()
+  expect(mockFetch).not.toHaveBeenCalled()
+})
